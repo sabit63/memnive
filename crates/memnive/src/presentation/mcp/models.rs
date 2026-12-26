@@ -32,6 +32,8 @@ pub(crate) struct Segment {
 pub(crate) struct Page {
     pub heading: String,
     pub segments: Vec<Segment>,
+    /// Shown after the last segment in place of a continuation.
+    pub closing: String,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

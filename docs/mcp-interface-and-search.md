@@ -221,7 +221,7 @@ Memory だけの検索結果と `context` では、全発言に共通する保�
 - `charBudget` は Markdown 全体の Unicode スカラー値の数です（見出し直後の案内文・本文・続きの呼出しを含む）。
 - 読取りでは整数 **1,000〜32,000** を指定でき、`session` と `persona_context` はこの引数を取りません。続きで省略すると前回の予算を引き継ぎます。
 - **既定値**: `search`・`find`・`related`・`recent`・`remembered` は **6,000**、`context`・`get`・`sources` は **12,000** です。
-- 続きがあれば Markdown の末尾に呼出しを載せ、最後のページには `Complete. No further content.` が入ります。予算が小さくて本文と続きが入らない場合は `INVALID_ARGUMENT` で必要な予算を案内します。続きの札が長すぎる場合は、初回の引数を短くして呼び直すよう案内します。
+- 続きがあれば Markdown の末尾に呼出しを載せ、最後のページには `Complete. No further content.` が入ります。`search`（検索語つきの `recent` を含む）で候補が `limit` を超えたときは、代わりに `Top 20 of 42 candidates shown. Narrow the query or raise limit.` の形で表示した件数と候補の総数を示します（続きの札は出ません。残りは検索語を絞るか `limit` を上げて検索し直します）。予算が小さくて本文と続きが入らない場合は `INVALID_ARGUMENT` で必要な予算を案内します。続きの札が長すぎる場合は、初回の引数を短くして呼び直すよう案内します。
 
 ---
 

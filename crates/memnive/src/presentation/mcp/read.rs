@@ -114,7 +114,23 @@ pub(crate) fn page(action: &str, value: &Value, words: Option<&str>) -> Page {
             "No records on this page.\n\n"
         });
     }
-    Page { heading, segments }
+    Page {
+        heading,
+        segments,
+        closing: closing(result_shape, value),
+    }
+}
+
+// The cursor only pages through the hits already fetched. Past `limit` the
+// remaining candidates are reachable only by a new search.
+fn closing(shape: &str, value: &Value) -> String {
+    let shown = value["hits"].as_array().map_or(0, Vec::len) as u64;
+    match value["candidates"].as_u64() {
+        Some(candidates) if shape == "search" && candidates > shown => format!(
+            "Top {shown} of {candidates} candidates shown. Narrow the query or raise limit.\n"
+        ),
+        _ => COMPLETE.to_owned(),
+    }
 }
 
 // Stable across pages but scoped: imported conversation IDs may be reused.
@@ -596,7 +612,7 @@ impl Page {
             } else {
                 None
             };
-            let text = next.map_or_else(|| COMPLETE.to_owned(), continuation);
+            let text = next.map_or_else(|| self.closing.clone(), continuation);
             (text, next)
         };
         let mut previous = None;
@@ -1092,6 +1108,7 @@ mod tests {
                 metadata: String::new(),
                 body,
             }],
+            closing: COMPLETE.into(),
         };
         let mut position = Position::start(1);
         let mut shown = String::new();
@@ -1146,5 +1163,37 @@ mod tests {
         for hidden in ["0.24", "0.76", "01900000-0000-4000"] {
             assert!(!text.contains(hidden), "{text}");
         }
+    }
+
+    #[test]
+    fn search_cut_at_the_limit_does_not_claim_to_be_complete() {
+        let hit = serde_json::json!({
+            "ref":{"kind":"memory","id":"01900000-0000-4000-8000-000000000001"},
+            "record":{"kind":"memory","attributes":{"savedAt":"2026-01-01T00:00:00.000Z"},
+            "excerpt":{"text":"body","start":0,"end":4,"total":4,"omittedBefore":false,"omittedAfter":false}},
+            "unverified":false,"lexical":1.0
+        });
+        let last_page = |candidates: u64| {
+            let value = serde_json::json!({
+                "knownAt":"2026-01-01T00:00:00.000Z",
+                "candidates":candidates,
+                "searchRoute":{"lexical":true,"semantic":"disabled"},
+                "diagnostics":[],
+                "hits":[hit.clone(), hit.clone()]
+            });
+            let (text, next) = page("search", &value, None)
+                .render(Position::start(1), 1000, false, |_| "Continue\n".into())
+                .unwrap();
+            assert!(next.is_none());
+            text
+        };
+
+        let cut = last_page(42);
+        assert!(
+            cut.ends_with("Top 2 of 42 candidates shown. Narrow the query or raise limit.\n"),
+            "{cut}"
+        );
+        assert!(!cut.contains(COMPLETE), "{cut}");
+        assert!(last_page(2).ends_with(COMPLETE));
     }
 }

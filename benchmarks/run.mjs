@@ -242,7 +242,9 @@ export function nextPage(text) {
   const match = text.match(/^\x60{3}json\n(.+)\n\x60{3}\s*$/mu);
   if (!match) {
     assert.ok(
-      text.trimEnd().endsWith("Complete. No further content."),
+      /(?:Complete\. No further content\.|candidates shown\. Narrow the query or raise limit\.)$/u.test(
+        text.trimEnd(),
+      ),
       "Incomplete memory_read",
     );
     return null;

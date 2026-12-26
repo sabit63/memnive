@@ -254,6 +254,12 @@ test("verification follows the first actionable hit without treating metadata or
 
 test("pagination checks tool, action, completion and repeated cursors", async () => {
   assert.equal(nextPage(end), null);
+  assert.equal(
+    nextPage(
+      "Top 20 of 42 candidates shown. Narrow the query or raise limit.\n",
+    ),
+    null,
+  );
   assert.deepEqual(nextPage(cursor("find")), {
     action: "find",
     cursor: "next",
