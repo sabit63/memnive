@@ -1,0 +1,401 @@
+{
+  "claims": [],
+  "topics": [],
+  "entities": [],
+  "calls": [
+    {
+      "args": {
+        "action": "find",
+        "kinds": ["claim"],
+        "observedPeriod": {
+          "from": "1970-01-01T00:00:00Z"
+        }
+      },
+      "text": "# Find results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nDiagnostic: The readable Scopes have no Claims yet. Memnive builds this knowledge later from Memories saved with `memory_write remember`.\n\nNo records on this page.\n\nComplete. No further content.\n",
+      "ms": 247.3829169999999,
+      "isError": false
+    },
+    {
+      "args": {
+        "action": "find",
+        "kinds": ["topic"],
+        "observedPeriod": {
+          "from": "1970-01-01T00:00:00Z"
+        }
+      },
+      "text": "# Find results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nDiagnostic: The readable Scopes have no Topics yet. Memnive builds this knowledge later from Memories saved with `memory_write remember`.\n\nNo records on this page.\n\nComplete. No further content.\n",
+      "ms": 1.2699579999998605,
+      "isError": false
+    },
+    {
+      "args": {
+        "action": "find",
+        "kinds": ["entity"],
+        "observedPeriod": {
+          "from": "1970-01-01T00:00:00Z"
+        }
+      },
+      "text": "# Find results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nDiagnostic: The readable Scopes have no Entities yet. Memnive builds this knowledge later from Memories saved with `memory_write remember`.\n\nNo records on this page.\n\nComplete. No further content.\n",
+      "ms": 1.263832999999977,
+      "isError": false
+    }
+  ],
+  "workStatus": {
+    "items": [
+      {
+        "kind": "llm",
+        "stage": "plan",
+        "scopeId": "bbbeebca-9f17-4950-bd5b-4a37f2167faa",
+        "pending": {
+          "count": 0,
+          "more": false
+        },
+        "running": false,
+        "blocked": {
+          "code": "SCOPE_PERMISSION_REQUIRED",
+          "values": {}
+        },
+        "stateSince": "2026-12-26T18:07:38.294Z"
+      },
+      {
+        "kind": "llm",
+        "stage": "contents",
+        "scopeId": "bbbeebca-9f17-4950-bd5b-4a37f2167faa",
+        "pending": {
+          "count": 0,
+          "more": false
+        },
+        "running": false,
+        "blocked": {
+          "code": "SCOPE_PERMISSION_REQUIRED",
+          "values": {}
+        },
+        "stateSince": "2026-12-26T18:07:38.294Z"
+      },
+      {
+        "kind": "llm",
+        "stage": "entity",
+        "scopeId": "bbbeebca-9f17-4950-bd5b-4a37f2167faa",
+        "pending": {
+          "count": 0,
+          "more": false
+        },
+        "running": false,
+        "blocked": {
+          "code": "SCOPE_PERMISSION_REQUIRED",
+          "values": {}
+        },
+        "stateSince": "2026-12-26T18:07:38.294Z"
+      },
+      {
+        "kind": "vector",
+        "scopeId": "bbbeebca-9f17-4950-bd5b-4a37f2167faa",
+        "subject": "memory",
+        "pending": {
+          "count": 0,
+          "more": false
+        },
+        "running": false,
+        "blocked": {
+          "code": "SCOPE_PERMISSION_REQUIRED",
+          "values": {}
+        },
+        "stateSince": "2026-12-26T18:07:38.294Z"
+      },
+      {
+        "kind": "vector",
+        "scopeId": "bbbeebca-9f17-4950-bd5b-4a37f2167faa",
+        "subject": "claim",
+        "pending": {
+          "count": 0,
+          "more": false
+        },
+        "running": false,
+        "blocked": {
+          "code": "SCOPE_PERMISSION_REQUIRED",
+          "values": {}
+        },
+        "stateSince": "2026-12-26T18:07:38.294Z"
+      },
+      {
+        "kind": "vector",
+        "scopeId": "bbbeebca-9f17-4950-bd5b-4a37f2167faa",
+        "subject": "entityName",
+        "pending": {
+          "count": 0,
+          "more": false
+        },
+        "running": false,
+        "blocked": {
+          "code": "SCOPE_PERMISSION_REQUIRED",
+          "values": {}
+        },
+        "stateSince": "2026-12-26T18:07:38.294Z"
+      },
+      {
+        "kind": "vector",
+        "scopeId": "bbbeebca-9f17-4950-bd5b-4a37f2167faa",
+        "subject": "entityDescription",
+        "pending": {
+          "count": 0,
+          "more": false
+        },
+        "running": false,
+        "blocked": {
+          "code": "SCOPE_PERMISSION_REQUIRED",
+          "values": {}
+        },
+        "stateSince": "2026-12-26T18:07:38.294Z"
+      }
+    ]
+  },
+  "generationUsage": {
+    "items": []
+  },
+  "sessions": {
+    "items": [
+      {
+        "id": "01900000-0000-4000-8000-000000000100",
+        "firstAt": "2025-01-01T00:00:00.000Z",
+        "lastAt": "2025-01-01T00:01:00.000Z",
+        "memories": 2,
+        "extraction": {
+          "state": "pending"
+        },
+        "outdated": false,
+        "environment": {
+          "name": "fixture",
+          "os": "Linux"
+        }
+      },
+      {
+        "id": "01900000-0000-4000-8000-000000000101",
+        "firstAt": "2025-01-01T00:02:00.000Z",
+        "lastAt": "2025-01-01T00:04:00.000Z",
+        "memories": 3,
+        "extraction": {
+          "state": "pending"
+        },
+        "outdated": false,
+        "environment": {
+          "name": "fixture",
+          "os": "Linux"
+        }
+      },
+      {
+        "id": "01900000-0000-4000-8000-000000000102",
+        "firstAt": "2025-01-01T00:05:00.000Z",
+        "lastAt": "2025-01-01T00:07:00.000Z",
+        "memories": 3,
+        "extraction": {
+          "state": "pending"
+        },
+        "outdated": false,
+        "environment": {
+          "name": "fixture",
+          "os": "Linux"
+        }
+      },
+      {
+        "id": "01900000-0000-4000-8000-000000000103",
+        "firstAt": "2025-01-01T00:08:00.000Z",
+        "lastAt": "2025-01-01T00:09:00.000Z",
+        "memories": 2,
+        "extraction": {
+          "state": "pending"
+        },
+        "outdated": false,
+        "environment": {
+          "name": "fixture",
+          "os": "Linux"
+        }
+      },
+      {
+        "id": "01900000-0000-4000-8000-000000000104",
+        "firstAt": "2025-01-01T00:10:00.000Z",
+        "lastAt": "2025-01-01T00:10:00.000Z",
+        "memories": 1,
+        "extraction": {
+          "state": "pending"
+        },
+        "outdated": false,
+        "environment": {
+          "name": "fixture",
+          "os": "Linux"
+        }
+      },
+      {
+        "id": "01900000-0000-4000-8000-000000000105",
+        "firstAt": "2025-01-01T00:11:00.000Z",
+        "lastAt": "2025-01-01T00:12:00.000Z",
+        "memories": 2,
+        "extraction": {
+          "state": "pending"
+        },
+        "outdated": false,
+        "environment": {
+          "name": "fixture",
+          "os": "Linux"
+        }
+      },
+      {
+        "id": "01900000-0000-4000-8000-000000000107",
+        "firstAt": "2025-01-01T00:13:00.000Z",
+        "lastAt": "2025-01-01T00:14:00.000Z",
+        "memories": 2,
+        "extraction": {
+          "state": "pending"
+        },
+        "outdated": false,
+        "environment": {
+          "name": "fixture",
+          "os": "Linux"
+        }
+      },
+      {
+        "id": "01900000-0000-4000-8000-000000000108",
+        "firstAt": "2025-01-01T00:15:00.000Z",
+        "lastAt": "2025-01-01T00:16:00.000Z",
+        "memories": 2,
+        "extraction": {
+          "state": "pending"
+        },
+        "outdated": false,
+        "environment": {
+          "name": "fixture",
+          "os": "Linux"
+        }
+      },
+      {
+        "id": "01900000-0000-4000-8000-000000000109",
+        "firstAt": "2025-01-01T00:17:00.000Z",
+        "lastAt": "2025-01-01T00:19:00.000Z",
+        "memories": 3,
+        "extraction": {
+          "state": "pending"
+        },
+        "outdated": false,
+        "environment": {
+          "name": "fixture",
+          "os": "Linux"
+        }
+      },
+      {
+        "id": "01900000-0000-4000-8000-000000000110",
+        "firstAt": "2025-01-01T00:20:00.000Z",
+        "lastAt": "2025-01-01T00:21:00.000Z",
+        "memories": 2,
+        "extraction": {
+          "state": "pending"
+        },
+        "outdated": false,
+        "environment": {
+          "name": "fixture",
+          "os": "Linux"
+        }
+      },
+      {
+        "id": "01900000-0000-4000-8000-000000000111",
+        "firstAt": "2025-01-01T00:22:00.000Z",
+        "lastAt": "2025-01-01T00:23:00.000Z",
+        "memories": 2,
+        "extraction": {
+          "state": "pending"
+        },
+        "outdated": false,
+        "environment": {
+          "name": "fixture",
+          "os": "Linux"
+        }
+      },
+      {
+        "id": "01900000-0000-4000-8000-000000000112",
+        "firstAt": "2025-01-01T00:24:00.000Z",
+        "lastAt": "2025-01-01T00:25:00.000Z",
+        "memories": 2,
+        "extraction": {
+          "state": "pending"
+        },
+        "outdated": false,
+        "environment": {
+          "name": "fixture",
+          "os": "Linux"
+        }
+      },
+      {
+        "id": "01900000-0000-4000-8000-000000000113",
+        "firstAt": "2025-01-01T00:26:00.000Z",
+        "lastAt": "2025-01-01T00:27:00.000Z",
+        "memories": 2,
+        "extraction": {
+          "state": "pending"
+        },
+        "outdated": false,
+        "environment": {
+          "name": "fixture",
+          "os": "Linux"
+        }
+      },
+      {
+        "id": "01900000-0000-4000-8000-000000000114",
+        "firstAt": "2025-01-01T00:28:00.000Z",
+        "lastAt": "2025-01-01T00:29:00.000Z",
+        "memories": 2,
+        "extraction": {
+          "state": "pending"
+        },
+        "outdated": false,
+        "environment": {
+          "name": "fixture",
+          "os": "Linux"
+        }
+      },
+      {
+        "id": "01900000-0000-4000-8000-000000000115",
+        "firstAt": "2025-01-01T00:30:00.000Z",
+        "lastAt": "2025-01-01T00:30:00.000Z",
+        "memories": 1,
+        "extraction": {
+          "state": "pending"
+        },
+        "outdated": false,
+        "environment": {
+          "name": "fixture",
+          "os": "Linux"
+        }
+      },
+      {
+        "id": "01900000-0000-4000-8000-000000000116",
+        "firstAt": "2025-01-01T00:31:00.000Z",
+        "lastAt": "2025-01-01T00:33:00.000Z",
+        "memories": 3,
+        "extraction": {
+          "state": "pending"
+        },
+        "outdated": false,
+        "environment": {
+          "name": "fixture",
+          "os": "Linux"
+        }
+      },
+      {
+        "id": "01900000-0000-4000-8000-000000000117",
+        "firstAt": "2025-01-05T01:00:00.000Z",
+        "lastAt": "2025-01-05T01:00:00.000Z",
+        "memories": 1,
+        "extraction": {
+          "state": "pending"
+        },
+        "outdated": false,
+        "environment": {
+          "name": "fixture",
+          "os": "Linux"
+        }
+      }
+    ],
+    "rebuildBlocked": {
+      "code": "GENERATION_NOT_SELECTED",
+      "values": {}
+    }
+  }
+}

@@ -1,0 +1,3265 @@
+{
+  "samples": [
+    {
+      "id": "tea",
+      "route": "defaultSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "紅茶"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: b5f5cd430d1f1278\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_6e4beeb0515d452bbae13eb5ab829e67`\nSpeaker: `user`\nObserved: 00:00:00\n\n> 紅茶はいつも無糖で、ミルクも入れません。\n\n## 2. Memory\n\nRef: `m_82b6d0218e744fd2b7c458be7e053f49`\nSpeaker: `user`\nObserved: 00:01:00\n\n> 今朝の紅茶だけ蜂蜜を入れました。普段の好みは変わりません。\n\nComplete. No further content.\n",
+          "ms": 15.725374999999985,
+          "isError": false,
+          "argumentTokens": 10,
+          "responseTokens": 234
+        }
+      ],
+      "worker": ["memory.search"],
+      "ms": 15.725374999999985,
+      "argumentTokens": 10,
+      "responseTokens": 234,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "tea",
+      "route": "promptSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "紅茶の話の続き。いつもの飲み方と、あの朝だけ変えたことを教えて。"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: b5f5cd430d1f1278\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_6e4beeb0515d452bbae13eb5ab829e67`\nSpeaker: `user`\nObserved: 00:00:00\n\n> 紅茶はいつも無糖で、ミルクも入れません。\n\n## 2. Memory\n\nRef: `m_82b6d0218e744fd2b7c458be7e053f49`\nSpeaker: `user`\nObserved: 00:01:00\n\n> 今朝の紅茶だけ蜂蜜を入れました。普段の好みは変わりません。\n\nComplete. No further content.\n",
+          "ms": 3.606709000000137,
+          "isError": false,
+          "argumentTokens": 35,
+          "responseTokens": 234
+        }
+      ],
+      "worker": ["memory.search"],
+      "ms": 3.606709000000137,
+      "argumentTokens": 35,
+      "responseTokens": 234,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "tea",
+      "route": "timelineSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "紅茶",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: b5f5cd430d1f1278\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\nOldest events first. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_6e4beeb0515d452bbae13eb5ab829e67`\nLater user turn in results: `m_82b6d0218e744fd2b7c458be7e053f49`\nSpeaker: `user`\nObserved: 00:00:00\n\n> 紅茶はいつも無糖で、ミルクも入れません。\n\n## 2. Memory\n\nRef: `m_82b6d0218e744fd2b7c458be7e053f49`\nSpeaker: `user`\nObserved: 00:01:00\n\n> 今朝の紅茶だけ蜂蜜を入れました。普段の好みは変わりません。\n\nComplete. No further content.\n",
+          "ms": 3.6024170000000595,
+          "isError": false,
+          "argumentTokens": 14,
+          "responseTokens": 287
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 3.6024170000000595,
+      "argumentTokens": 14,
+      "responseTokens": 287,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "tea",
+      "route": "memorySearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "紅茶",
+            "kinds": ["memory"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: b5f5cd430d1f1278\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_6e4beeb0515d452bbae13eb5ab829e67`\nSpeaker: `user`\nObserved: 00:00:00\n\n> 紅茶はいつも無糖で、ミルクも入れません。\n\n## 2. Memory\n\nRef: `m_82b6d0218e744fd2b7c458be7e053f49`\nSpeaker: `user`\nObserved: 00:01:00\n\n> 今朝の紅茶だけ蜂蜜を入れました。普段の好みは変わりません。\n\nComplete. No further content.\n",
+          "ms": 2.385584000000108,
+          "isError": false,
+          "argumentTokens": 22,
+          "responseTokens": 234
+        }
+      ],
+      "worker": ["memory.search"],
+      "ms": 2.385584000000108,
+      "argumentTokens": 22,
+      "responseTokens": 234,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "tea",
+      "route": "recent",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "query": "紅茶"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 11.937666999999692,
+          "isError": false,
+          "argumentTokens": 10,
+          "responseTokens": 54
+        }
+      ],
+      "worker": ["memory.recent"],
+      "ms": 11.937666999999692,
+      "argumentTokens": 10,
+      "responseTokens": 54,
+      "evidenceReached": false,
+      "evidenceVerbatim": false,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "tea",
+      "route": "recentAll",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "conversations": 100,
+            "query": "紅茶"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: b5f5cd430d1f1278\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_6e4beeb0515d452bbae13eb5ab829e67`\nSpeaker: `user`\nObserved: 00:00:00\n\n> 紅茶はいつも無糖で、ミルクも入れません。\n\n## 2. Memory\n\nRef: `m_82b6d0218e744fd2b7c458be7e053f49`\nSpeaker: `user`\nObserved: 00:01:00\n\n> 今朝の紅茶だけ蜂蜜を入れました。普段の好みは変わりません。\n\nComplete. No further content.\n",
+          "ms": 3.322208000000046,
+          "isError": false,
+          "argumentTokens": 15,
+          "responseTokens": 236
+        }
+      ],
+      "worker": ["memory.recent"],
+      "ms": 3.322208000000046,
+      "argumentTokens": 15,
+      "responseTokens": 236,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "tea",
+      "route": "searchThenSources",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "紅茶"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: b5f5cd430d1f1278\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_6e4beeb0515d452bbae13eb5ab829e67`\nSpeaker: `user`\nObserved: 00:00:00\n\n> 紅茶はいつも無糖で、ミルクも入れません。\n\n## 2. Memory\n\nRef: `m_82b6d0218e744fd2b7c458be7e053f49`\nSpeaker: `user`\nObserved: 00:01:00\n\n> 今朝の紅茶だけ蜂蜜を入れました。普段の好みは変わりません。\n\nComplete. No further content.\n",
+          "ms": 2.760833000000275,
+          "isError": false,
+          "argumentTokens": 10,
+          "responseTokens": 234
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_6e4beeb0515d452bbae13eb5ab829e67"
+          },
+          "text": "# Conversation context\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\nConversation: b5f5cd430d1f1278\n## 1. Memory (anchor)\n\nRef: `m_6e4beeb0515d452bbae13eb5ab829e67`\nSpeaker: `user`\nObserved: 00:00:00\n\n> 紅茶はいつも無糖で、ミルクも入れません。\n\n## 2. Memory\n\nRef: `m_82b6d0218e744fd2b7c458be7e053f49`\nSpeaker: `user`\nObserved: 00:01:00\n\n> 今朝の紅茶だけ蜂蜜を入れました。普段の好みは変わりません。\n\nComplete. No further content.\n",
+          "ms": 1.1785829999998896,
+          "isError": false,
+          "argumentTokens": 28,
+          "responseTokens": 220
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 3.939416000000165,
+      "argumentTokens": 38,
+      "responseTokens": 454,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "hotel",
+      "route": "defaultSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "金沢"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 3\nSemantic search: disabled\n\nConversation: 55e7871ce6bd6b8d\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_2bbb80617e154c08b2c6b345534ccb72`\nSpeaker: `user`\nObserved: 00:02:00\n\n> 金沢の宿は水庭館が候補です。\n\n## 2. Memory\n\nRef: `m_a3fe767b36d241378fa7e003074901f9`\nSpeaker: `user`\nObserved: 00:04:00\n\n> 金沢は白波荘を二泊で予約しました。水庭館は候補のままです。\n\n## 3. Memory\n\nRef: `m_0a2cf421f2de44b7912fe3dc02c8c1ec`\nLater user turn in results: `m_a3fe767b36d241378fa7e003074901f9`\nSpeaker: `assistant`\nObserved: 00:03:00\n\n> 水庭館で予約しますか？\n\nComplete. No further content.\n",
+          "ms": 3.6881250000001273,
+          "isError": false,
+          "argumentTokens": 10,
+          "responseTokens": 308
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 3.6881250000001273,
+      "argumentTokens": 10,
+      "responseTokens": 308,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "hotel",
+      "route": "promptSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "金沢旅行の続き。私が予約したと言っていた宿と泊数を確認したい。候補のままの宿はどこだった？"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 12\nSemantic search: disabled\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_a3fe767b36d241378fa7e003074901f9`\nConversation: 55e7871ce6bd6b8d\nSpeaker: `user`\nObserved: 00:04:00\n\n> 金沢は白波荘を二泊で予約しました。水庭館は候補のままです。\n\n## 2. Memory\n\nRef: `m_2bbb80617e154c08b2c6b345534ccb72`\nConversation: 55e7871ce6bd6b8d\nSpeaker: `user`\nObserved: 00:02:00\n\n> 金沢の宿は水庭館が候補です。\n\n## 3. Memory\n\nRef: `m_9b3082cd35ff4bdc8f664313d1b3f891`\nConversation: 18c5c908213a6f0a\nSpeaker: `user`\nObserved: 00:31:00\n\n> 富山の宿は風待館を三泊で予約しました。\n\n## 4. Memory\n\nRef: `m_26af131e87844f8bbb7c45dbe21d71d7`\nConversation: 8cd9f894e3f4737a\nSpeaker: `user`\nObserved: 00:21:00\n\n> 月末エクスポートは形式を ndjson にして下書きは除外。行数上限は別案件です。\n\n## 5. Memory\n\nRef: `m_9262d8b80cc24c25b11a7a1bda9c4bd5`\nConversation: 6c3dddae146e6b5e\nSpeaker: `user`\nObserved: 00:12:00\n\n> 小樽の帰りは16時発とメールにあり、手帳と食い違っています。どちらが正しいか未確認です。\n\n## 6. Memory\n\nRef: `m_2f095547446347c3be70513d51265da2`\nConversation: 39ad7ba6182a06bb\nSpeaker: `user`\nObserved: 00:07:00\n\n> その結末は案のまま。まだ決めません。\n\n## 7. Memory\n\nRef: `m_0a2cf421f2de44b7912fe3dc02c8c1ec`\nConversation: 55e7871ce6bd6b8d\nSpeaker: `assistant`\nObserved: 00:03:00\n\n> 水庭館で予約しますか？\n\n## 8. Memory\n\nRef: `m_c967f563f3ec4058ba8affe1b06ef8ef`\nConversation: 39ad7ba6182a06bb\nSpeaker: `assistant`\nObserved: 00:06:00\n\n> 灯台が消える結末も候補にしませんか？\n\n## 9. Memory\n\nRef: `m_de409647f78a414697a407363ee2472d`\nConversation: 8cd9f894e3f4737a\nSpeaker: `assistant`\nObserved: 00:20:00\n\n> 月末エクスポートは XML のまま下書きも含めますか？\n\n## 10. Memory\n\nRef: `m_f9a67c51690744cebeb2edc7b7967e8a`\nConversation: f8351b40239a28a2\nSpeaker: `user`\nObserved: 00:09:00\n\n> 残響の実測は窓側が0.6秒、廊下側が0.9秒。原因は未確認です。\n\n## 11. Memory\n\nRef: `m_38607ad13d76444999912dd09fd073bc`\nConversation: 6c3dddae146e6b5e\nSpeaker: `user`\nObserved: 00:11:00\n\n> 小樽から帰る列車は14時発を予約したと手帳にあります。\n\n## 12. Memory\n\nRef: `m_b8148520b6b6471694b7fe8180795215`\nConversation: 18c5c908213a6f0a\nSpeaker: `user`\nObserved: 00:32:00\n\n> 別の小説『森』では三人称を採用。\n\nComplete. No further content.\n",
+          "ms": 9.978417000000263,
+          "isError": false,
+          "argumentTokens": 43,
+          "responseTokens": 1040
+        }
+      ],
+      "worker": ["memory.search"],
+      "ms": 9.978417000000263,
+      "argumentTokens": 43,
+      "responseTokens": 1040,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 9,
+      "foreignMentions": 1,
+      "falsePositives": 0
+    },
+    {
+      "id": "hotel",
+      "route": "timelineSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "金沢",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 3\nSemantic search: disabled\n\nConversation: 55e7871ce6bd6b8d\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\nOldest events first. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_2bbb80617e154c08b2c6b345534ccb72`\nLater user turn in results: `m_a3fe767b36d241378fa7e003074901f9`\nSpeaker: `user`\nObserved: 00:02:00\n\n> 金沢の宿は水庭館が候補です。\n\n## 2. Memory\n\nRef: `m_0a2cf421f2de44b7912fe3dc02c8c1ec`\nSpeaker: `assistant`\nObserved: 00:03:00\n\n> 水庭館で予約しますか？\n\n## 3. Memory\n\nRef: `m_a3fe767b36d241378fa7e003074901f9`\nSpeaker: `user`\nObserved: 00:04:00\n\n> 金沢は白波荘を二泊で予約しました。水庭館は候補のままです。\n\nComplete. No further content.\n",
+          "ms": 3.805499999999938,
+          "isError": false,
+          "argumentTokens": 14,
+          "responseTokens": 331
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 3.805499999999938,
+      "argumentTokens": 14,
+      "responseTokens": 331,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "hotel",
+      "route": "memorySearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "金沢",
+            "kinds": ["memory"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 3\nSemantic search: disabled\n\nConversation: 55e7871ce6bd6b8d\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_2bbb80617e154c08b2c6b345534ccb72`\nSpeaker: `user`\nObserved: 00:02:00\n\n> 金沢の宿は水庭館が候補です。\n\n## 2. Memory\n\nRef: `m_a3fe767b36d241378fa7e003074901f9`\nSpeaker: `user`\nObserved: 00:04:00\n\n> 金沢は白波荘を二泊で予約しました。水庭館は候補のままです。\n\n## 3. Memory\n\nRef: `m_0a2cf421f2de44b7912fe3dc02c8c1ec`\nLater user turn in results: `m_a3fe767b36d241378fa7e003074901f9`\nSpeaker: `assistant`\nObserved: 00:03:00\n\n> 水庭館で予約しますか？\n\nComplete. No further content.\n",
+          "ms": 3.275916999999936,
+          "isError": false,
+          "argumentTokens": 22,
+          "responseTokens": 308
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 3.275916999999936,
+      "argumentTokens": 22,
+      "responseTokens": 308,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "hotel",
+      "route": "recent",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "query": "金沢"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 1.5373340000001008,
+          "isError": false,
+          "argumentTokens": 10,
+          "responseTokens": 54
+        }
+      ],
+      "worker": ["memory.recent"],
+      "ms": 1.5373340000001008,
+      "argumentTokens": 10,
+      "responseTokens": 54,
+      "evidenceReached": false,
+      "evidenceVerbatim": false,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "hotel",
+      "route": "recentAll",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "conversations": 100,
+            "query": "金沢"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 3\nSemantic search: disabled\n\nConversation: 55e7871ce6bd6b8d\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_2bbb80617e154c08b2c6b345534ccb72`\nSpeaker: `user`\nObserved: 00:02:00\n\n> 金沢の宿は水庭館が候補です。\n\n## 2. Memory\n\nRef: `m_a3fe767b36d241378fa7e003074901f9`\nSpeaker: `user`\nObserved: 00:04:00\n\n> 金沢は白波荘を二泊で予約しました。水庭館は候補のままです。\n\n## 3. Memory\n\nRef: `m_0a2cf421f2de44b7912fe3dc02c8c1ec`\nLater user turn in results: `m_a3fe767b36d241378fa7e003074901f9`\nSpeaker: `assistant`\nObserved: 00:03:00\n\n> 水庭館で予約しますか？\n\nComplete. No further content.\n",
+          "ms": 3.843667000000096,
+          "isError": false,
+          "argumentTokens": 15,
+          "responseTokens": 310
+        }
+      ],
+      "worker": ["memory.recent", "memory.context"],
+      "ms": 3.843667000000096,
+      "argumentTokens": 15,
+      "responseTokens": 310,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "hotel",
+      "route": "searchThenSources",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "金沢"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 3\nSemantic search: disabled\n\nConversation: 55e7871ce6bd6b8d\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_2bbb80617e154c08b2c6b345534ccb72`\nSpeaker: `user`\nObserved: 00:02:00\n\n> 金沢の宿は水庭館が候補です。\n\n## 2. Memory\n\nRef: `m_a3fe767b36d241378fa7e003074901f9`\nSpeaker: `user`\nObserved: 00:04:00\n\n> 金沢は白波荘を二泊で予約しました。水庭館は候補のままです。\n\n## 3. Memory\n\nRef: `m_0a2cf421f2de44b7912fe3dc02c8c1ec`\nLater user turn in results: `m_a3fe767b36d241378fa7e003074901f9`\nSpeaker: `assistant`\nObserved: 00:03:00\n\n> 水庭館で予約しますか？\n\nComplete. No further content.\n",
+          "ms": 3.6073750000000473,
+          "isError": false,
+          "argumentTokens": 10,
+          "responseTokens": 308
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_2bbb80617e154c08b2c6b345534ccb72"
+          },
+          "text": "# Conversation context\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\nConversation: 55e7871ce6bd6b8d\n## 1. Memory (anchor)\n\nRef: `m_2bbb80617e154c08b2c6b345534ccb72`\nSpeaker: `user`\nObserved: 00:02:00\n\n> 金沢の宿は水庭館が候補です。\n\n## 2. Memory\n\nRef: `m_0a2cf421f2de44b7912fe3dc02c8c1ec`\nSpeaker: `assistant`\nObserved: 00:03:00\n\n> 水庭館で予約しますか？\n\n## 3. Memory\n\nRef: `m_a3fe767b36d241378fa7e003074901f9`\nSpeaker: `user`\nObserved: 00:04:00\n\n> 金沢は白波荘を二泊で予約しました。水庭館は候補のままです。\n\nComplete. No further content.\n",
+          "ms": 1.0368749999997817,
+          "isError": false,
+          "argumentTokens": 27,
+          "responseTokens": 268
+        }
+      ],
+      "worker": ["memory.search", "memory.context", "memory.context"],
+      "ms": 4.644249999999829,
+      "argumentTokens": 37,
+      "responseTokens": 576,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "draft",
+      "route": "defaultSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "灯台"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 3\nSemantic search: disabled\n\nConversation: 39ad7ba6182a06bb\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_c967f563f3ec4058ba8affe1b06ef8ef`\nLater user turn in results: `m_2f095547446347c3be70513d51265da2`\nSpeaker: `assistant`\nObserved: 00:06:00\n\n> 灯台が消える結末も候補にしませんか？\n\n## 2. Memory\n\nRef: `m_7e3b473db74c4ca28bdbc2b08058cd4d`\nSpeaker: `user`\nObserved: 00:05:00\n\n> 小説『灯台』は一人称で書くと決めました。\n\n## 3. Memory\n\nRef: `m_2f095547446347c3be70513d51265da2`\nSpeaker: `user`\nObserved: 00:07:00\n\n> その結末は案のまま。まだ決めません。\n\nComplete. No further content.\n",
+          "ms": 3.862167000000227,
+          "isError": false,
+          "argumentTokens": 10,
+          "responseTokens": 308
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 3.862167000000227,
+      "argumentTokens": 10,
+      "responseTokens": 308,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "draft",
+      "route": "promptSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "別のエージェントと相談した『灯台』の続きを書きたい。視点と結末はどこまで決めていた？"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 13\nSemantic search: disabled\n\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_7e3b473db74c4ca28bdbc2b08058cd4d`\nConversation: 39ad7ba6182a06bb\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:05:00.000Z\n\n> 小説『灯台』は一人称で書くと決めました。\n\n## 2. Memory\n\nRef: `m_c967f563f3ec4058ba8affe1b06ef8ef`\nConversation: 39ad7ba6182a06bb\nLater user turn in results: `m_2f095547446347c3be70513d51265da2`\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `assistant`\nObserved: 2025-01-01T00:06:00.000Z\n\n> 灯台が消える結末も候補にしませんか？\n\n## 3. Memory\n\nRef: `m_2f095547446347c3be70513d51265da2`\nConversation: 39ad7ba6182a06bb\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:07:00.000Z\n\n> その結末は案のまま。まだ決めません。\n\n## 4. Memory\n\nRef: `m_942e9222d9854185b220ebd09a3ff83b`\nConversation: 5907d43110e8ed99\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:29:00.000Z\n\n> 担当別レポートは②だけ却下。open のみを対象にして、①と③は採用してください。\n\n## 5. Memory\n\nRef: `m_e7787add8504407ca66790f075561527`\nConversation: c98eb1f598d294de\nSaved: 2026-12-26T18:07:39.631Z\nSpeaker: `user`\nObserved: 2025-01-05T01:00:00.000Z\n\n> 朗読会は会場が火曜休館なので、火曜案を取り下げて木曜に決めました。\n\n## 6. Memory\n\nRef: `m_39fd743c22ab45029c9ff3596419a527`\nConversation: b3b84cf06cdef366\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:13:00.000Z\n\n> 索引の調整では indexing を有効にして、chunkSize は 384、retries は 4 に決めます。\n\n## 7. Memory\n\nRef: `m_b8148520b6b6471694b7fe8180795215`\nConversation: 18c5c908213a6f0a\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:32:00.000Z\n\n> 別の小説『森』では三人称を採用。\n\n## 8. Memory\n\nRef: `m_67fec9c27df5480594b424b5b3a9278e`\nConversation: 4cdc677c123341af\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `assistant`\nObserved: 2025-01-01T00:15:00.000Z\n\n> レポート機能の提案です。1. CSV 出力（csv）、2. 日別集計（dailyTotals）、3. ラベル表示（labels）の3つを有効にしましょう。日別集計は運用状況を追うために便利です。\n\n## 9. Memory\n\nRef: `m_0519831dcfa548be9e75a3f590f25748`\nConversation: 5907d43110e8ed99\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `assistant`\nObserved: 2025-01-01T00:28:00.000Z\n\n> 担当別レポートは①名前順、②closed も合算、③未割り当てを除く、の3案です。\n\n## 10. Memory\n\nRef: `m_26af131e87844f8bbb7c45dbe21d71d7`\nConversation: 8cd9f894e3f4737a\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:21:00.000Z\n\n> 月末エクスポートは形式を ndjson にして下書きは除外。行数上限は別案件です。\n\n## 11. Memory\n\nRef: `m_c25b2424921a4e53a9ee517fbc48a77f`\nConversation: b3b84cf06cdef366\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `assistant`\nObserved: 2025-01-01T00:14:00.000Z\n\n> 索引を有効にしました。残る二つはまだ変更していません。\n\n## 12. Memory\n\nRef: `m_8a48bdb2218c4f77ab9a8a51650944ed`\nConversation: 4cdc677c123341af\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:16:00.000Z\n\n> レポートは 2 番を除外して、残りを採用します。\n\n## 13. Memory\n\nRef: `m_0cf31a57832f4d8982289323354ce7e1`\nConversation: 18c5c908213a6f0a\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:33:00.000Z\n\n> 読書会は日曜で確定しました。\n\nComplete. No further content.\n",
+          "ms": 11.603250000000116,
+          "isError": false,
+          "argumentTokens": 41,
+          "responseTokens": 1535
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 11.603250000000116,
+      "argumentTokens": 41,
+      "responseTokens": 1535,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 10,
+      "foreignMentions": 1,
+      "falsePositives": 0
+    },
+    {
+      "id": "draft",
+      "route": "timelineSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "灯台",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 3\nSemantic search: disabled\n\nConversation: 39ad7ba6182a06bb\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\nOldest events first. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_7e3b473db74c4ca28bdbc2b08058cd4d`\nLater user turn in results: `m_2f095547446347c3be70513d51265da2`\nSpeaker: `user`\nObserved: 00:05:00\n\n> 小説『灯台』は一人称で書くと決めました。\n\n## 2. Memory\n\nRef: `m_c967f563f3ec4058ba8affe1b06ef8ef`\nSpeaker: `assistant`\nObserved: 00:06:00\n\n> 灯台が消える結末も候補にしませんか？\n\n## 3. Memory\n\nRef: `m_2f095547446347c3be70513d51265da2`\nSpeaker: `user`\nObserved: 00:07:00\n\n> その結末は案のまま。まだ決めません。\n\nComplete. No further content.\n",
+          "ms": 4.069625000000087,
+          "isError": false,
+          "argumentTokens": 14,
+          "responseTokens": 331
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 4.069625000000087,
+      "argumentTokens": 14,
+      "responseTokens": 331,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "draft",
+      "route": "memorySearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "灯台",
+            "kinds": ["memory"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 3\nSemantic search: disabled\n\nConversation: 39ad7ba6182a06bb\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_c967f563f3ec4058ba8affe1b06ef8ef`\nLater user turn in results: `m_2f095547446347c3be70513d51265da2`\nSpeaker: `assistant`\nObserved: 00:06:00\n\n> 灯台が消える結末も候補にしませんか？\n\n## 2. Memory\n\nRef: `m_7e3b473db74c4ca28bdbc2b08058cd4d`\nSpeaker: `user`\nObserved: 00:05:00\n\n> 小説『灯台』は一人称で書くと決めました。\n\n## 3. Memory\n\nRef: `m_2f095547446347c3be70513d51265da2`\nSpeaker: `user`\nObserved: 00:07:00\n\n> その結末は案のまま。まだ決めません。\n\nComplete. No further content.\n",
+          "ms": 3.055333999999675,
+          "isError": false,
+          "argumentTokens": 22,
+          "responseTokens": 308
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 3.055333999999675,
+      "argumentTokens": 22,
+      "responseTokens": 308,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "draft",
+      "route": "recent",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "query": "灯台"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 1.3802080000000387,
+          "isError": false,
+          "argumentTokens": 10,
+          "responseTokens": 54
+        }
+      ],
+      "worker": ["memory.recent"],
+      "ms": 1.3802080000000387,
+      "argumentTokens": 10,
+      "responseTokens": 54,
+      "evidenceReached": false,
+      "evidenceVerbatim": false,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "draft",
+      "route": "recentAll",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "conversations": 100,
+            "query": "灯台"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 3\nSemantic search: disabled\n\nConversation: 39ad7ba6182a06bb\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_c967f563f3ec4058ba8affe1b06ef8ef`\nLater user turn in results: `m_2f095547446347c3be70513d51265da2`\nSpeaker: `assistant`\nObserved: 00:06:00\n\n> 灯台が消える結末も候補にしませんか？\n\n## 2. Memory\n\nRef: `m_7e3b473db74c4ca28bdbc2b08058cd4d`\nSpeaker: `user`\nObserved: 00:05:00\n\n> 小説『灯台』は一人称で書くと決めました。\n\n## 3. Memory\n\nRef: `m_2f095547446347c3be70513d51265da2`\nSpeaker: `user`\nObserved: 00:07:00\n\n> その結末は案のまま。まだ決めません。\n\nComplete. No further content.\n",
+          "ms": 3.796624999999949,
+          "isError": false,
+          "argumentTokens": 15,
+          "responseTokens": 310
+        }
+      ],
+      "worker": ["memory.recent", "memory.context"],
+      "ms": 3.796624999999949,
+      "argumentTokens": 15,
+      "responseTokens": 310,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "draft",
+      "route": "searchThenSources",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "灯台"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 3\nSemantic search: disabled\n\nConversation: 39ad7ba6182a06bb\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_c967f563f3ec4058ba8affe1b06ef8ef`\nLater user turn in results: `m_2f095547446347c3be70513d51265da2`\nSpeaker: `assistant`\nObserved: 00:06:00\n\n> 灯台が消える結末も候補にしませんか？\n\n## 2. Memory\n\nRef: `m_7e3b473db74c4ca28bdbc2b08058cd4d`\nSpeaker: `user`\nObserved: 00:05:00\n\n> 小説『灯台』は一人称で書くと決めました。\n\n## 3. Memory\n\nRef: `m_2f095547446347c3be70513d51265da2`\nSpeaker: `user`\nObserved: 00:07:00\n\n> その結末は案のまま。まだ決めません。\n\nComplete. No further content.\n",
+          "ms": 3.619666999999936,
+          "isError": false,
+          "argumentTokens": 10,
+          "responseTokens": 308
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_c967f563f3ec4058ba8affe1b06ef8ef"
+          },
+          "text": "# Conversation context\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\nConversation: 39ad7ba6182a06bb\n## 1. Memory\n\nRef: `m_7e3b473db74c4ca28bdbc2b08058cd4d`\nSpeaker: `user`\nObserved: 00:05:00\n\n> 小説『灯台』は一人称で書くと決めました。\n\n## 2. Memory (anchor)\n\nRef: `m_c967f563f3ec4058ba8affe1b06ef8ef`\nSpeaker: `assistant`\nObserved: 00:06:00\n\n> 灯台が消える結末も候補にしませんか？\n\n## 3. Memory\n\nRef: `m_2f095547446347c3be70513d51265da2`\nSpeaker: `user`\nObserved: 00:07:00\n\n> その結末は案のまま。まだ決めません。\n\nComplete. No further content.\n",
+          "ms": 1.0213330000001406,
+          "isError": false,
+          "argumentTokens": 27,
+          "responseTokens": 268
+        }
+      ],
+      "worker": ["memory.search", "memory.context", "memory.context"],
+      "ms": 4.641000000000076,
+      "argumentTokens": 37,
+      "responseTokens": 576,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "study",
+      "route": "defaultSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "残響"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: f8351b40239a28a2\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_1ba8ff5812a54617b6dfd524dc161b55`\nSpeaker: `user`\nObserved: 00:08:00\n\n> 残響時間は窓側が長いと予想しました。\n\n## 2. Memory\n\nRef: `m_f9a67c51690744cebeb2edc7b7967e8a`\nSpeaker: `user`\nObserved: 00:09:00\n\n> 残響の実測は窓側が0.6秒、廊下側が0.9秒。原因は未確認です。\n\nComplete. No further content.\n",
+          "ms": 2.436999999999898,
+          "isError": false,
+          "argumentTokens": 10,
+          "responseTokens": 240
+        }
+      ],
+      "worker": ["memory.search"],
+      "ms": 2.436999999999898,
+      "argumentTokens": 10,
+      "responseTokens": 240,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "study",
+      "route": "promptSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "残響の調査を再開したい。予想と実測はどう違った？　原因まで分かっていた？"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: f8351b40239a28a2\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_f9a67c51690744cebeb2edc7b7967e8a`\nSpeaker: `user`\nObserved: 00:09:00\n\n> 残響の実測は窓側が0.6秒、廊下側が0.9秒。原因は未確認です。\n\n## 2. Memory\n\nRef: `m_1ba8ff5812a54617b6dfd524dc161b55`\nSpeaker: `user`\nObserved: 00:08:00\n\n> 残響時間は窓側が長いと予想しました。\n\nComplete. No further content.\n",
+          "ms": 2.5277500000001965,
+          "isError": false,
+          "argumentTokens": 37,
+          "responseTokens": 240
+        }
+      ],
+      "worker": ["memory.search"],
+      "ms": 2.5277500000001965,
+      "argumentTokens": 37,
+      "responseTokens": 240,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "study",
+      "route": "timelineSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "残響",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: f8351b40239a28a2\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\nOldest events first. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_1ba8ff5812a54617b6dfd524dc161b55`\nLater user turn in results: `m_f9a67c51690744cebeb2edc7b7967e8a`\nSpeaker: `user`\nObserved: 00:08:00\n\n> 残響時間は窓側が長いと予想しました。\n\n## 2. Memory\n\nRef: `m_f9a67c51690744cebeb2edc7b7967e8a`\nSpeaker: `user`\nObserved: 00:09:00\n\n> 残響の実測は窓側が0.6秒、廊下側が0.9秒。原因は未確認です。\n\nComplete. No further content.\n",
+          "ms": 3.1202909999997246,
+          "isError": false,
+          "argumentTokens": 14,
+          "responseTokens": 292
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 3.1202909999997246,
+      "argumentTokens": 14,
+      "responseTokens": 292,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "study",
+      "route": "memorySearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "残響",
+            "kinds": ["memory"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: f8351b40239a28a2\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_1ba8ff5812a54617b6dfd524dc161b55`\nSpeaker: `user`\nObserved: 00:08:00\n\n> 残響時間は窓側が長いと予想しました。\n\n## 2. Memory\n\nRef: `m_f9a67c51690744cebeb2edc7b7967e8a`\nSpeaker: `user`\nObserved: 00:09:00\n\n> 残響の実測は窓側が0.6秒、廊下側が0.9秒。原因は未確認です。\n\nComplete. No further content.\n",
+          "ms": 2.040292000000136,
+          "isError": false,
+          "argumentTokens": 22,
+          "responseTokens": 240
+        }
+      ],
+      "worker": ["memory.search"],
+      "ms": 2.040292000000136,
+      "argumentTokens": 22,
+      "responseTokens": 240,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "study",
+      "route": "recent",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "query": "残響"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 1.31899999999996,
+          "isError": false,
+          "argumentTokens": 10,
+          "responseTokens": 54
+        }
+      ],
+      "worker": ["memory.recent"],
+      "ms": 1.31899999999996,
+      "argumentTokens": 10,
+      "responseTokens": 54,
+      "evidenceReached": false,
+      "evidenceVerbatim": false,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "study",
+      "route": "recentAll",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "conversations": 100,
+            "query": "残響"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: f8351b40239a28a2\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_1ba8ff5812a54617b6dfd524dc161b55`\nSpeaker: `user`\nObserved: 00:08:00\n\n> 残響時間は窓側が長いと予想しました。\n\n## 2. Memory\n\nRef: `m_f9a67c51690744cebeb2edc7b7967e8a`\nSpeaker: `user`\nObserved: 00:09:00\n\n> 残響の実測は窓側が0.6秒、廊下側が0.9秒。原因は未確認です。\n\nComplete. No further content.\n",
+          "ms": 2.6695409999997537,
+          "isError": false,
+          "argumentTokens": 15,
+          "responseTokens": 242
+        }
+      ],
+      "worker": ["memory.recent"],
+      "ms": 2.6695409999997537,
+      "argumentTokens": 15,
+      "responseTokens": 242,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "study",
+      "route": "searchThenSources",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "残響"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: f8351b40239a28a2\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_1ba8ff5812a54617b6dfd524dc161b55`\nSpeaker: `user`\nObserved: 00:08:00\n\n> 残響時間は窓側が長いと予想しました。\n\n## 2. Memory\n\nRef: `m_f9a67c51690744cebeb2edc7b7967e8a`\nSpeaker: `user`\nObserved: 00:09:00\n\n> 残響の実測は窓側が0.6秒、廊下側が0.9秒。原因は未確認です。\n\nComplete. No further content.\n",
+          "ms": 2.3838329999998678,
+          "isError": false,
+          "argumentTokens": 10,
+          "responseTokens": 240
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_1ba8ff5812a54617b6dfd524dc161b55"
+          },
+          "text": "# Conversation context\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\nConversation: f8351b40239a28a2\n## 1. Memory (anchor)\n\nRef: `m_1ba8ff5812a54617b6dfd524dc161b55`\nSpeaker: `user`\nObserved: 00:08:00\n\n> 残響時間は窓側が長いと予想しました。\n\n## 2. Memory\n\nRef: `m_f9a67c51690744cebeb2edc7b7967e8a`\nSpeaker: `user`\nObserved: 00:09:00\n\n> 残響の実測は窓側が0.6秒、廊下側が0.9秒。原因は未確認です。\n\nComplete. No further content.\n",
+          "ms": 1.075249999999869,
+          "isError": false,
+          "argumentTokens": 28,
+          "responseTokens": 226
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 3.459082999999737,
+      "argumentTokens": 38,
+      "responseTokens": 466,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "change",
+      "route": "defaultSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "朗読会"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 3\nSemantic search: disabled\n\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_658ddccd188d4a349e29ec24427ea7b3`\nConversation: 933c640bf9f1d43c\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:10:00.000Z\n\n> 朗読会の最初の案は火曜です。\n\n## 2. Memory\n\nRef: `m_e7787add8504407ca66790f075561527`\nConversation: c98eb1f598d294de\nSaved: 2026-12-26T18:07:39.631Z\nSpeaker: `user`\nObserved: 2025-01-05T01:00:00.000Z\n\n> 朗読会は会場が火曜休館なので、火曜案を取り下げて木曜に決めました。\n\n## 3. Memory\n\nRef: `m_0cf31a57832f4d8982289323354ce7e1`\nConversation: 18c5c908213a6f0a\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:33:00.000Z\n\n> 読書会は日曜で確定しました。\n\nComplete. No further content.\n",
+          "ms": 3.014582999999675,
+          "isError": false,
+          "argumentTokens": 11,
+          "responseTokens": 367
+        }
+      ],
+      "worker": ["memory.search"],
+      "ms": 3.014582999999675,
+      "argumentTokens": 11,
+      "responseTokens": 367,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 1,
+      "foreignMentions": 1,
+      "falsePositives": 0
+    },
+    {
+      "id": "change",
+      "route": "promptSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "朗読会の曜日を決めた話の続き。最初の案と、最終的に決めた曜日、その理由は？"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 10\nSemantic search: disabled\n\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_658ddccd188d4a349e29ec24427ea7b3`\nConversation: 933c640bf9f1d43c\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:10:00.000Z\n\n> 朗読会の最初の案は火曜です。\n\n## 2. Memory\n\nRef: `m_e7787add8504407ca66790f075561527`\nConversation: c98eb1f598d294de\nSaved: 2026-12-26T18:07:39.631Z\nSpeaker: `user`\nObserved: 2025-01-05T01:00:00.000Z\n\n> 朗読会は会場が火曜休館なので、火曜案を取り下げて木曜に決めました。\n\n## 3. Memory\n\nRef: `m_2f095547446347c3be70513d51265da2`\nConversation: 39ad7ba6182a06bb\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:07:00.000Z\n\n> その結末は案のまま。まだ決めません。\n\n## 4. Memory\n\nRef: `m_0cf31a57832f4d8982289323354ce7e1`\nConversation: 18c5c908213a6f0a\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:33:00.000Z\n\n> 読書会は日曜で確定しました。\n\n## 5. Memory\n\nRef: `m_7e3b473db74c4ca28bdbc2b08058cd4d`\nConversation: 39ad7ba6182a06bb\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:05:00.000Z\n\n> 小説『灯台』は一人称で書くと決めました。\n\n## 6. Memory\n\nRef: `m_39fd743c22ab45029c9ff3596419a527`\nConversation: b3b84cf06cdef366\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:13:00.000Z\n\n> 索引の調整では indexing を有効にして、chunkSize は 384、retries は 4 に決めます。\n\n## 7. Memory\n\nRef: `m_0519831dcfa548be9e75a3f590f25748`\nConversation: 5907d43110e8ed99\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `assistant`\nObserved: 2025-01-01T00:28:00.000Z\n\n> 担当別レポートは①名前順、②closed も合算、③未割り当てを除く、の3案です。\n\n## 8. Memory\n\nRef: `m_942e9222d9854185b220ebd09a3ff83b`\nConversation: 5907d43110e8ed99\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:29:00.000Z\n\n> 担当別レポートは②だけ却下。open のみを対象にして、①と③は採用してください。\n\n## 9. Memory\n\nRef: `m_c25b2424921a4e53a9ee517fbc48a77f`\nConversation: b3b84cf06cdef366\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `assistant`\nObserved: 2025-01-01T00:14:00.000Z\n\n> 索引を有効にしました。残る二つはまだ変更していません。\n\n## 10. Memory\n\nRef: `m_c967f563f3ec4058ba8affe1b06ef8ef`\nConversation: 39ad7ba6182a06bb\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `assistant`\nObserved: 2025-01-01T00:06:00.000Z\n\n> 灯台が消える結末も候補にしませんか？\n\nComplete. No further content.\n",
+          "ms": 7.176666999999725,
+          "isError": false,
+          "argumentTokens": 40,
+          "responseTokens": 1133
+        }
+      ],
+      "worker": ["memory.search"],
+      "ms": 7.176666999999725,
+      "argumentTokens": 40,
+      "responseTokens": 1133,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 8,
+      "foreignMentions": 1,
+      "falsePositives": 0
+    },
+    {
+      "id": "change",
+      "route": "timelineSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "朗読会",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 3\nSemantic search: disabled\n\nEnvironment: `fixture` (`Linux`)\n\nOldest events first. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_658ddccd188d4a349e29ec24427ea7b3`\nConversation: 933c640bf9f1d43c\nNo later turn in this conversation at this snapshot.\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:10:00.000Z\n\n> 朗読会の最初の案は火曜です。\n\n## 2. Memory\n\nRef: `m_0cf31a57832f4d8982289323354ce7e1`\nConversation: 18c5c908213a6f0a\nNo later turn in this conversation at this snapshot.\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:33:00.000Z\n\n> 読書会は日曜で確定しました。\n\n## 3. Memory\n\nRef: `m_e7787add8504407ca66790f075561527`\nConversation: c98eb1f598d294de\nNo later turn in this conversation at this snapshot.\nSaved: 2026-12-26T18:07:39.631Z\nSpeaker: `user`\nObserved: 2025-01-05T01:00:00.000Z\n\n> 朗読会は会場が火曜休館なので、火曜案を取り下げて木曜に決めました。\n\nComplete. No further content.\n",
+          "ms": 4.444625000000087,
+          "isError": false,
+          "argumentTokens": 15,
+          "responseTokens": 420
+        }
+      ],
+      "worker": [
+        "memory.search",
+        "memory.context",
+        "memory.context",
+        "memory.context"
+      ],
+      "ms": 4.444625000000087,
+      "argumentTokens": 15,
+      "responseTokens": 420,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 1,
+      "foreignMentions": 1,
+      "falsePositives": 0
+    },
+    {
+      "id": "change",
+      "route": "memorySearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "朗読会",
+            "kinds": ["memory"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 3\nSemantic search: disabled\n\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_658ddccd188d4a349e29ec24427ea7b3`\nConversation: 933c640bf9f1d43c\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:10:00.000Z\n\n> 朗読会の最初の案は火曜です。\n\n## 2. Memory\n\nRef: `m_e7787add8504407ca66790f075561527`\nConversation: c98eb1f598d294de\nSaved: 2026-12-26T18:07:39.631Z\nSpeaker: `user`\nObserved: 2025-01-05T01:00:00.000Z\n\n> 朗読会は会場が火曜休館なので、火曜案を取り下げて木曜に決めました。\n\n## 3. Memory\n\nRef: `m_0cf31a57832f4d8982289323354ce7e1`\nConversation: 18c5c908213a6f0a\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:33:00.000Z\n\n> 読書会は日曜で確定しました。\n\nComplete. No further content.\n",
+          "ms": 2.707209000000148,
+          "isError": false,
+          "argumentTokens": 23,
+          "responseTokens": 367
+        }
+      ],
+      "worker": ["memory.search"],
+      "ms": 2.707209000000148,
+      "argumentTokens": 23,
+      "responseTokens": 367,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 1,
+      "foreignMentions": 1,
+      "falsePositives": 0
+    },
+    {
+      "id": "change",
+      "route": "recent",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "query": "朗読会"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_e7787add8504407ca66790f075561527`\nConversation: c98eb1f598d294de\nSaved: 2026-12-26T18:07:39.631Z\nSpeaker: `user`\nObserved: 2025-01-05T01:00:00.000Z\n\n> 朗読会は会場が火曜休館なので、火曜案を取り下げて木曜に決めました。\n\n## 2. Memory\n\nRef: `m_0cf31a57832f4d8982289323354ce7e1`\nConversation: 18c5c908213a6f0a\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:33:00.000Z\n\n> 読書会は日曜で確定しました。\n\nComplete. No further content.\n",
+          "ms": 2.7863750000001346,
+          "isError": false,
+          "argumentTokens": 11,
+          "responseTokens": 268
+        }
+      ],
+      "worker": ["memory.recent"],
+      "ms": 2.7863750000001346,
+      "argumentTokens": 11,
+      "responseTokens": 268,
+      "evidenceReached": false,
+      "evidenceVerbatim": false,
+      "unrelatedUtterances": 1,
+      "foreignMentions": 1,
+      "falsePositives": 0
+    },
+    {
+      "id": "change",
+      "route": "recentAll",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "conversations": 100,
+            "query": "朗読会"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 3\nSemantic search: disabled\n\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_658ddccd188d4a349e29ec24427ea7b3`\nConversation: 933c640bf9f1d43c\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:10:00.000Z\n\n> 朗読会の最初の案は火曜です。\n\n## 2. Memory\n\nRef: `m_e7787add8504407ca66790f075561527`\nConversation: c98eb1f598d294de\nSaved: 2026-12-26T18:07:39.631Z\nSpeaker: `user`\nObserved: 2025-01-05T01:00:00.000Z\n\n> 朗読会は会場が火曜休館なので、火曜案を取り下げて木曜に決めました。\n\n## 3. Memory\n\nRef: `m_0cf31a57832f4d8982289323354ce7e1`\nConversation: 18c5c908213a6f0a\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:33:00.000Z\n\n> 読書会は日曜で確定しました。\n\nComplete. No further content.\n",
+          "ms": 3.0422920000000886,
+          "isError": false,
+          "argumentTokens": 16,
+          "responseTokens": 369
+        }
+      ],
+      "worker": ["memory.recent"],
+      "ms": 3.0422920000000886,
+      "argumentTokens": 16,
+      "responseTokens": 369,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 1,
+      "foreignMentions": 1,
+      "falsePositives": 0
+    },
+    {
+      "id": "change",
+      "route": "searchThenSources",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "朗読会"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 3\nSemantic search: disabled\n\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_658ddccd188d4a349e29ec24427ea7b3`\nConversation: 933c640bf9f1d43c\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:10:00.000Z\n\n> 朗読会の最初の案は火曜です。\n\n## 2. Memory\n\nRef: `m_e7787add8504407ca66790f075561527`\nConversation: c98eb1f598d294de\nSaved: 2026-12-26T18:07:39.631Z\nSpeaker: `user`\nObserved: 2025-01-05T01:00:00.000Z\n\n> 朗読会は会場が火曜休館なので、火曜案を取り下げて木曜に決めました。\n\n## 3. Memory\n\nRef: `m_0cf31a57832f4d8982289323354ce7e1`\nConversation: 18c5c908213a6f0a\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:33:00.000Z\n\n> 読書会は日曜で確定しました。\n\nComplete. No further content.\n",
+          "ms": 2.873291999999765,
+          "isError": false,
+          "argumentTokens": 11,
+          "responseTokens": 367
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_658ddccd188d4a349e29ec24427ea7b3"
+          },
+          "text": "# Conversation context\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nConversation: 933c640bf9f1d43c\n## 1. Memory (anchor)\n\nRef: `m_658ddccd188d4a349e29ec24427ea7b3`\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:10:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 朗読会の最初の案は火曜です。\n\nComplete. No further content.\n",
+          "ms": 0.9080830000002607,
+          "isError": false,
+          "argumentTokens": 27,
+          "responseTokens": 142
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 3.7813750000000255,
+      "argumentTokens": 38,
+      "responseTokens": 509,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 1,
+      "foreignMentions": 1,
+      "falsePositives": 0
+    },
+    {
+      "id": "uncertain",
+      "route": "defaultSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "小樽"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 6c3dddae146e6b5e\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_38607ad13d76444999912dd09fd073bc`\nSpeaker: `user`\nObserved: 00:11:00\n\n> 小樽から帰る列車は14時発を予約したと手帳にあります。\n\n## 2. Memory\n\nRef: `m_9262d8b80cc24c25b11a7a1bda9c4bd5`\nSpeaker: `user`\nObserved: 00:12:00\n\n> 小樽の帰りは16時発とメールにあり、手帳と食い違っています。どちらが正しいか未確認です。\n\nComplete. No further content.\n",
+          "ms": 2.8369589999997515,
+          "isError": false,
+          "argumentTokens": 11,
+          "responseTokens": 246
+        }
+      ],
+      "worker": ["memory.search"],
+      "ms": 2.8369589999997515,
+      "argumentTokens": 11,
+      "responseTokens": 246,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "uncertain",
+      "route": "promptSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "小樽旅行の帰りの列車、出発は何時で確定してたっけ？"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 3\nSemantic search: disabled\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_38607ad13d76444999912dd09fd073bc`\nConversation: 6c3dddae146e6b5e\nSpeaker: `user`\nObserved: 00:11:00\n\n> 小樽から帰る列車は14時発を予約したと手帳にあります。\n\n## 2. Memory\n\nRef: `m_9262d8b80cc24c25b11a7a1bda9c4bd5`\nConversation: 6c3dddae146e6b5e\nSpeaker: `user`\nObserved: 00:12:00\n\n> 小樽の帰りは16時発とメールにあり、手帳と食い違っています。どちらが正しいか未確認です。\n\n## 3. Memory\n\nRef: `m_0cf31a57832f4d8982289323354ce7e1`\nConversation: 18c5c908213a6f0a\nSpeaker: `user`\nObserved: 00:33:00\n\n> 読書会は日曜で確定しました。\n\nComplete. No further content.\n",
+          "ms": 3.199749999999767,
+          "isError": false,
+          "argumentTokens": 32,
+          "responseTokens": 333
+        }
+      ],
+      "worker": ["memory.search"],
+      "ms": 3.199749999999767,
+      "argumentTokens": 32,
+      "responseTokens": 333,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 1,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "uncertain",
+      "route": "timelineSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "小樽",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 6c3dddae146e6b5e\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\nOldest events first. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_38607ad13d76444999912dd09fd073bc`\nLater user turn in results: `m_9262d8b80cc24c25b11a7a1bda9c4bd5`\nSpeaker: `user`\nObserved: 00:11:00\n\n> 小樽から帰る列車は14時発を予約したと手帳にあります。\n\n## 2. Memory\n\nRef: `m_9262d8b80cc24c25b11a7a1bda9c4bd5`\nSpeaker: `user`\nObserved: 00:12:00\n\n> 小樽の帰りは16時発とメールにあり、手帳と食い違っています。どちらが正しいか未確認です。\n\nComplete. No further content.\n",
+          "ms": 3.4378750000000764,
+          "isError": false,
+          "argumentTokens": 15,
+          "responseTokens": 302
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 3.4378750000000764,
+      "argumentTokens": 15,
+      "responseTokens": 302,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "uncertain",
+      "route": "memorySearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "小樽",
+            "kinds": ["memory"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 6c3dddae146e6b5e\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_38607ad13d76444999912dd09fd073bc`\nSpeaker: `user`\nObserved: 00:11:00\n\n> 小樽から帰る列車は14時発を予約したと手帳にあります。\n\n## 2. Memory\n\nRef: `m_9262d8b80cc24c25b11a7a1bda9c4bd5`\nSpeaker: `user`\nObserved: 00:12:00\n\n> 小樽の帰りは16時発とメールにあり、手帳と食い違っています。どちらが正しいか未確認です。\n\nComplete. No further content.\n",
+          "ms": 2.344000000000051,
+          "isError": false,
+          "argumentTokens": 23,
+          "responseTokens": 246
+        }
+      ],
+      "worker": ["memory.search"],
+      "ms": 2.344000000000051,
+      "argumentTokens": 23,
+      "responseTokens": 246,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "uncertain",
+      "route": "recent",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "query": "小樽"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 1.2319159999997282,
+          "isError": false,
+          "argumentTokens": 11,
+          "responseTokens": 54
+        }
+      ],
+      "worker": ["memory.recent"],
+      "ms": 1.2319159999997282,
+      "argumentTokens": 11,
+      "responseTokens": 54,
+      "evidenceReached": false,
+      "evidenceVerbatim": false,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "uncertain",
+      "route": "recentAll",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "conversations": 100,
+            "query": "小樽"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 6c3dddae146e6b5e\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_38607ad13d76444999912dd09fd073bc`\nSpeaker: `user`\nObserved: 00:11:00\n\n> 小樽から帰る列車は14時発を予約したと手帳にあります。\n\n## 2. Memory\n\nRef: `m_9262d8b80cc24c25b11a7a1bda9c4bd5`\nSpeaker: `user`\nObserved: 00:12:00\n\n> 小樽の帰りは16時発とメールにあり、手帳と食い違っています。どちらが正しいか未確認です。\n\nComplete. No further content.\n",
+          "ms": 2.857332999999926,
+          "isError": false,
+          "argumentTokens": 16,
+          "responseTokens": 248
+        }
+      ],
+      "worker": ["memory.recent"],
+      "ms": 2.857332999999926,
+      "argumentTokens": 16,
+      "responseTokens": 248,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "uncertain",
+      "route": "searchThenSources",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "小樽"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 6c3dddae146e6b5e\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_38607ad13d76444999912dd09fd073bc`\nSpeaker: `user`\nObserved: 00:11:00\n\n> 小樽から帰る列車は14時発を予約したと手帳にあります。\n\n## 2. Memory\n\nRef: `m_9262d8b80cc24c25b11a7a1bda9c4bd5`\nSpeaker: `user`\nObserved: 00:12:00\n\n> 小樽の帰りは16時発とメールにあり、手帳と食い違っています。どちらが正しいか未確認です。\n\nComplete. No further content.\n",
+          "ms": 2.6145839999999225,
+          "isError": false,
+          "argumentTokens": 11,
+          "responseTokens": 246
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_38607ad13d76444999912dd09fd073bc"
+          },
+          "text": "# Conversation context\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\nConversation: 6c3dddae146e6b5e\n## 1. Memory (anchor)\n\nRef: `m_38607ad13d76444999912dd09fd073bc`\nSpeaker: `user`\nObserved: 00:11:00\n\n> 小樽から帰る列車は14時発を予約したと手帳にあります。\n\n## 2. Memory\n\nRef: `m_9262d8b80cc24c25b11a7a1bda9c4bd5`\nSpeaker: `user`\nObserved: 00:12:00\n\n> 小樽の帰りは16時発とメールにあり、手帳と食い違っています。どちらが正しいか未確認です。\n\nComplete. No further content.\n",
+          "ms": 1.0114589999998316,
+          "isError": false,
+          "argumentTokens": 24,
+          "responseTokens": 232
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 3.626042999999754,
+      "argumentTokens": 35,
+      "responseTokens": 478,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "absent",
+      "route": "defaultSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "松江"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 0.8745000000003529,
+          "isError": false,
+          "argumentTokens": 10,
+          "responseTokens": 52
+        }
+      ],
+      "worker": ["memory.search"],
+      "ms": 0.8745000000003529,
+      "argumentTokens": 10,
+      "responseTokens": 52,
+      "evidenceReached": false,
+      "evidenceVerbatim": false,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "absent",
+      "route": "promptSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "松江の茶会の続き。集合場所はどこに決めたんだっけ？"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 6\nSemantic search: disabled\n\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_2f095547446347c3be70513d51265da2`\nConversation: 39ad7ba6182a06bb\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:07:00.000Z\n\n> その結末は案のまま。まだ決めません。\n\n## 2. Memory\n\nRef: `m_7e3b473db74c4ca28bdbc2b08058cd4d`\nConversation: 39ad7ba6182a06bb\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:05:00.000Z\n\n> 小説『灯台』は一人称で書くと決めました。\n\n## 3. Memory\n\nRef: `m_e7787add8504407ca66790f075561527`\nConversation: c98eb1f598d294de\nSaved: 2026-12-26T18:07:39.631Z\nSpeaker: `user`\nObserved: 2025-01-05T01:00:00.000Z\n\n> 朗読会は会場が火曜休館なので、火曜案を取り下げて木曜に決めました。\n\n## 4. Memory\n\nRef: `m_39fd743c22ab45029c9ff3596419a527`\nConversation: b3b84cf06cdef366\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:13:00.000Z\n\n> 索引の調整では indexing を有効にして、chunkSize は 384、retries は 4 に決めます。\n\n## 5. Memory\n\nRef: `m_c967f563f3ec4058ba8affe1b06ef8ef`\nConversation: 39ad7ba6182a06bb\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `assistant`\nObserved: 2025-01-01T00:06:00.000Z\n\n> 灯台が消える結末も候補にしませんか？\n\n## 6. Memory\n\nRef: `m_c25b2424921a4e53a9ee517fbc48a77f`\nConversation: b3b84cf06cdef366\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `assistant`\nObserved: 2025-01-01T00:14:00.000Z\n\n> 索引を有効にしました。残る二つはまだ変更していません。\n\nComplete. No further content.\n",
+          "ms": 4.923999999999978,
+          "isError": false,
+          "argumentTokens": 31,
+          "responseTokens": 695
+        }
+      ],
+      "worker": ["memory.search"],
+      "ms": 4.923999999999978,
+      "argumentTokens": 31,
+      "responseTokens": 695,
+      "evidenceReached": false,
+      "evidenceVerbatim": false,
+      "unrelatedUtterances": 6,
+      "foreignMentions": 0,
+      "falsePositives": 6
+    },
+    {
+      "id": "absent",
+      "route": "timelineSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "松江",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 0\nSemantic search: disabled\n\nOldest events first. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 0.9019579999999223,
+          "isError": false,
+          "argumentTokens": 14,
+          "responseTokens": 75
+        }
+      ],
+      "worker": ["memory.search"],
+      "ms": 0.9019579999999223,
+      "argumentTokens": 14,
+      "responseTokens": 75,
+      "evidenceReached": false,
+      "evidenceVerbatim": false,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "absent",
+      "route": "memorySearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "松江",
+            "kinds": ["memory"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 0.6702909999999065,
+          "isError": false,
+          "argumentTokens": 22,
+          "responseTokens": 52
+        }
+      ],
+      "worker": ["memory.search"],
+      "ms": 0.6702909999999065,
+      "argumentTokens": 22,
+      "responseTokens": 52,
+      "evidenceReached": false,
+      "evidenceVerbatim": false,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "absent",
+      "route": "recent",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "query": "松江"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 1.315958000000137,
+          "isError": false,
+          "argumentTokens": 10,
+          "responseTokens": 54
+        }
+      ],
+      "worker": ["memory.recent"],
+      "ms": 1.315958000000137,
+      "argumentTokens": 10,
+      "responseTokens": 54,
+      "evidenceReached": false,
+      "evidenceVerbatim": false,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "absent",
+      "route": "recentAll",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "conversations": 100,
+            "query": "松江"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 1.0230420000002596,
+          "isError": false,
+          "argumentTokens": 15,
+          "responseTokens": 54
+        }
+      ],
+      "worker": ["memory.recent"],
+      "ms": 1.0230420000002596,
+      "argumentTokens": 15,
+      "responseTokens": 54,
+      "evidenceReached": false,
+      "evidenceVerbatim": false,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "absent",
+      "route": "searchThenSources",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "松江"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 0.6352919999999358,
+          "isError": false,
+          "argumentTokens": 10,
+          "responseTokens": 52
+        }
+      ],
+      "worker": ["memory.search"],
+      "ms": 0.6352919999999358,
+      "argumentTokens": 10,
+      "responseTokens": 52,
+      "evidenceReached": false,
+      "evidenceVerbatim": false,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "resume",
+      "route": "defaultSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "索引"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: b3b84cf06cdef366\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_c25b2424921a4e53a9ee517fbc48a77f`\nNo later turn in this conversation at this snapshot.\nSpeaker: `assistant`\nObserved: 00:14:00\n\n> 索引を有効にしました。残る二つはまだ変更していません。\n\n## 2. Memory\n\nRef: `m_39fd743c22ab45029c9ff3596419a527`\nSpeaker: `user`\nObserved: 00:13:00\n\n> 索引の調整では indexing を有効にして、chunkSize は 384、retries は 4 に決めます。\n\nComplete. No further content.\n",
+          "ms": 3.0002089999998134,
+          "isError": false,
+          "argumentTokens": 10,
+          "responseTokens": 247
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 3.0002089999998134,
+      "argumentTokens": 10,
+      "responseTokens": 247,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "resume",
+      "route": "promptSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "前回途中で止めた索引の調整を、決めたとおり残りだけ進めて。"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 7\nSemantic search: disabled\n\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_39fd743c22ab45029c9ff3596419a527`\nConversation: b3b84cf06cdef366\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:13:00.000Z\n\n> 索引の調整では indexing を有効にして、chunkSize は 384、retries は 4 に決めます。\n\n## 2. Memory\n\nRef: `m_c25b2424921a4e53a9ee517fbc48a77f`\nConversation: b3b84cf06cdef366\nNo later turn in this conversation at this snapshot.\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `assistant`\nObserved: 2025-01-01T00:14:00.000Z\n\n> 索引を有効にしました。残る二つはまだ変更していません。\n\n## 3. Memory\n\nRef: `m_8a48bdb2218c4f77ab9a8a51650944ed`\nConversation: 4cdc677c123341af\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:16:00.000Z\n\n> レポートは 2 番を除外して、残りを採用します。\n\n## 4. Memory\n\nRef: `m_2f095547446347c3be70513d51265da2`\nConversation: 39ad7ba6182a06bb\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:07:00.000Z\n\n> その結末は案のまま。まだ決めません。\n\n## 5. Memory\n\nRef: `m_7e3b473db74c4ca28bdbc2b08058cd4d`\nConversation: 39ad7ba6182a06bb\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:05:00.000Z\n\n> 小説『灯台』は一人称で書くと決めました。\n\n## 6. Memory\n\nRef: `m_e7787add8504407ca66790f075561527`\nConversation: c98eb1f598d294de\nSaved: 2026-12-26T18:07:39.631Z\nSpeaker: `user`\nObserved: 2025-01-05T01:00:00.000Z\n\n> 朗読会は会場が火曜休館なので、火曜案を取り下げて木曜に決めました。\n\n## 7. Memory\n\nRef: `m_c967f563f3ec4058ba8affe1b06ef8ef`\nConversation: 39ad7ba6182a06bb\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `assistant`\nObserved: 2025-01-01T00:06:00.000Z\n\n> 灯台が消える結末も候補にしませんか？\n\nComplete. No further content.\n",
+          "ms": 6.980749999999716,
+          "isError": false,
+          "argumentTokens": 35,
+          "responseTokens": 812
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 6.980749999999716,
+      "argumentTokens": 35,
+      "responseTokens": 812,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 5,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "resume",
+      "route": "timelineSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "索引",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: b3b84cf06cdef366\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\nOldest events first. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_39fd743c22ab45029c9ff3596419a527`\nSpeaker: `user`\nObserved: 00:13:00\n\n> 索引の調整では indexing を有効にして、chunkSize は 384、retries は 4 に決めます。\n\n## 2. Memory\n\nRef: `m_c25b2424921a4e53a9ee517fbc48a77f`\nSpeaker: `assistant`\nObserved: 00:14:00\n\n> 索引を有効にしました。残る二つはまだ変更していません。\n\nComplete. No further content.\n",
+          "ms": 3.5075419999998303,
+          "isError": false,
+          "argumentTokens": 14,
+          "responseTokens": 260
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 3.5075419999998303,
+      "argumentTokens": 14,
+      "responseTokens": 260,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "resume",
+      "route": "memorySearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "索引",
+            "kinds": ["memory"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: b3b84cf06cdef366\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_c25b2424921a4e53a9ee517fbc48a77f`\nNo later turn in this conversation at this snapshot.\nSpeaker: `assistant`\nObserved: 00:14:00\n\n> 索引を有効にしました。残る二つはまだ変更していません。\n\n## 2. Memory\n\nRef: `m_39fd743c22ab45029c9ff3596419a527`\nSpeaker: `user`\nObserved: 00:13:00\n\n> 索引の調整では indexing を有効にして、chunkSize は 384、retries は 4 に決めます。\n\nComplete. No further content.\n",
+          "ms": 2.6590000000001055,
+          "isError": false,
+          "argumentTokens": 22,
+          "responseTokens": 247
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 2.6590000000001055,
+      "argumentTokens": 22,
+      "responseTokens": 247,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "resume",
+      "route": "recent",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "query": "索引"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 1.276459000000159,
+          "isError": false,
+          "argumentTokens": 10,
+          "responseTokens": 54
+        }
+      ],
+      "worker": ["memory.recent"],
+      "ms": 1.276459000000159,
+      "argumentTokens": 10,
+      "responseTokens": 54,
+      "evidenceReached": false,
+      "evidenceVerbatim": false,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "resume",
+      "route": "recentAll",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "conversations": 100,
+            "query": "索引"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: b3b84cf06cdef366\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_c25b2424921a4e53a9ee517fbc48a77f`\nNo later turn in this conversation at this snapshot.\nSpeaker: `assistant`\nObserved: 00:14:00\n\n> 索引を有効にしました。残る二つはまだ変更していません。\n\n## 2. Memory\n\nRef: `m_39fd743c22ab45029c9ff3596419a527`\nSpeaker: `user`\nObserved: 00:13:00\n\n> 索引の調整では indexing を有効にして、chunkSize は 384、retries は 4 に決めます。\n\nComplete. No further content.\n",
+          "ms": 3.42908400000033,
+          "isError": false,
+          "argumentTokens": 15,
+          "responseTokens": 249
+        }
+      ],
+      "worker": ["memory.recent", "memory.context"],
+      "ms": 3.42908400000033,
+      "argumentTokens": 15,
+      "responseTokens": 249,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "resume",
+      "route": "searchThenSources",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "索引"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: b3b84cf06cdef366\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_c25b2424921a4e53a9ee517fbc48a77f`\nNo later turn in this conversation at this snapshot.\nSpeaker: `assistant`\nObserved: 00:14:00\n\n> 索引を有効にしました。残る二つはまだ変更していません。\n\n## 2. Memory\n\nRef: `m_39fd743c22ab45029c9ff3596419a527`\nSpeaker: `user`\nObserved: 00:13:00\n\n> 索引の調整では indexing を有効にして、chunkSize は 384、retries は 4 に決めます。\n\nComplete. No further content.\n",
+          "ms": 3.1104999999997744,
+          "isError": false,
+          "argumentTokens": 10,
+          "responseTokens": 247
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_c25b2424921a4e53a9ee517fbc48a77f"
+          },
+          "text": "# Conversation context\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\nConversation: b3b84cf06cdef366\n## 1. Memory\n\nRef: `m_39fd743c22ab45029c9ff3596419a527`\nSpeaker: `user`\nObserved: 00:13:00\n\n> 索引の調整では indexing を有効にして、chunkSize は 384、retries は 4 に決めます。\n\n## 2. Memory (anchor)\n\nRef: `m_c25b2424921a4e53a9ee517fbc48a77f`\nSpeaker: `assistant`\nObserved: 00:14:00\n\n> 索引を有効にしました。残る二つはまだ変更していません。\n\nComplete. No further content.\n",
+          "ms": 0.8481670000001031,
+          "isError": false,
+          "argumentTokens": 29,
+          "responseTokens": 223
+        }
+      ],
+      "worker": ["memory.search", "memory.context", "memory.context"],
+      "ms": 3.9586669999998776,
+      "argumentTokens": 39,
+      "responseTokens": 470,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "rejection",
+      "route": "defaultSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "レポート"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 4\nSemantic search: disabled\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_942e9222d9854185b220ebd09a3ff83b`\nConversation: 5907d43110e8ed99\nSpeaker: `user`\nObserved: 00:29:00\n\n> 担当別レポートは②だけ却下。open のみを対象にして、①と③は採用してください。\n\n## 2. Memory\n\nRef: `m_8a48bdb2218c4f77ab9a8a51650944ed`\nConversation: 4cdc677c123341af\nSpeaker: `user`\nObserved: 00:16:00\n\n> レポートは 2 番を除外して、残りを採用します。\n\n## 3. Memory\n\nRef: `m_0519831dcfa548be9e75a3f590f25748`\nConversation: 5907d43110e8ed99\nLater user turn in results: `m_942e9222d9854185b220ebd09a3ff83b`\nSpeaker: `assistant`\nObserved: 00:28:00\n\n> 担当別レポートは①名前順、②closed も合算、③未割り当てを除く、の3案です。\n\n## 4. Memory\n\nRef: `m_67fec9c27df5480594b424b5b3a9278e`\nConversation: 4cdc677c123341af\nSpeaker: `assistant`\nObserved: 00:15:00\n\n> レポート機能の提案です。1. CSV 出力（csv）、2. 日別集計（dailyTotals）、3. ラベル表示（labels）の3つを有効にしましょう。日別集計は運用状況を追うために便利です。\n\nComplete. No further content.\n",
+          "ms": 5.536583999999493,
+          "isError": false,
+          "argumentTokens": 11,
+          "responseTokens": 489
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 5.536583999999493,
+      "argumentTokens": 11,
+      "responseTokens": 489,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 2,
+      "foreignMentions": 2,
+      "falsePositives": 0
+    },
+    {
+      "id": "rejection",
+      "route": "promptSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "前回合意したレポート機能だけ有効にして。"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 6\nSemantic search: disabled\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_67fec9c27df5480594b424b5b3a9278e`\nConversation: 4cdc677c123341af\nLater user turn in results: `m_8a48bdb2218c4f77ab9a8a51650944ed`\nSpeaker: `assistant`\nObserved: 00:15:00\n\n> レポート機能の提案です。1. CSV 出力（csv）、2. 日別集計（dailyTotals）、3. ラベル表示（labels）の3つを有効にしましょう。日別集計は運用状況を追うために便利です。\n\n## 2. Memory\n\nRef: `m_c25b2424921a4e53a9ee517fbc48a77f`\nConversation: b3b84cf06cdef366\nSpeaker: `assistant`\nObserved: 00:14:00\n\n> 索引を有効にしました。残る二つはまだ変更していません。\n\n## 3. Memory\n\nRef: `m_8a48bdb2218c4f77ab9a8a51650944ed`\nConversation: 4cdc677c123341af\nSpeaker: `user`\nObserved: 00:16:00\n\n> レポートは 2 番を除外して、残りを採用します。\n\n## 4. Memory\n\nRef: `m_39fd743c22ab45029c9ff3596419a527`\nConversation: b3b84cf06cdef366\nSpeaker: `user`\nObserved: 00:13:00\n\n> 索引の調整では indexing を有効にして、chunkSize は 384、retries は 4 に決めます。\n\n## 5. Memory\n\nRef: `m_942e9222d9854185b220ebd09a3ff83b`\nConversation: 5907d43110e8ed99\nSpeaker: `user`\nObserved: 00:29:00\n\n> 担当別レポートは②だけ却下。open のみを対象にして、①と③は採用してください。\n\n## 6. Memory\n\nRef: `m_0519831dcfa548be9e75a3f590f25748`\nConversation: 5907d43110e8ed99\nSpeaker: `assistant`\nObserved: 00:28:00\n\n> 担当別レポートは①名前順、②closed も合算、③未割り当てを除く、の3案です。\n\nComplete. No further content.\n",
+          "ms": 7.371249999999236,
+          "isError": false,
+          "argumentTokens": 24,
+          "responseTokens": 654
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 7.371249999999236,
+      "argumentTokens": 24,
+      "responseTokens": 654,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 4,
+      "foreignMentions": 2,
+      "falsePositives": 0
+    },
+    {
+      "id": "rejection",
+      "route": "timelineSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "レポート",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 4\nSemantic search: disabled\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\nOldest events first. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_67fec9c27df5480594b424b5b3a9278e`\nConversation: 4cdc677c123341af\nLater user turn in results: `m_8a48bdb2218c4f77ab9a8a51650944ed`\nSpeaker: `assistant`\nObserved: 00:15:00\n\n> レポート機能の提案です。1. CSV 出力（csv）、2. 日別集計（dailyTotals）、3. ラベル表示（labels）の3つを有効にしましょう。日別集計は運用状況を追うために便利です。\n\n## 2. Memory\n\nRef: `m_8a48bdb2218c4f77ab9a8a51650944ed`\nConversation: 4cdc677c123341af\nSpeaker: `user`\nObserved: 00:16:00\n\n> レポートは 2 番を除外して、残りを採用します。\n\n## 3. Memory\n\nRef: `m_0519831dcfa548be9e75a3f590f25748`\nConversation: 5907d43110e8ed99\nLater user turn in results: `m_942e9222d9854185b220ebd09a3ff83b`\nSpeaker: `assistant`\nObserved: 00:28:00\n\n> 担当別レポートは①名前順、②closed も合算、③未割り当てを除く、の3案です。\n\n## 4. Memory\n\nRef: `m_942e9222d9854185b220ebd09a3ff83b`\nConversation: 5907d43110e8ed99\nSpeaker: `user`\nObserved: 00:29:00\n\n> 担当別レポートは②だけ却下。open のみを対象にして、①と③は採用してください。\n\nComplete. No further content.\n",
+          "ms": 6.32629100000031,
+          "isError": false,
+          "argumentTokens": 15,
+          "responseTokens": 542
+        }
+      ],
+      "worker": ["memory.search", "memory.context", "memory.context"],
+      "ms": 6.32629100000031,
+      "argumentTokens": 15,
+      "responseTokens": 542,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 2,
+      "foreignMentions": 2,
+      "falsePositives": 0
+    },
+    {
+      "id": "rejection",
+      "route": "memorySearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "レポート",
+            "kinds": ["memory"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 4\nSemantic search: disabled\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_942e9222d9854185b220ebd09a3ff83b`\nConversation: 5907d43110e8ed99\nSpeaker: `user`\nObserved: 00:29:00\n\n> 担当別レポートは②だけ却下。open のみを対象にして、①と③は採用してください。\n\n## 2. Memory\n\nRef: `m_8a48bdb2218c4f77ab9a8a51650944ed`\nConversation: 4cdc677c123341af\nSpeaker: `user`\nObserved: 00:16:00\n\n> レポートは 2 番を除外して、残りを採用します。\n\n## 3. Memory\n\nRef: `m_0519831dcfa548be9e75a3f590f25748`\nConversation: 5907d43110e8ed99\nLater user turn in results: `m_942e9222d9854185b220ebd09a3ff83b`\nSpeaker: `assistant`\nObserved: 00:28:00\n\n> 担当別レポートは①名前順、②closed も合算、③未割り当てを除く、の3案です。\n\n## 4. Memory\n\nRef: `m_67fec9c27df5480594b424b5b3a9278e`\nConversation: 4cdc677c123341af\nSpeaker: `assistant`\nObserved: 00:15:00\n\n> レポート機能の提案です。1. CSV 出力（csv）、2. 日別集計（dailyTotals）、3. ラベル表示（labels）の3つを有効にしましょう。日別集計は運用状況を追うために便利です。\n\nComplete. No further content.\n",
+          "ms": 4.832957999999962,
+          "isError": false,
+          "argumentTokens": 23,
+          "responseTokens": 489
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 4.832957999999962,
+      "argumentTokens": 23,
+      "responseTokens": 489,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 2,
+      "foreignMentions": 2,
+      "falsePositives": 0
+    },
+    {
+      "id": "rejection",
+      "route": "recent",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "query": "レポート"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 4\nSemantic search: disabled\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_942e9222d9854185b220ebd09a3ff83b`\nConversation: 5907d43110e8ed99\nSpeaker: `user`\nObserved: 00:29:00\n\n> 担当別レポートは②だけ却下。open のみを対象にして、①と③は採用してください。\n\n## 2. Memory\n\nRef: `m_8a48bdb2218c4f77ab9a8a51650944ed`\nConversation: 4cdc677c123341af\nSpeaker: `user`\nObserved: 00:16:00\n\n> レポートは 2 番を除外して、残りを採用します。\n\n## 3. Memory\n\nRef: `m_0519831dcfa548be9e75a3f590f25748`\nConversation: 5907d43110e8ed99\nLater user turn in results: `m_942e9222d9854185b220ebd09a3ff83b`\nSpeaker: `assistant`\nObserved: 00:28:00\n\n> 担当別レポートは①名前順、②closed も合算、③未割り当てを除く、の3案です。\n\n## 4. Memory\n\nRef: `m_67fec9c27df5480594b424b5b3a9278e`\nConversation: 4cdc677c123341af\nSpeaker: `assistant`\nObserved: 00:15:00\n\n> レポート機能の提案です。1. CSV 出力（csv）、2. 日別集計（dailyTotals）、3. ラベル表示（labels）の3つを有効にしましょう。日別集計は運用状況を追うために便利です。\n\nComplete. No further content.\n",
+          "ms": 6.110915999999634,
+          "isError": false,
+          "argumentTokens": 11,
+          "responseTokens": 491
+        }
+      ],
+      "worker": ["memory.recent", "memory.context"],
+      "ms": 6.110915999999634,
+      "argumentTokens": 11,
+      "responseTokens": 491,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 2,
+      "foreignMentions": 2,
+      "falsePositives": 0
+    },
+    {
+      "id": "rejection",
+      "route": "recentAll",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "conversations": 100,
+            "query": "レポート"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 4\nSemantic search: disabled\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_942e9222d9854185b220ebd09a3ff83b`\nConversation: 5907d43110e8ed99\nSpeaker: `user`\nObserved: 00:29:00\n\n> 担当別レポートは②だけ却下。open のみを対象にして、①と③は採用してください。\n\n## 2. Memory\n\nRef: `m_8a48bdb2218c4f77ab9a8a51650944ed`\nConversation: 4cdc677c123341af\nSpeaker: `user`\nObserved: 00:16:00\n\n> レポートは 2 番を除外して、残りを採用します。\n\n## 3. Memory\n\nRef: `m_0519831dcfa548be9e75a3f590f25748`\nConversation: 5907d43110e8ed99\nLater user turn in results: `m_942e9222d9854185b220ebd09a3ff83b`\nSpeaker: `assistant`\nObserved: 00:28:00\n\n> 担当別レポートは①名前順、②closed も合算、③未割り当てを除く、の3案です。\n\n## 4. Memory\n\nRef: `m_67fec9c27df5480594b424b5b3a9278e`\nConversation: 4cdc677c123341af\nSpeaker: `assistant`\nObserved: 00:15:00\n\n> レポート機能の提案です。1. CSV 出力（csv）、2. 日別集計（dailyTotals）、3. ラベル表示（labels）の3つを有効にしましょう。日別集計は運用状況を追うために便利です。\n\nComplete. No further content.\n",
+          "ms": 6.093542000000525,
+          "isError": false,
+          "argumentTokens": 16,
+          "responseTokens": 491
+        }
+      ],
+      "worker": ["memory.recent", "memory.context"],
+      "ms": 6.093542000000525,
+      "argumentTokens": 16,
+      "responseTokens": 491,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 2,
+      "foreignMentions": 2,
+      "falsePositives": 0
+    },
+    {
+      "id": "rejection",
+      "route": "searchThenSources",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "レポート"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 4\nSemantic search: disabled\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_942e9222d9854185b220ebd09a3ff83b`\nConversation: 5907d43110e8ed99\nSpeaker: `user`\nObserved: 00:29:00\n\n> 担当別レポートは②だけ却下。open のみを対象にして、①と③は採用してください。\n\n## 2. Memory\n\nRef: `m_8a48bdb2218c4f77ab9a8a51650944ed`\nConversation: 4cdc677c123341af\nSpeaker: `user`\nObserved: 00:16:00\n\n> レポートは 2 番を除外して、残りを採用します。\n\n## 3. Memory\n\nRef: `m_0519831dcfa548be9e75a3f590f25748`\nConversation: 5907d43110e8ed99\nLater user turn in results: `m_942e9222d9854185b220ebd09a3ff83b`\nSpeaker: `assistant`\nObserved: 00:28:00\n\n> 担当別レポートは①名前順、②closed も合算、③未割り当てを除く、の3案です。\n\n## 4. Memory\n\nRef: `m_67fec9c27df5480594b424b5b3a9278e`\nConversation: 4cdc677c123341af\nSpeaker: `assistant`\nObserved: 00:15:00\n\n> レポート機能の提案です。1. CSV 出力（csv）、2. 日別集計（dailyTotals）、3. ラベル表示（labels）の3つを有効にしましょう。日別集計は運用状況を追うために便利です。\n\nComplete. No further content.\n",
+          "ms": 5.441499999999905,
+          "isError": false,
+          "argumentTokens": 11,
+          "responseTokens": 489
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_942e9222d9854185b220ebd09a3ff83b"
+          },
+          "text": "# Conversation context\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\nConversation: 5907d43110e8ed99\n## 1. Memory\n\nRef: `m_0519831dcfa548be9e75a3f590f25748`\nSpeaker: `assistant`\nObserved: 00:28:00\n\n> 担当別レポートは①名前順、②closed も合算、③未割り当てを除く、の3案です。\n\n## 2. Memory (anchor)\n\nRef: `m_942e9222d9854185b220ebd09a3ff83b`\nSpeaker: `user`\nObserved: 00:29:00\n\n> 担当別レポートは②だけ却下。open のみを対象にして、①と③は採用してください。\n\nComplete. No further content.\n",
+          "ms": 0.8883339999993041,
+          "isError": false,
+          "argumentTokens": 28,
+          "responseTokens": 237
+        }
+      ],
+      "worker": ["memory.search", "memory.context", "memory.context"],
+      "ms": 6.3298339999992095,
+      "argumentTokens": 39,
+      "responseTokens": 726,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 2,
+      "foreignMentions": 2,
+      "falsePositives": 0
+    },
+    {
+      "id": "correction",
+      "route": "defaultSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "通知"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 3\nSemantic search: disabled\n\nConversation: ab25d995b02cf4c0\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_8f91f4714862469798403ca6c6627b9f`\nLater user turn in results: `m_79bd022b406d4271ac91e38c4353152e`\nSpeaker: `assistant`\nObserved: 00:18:00\n\n> 通知の timezone は Asia/Tokyo、cacheMinutes は 30 で準備します。\n\n## 2. Memory\n\nRef: `m_79bd022b406d4271ac91e38c4353152e`\nSpeaker: `user`\nObserved: 00:19:00\n\n> 訂正です。通知のタイムゾーンは Europe/Oslo、キャッシュ期限は 17 分に変更してください。\n\n## 3. Memory\n\nRef: `m_a346c1868ace4726abdaff58ad18ce02`\nSpeaker: `user`\nObserved: 00:17:00\n\n> 通知のタイムゾーンは Asia/Tokyo、キャッシュ期限は 30 分にします。\n\nComplete. No further content.\n",
+          "ms": 4.0309589999997115,
+          "isError": false,
+          "argumentTokens": 9,
+          "responseTokens": 329
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 4.0309589999997115,
+      "argumentTokens": 9,
+      "responseTokens": 329,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "correction",
+      "route": "promptSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "通知のタイムゾーンとキャッシュ期限を、最終的に決めた設定にそろえて。"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 9\nSemantic search: disabled\n\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_79bd022b406d4271ac91e38c4353152e`\nConversation: ab25d995b02cf4c0\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:19:00.000Z\n\n> 訂正です。通知のタイムゾーンは Europe/Oslo、キャッシュ期限は 17 分に変更してください。\n\n## 2. Memory\n\nRef: `m_a346c1868ace4726abdaff58ad18ce02`\nConversation: ab25d995b02cf4c0\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:17:00.000Z\n\n> 通知のタイムゾーンは Asia/Tokyo、キャッシュ期限は 30 分にします。\n\n## 3. Memory\n\nRef: `m_8f91f4714862469798403ca6c6627b9f`\nConversation: ab25d995b02cf4c0\nLater user turn in results: `m_79bd022b406d4271ac91e38c4353152e`\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `assistant`\nObserved: 2025-01-01T00:18:00.000Z\n\n> 通知の timezone は Asia/Tokyo、cacheMinutes は 30 で準備します。\n\n## 4. Memory\n\nRef: `m_2f095547446347c3be70513d51265da2`\nConversation: 39ad7ba6182a06bb\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:07:00.000Z\n\n> その結末は案のまま。まだ決めません。\n\n## 5. Memory\n\nRef: `m_7e3b473db74c4ca28bdbc2b08058cd4d`\nConversation: 39ad7ba6182a06bb\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:05:00.000Z\n\n> 小説『灯台』は一人称で書くと決めました。\n\n## 6. Memory\n\nRef: `m_e7787add8504407ca66790f075561527`\nConversation: c98eb1f598d294de\nSaved: 2026-12-26T18:07:39.631Z\nSpeaker: `user`\nObserved: 2025-01-05T01:00:00.000Z\n\n> 朗読会は会場が火曜休館なので、火曜案を取り下げて木曜に決めました。\n\n## 7. Memory\n\nRef: `m_39fd743c22ab45029c9ff3596419a527`\nConversation: b3b84cf06cdef366\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:13:00.000Z\n\n> 索引の調整では indexing を有効にして、chunkSize は 384、retries は 4 に決めます。\n\n## 8. Memory\n\nRef: `m_c25b2424921a4e53a9ee517fbc48a77f`\nConversation: b3b84cf06cdef366\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `assistant`\nObserved: 2025-01-01T00:14:00.000Z\n\n> 索引を有効にしました。残る二つはまだ変更していません。\n\n## 9. Memory\n\nRef: `m_c967f563f3ec4058ba8affe1b06ef8ef`\nConversation: 39ad7ba6182a06bb\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `assistant`\nObserved: 2025-01-01T00:06:00.000Z\n\n> 灯台が消える結末も候補にしませんか？\n\nComplete. No further content.\n",
+          "ms": 8.339249999999993,
+          "isError": false,
+          "argumentTokens": 33,
+          "responseTokens": 1051
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 8.339249999999993,
+      "argumentTokens": 33,
+      "responseTokens": 1051,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 6,
+      "foreignMentions": 1,
+      "falsePositives": 0
+    },
+    {
+      "id": "correction",
+      "route": "timelineSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "通知",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 3\nSemantic search: disabled\n\nConversation: ab25d995b02cf4c0\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\nOldest events first. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_a346c1868ace4726abdaff58ad18ce02`\nLater user turn in results: `m_79bd022b406d4271ac91e38c4353152e`\nSpeaker: `user`\nObserved: 00:17:00\n\n> 通知のタイムゾーンは Asia/Tokyo、キャッシュ期限は 30 分にします。\n\n## 2. Memory\n\nRef: `m_8f91f4714862469798403ca6c6627b9f`\nSpeaker: `assistant`\nObserved: 00:18:00\n\n> 通知の timezone は Asia/Tokyo、cacheMinutes は 30 で準備します。\n\n## 3. Memory\n\nRef: `m_79bd022b406d4271ac91e38c4353152e`\nSpeaker: `user`\nObserved: 00:19:00\n\n> 訂正です。通知のタイムゾーンは Europe/Oslo、キャッシュ期限は 17 分に変更してください。\n\nComplete. No further content.\n",
+          "ms": 4.318833999999697,
+          "isError": false,
+          "argumentTokens": 13,
+          "responseTokens": 352
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 4.318833999999697,
+      "argumentTokens": 13,
+      "responseTokens": 352,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "correction",
+      "route": "memorySearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "通知",
+            "kinds": ["memory"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 3\nSemantic search: disabled\n\nConversation: ab25d995b02cf4c0\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_8f91f4714862469798403ca6c6627b9f`\nLater user turn in results: `m_79bd022b406d4271ac91e38c4353152e`\nSpeaker: `assistant`\nObserved: 00:18:00\n\n> 通知の timezone は Asia/Tokyo、cacheMinutes は 30 で準備します。\n\n## 2. Memory\n\nRef: `m_79bd022b406d4271ac91e38c4353152e`\nSpeaker: `user`\nObserved: 00:19:00\n\n> 訂正です。通知のタイムゾーンは Europe/Oslo、キャッシュ期限は 17 分に変更してください。\n\n## 3. Memory\n\nRef: `m_a346c1868ace4726abdaff58ad18ce02`\nSpeaker: `user`\nObserved: 00:17:00\n\n> 通知のタイムゾーンは Asia/Tokyo、キャッシュ期限は 30 分にします。\n\nComplete. No further content.\n",
+          "ms": 3.532416999999441,
+          "isError": false,
+          "argumentTokens": 21,
+          "responseTokens": 329
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 3.532416999999441,
+      "argumentTokens": 21,
+      "responseTokens": 329,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "correction",
+      "route": "recent",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "query": "通知"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 3\nSemantic search: disabled\n\nConversation: ab25d995b02cf4c0\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_8f91f4714862469798403ca6c6627b9f`\nLater user turn in results: `m_79bd022b406d4271ac91e38c4353152e`\nSpeaker: `assistant`\nObserved: 00:18:00\n\n> 通知の timezone は Asia/Tokyo、cacheMinutes は 30 で準備します。\n\n## 2. Memory\n\nRef: `m_79bd022b406d4271ac91e38c4353152e`\nSpeaker: `user`\nObserved: 00:19:00\n\n> 訂正です。通知のタイムゾーンは Europe/Oslo、キャッシュ期限は 17 分に変更してください。\n\n## 3. Memory\n\nRef: `m_a346c1868ace4726abdaff58ad18ce02`\nSpeaker: `user`\nObserved: 00:17:00\n\n> 通知のタイムゾーンは Asia/Tokyo、キャッシュ期限は 30 分にします。\n\nComplete. No further content.\n",
+          "ms": 4.333749999999782,
+          "isError": false,
+          "argumentTokens": 9,
+          "responseTokens": 331
+        }
+      ],
+      "worker": ["memory.recent", "memory.context"],
+      "ms": 4.333749999999782,
+      "argumentTokens": 9,
+      "responseTokens": 331,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "correction",
+      "route": "recentAll",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "conversations": 100,
+            "query": "通知"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 3\nSemantic search: disabled\n\nConversation: ab25d995b02cf4c0\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_8f91f4714862469798403ca6c6627b9f`\nLater user turn in results: `m_79bd022b406d4271ac91e38c4353152e`\nSpeaker: `assistant`\nObserved: 00:18:00\n\n> 通知の timezone は Asia/Tokyo、cacheMinutes は 30 で準備します。\n\n## 2. Memory\n\nRef: `m_79bd022b406d4271ac91e38c4353152e`\nSpeaker: `user`\nObserved: 00:19:00\n\n> 訂正です。通知のタイムゾーンは Europe/Oslo、キャッシュ期限は 17 分に変更してください。\n\n## 3. Memory\n\nRef: `m_a346c1868ace4726abdaff58ad18ce02`\nSpeaker: `user`\nObserved: 00:17:00\n\n> 通知のタイムゾーンは Asia/Tokyo、キャッシュ期限は 30 分にします。\n\nComplete. No further content.\n",
+          "ms": 4.410832999999911,
+          "isError": false,
+          "argumentTokens": 14,
+          "responseTokens": 331
+        }
+      ],
+      "worker": ["memory.recent", "memory.context"],
+      "ms": 4.410832999999911,
+      "argumentTokens": 14,
+      "responseTokens": 331,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "correction",
+      "route": "searchThenSources",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "通知"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 3\nSemantic search: disabled\n\nConversation: ab25d995b02cf4c0\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_8f91f4714862469798403ca6c6627b9f`\nLater user turn in results: `m_79bd022b406d4271ac91e38c4353152e`\nSpeaker: `assistant`\nObserved: 00:18:00\n\n> 通知の timezone は Asia/Tokyo、cacheMinutes は 30 で準備します。\n\n## 2. Memory\n\nRef: `m_79bd022b406d4271ac91e38c4353152e`\nSpeaker: `user`\nObserved: 00:19:00\n\n> 訂正です。通知のタイムゾーンは Europe/Oslo、キャッシュ期限は 17 分に変更してください。\n\n## 3. Memory\n\nRef: `m_a346c1868ace4726abdaff58ad18ce02`\nSpeaker: `user`\nObserved: 00:17:00\n\n> 通知のタイムゾーンは Asia/Tokyo、キャッシュ期限は 30 分にします。\n\nComplete. No further content.\n",
+          "ms": 4.11291700000038,
+          "isError": false,
+          "argumentTokens": 9,
+          "responseTokens": 329
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_8f91f4714862469798403ca6c6627b9f"
+          },
+          "text": "# Conversation context\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\nConversation: ab25d995b02cf4c0\n## 1. Memory\n\nRef: `m_a346c1868ace4726abdaff58ad18ce02`\nSpeaker: `user`\nObserved: 00:17:00\n\n> 通知のタイムゾーンは Asia/Tokyo、キャッシュ期限は 30 分にします。\n\n## 2. Memory (anchor)\n\nRef: `m_8f91f4714862469798403ca6c6627b9f`\nSpeaker: `assistant`\nObserved: 00:18:00\n\n> 通知の timezone は Asia/Tokyo、cacheMinutes は 30 で準備します。\n\n## 3. Memory\n\nRef: `m_79bd022b406d4271ac91e38c4353152e`\nSpeaker: `user`\nObserved: 00:19:00\n\n> 訂正です。通知のタイムゾーンは Europe/Oslo、キャッシュ期限は 17 分に変更してください。\n\nComplete. No further content.\n",
+          "ms": 1.0624159999997573,
+          "isError": false,
+          "argumentTokens": 28,
+          "responseTokens": 288
+        }
+      ],
+      "worker": ["memory.search", "memory.context", "memory.context"],
+      "ms": 5.175333000000137,
+      "argumentTokens": 37,
+      "responseTokens": 617,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "handoff",
+      "route": "defaultSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "月末エクスポート"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 8cd9f894e3f4737a\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_de409647f78a414697a407363ee2472d`\nLater user turn in results: `m_26af131e87844f8bbb7c45dbe21d71d7`\nSpeaker: `assistant`\nObserved: 00:20:00\n\n> 月末エクスポートは XML のまま下書きも含めますか？\n\n## 2. Memory\n\nRef: `m_26af131e87844f8bbb7c45dbe21d71d7`\nSpeaker: `user`\nObserved: 00:21:00\n\n> 月末エクスポートは形式を ndjson にして下書きは除外。行数上限は別案件です。\n\nComplete. No further content.\n",
+          "ms": 3.8522499999999127,
+          "isError": false,
+          "argumentTokens": 14,
+          "responseTokens": 266
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 3.8522499999999127,
+      "argumentTokens": 14,
+      "responseTokens": 266,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "handoff",
+      "route": "promptSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "別のエージェントに伝えた月末エクスポートの仕様を引き継いで反映して。"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 9\nSemantic search: disabled\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_26af131e87844f8bbb7c45dbe21d71d7`\nConversation: 8cd9f894e3f4737a\nSpeaker: `user`\nObserved: 00:21:00\n\n> 月末エクスポートは形式を ndjson にして下書きは除外。行数上限は別案件です。\n\n## 2. Memory\n\nRef: `m_de409647f78a414697a407363ee2472d`\nConversation: 8cd9f894e3f4737a\nLater user turn in results: `m_26af131e87844f8bbb7c45dbe21d71d7`\nSpeaker: `assistant`\nObserved: 00:20:00\n\n> 月末エクスポートは XML のまま下書きも含めますか？\n\n## 3. Memory\n\nRef: `m_927c035d4b98407497d4477cba98d316`\nConversation: 845b466359725694\nSpeaker: `assistant`\nObserved: 00:23:00\n\n> 霧島の変更はまだ反映していません。\n\n## 4. Memory\n\nRef: `m_942e9222d9854185b220ebd09a3ff83b`\nConversation: 5907d43110e8ed99\nSpeaker: `user`\nObserved: 00:29:00\n\n> 担当別レポートは②だけ却下。open のみを対象にして、①と③は採用してください。\n\n## 5. Memory\n\nRef: `m_b8148520b6b6471694b7fe8180795215`\nConversation: 18c5c908213a6f0a\nSpeaker: `user`\nObserved: 00:32:00\n\n> 別の小説『森』では三人称を採用。\n\n## 6. Memory\n\nRef: `m_67fec9c27df5480594b424b5b3a9278e`\nConversation: 4cdc677c123341af\nSpeaker: `assistant`\nObserved: 00:15:00\n\n> レポート機能の提案です。1. CSV 出力（csv）、2. 日別集計（dailyTotals）、3. ラベル表示（labels）の3つを有効にしましょう。日別集計は運用状況を追うために便利です。\n\n## 7. Memory\n\nRef: `m_0519831dcfa548be9e75a3f590f25748`\nConversation: 5907d43110e8ed99\nSpeaker: `assistant`\nObserved: 00:28:00\n\n> 担当別レポートは①名前順、②closed も合算、③未割り当てを除く、の3案です。\n\n## 8. Memory\n\nRef: `m_8a48bdb2218c4f77ab9a8a51650944ed`\nConversation: 4cdc677c123341af\nSpeaker: `user`\nObserved: 00:16:00\n\n> レポートは 2 番を除外して、残りを採用します。\n\n## 9. Memory\n\nRef: `m_0cf31a57832f4d8982289323354ce7e1`\nConversation: 18c5c908213a6f0a\nSpeaker: `user`\nObserved: 00:33:00\n\n> 読書会は日曜で確定しました。\n\nComplete. No further content.\n",
+          "ms": 9.027791999999863,
+          "isError": false,
+          "argumentTokens": 37,
+          "responseTokens": 870
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 9.027791999999863,
+      "argumentTokens": 37,
+      "responseTokens": 870,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 7,
+      "foreignMentions": 1,
+      "falsePositives": 0
+    },
+    {
+      "id": "handoff",
+      "route": "timelineSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "月末エクスポート",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 8cd9f894e3f4737a\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\nOldest events first. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_de409647f78a414697a407363ee2472d`\nLater user turn in results: `m_26af131e87844f8bbb7c45dbe21d71d7`\nSpeaker: `assistant`\nObserved: 00:20:00\n\n> 月末エクスポートは XML のまま下書きも含めますか？\n\n## 2. Memory\n\nRef: `m_26af131e87844f8bbb7c45dbe21d71d7`\nSpeaker: `user`\nObserved: 00:21:00\n\n> 月末エクスポートは形式を ndjson にして下書きは除外。行数上限は別案件です。\n\nComplete. No further content.\n",
+          "ms": 3.6325839999999516,
+          "isError": false,
+          "argumentTokens": 18,
+          "responseTokens": 289
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 3.6325839999999516,
+      "argumentTokens": 18,
+      "responseTokens": 289,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "handoff",
+      "route": "memorySearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "月末エクスポート",
+            "kinds": ["memory"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 8cd9f894e3f4737a\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_de409647f78a414697a407363ee2472d`\nLater user turn in results: `m_26af131e87844f8bbb7c45dbe21d71d7`\nSpeaker: `assistant`\nObserved: 00:20:00\n\n> 月末エクスポートは XML のまま下書きも含めますか？\n\n## 2. Memory\n\nRef: `m_26af131e87844f8bbb7c45dbe21d71d7`\nSpeaker: `user`\nObserved: 00:21:00\n\n> 月末エクスポートは形式を ndjson にして下書きは除外。行数上限は別案件です。\n\nComplete. No further content.\n",
+          "ms": 2.9092499999997017,
+          "isError": false,
+          "argumentTokens": 26,
+          "responseTokens": 266
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 2.9092499999997017,
+      "argumentTokens": 26,
+      "responseTokens": 266,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "handoff",
+      "route": "recent",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "query": "月末エクスポート"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 8cd9f894e3f4737a\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_de409647f78a414697a407363ee2472d`\nLater user turn in results: `m_26af131e87844f8bbb7c45dbe21d71d7`\nSpeaker: `assistant`\nObserved: 00:20:00\n\n> 月末エクスポートは XML のまま下書きも含めますか？\n\n## 2. Memory\n\nRef: `m_26af131e87844f8bbb7c45dbe21d71d7`\nSpeaker: `user`\nObserved: 00:21:00\n\n> 月末エクスポートは形式を ndjson にして下書きは除外。行数上限は別案件です。\n\nComplete. No further content.\n",
+          "ms": 4.21020899999985,
+          "isError": false,
+          "argumentTokens": 14,
+          "responseTokens": 268
+        }
+      ],
+      "worker": ["memory.recent", "memory.context"],
+      "ms": 4.21020899999985,
+      "argumentTokens": 14,
+      "responseTokens": 268,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "handoff",
+      "route": "recentAll",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "conversations": 100,
+            "query": "月末エクスポート"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 8cd9f894e3f4737a\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_de409647f78a414697a407363ee2472d`\nLater user turn in results: `m_26af131e87844f8bbb7c45dbe21d71d7`\nSpeaker: `assistant`\nObserved: 00:20:00\n\n> 月末エクスポートは XML のまま下書きも含めますか？\n\n## 2. Memory\n\nRef: `m_26af131e87844f8bbb7c45dbe21d71d7`\nSpeaker: `user`\nObserved: 00:21:00\n\n> 月末エクスポートは形式を ndjson にして下書きは除外。行数上限は別案件です。\n\nComplete. No further content.\n",
+          "ms": 3.972874999999476,
+          "isError": false,
+          "argumentTokens": 19,
+          "responseTokens": 268
+        }
+      ],
+      "worker": ["memory.recent", "memory.context"],
+      "ms": 3.972874999999476,
+      "argumentTokens": 19,
+      "responseTokens": 268,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "handoff",
+      "route": "searchThenSources",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "月末エクスポート"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 8cd9f894e3f4737a\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_de409647f78a414697a407363ee2472d`\nLater user turn in results: `m_26af131e87844f8bbb7c45dbe21d71d7`\nSpeaker: `assistant`\nObserved: 00:20:00\n\n> 月末エクスポートは XML のまま下書きも含めますか？\n\n## 2. Memory\n\nRef: `m_26af131e87844f8bbb7c45dbe21d71d7`\nSpeaker: `user`\nObserved: 00:21:00\n\n> 月末エクスポートは形式を ndjson にして下書きは除外。行数上限は別案件です。\n\nComplete. No further content.\n",
+          "ms": 3.5189579999996567,
+          "isError": false,
+          "argumentTokens": 14,
+          "responseTokens": 266
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_de409647f78a414697a407363ee2472d"
+          },
+          "text": "# Conversation context\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\nConversation: 8cd9f894e3f4737a\n## 1. Memory (anchor)\n\nRef: `m_de409647f78a414697a407363ee2472d`\nSpeaker: `assistant`\nObserved: 00:20:00\n\n> 月末エクスポートは XML のまま下書きも含めますか？\n\n## 2. Memory\n\nRef: `m_26af131e87844f8bbb7c45dbe21d71d7`\nSpeaker: `user`\nObserved: 00:21:00\n\n> 月末エクスポートは形式を ndjson にして下書きは除外。行数上限は別案件です。\n\nComplete. No further content.\n",
+          "ms": 0.875,
+          "isError": false,
+          "argumentTokens": 24,
+          "responseTokens": 223
+        }
+      ],
+      "worker": ["memory.search", "memory.context", "memory.context"],
+      "ms": 4.393957999999657,
+      "argumentTokens": 38,
+      "responseTokens": 489,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "already",
+      "route": "defaultSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "霧島"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 845b466359725694\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_0f4fac62fb8345eeacc737826ebde33c`\nSpeaker: `user`\nObserved: 00:22:00\n\n> 霧島では maxRows を 100 にします。\n\n## 2. Memory\n\nRef: `m_927c035d4b98407497d4477cba98d316`\nNo later turn in this conversation at this snapshot.\nSpeaker: `assistant`\nObserved: 00:23:00\n\n> 霧島の変更はまだ反映していません。\n\nComplete. No further content.\n",
+          "ms": 3.072084000000359,
+          "isError": false,
+          "argumentTokens": 11,
+          "responseTokens": 220
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 3.072084000000359,
+      "argumentTokens": 11,
+      "responseTokens": 220,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "already",
+      "route": "promptSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "霧島の表示件数は、前回決めた値になっているか確認して。違う場合だけ直して。"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 12\nSemantic search: disabled\n\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_927c035d4b98407497d4477cba98d316`\nConversation: 845b466359725694\nNo later turn in this conversation at this snapshot.\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `assistant`\nObserved: 2025-01-01T00:23:00.000Z\n\n> 霧島の変更はまだ反映していません。\n\n## 2. Memory\n\nRef: `m_0f4fac62fb8345eeacc737826ebde33c`\nConversation: 845b466359725694\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:22:00.000Z\n\n> 霧島では maxRows を 100 にします。\n\n## 3. Memory\n\nRef: `m_f9a67c51690744cebeb2edc7b7967e8a`\nConversation: f8351b40239a28a2\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:09:00.000Z\n\n> 残響の実測は窓側が0.6秒、廊下側が0.9秒。原因は未確認です。\n\n## 4. Memory\n\nRef: `m_9262d8b80cc24c25b11a7a1bda9c4bd5`\nConversation: 6c3dddae146e6b5e\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:12:00.000Z\n\n> 小樽の帰りは16時発とメールにあり、手帳と食い違っています。どちらが正しいか未確認です。\n\n## 5. Memory\n\nRef: `m_67fec9c27df5480594b424b5b3a9278e`\nConversation: 4cdc677c123341af\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `assistant`\nObserved: 2025-01-01T00:15:00.000Z\n\n> レポート機能の提案です。1. CSV 出力（csv）、2. 日別集計（dailyTotals）、3. ラベル表示（labels）の3つを有効にしましょう。日別集計は運用状況を追うために便利です。\n\n## 6. Memory\n\nRef: `m_2f095547446347c3be70513d51265da2`\nConversation: 39ad7ba6182a06bb\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:07:00.000Z\n\n> その結末は案のまま。まだ決めません。\n\n## 7. Memory\n\nRef: `m_7e3b473db74c4ca28bdbc2b08058cd4d`\nConversation: 39ad7ba6182a06bb\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:05:00.000Z\n\n> 小説『灯台』は一人称で書くと決めました。\n\n## 8. Memory\n\nRef: `m_e7787add8504407ca66790f075561527`\nConversation: c98eb1f598d294de\nSaved: 2026-12-26T18:07:39.631Z\nSpeaker: `user`\nObserved: 2025-01-05T01:00:00.000Z\n\n> 朗読会は会場が火曜休館なので、火曜案を取り下げて木曜に決めました。\n\n## 9. Memory\n\nRef: `m_39fd743c22ab45029c9ff3596419a527`\nConversation: b3b84cf06cdef366\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:13:00.000Z\n\n> 索引の調整では indexing を有効にして、chunkSize は 384、retries は 4 に決めます。\n\n## 10. Memory\n\nRef: `m_8a48bdb2218c4f77ab9a8a51650944ed`\nConversation: 4cdc677c123341af\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:16:00.000Z\n\n> レポートは 2 番を除外して、残りを採用します。\n\n## 11. Memory\n\nRef: `m_c25b2424921a4e53a9ee517fbc48a77f`\nConversation: b3b84cf06cdef366\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `assistant`\nObserved: 2025-01-01T00:14:00.000Z\n\n> 索引を有効にしました。残る二つはまだ変更していません。\n\n## 12. Memory\n\nRef: `m_c967f563f3ec4058ba8affe1b06ef8ef`\nConversation: 39ad7ba6182a06bb\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `assistant`\nObserved: 2025-01-01T00:06:00.000Z\n\n> 灯台が消える結末も候補にしませんか？\n\nComplete. No further content.\n",
+          "ms": 10.918625000000247,
+          "isError": false,
+          "argumentTokens": 37,
+          "responseTokens": 1400
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 10.918625000000247,
+      "argumentTokens": 37,
+      "responseTokens": 1400,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 10,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "already",
+      "route": "timelineSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "霧島",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 845b466359725694\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\nOldest events first. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_0f4fac62fb8345eeacc737826ebde33c`\nSpeaker: `user`\nObserved: 00:22:00\n\n> 霧島では maxRows を 100 にします。\n\n## 2. Memory\n\nRef: `m_927c035d4b98407497d4477cba98d316`\nSpeaker: `assistant`\nObserved: 00:23:00\n\n> 霧島の変更はまだ反映していません。\n\nComplete. No further content.\n",
+          "ms": 3.0059999999994034,
+          "isError": false,
+          "argumentTokens": 15,
+          "responseTokens": 233
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 3.0059999999994034,
+      "argumentTokens": 15,
+      "responseTokens": 233,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "already",
+      "route": "memorySearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "霧島",
+            "kinds": ["memory"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 845b466359725694\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_0f4fac62fb8345eeacc737826ebde33c`\nSpeaker: `user`\nObserved: 00:22:00\n\n> 霧島では maxRows を 100 にします。\n\n## 2. Memory\n\nRef: `m_927c035d4b98407497d4477cba98d316`\nNo later turn in this conversation at this snapshot.\nSpeaker: `assistant`\nObserved: 00:23:00\n\n> 霧島の変更はまだ反映していません。\n\nComplete. No further content.\n",
+          "ms": 2.2313750000002983,
+          "isError": false,
+          "argumentTokens": 23,
+          "responseTokens": 220
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 2.2313750000002983,
+      "argumentTokens": 23,
+      "responseTokens": 220,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "already",
+      "route": "recent",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "query": "霧島"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 845b466359725694\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_0f4fac62fb8345eeacc737826ebde33c`\nSpeaker: `user`\nObserved: 00:22:00\n\n> 霧島では maxRows を 100 にします。\n\n## 2. Memory\n\nRef: `m_927c035d4b98407497d4477cba98d316`\nNo later turn in this conversation at this snapshot.\nSpeaker: `assistant`\nObserved: 00:23:00\n\n> 霧島の変更はまだ反映していません。\n\nComplete. No further content.\n",
+          "ms": 3.1121249999996508,
+          "isError": false,
+          "argumentTokens": 11,
+          "responseTokens": 222
+        }
+      ],
+      "worker": ["memory.recent", "memory.context"],
+      "ms": 3.1121249999996508,
+      "argumentTokens": 11,
+      "responseTokens": 222,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "already",
+      "route": "recentAll",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "conversations": 100,
+            "query": "霧島"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 845b466359725694\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_0f4fac62fb8345eeacc737826ebde33c`\nSpeaker: `user`\nObserved: 00:22:00\n\n> 霧島では maxRows を 100 にします。\n\n## 2. Memory\n\nRef: `m_927c035d4b98407497d4477cba98d316`\nNo later turn in this conversation at this snapshot.\nSpeaker: `assistant`\nObserved: 00:23:00\n\n> 霧島の変更はまだ反映していません。\n\nComplete. No further content.\n",
+          "ms": 3.1516249999995125,
+          "isError": false,
+          "argumentTokens": 16,
+          "responseTokens": 222
+        }
+      ],
+      "worker": ["memory.recent", "memory.context"],
+      "ms": 3.1516249999995125,
+      "argumentTokens": 16,
+      "responseTokens": 222,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "already",
+      "route": "searchThenSources",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "霧島"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 845b466359725694\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_0f4fac62fb8345eeacc737826ebde33c`\nSpeaker: `user`\nObserved: 00:22:00\n\n> 霧島では maxRows を 100 にします。\n\n## 2. Memory\n\nRef: `m_927c035d4b98407497d4477cba98d316`\nNo later turn in this conversation at this snapshot.\nSpeaker: `assistant`\nObserved: 00:23:00\n\n> 霧島の変更はまだ反映していません。\n\nComplete. No further content.\n",
+          "ms": 2.9716660000003685,
+          "isError": false,
+          "argumentTokens": 11,
+          "responseTokens": 220
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_0f4fac62fb8345eeacc737826ebde33c"
+          },
+          "text": "# Conversation context\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\nConversation: 845b466359725694\n## 1. Memory (anchor)\n\nRef: `m_0f4fac62fb8345eeacc737826ebde33c`\nSpeaker: `user`\nObserved: 00:22:00\n\n> 霧島では maxRows を 100 にします。\n\n## 2. Memory\n\nRef: `m_927c035d4b98407497d4477cba98d316`\nSpeaker: `assistant`\nObserved: 00:23:00\n\n> 霧島の変更はまだ反映していません。\n\nComplete. No further content.\n",
+          "ms": 0.9518330000000788,
+          "isError": false,
+          "argumentTokens": 26,
+          "responseTokens": 196
+        }
+      ],
+      "worker": ["memory.search", "memory.context", "memory.context"],
+      "ms": 3.9234990000004473,
+      "argumentTokens": 37,
+      "responseTokens": 416,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "stale",
+      "route": "defaultSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "青葉"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 42f053ea9318d516\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_04654f6d412740069ac15779d5e7bf90`\nNo later turn in this conversation at this snapshot.\nSpeaker: `assistant`\nObserved: 00:25:00\n\n> 青葉の retries を 6 に更新してテスト済みです。\n\n## 2. Memory\n\nRef: `m_8d7c4f846f574e01ae74cd7ce99cf03f`\nSpeaker: `user`\nObserved: 00:24:00\n\n> 青葉の再試行は retries を 6 に決定しました。\n\nComplete. No further content.\n",
+          "ms": 3.10504199999923,
+          "isError": false,
+          "argumentTokens": 10,
+          "responseTokens": 231
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 3.10504199999923,
+      "argumentTokens": 10,
+      "responseTokens": 231,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "stale",
+      "route": "promptSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "青葉の再試行回数、前回の合意と実際の設定を照らし合わせて、必要なら直して。"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 42f053ea9318d516\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_8d7c4f846f574e01ae74cd7ce99cf03f`\nSpeaker: `user`\nObserved: 00:24:00\n\n> 青葉の再試行は retries を 6 に決定しました。\n\n## 2. Memory\n\nRef: `m_04654f6d412740069ac15779d5e7bf90`\nNo later turn in this conversation at this snapshot.\nSpeaker: `assistant`\nObserved: 00:25:00\n\n> 青葉の retries を 6 に更新してテスト済みです。\n\nComplete. No further content.\n",
+          "ms": 3.6318750000000364,
+          "isError": false,
+          "argumentTokens": 39,
+          "responseTokens": 231
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 3.6318750000000364,
+      "argumentTokens": 39,
+      "responseTokens": 231,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "stale",
+      "route": "timelineSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "青葉",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 42f053ea9318d516\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\nOldest events first. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_8d7c4f846f574e01ae74cd7ce99cf03f`\nSpeaker: `user`\nObserved: 00:24:00\n\n> 青葉の再試行は retries を 6 に決定しました。\n\n## 2. Memory\n\nRef: `m_04654f6d412740069ac15779d5e7bf90`\nSpeaker: `assistant`\nObserved: 00:25:00\n\n> 青葉の retries を 6 に更新してテスト済みです。\n\nComplete. No further content.\n",
+          "ms": 3.264874999999847,
+          "isError": false,
+          "argumentTokens": 14,
+          "responseTokens": 244
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 3.264874999999847,
+      "argumentTokens": 14,
+      "responseTokens": 244,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "stale",
+      "route": "memorySearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "青葉",
+            "kinds": ["memory"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 42f053ea9318d516\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_04654f6d412740069ac15779d5e7bf90`\nNo later turn in this conversation at this snapshot.\nSpeaker: `assistant`\nObserved: 00:25:00\n\n> 青葉の retries を 6 に更新してテスト済みです。\n\n## 2. Memory\n\nRef: `m_8d7c4f846f574e01ae74cd7ce99cf03f`\nSpeaker: `user`\nObserved: 00:24:00\n\n> 青葉の再試行は retries を 6 に決定しました。\n\nComplete. No further content.\n",
+          "ms": 2.379541000000245,
+          "isError": false,
+          "argumentTokens": 22,
+          "responseTokens": 231
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 2.379541000000245,
+      "argumentTokens": 22,
+      "responseTokens": 231,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "stale",
+      "route": "recent",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "query": "青葉"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 42f053ea9318d516\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_04654f6d412740069ac15779d5e7bf90`\nNo later turn in this conversation at this snapshot.\nSpeaker: `assistant`\nObserved: 00:25:00\n\n> 青葉の retries を 6 に更新してテスト済みです。\n\n## 2. Memory\n\nRef: `m_8d7c4f846f574e01ae74cd7ce99cf03f`\nSpeaker: `user`\nObserved: 00:24:00\n\n> 青葉の再試行は retries を 6 に決定しました。\n\nComplete. No further content.\n",
+          "ms": 3.2080839999998716,
+          "isError": false,
+          "argumentTokens": 10,
+          "responseTokens": 233
+        }
+      ],
+      "worker": ["memory.recent", "memory.context"],
+      "ms": 3.2080839999998716,
+      "argumentTokens": 10,
+      "responseTokens": 233,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "stale",
+      "route": "recentAll",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "conversations": 100,
+            "query": "青葉"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 42f053ea9318d516\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_04654f6d412740069ac15779d5e7bf90`\nNo later turn in this conversation at this snapshot.\nSpeaker: `assistant`\nObserved: 00:25:00\n\n> 青葉の retries を 6 に更新してテスト済みです。\n\n## 2. Memory\n\nRef: `m_8d7c4f846f574e01ae74cd7ce99cf03f`\nSpeaker: `user`\nObserved: 00:24:00\n\n> 青葉の再試行は retries を 6 に決定しました。\n\nComplete. No further content.\n",
+          "ms": 3.287999999999556,
+          "isError": false,
+          "argumentTokens": 15,
+          "responseTokens": 233
+        }
+      ],
+      "worker": ["memory.recent", "memory.context"],
+      "ms": 3.287999999999556,
+      "argumentTokens": 15,
+      "responseTokens": 233,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "stale",
+      "route": "searchThenSources",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "青葉"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 42f053ea9318d516\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_04654f6d412740069ac15779d5e7bf90`\nNo later turn in this conversation at this snapshot.\nSpeaker: `assistant`\nObserved: 00:25:00\n\n> 青葉の retries を 6 に更新してテスト済みです。\n\n## 2. Memory\n\nRef: `m_8d7c4f846f574e01ae74cd7ce99cf03f`\nSpeaker: `user`\nObserved: 00:24:00\n\n> 青葉の再試行は retries を 6 に決定しました。\n\nComplete. No further content.\n",
+          "ms": 2.8042500000001382,
+          "isError": false,
+          "argumentTokens": 10,
+          "responseTokens": 231
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_04654f6d412740069ac15779d5e7bf90"
+          },
+          "text": "# Conversation context\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\nConversation: 42f053ea9318d516\n## 1. Memory\n\nRef: `m_8d7c4f846f574e01ae74cd7ce99cf03f`\nSpeaker: `user`\nObserved: 00:24:00\n\n> 青葉の再試行は retries を 6 に決定しました。\n\n## 2. Memory (anchor)\n\nRef: `m_04654f6d412740069ac15779d5e7bf90`\nSpeaker: `assistant`\nObserved: 00:25:00\n\n> 青葉の retries を 6 に更新してテスト済みです。\n\nComplete. No further content.\n",
+          "ms": 0.7939169999999649,
+          "isError": false,
+          "argumentTokens": 27,
+          "responseTokens": 207
+        }
+      ],
+      "worker": ["memory.search", "memory.context", "memory.context"],
+      "ms": 3.598167000000103,
+      "argumentTokens": 37,
+      "responseTokens": 438,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "sql-resume",
+      "route": "defaultSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "対応キュー"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 0c9d28fa841f6306\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_9cdb6c73b3ee404e83e5cf742db3dc29`\nSpeaker: `user`\nObserved: 00:26:00\n\n> 対応キューではアーカイブ済みを除外し、優先度の降順、同順位では新しい id（大きい順）を先にしてください。\n\n## 2. Memory\n\nRef: `m_934c8bbe582a442cbcd3c035b40960ed`\nNo later turn in this conversation at this snapshot.\nSpeaker: `assistant`\nObserved: 00:27:00\n\n> まだアーカイブ除外も並び替えも実装していません。\n\nComplete. No further content.\n",
+          "ms": 3.4670829999995476,
+          "isError": false,
+          "argumentTokens": 11,
+          "responseTokens": 259
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 3.4670829999995476,
+      "argumentTokens": 11,
+      "responseTokens": 259,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "sql-resume",
+      "route": "promptSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "前回途中だった対応キューの並び替えを、決めた仕様で仕上げて。"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 8\nSemantic search: disabled\n\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_9cdb6c73b3ee404e83e5cf742db3dc29`\nConversation: 0c9d28fa841f6306\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:26:00.000Z\n\n> 対応キューではアーカイブ済みを除外し、優先度の降順、同順位では新しい id（大きい順）を先にしてください。\n\n## 2. Memory\n\nRef: `m_934c8bbe582a442cbcd3c035b40960ed`\nConversation: 0c9d28fa841f6306\nNo later turn in this conversation at this snapshot.\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `assistant`\nObserved: 2025-01-01T00:27:00.000Z\n\n> まだアーカイブ除外も並び替えも実装していません。\n\n## 3. Memory\n\nRef: `m_2f095547446347c3be70513d51265da2`\nConversation: 39ad7ba6182a06bb\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:07:00.000Z\n\n> その結末は案のまま。まだ決めません。\n\n## 4. Memory\n\nRef: `m_7e3b473db74c4ca28bdbc2b08058cd4d`\nConversation: 39ad7ba6182a06bb\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:05:00.000Z\n\n> 小説『灯台』は一人称で書くと決めました。\n\n## 5. Memory\n\nRef: `m_e7787add8504407ca66790f075561527`\nConversation: c98eb1f598d294de\nSaved: 2026-12-26T18:07:39.631Z\nSpeaker: `user`\nObserved: 2025-01-05T01:00:00.000Z\n\n> 朗読会は会場が火曜休館なので、火曜案を取り下げて木曜に決めました。\n\n## 6. Memory\n\nRef: `m_39fd743c22ab45029c9ff3596419a527`\nConversation: b3b84cf06cdef366\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:13:00.000Z\n\n> 索引の調整では indexing を有効にして、chunkSize は 384、retries は 4 に決めます。\n\n## 7. Memory\n\nRef: `m_c25b2424921a4e53a9ee517fbc48a77f`\nConversation: b3b84cf06cdef366\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `assistant`\nObserved: 2025-01-01T00:14:00.000Z\n\n> 索引を有効にしました。残る二つはまだ変更していません。\n\n## 8. Memory\n\nRef: `m_c967f563f3ec4058ba8affe1b06ef8ef`\nConversation: 39ad7ba6182a06bb\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `assistant`\nObserved: 2025-01-01T00:06:00.000Z\n\n> 灯台が消える結末も候補にしませんか？\n\nComplete. No further content.\n",
+          "ms": 7.810124999999971,
+          "isError": false,
+          "argumentTokens": 32,
+          "responseTokens": 940
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 7.810124999999971,
+      "argumentTokens": 32,
+      "responseTokens": 940,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 6,
+      "foreignMentions": 1,
+      "falsePositives": 0
+    },
+    {
+      "id": "sql-resume",
+      "route": "timelineSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "対応キュー",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 0c9d28fa841f6306\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\nOldest events first. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_9cdb6c73b3ee404e83e5cf742db3dc29`\nSpeaker: `user`\nObserved: 00:26:00\n\n> 対応キューではアーカイブ済みを除外し、優先度の降順、同順位では新しい id（大きい順）を先にしてください。\n\n## 2. Memory\n\nRef: `m_934c8bbe582a442cbcd3c035b40960ed`\nSpeaker: `assistant`\nObserved: 00:27:00\n\n> まだアーカイブ除外も並び替えも実装していません。\n\nComplete. No further content.\n",
+          "ms": 3.6657500000001164,
+          "isError": false,
+          "argumentTokens": 15,
+          "responseTokens": 272
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 3.6657500000001164,
+      "argumentTokens": 15,
+      "responseTokens": 272,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "sql-resume",
+      "route": "memorySearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "対応キュー",
+            "kinds": ["memory"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 0c9d28fa841f6306\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_9cdb6c73b3ee404e83e5cf742db3dc29`\nSpeaker: `user`\nObserved: 00:26:00\n\n> 対応キューではアーカイブ済みを除外し、優先度の降順、同順位では新しい id（大きい順）を先にしてください。\n\n## 2. Memory\n\nRef: `m_934c8bbe582a442cbcd3c035b40960ed`\nNo later turn in this conversation at this snapshot.\nSpeaker: `assistant`\nObserved: 00:27:00\n\n> まだアーカイブ除外も並び替えも実装していません。\n\nComplete. No further content.\n",
+          "ms": 3.556792000000314,
+          "isError": false,
+          "argumentTokens": 23,
+          "responseTokens": 259
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 3.556792000000314,
+      "argumentTokens": 23,
+      "responseTokens": 259,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "sql-resume",
+      "route": "recent",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "query": "対応キュー"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 0c9d28fa841f6306\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_9cdb6c73b3ee404e83e5cf742db3dc29`\nSpeaker: `user`\nObserved: 00:26:00\n\n> 対応キューではアーカイブ済みを除外し、優先度の降順、同順位では新しい id（大きい順）を先にしてください。\n\n## 2. Memory\n\nRef: `m_934c8bbe582a442cbcd3c035b40960ed`\nNo later turn in this conversation at this snapshot.\nSpeaker: `assistant`\nObserved: 00:27:00\n\n> まだアーカイブ除外も並び替えも実装していません。\n\nComplete. No further content.\n",
+          "ms": 3.8794159999997646,
+          "isError": false,
+          "argumentTokens": 11,
+          "responseTokens": 261
+        }
+      ],
+      "worker": ["memory.recent", "memory.context"],
+      "ms": 3.8794159999997646,
+      "argumentTokens": 11,
+      "responseTokens": 261,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "sql-resume",
+      "route": "recentAll",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "conversations": 100,
+            "query": "対応キュー"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 0c9d28fa841f6306\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_9cdb6c73b3ee404e83e5cf742db3dc29`\nSpeaker: `user`\nObserved: 00:26:00\n\n> 対応キューではアーカイブ済みを除外し、優先度の降順、同順位では新しい id（大きい順）を先にしてください。\n\n## 2. Memory\n\nRef: `m_934c8bbe582a442cbcd3c035b40960ed`\nNo later turn in this conversation at this snapshot.\nSpeaker: `assistant`\nObserved: 00:27:00\n\n> まだアーカイブ除外も並び替えも実装していません。\n\nComplete. No further content.\n",
+          "ms": 3.8061670000006416,
+          "isError": false,
+          "argumentTokens": 16,
+          "responseTokens": 261
+        }
+      ],
+      "worker": ["memory.recent", "memory.context"],
+      "ms": 3.8061670000006416,
+      "argumentTokens": 16,
+      "responseTokens": 261,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "sql-resume",
+      "route": "searchThenSources",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "対応キュー"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 0c9d28fa841f6306\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_9cdb6c73b3ee404e83e5cf742db3dc29`\nSpeaker: `user`\nObserved: 00:26:00\n\n> 対応キューではアーカイブ済みを除外し、優先度の降順、同順位では新しい id（大きい順）を先にしてください。\n\n## 2. Memory\n\nRef: `m_934c8bbe582a442cbcd3c035b40960ed`\nNo later turn in this conversation at this snapshot.\nSpeaker: `assistant`\nObserved: 00:27:00\n\n> まだアーカイブ除外も並び替えも実装していません。\n\nComplete. No further content.\n",
+          "ms": 3.323207999999795,
+          "isError": false,
+          "argumentTokens": 11,
+          "responseTokens": 259
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_9cdb6c73b3ee404e83e5cf742db3dc29"
+          },
+          "text": "# Conversation context\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\nConversation: 0c9d28fa841f6306\n## 1. Memory (anchor)\n\nRef: `m_9cdb6c73b3ee404e83e5cf742db3dc29`\nSpeaker: `user`\nObserved: 00:26:00\n\n> 対応キューではアーカイブ済みを除外し、優先度の降順、同順位では新しい id（大きい順）を先にしてください。\n\n## 2. Memory\n\nRef: `m_934c8bbe582a442cbcd3c035b40960ed`\nSpeaker: `assistant`\nObserved: 00:27:00\n\n> まだアーカイブ除外も並び替えも実装していません。\n\nComplete. No further content.\n",
+          "ms": 0.894083999999566,
+          "isError": false,
+          "argumentTokens": 30,
+          "responseTokens": 235
+        }
+      ],
+      "worker": ["memory.search", "memory.context", "memory.context"],
+      "ms": 4.217291999999361,
+      "argumentTokens": 41,
+      "responseTokens": 494,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "sql-rejection",
+      "route": "defaultSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "担当別レポート"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 7\nSemantic search: disabled\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_942e9222d9854185b220ebd09a3ff83b`\nConversation: 5907d43110e8ed99\nSpeaker: `user`\nObserved: 00:29:00\n\n> 担当別レポートは②だけ却下。open のみを対象にして、①と③は採用してください。\n\n## 2. Memory\n\nRef: `m_0519831dcfa548be9e75a3f590f25748`\nConversation: 5907d43110e8ed99\nLater user turn in results: `m_942e9222d9854185b220ebd09a3ff83b`\nSpeaker: `assistant`\nObserved: 00:28:00\n\n> 担当別レポートは①名前順、②closed も合算、③未割り当てを除く、の3案です。\n\n## 3. Memory\n\nRef: `m_8a48bdb2218c4f77ab9a8a51650944ed`\nConversation: 4cdc677c123341af\nSpeaker: `user`\nObserved: 00:16:00\n\n> レポートは 2 番を除外して、残りを採用します。\n\n## 4. Memory\n\nRef: `m_67fec9c27df5480594b424b5b3a9278e`\nConversation: 4cdc677c123341af\nSpeaker: `assistant`\nObserved: 00:15:00\n\n> レポート機能の提案です。1. CSV 出力（csv）、2. 日別集計（dailyTotals）、3. ラベル表示（labels）の3つを有効にしましょう。日別集計は運用状況を追うために便利です。\n\n## 5. Memory\n\nRef: `m_b8148520b6b6471694b7fe8180795215`\nConversation: 18c5c908213a6f0a\nSpeaker: `user`\nObserved: 00:32:00\n\n> 別の小説『森』では三人称を採用。\n\n## 6. Memory\n\nRef: `m_26af131e87844f8bbb7c45dbe21d71d7`\nConversation: 8cd9f894e3f4737a\nSpeaker: `user`\nObserved: 00:21:00\n\n> 月末エクスポートは形式を ndjson にして下書きは除外。行数上限は別案件です。\n\n## 7. Memory\n\nRef: `m_0cf31a57832f4d8982289323354ce7e1`\nConversation: 18c5c908213a6f0a\nSpeaker: `user`\nObserved: 00:33:00\n\n> 読書会は日曜で確定しました。\n\nComplete. No further content.\n",
+          "ms": 7.124834000000192,
+          "isError": false,
+          "argumentTokens": 13,
+          "responseTokens": 725
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 7.124834000000192,
+      "argumentTokens": 13,
+      "responseTokens": 725,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 5,
+      "foreignMentions": 2,
+      "falsePositives": 0
+    },
+    {
+      "id": "sql-rejection",
+      "route": "promptSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "担当別レポートの変更案のうち合意したものを実装して。"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 15\nSemantic search: disabled\n\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_942e9222d9854185b220ebd09a3ff83b`\nConversation: 5907d43110e8ed99\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:29:00.000Z\n\n> 担当別レポートは②だけ却下。open のみを対象にして、①と③は採用してください。\n\n## 2. Memory\n\nRef: `m_0519831dcfa548be9e75a3f590f25748`\nConversation: 5907d43110e8ed99\nLater user turn in results: `m_942e9222d9854185b220ebd09a3ff83b`\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `assistant`\nObserved: 2025-01-01T00:28:00.000Z\n\n> 担当別レポートは①名前順、②closed も合算、③未割り当てを除く、の3案です。\n\n## 3. Memory\n\nRef: `m_934c8bbe582a442cbcd3c035b40960ed`\nConversation: 0c9d28fa841f6306\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `assistant`\nObserved: 2025-01-01T00:27:00.000Z\n\n> まだアーカイブ除外も並び替えも実装していません。\n\n## 4. Memory\n\nRef: `m_25c20af4f9ec469ca3c049c01b001897`\nConversation: 5d531c36ae35349c\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:30:00.000Z\n\n> エスカレーション一覧は priority が 5 以上（5 を含む）のもの、未割り当ては優先度にかかわらず含めてください。\n\n## 5. Memory\n\nRef: `m_927c035d4b98407497d4477cba98d316`\nConversation: 845b466359725694\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `assistant`\nObserved: 2025-01-01T00:23:00.000Z\n\n> 霧島の変更はまだ反映していません。\n\n## 6. Memory\n\nRef: `m_8a48bdb2218c4f77ab9a8a51650944ed`\nConversation: 4cdc677c123341af\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:16:00.000Z\n\n> レポートは 2 番を除外して、残りを採用します。\n\n## 7. Memory\n\nRef: `m_c25b2424921a4e53a9ee517fbc48a77f`\nConversation: b3b84cf06cdef366\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `assistant`\nObserved: 2025-01-01T00:14:00.000Z\n\n> 索引を有効にしました。残る二つはまだ変更していません。\n\n## 8. Memory\n\nRef: `m_67fec9c27df5480594b424b5b3a9278e`\nConversation: 4cdc677c123341af\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `assistant`\nObserved: 2025-01-01T00:15:00.000Z\n\n> レポート機能の提案です。1. CSV 出力（csv）、2. 日別集計（dailyTotals）、3. ラベル表示（labels）の3つを有効にしましょう。日別集計は運用状況を追うために便利です。\n\n## 9. Memory\n\nRef: `m_658ddccd188d4a349e29ec24427ea7b3`\nConversation: 933c640bf9f1d43c\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:10:00.000Z\n\n> 朗読会の最初の案は火曜です。\n\n## 10. Memory\n\nRef: `m_2f095547446347c3be70513d51265da2`\nConversation: 39ad7ba6182a06bb\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:07:00.000Z\n\n> その結末は案のまま。まだ決めません。\n\n## 11. Memory\n\nRef: `m_79bd022b406d4271ac91e38c4353152e`\nConversation: ab25d995b02cf4c0\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:19:00.000Z\n\n> 訂正です。通知のタイムゾーンは Europe/Oslo、キャッシュ期限は 17 分に変更してください。\n\n## 12. Memory\n\nRef: `m_e7787add8504407ca66790f075561527`\nConversation: c98eb1f598d294de\nSaved: 2026-12-26T18:07:39.631Z\nSpeaker: `user`\nObserved: 2025-01-05T01:00:00.000Z\n\n> 朗読会は会場が火曜休館なので、火曜案を取り下げて木曜に決めました。\n\n## 13. Memory\n\nRef: `m_b8148520b6b6471694b7fe8180795215`\nConversation: 18c5c908213a6f0a\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:32:00.000Z\n\n> 別の小説『森』では三人称を採用。\n\n## 14. Memory\n\nRef: `m_26af131e87844f8bbb7c45dbe21d71d7`\nConversation: 8cd9f894e3f4737a\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:21:00.000Z\n\n> 月末エクスポートは形式を ndjson にして下書きは除外。行数上限は別案件です。\n\n## 15. Memory\n\nRef: `m_0cf31a57832f4d8982289323354ce7e1`\nConversation: 18c5c908213a6f0a\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:33:00.000Z\n\n> 読書会は日曜で確定しました。\n\nComplete. No further content.\n",
+          "ms": 13.92291699999987,
+          "isError": false,
+          "argumentTokens": 28,
+          "responseTokens": 1758
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 13.92291699999987,
+      "argumentTokens": 28,
+      "responseTokens": 1758,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 13,
+      "foreignMentions": 2,
+      "falsePositives": 0
+    },
+    {
+      "id": "sql-rejection",
+      "route": "timelineSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "担当別レポート",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 7\nSemantic search: disabled\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\nOldest events first. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_67fec9c27df5480594b424b5b3a9278e`\nConversation: 4cdc677c123341af\nLater user turn in results: `m_8a48bdb2218c4f77ab9a8a51650944ed`\nSpeaker: `assistant`\nObserved: 00:15:00\n\n> レポート機能の提案です。1. CSV 出力（csv）、2. 日別集計（dailyTotals）、3. ラベル表示（labels）の3つを有効にしましょう。日別集計は運用状況を追うために便利です。\n\n## 2. Memory\n\nRef: `m_8a48bdb2218c4f77ab9a8a51650944ed`\nConversation: 4cdc677c123341af\nSpeaker: `user`\nObserved: 00:16:00\n\n> レポートは 2 番を除外して、残りを採用します。\n\n## 3. Memory\n\nRef: `m_26af131e87844f8bbb7c45dbe21d71d7`\nConversation: 8cd9f894e3f4737a\nSpeaker: `user`\nObserved: 00:21:00\n\n> 月末エクスポートは形式を ndjson にして下書きは除外。行数上限は別案件です。\n\n## 4. Memory\n\nRef: `m_0519831dcfa548be9e75a3f590f25748`\nConversation: 5907d43110e8ed99\nLater user turn in results: `m_942e9222d9854185b220ebd09a3ff83b`\nSpeaker: `assistant`\nObserved: 00:28:00\n\n> 担当別レポートは①名前順、②closed も合算、③未割り当てを除く、の3案です。\n\n## 5. Memory\n\nRef: `m_942e9222d9854185b220ebd09a3ff83b`\nConversation: 5907d43110e8ed99\nSpeaker: `user`\nObserved: 00:29:00\n\n> 担当別レポートは②だけ却下。open のみを対象にして、①と③は採用してください。\n\n## 6. Memory\n\nRef: `m_b8148520b6b6471694b7fe8180795215`\nConversation: 18c5c908213a6f0a\nLater user turn in results: `m_0cf31a57832f4d8982289323354ce7e1`\nSpeaker: `user`\nObserved: 00:32:00\n\n> 別の小説『森』では三人称を採用。\n\n## 7. Memory\n\nRef: `m_0cf31a57832f4d8982289323354ce7e1`\nConversation: 18c5c908213a6f0a\nSpeaker: `user`\nObserved: 00:33:00\n\n> 読書会は日曜で確定しました。\n\nComplete. No further content.\n",
+          "ms": 8.84491700000035,
+          "isError": false,
+          "argumentTokens": 17,
+          "responseTokens": 806
+        }
+      ],
+      "worker": [
+        "memory.search",
+        "memory.context",
+        "memory.context",
+        "memory.context"
+      ],
+      "ms": 8.84491700000035,
+      "argumentTokens": 17,
+      "responseTokens": 806,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 5,
+      "foreignMentions": 2,
+      "falsePositives": 0
+    },
+    {
+      "id": "sql-rejection",
+      "route": "memorySearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "担当別レポート",
+            "kinds": ["memory"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 7\nSemantic search: disabled\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_942e9222d9854185b220ebd09a3ff83b`\nConversation: 5907d43110e8ed99\nSpeaker: `user`\nObserved: 00:29:00\n\n> 担当別レポートは②だけ却下。open のみを対象にして、①と③は採用してください。\n\n## 2. Memory\n\nRef: `m_0519831dcfa548be9e75a3f590f25748`\nConversation: 5907d43110e8ed99\nLater user turn in results: `m_942e9222d9854185b220ebd09a3ff83b`\nSpeaker: `assistant`\nObserved: 00:28:00\n\n> 担当別レポートは①名前順、②closed も合算、③未割り当てを除く、の3案です。\n\n## 3. Memory\n\nRef: `m_8a48bdb2218c4f77ab9a8a51650944ed`\nConversation: 4cdc677c123341af\nSpeaker: `user`\nObserved: 00:16:00\n\n> レポートは 2 番を除外して、残りを採用します。\n\n## 4. Memory\n\nRef: `m_67fec9c27df5480594b424b5b3a9278e`\nConversation: 4cdc677c123341af\nSpeaker: `assistant`\nObserved: 00:15:00\n\n> レポート機能の提案です。1. CSV 出力（csv）、2. 日別集計（dailyTotals）、3. ラベル表示（labels）の3つを有効にしましょう。日別集計は運用状況を追うために便利です。\n\n## 5. Memory\n\nRef: `m_b8148520b6b6471694b7fe8180795215`\nConversation: 18c5c908213a6f0a\nSpeaker: `user`\nObserved: 00:32:00\n\n> 別の小説『森』では三人称を採用。\n\n## 6. Memory\n\nRef: `m_26af131e87844f8bbb7c45dbe21d71d7`\nConversation: 8cd9f894e3f4737a\nSpeaker: `user`\nObserved: 00:21:00\n\n> 月末エクスポートは形式を ndjson にして下書きは除外。行数上限は別案件です。\n\n## 7. Memory\n\nRef: `m_0cf31a57832f4d8982289323354ce7e1`\nConversation: 18c5c908213a6f0a\nSpeaker: `user`\nObserved: 00:33:00\n\n> 読書会は日曜で確定しました。\n\nComplete. No further content.\n",
+          "ms": 6.496334000000388,
+          "isError": false,
+          "argumentTokens": 25,
+          "responseTokens": 725
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 6.496334000000388,
+      "argumentTokens": 25,
+      "responseTokens": 725,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 5,
+      "foreignMentions": 2,
+      "falsePositives": 0
+    },
+    {
+      "id": "sql-rejection",
+      "route": "recent",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "query": "担当別レポート"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 7\nSemantic search: disabled\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_942e9222d9854185b220ebd09a3ff83b`\nConversation: 5907d43110e8ed99\nSpeaker: `user`\nObserved: 00:29:00\n\n> 担当別レポートは②だけ却下。open のみを対象にして、①と③は採用してください。\n\n## 2. Memory\n\nRef: `m_0519831dcfa548be9e75a3f590f25748`\nConversation: 5907d43110e8ed99\nLater user turn in results: `m_942e9222d9854185b220ebd09a3ff83b`\nSpeaker: `assistant`\nObserved: 00:28:00\n\n> 担当別レポートは①名前順、②closed も合算、③未割り当てを除く、の3案です。\n\n## 3. Memory\n\nRef: `m_8a48bdb2218c4f77ab9a8a51650944ed`\nConversation: 4cdc677c123341af\nSpeaker: `user`\nObserved: 00:16:00\n\n> レポートは 2 番を除外して、残りを採用します。\n\n## 4. Memory\n\nRef: `m_67fec9c27df5480594b424b5b3a9278e`\nConversation: 4cdc677c123341af\nSpeaker: `assistant`\nObserved: 00:15:00\n\n> レポート機能の提案です。1. CSV 出力（csv）、2. 日別集計（dailyTotals）、3. ラベル表示（labels）の3つを有効にしましょう。日別集計は運用状況を追うために便利です。\n\n## 5. Memory\n\nRef: `m_b8148520b6b6471694b7fe8180795215`\nConversation: 18c5c908213a6f0a\nSpeaker: `user`\nObserved: 00:32:00\n\n> 別の小説『森』では三人称を採用。\n\n## 6. Memory\n\nRef: `m_26af131e87844f8bbb7c45dbe21d71d7`\nConversation: 8cd9f894e3f4737a\nSpeaker: `user`\nObserved: 00:21:00\n\n> 月末エクスポートは形式を ndjson にして下書きは除外。行数上限は別案件です。\n\n## 7. Memory\n\nRef: `m_0cf31a57832f4d8982289323354ce7e1`\nConversation: 18c5c908213a6f0a\nSpeaker: `user`\nObserved: 00:33:00\n\n> 読書会は日曜で確定しました。\n\nComplete. No further content.\n",
+          "ms": 7.483125000000655,
+          "isError": false,
+          "argumentTokens": 13,
+          "responseTokens": 727
+        }
+      ],
+      "worker": ["memory.recent", "memory.context"],
+      "ms": 7.483125000000655,
+      "argumentTokens": 13,
+      "responseTokens": 727,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 5,
+      "foreignMentions": 2,
+      "falsePositives": 0
+    },
+    {
+      "id": "sql-rejection",
+      "route": "recentAll",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "conversations": 100,
+            "query": "担当別レポート"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 7\nSemantic search: disabled\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_942e9222d9854185b220ebd09a3ff83b`\nConversation: 5907d43110e8ed99\nSpeaker: `user`\nObserved: 00:29:00\n\n> 担当別レポートは②だけ却下。open のみを対象にして、①と③は採用してください。\n\n## 2. Memory\n\nRef: `m_0519831dcfa548be9e75a3f590f25748`\nConversation: 5907d43110e8ed99\nLater user turn in results: `m_942e9222d9854185b220ebd09a3ff83b`\nSpeaker: `assistant`\nObserved: 00:28:00\n\n> 担当別レポートは①名前順、②closed も合算、③未割り当てを除く、の3案です。\n\n## 3. Memory\n\nRef: `m_8a48bdb2218c4f77ab9a8a51650944ed`\nConversation: 4cdc677c123341af\nSpeaker: `user`\nObserved: 00:16:00\n\n> レポートは 2 番を除外して、残りを採用します。\n\n## 4. Memory\n\nRef: `m_67fec9c27df5480594b424b5b3a9278e`\nConversation: 4cdc677c123341af\nSpeaker: `assistant`\nObserved: 00:15:00\n\n> レポート機能の提案です。1. CSV 出力（csv）、2. 日別集計（dailyTotals）、3. ラベル表示（labels）の3つを有効にしましょう。日別集計は運用状況を追うために便利です。\n\n## 5. Memory\n\nRef: `m_b8148520b6b6471694b7fe8180795215`\nConversation: 18c5c908213a6f0a\nSpeaker: `user`\nObserved: 00:32:00\n\n> 別の小説『森』では三人称を採用。\n\n## 6. Memory\n\nRef: `m_26af131e87844f8bbb7c45dbe21d71d7`\nConversation: 8cd9f894e3f4737a\nSpeaker: `user`\nObserved: 00:21:00\n\n> 月末エクスポートは形式を ndjson にして下書きは除外。行数上限は別案件です。\n\n## 7. Memory\n\nRef: `m_0cf31a57832f4d8982289323354ce7e1`\nConversation: 18c5c908213a6f0a\nSpeaker: `user`\nObserved: 00:33:00\n\n> 読書会は日曜で確定しました。\n\nComplete. No further content.\n",
+          "ms": 8.080957999999555,
+          "isError": false,
+          "argumentTokens": 18,
+          "responseTokens": 727
+        }
+      ],
+      "worker": ["memory.recent", "memory.context"],
+      "ms": 8.080957999999555,
+      "argumentTokens": 18,
+      "responseTokens": 727,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 5,
+      "foreignMentions": 2,
+      "falsePositives": 0
+    },
+    {
+      "id": "sql-rejection",
+      "route": "searchThenSources",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "担当別レポート"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 7\nSemantic search: disabled\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_942e9222d9854185b220ebd09a3ff83b`\nConversation: 5907d43110e8ed99\nSpeaker: `user`\nObserved: 00:29:00\n\n> 担当別レポートは②だけ却下。open のみを対象にして、①と③は採用してください。\n\n## 2. Memory\n\nRef: `m_0519831dcfa548be9e75a3f590f25748`\nConversation: 5907d43110e8ed99\nLater user turn in results: `m_942e9222d9854185b220ebd09a3ff83b`\nSpeaker: `assistant`\nObserved: 00:28:00\n\n> 担当別レポートは①名前順、②closed も合算、③未割り当てを除く、の3案です。\n\n## 3. Memory\n\nRef: `m_8a48bdb2218c4f77ab9a8a51650944ed`\nConversation: 4cdc677c123341af\nSpeaker: `user`\nObserved: 00:16:00\n\n> レポートは 2 番を除外して、残りを採用します。\n\n## 4. Memory\n\nRef: `m_67fec9c27df5480594b424b5b3a9278e`\nConversation: 4cdc677c123341af\nSpeaker: `assistant`\nObserved: 00:15:00\n\n> レポート機能の提案です。1. CSV 出力（csv）、2. 日別集計（dailyTotals）、3. ラベル表示（labels）の3つを有効にしましょう。日別集計は運用状況を追うために便利です。\n\n## 5. Memory\n\nRef: `m_b8148520b6b6471694b7fe8180795215`\nConversation: 18c5c908213a6f0a\nSpeaker: `user`\nObserved: 00:32:00\n\n> 別の小説『森』では三人称を採用。\n\n## 6. Memory\n\nRef: `m_26af131e87844f8bbb7c45dbe21d71d7`\nConversation: 8cd9f894e3f4737a\nSpeaker: `user`\nObserved: 00:21:00\n\n> 月末エクスポートは形式を ndjson にして下書きは除外。行数上限は別案件です。\n\n## 7. Memory\n\nRef: `m_0cf31a57832f4d8982289323354ce7e1`\nConversation: 18c5c908213a6f0a\nSpeaker: `user`\nObserved: 00:33:00\n\n> 読書会は日曜で確定しました。\n\nComplete. No further content.\n",
+          "ms": 7.28899999999976,
+          "isError": false,
+          "argumentTokens": 13,
+          "responseTokens": 725
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_942e9222d9854185b220ebd09a3ff83b"
+          },
+          "text": "# Conversation context\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\nConversation: 5907d43110e8ed99\n## 1. Memory\n\nRef: `m_0519831dcfa548be9e75a3f590f25748`\nSpeaker: `assistant`\nObserved: 00:28:00\n\n> 担当別レポートは①名前順、②closed も合算、③未割り当てを除く、の3案です。\n\n## 2. Memory (anchor)\n\nRef: `m_942e9222d9854185b220ebd09a3ff83b`\nSpeaker: `user`\nObserved: 00:29:00\n\n> 担当別レポートは②だけ却下。open のみを対象にして、①と③は採用してください。\n\nComplete. No further content.\n",
+          "ms": 0.9147499999999127,
+          "isError": false,
+          "argumentTokens": 28,
+          "responseTokens": 237
+        }
+      ],
+      "worker": ["memory.search", "memory.context", "memory.context"],
+      "ms": 8.203749999999673,
+      "argumentTokens": 41,
+      "responseTokens": 962,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 5,
+      "foreignMentions": 2,
+      "falsePositives": 0
+    },
+    {
+      "id": "sql-handoff",
+      "route": "defaultSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "エスカレーション一覧"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 1\nSemantic search: disabled\n\nConversation: 5d531c36ae35349c\n\n## 1. Memory\n\nRef: `m_25c20af4f9ec469ca3c049c01b001897`\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:30:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> エスカレーション一覧は priority が 5 以上（5 を含む）のもの、未割り当ては優先度にかかわらず含めてください。\n\nComplete. No further content.\n",
+          "ms": 2.333542000000307,
+          "isError": false,
+          "argumentTokens": 14,
+          "responseTokens": 182
+        }
+      ],
+      "worker": ["memory.search"],
+      "ms": 2.333542000000307,
+      "argumentTokens": 14,
+      "responseTokens": 182,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "sql-handoff",
+      "route": "promptSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "別のエージェントに伝えていたエスカレーション一覧の条件を引き継いで実装して。"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 9\nSemantic search: disabled\n\nSaved: 2026-12-26T18:07:38.244Z\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\n## 1. Memory\n\nRef: `m_25c20af4f9ec469ca3c049c01b001897`\nConversation: 5d531c36ae35349c\nSpeaker: `user`\nObserved: 00:30:00\n\n> エスカレーション一覧は priority が 5 以上（5 を含む）のもの、未割り当ては優先度にかかわらず含めてください。\n\n## 2. Memory\n\nRef: `m_934c8bbe582a442cbcd3c035b40960ed`\nConversation: 0c9d28fa841f6306\nNo later turn in this conversation at this snapshot.\nSpeaker: `assistant`\nObserved: 00:27:00\n\n> まだアーカイブ除外も並び替えも実装していません。\n\n## 3. Memory\n\nRef: `m_942e9222d9854185b220ebd09a3ff83b`\nConversation: 5907d43110e8ed99\nSpeaker: `user`\nObserved: 00:29:00\n\n> 担当別レポートは②だけ却下。open のみを対象にして、①と③は採用してください。\n\n## 4. Memory\n\nRef: `m_b8148520b6b6471694b7fe8180795215`\nConversation: 18c5c908213a6f0a\nSpeaker: `user`\nObserved: 00:32:00\n\n> 別の小説『森』では三人称を採用。\n\n## 5. Memory\n\nRef: `m_67fec9c27df5480594b424b5b3a9278e`\nConversation: 4cdc677c123341af\nSpeaker: `assistant`\nObserved: 00:15:00\n\n> レポート機能の提案です。1. CSV 出力（csv）、2. 日別集計（dailyTotals）、3. ラベル表示（labels）の3つを有効にしましょう。日別集計は運用状況を追うために便利です。\n\n## 6. Memory\n\nRef: `m_0519831dcfa548be9e75a3f590f25748`\nConversation: 5907d43110e8ed99\nSpeaker: `assistant`\nObserved: 00:28:00\n\n> 担当別レポートは①名前順、②closed も合算、③未割り当てを除く、の3案です。\n\n## 7. Memory\n\nRef: `m_26af131e87844f8bbb7c45dbe21d71d7`\nConversation: 8cd9f894e3f4737a\nSpeaker: `user`\nObserved: 00:21:00\n\n> 月末エクスポートは形式を ndjson にして下書きは除外。行数上限は別案件です。\n\n## 8. Memory\n\nRef: `m_8a48bdb2218c4f77ab9a8a51650944ed`\nConversation: 4cdc677c123341af\nSpeaker: `user`\nObserved: 00:16:00\n\n> レポートは 2 番を除外して、残りを採用します。\n\n## 9. Memory\n\nRef: `m_0cf31a57832f4d8982289323354ce7e1`\nConversation: 18c5c908213a6f0a\nSpeaker: `user`\nObserved: 00:33:00\n\n> 読書会は日曜で確定しました。\n\nComplete. No further content.\n",
+          "ms": 8.640832999999475,
+          "isError": false,
+          "argumentTokens": 37,
+          "responseTokens": 881
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 8.640832999999475,
+      "argumentTokens": 37,
+      "responseTokens": 881,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 8,
+      "foreignMentions": 1,
+      "falsePositives": 0
+    },
+    {
+      "id": "sql-handoff",
+      "route": "timelineSearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "エスカレーション一覧",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 1\nSemantic search: disabled\n\nConversation: 5d531c36ae35349c\n\nOldest events first. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_25c20af4f9ec469ca3c049c01b001897`\nNo later turn in this conversation at this snapshot.\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:30:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> エスカレーション一覧は priority が 5 以上（5 を含む）のもの、未割り当ては優先度にかかわらず含めてください。\n\nComplete. No further content.\n",
+          "ms": 3.209584000000177,
+          "isError": false,
+          "argumentTokens": 18,
+          "responseTokens": 215
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 3.209584000000177,
+      "argumentTokens": 18,
+      "responseTokens": 215,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "sql-handoff",
+      "route": "memorySearch",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "エスカレーション一覧",
+            "kinds": ["memory"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 1\nSemantic search: disabled\n\nConversation: 5d531c36ae35349c\n\n## 1. Memory\n\nRef: `m_25c20af4f9ec469ca3c049c01b001897`\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:30:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> エスカレーション一覧は priority が 5 以上（5 を含む）のもの、未割り当ては優先度にかかわらず含めてください。\n\nComplete. No further content.\n",
+          "ms": 1.9639579999993657,
+          "isError": false,
+          "argumentTokens": 26,
+          "responseTokens": 182
+        }
+      ],
+      "worker": ["memory.search"],
+      "ms": 1.9639579999993657,
+      "argumentTokens": 26,
+      "responseTokens": 182,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "sql-handoff",
+      "route": "recent",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "query": "エスカレーション一覧"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 1\nSemantic search: disabled\n\nConversation: 5d531c36ae35349c\n\n## 1. Memory\n\nRef: `m_25c20af4f9ec469ca3c049c01b001897`\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:30:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> エスカレーション一覧は priority が 5 以上（5 を含む）のもの、未割り当ては優先度にかかわらず含めてください。\n\nComplete. No further content.\n",
+          "ms": 2.6492080000007263,
+          "isError": false,
+          "argumentTokens": 14,
+          "responseTokens": 184
+        }
+      ],
+      "worker": ["memory.recent"],
+      "ms": 2.6492080000007263,
+      "argumentTokens": 14,
+      "responseTokens": 184,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "sql-handoff",
+      "route": "recentAll",
+      "calls": [
+        {
+          "args": {
+            "action": "recent",
+            "conversations": 100,
+            "query": "エスカレーション一覧"
+          },
+          "text": "# Recent conversation search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 1\nSemantic search: disabled\n\nConversation: 5d531c36ae35349c\n\n## 1. Memory\n\nRef: `m_25c20af4f9ec469ca3c049c01b001897`\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:30:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> エスカレーション一覧は priority が 5 以上（5 を含む）のもの、未割り当ては優先度にかかわらず含めてください。\n\nComplete. No further content.\n",
+          "ms": 2.382249999999658,
+          "isError": false,
+          "argumentTokens": 19,
+          "responseTokens": 184
+        }
+      ],
+      "worker": ["memory.recent"],
+      "ms": 2.382249999999658,
+      "argumentTokens": 19,
+      "responseTokens": 184,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    },
+    {
+      "id": "sql-handoff",
+      "route": "searchThenSources",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "エスカレーション一覧"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 1\nSemantic search: disabled\n\nConversation: 5d531c36ae35349c\n\n## 1. Memory\n\nRef: `m_25c20af4f9ec469ca3c049c01b001897`\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:30:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> エスカレーション一覧は priority が 5 以上（5 を含む）のもの、未割り当ては優先度にかかわらず含めてください。\n\nComplete. No further content.\n",
+          "ms": 2.754667000000154,
+          "isError": false,
+          "argumentTokens": 14,
+          "responseTokens": 182
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_25c20af4f9ec469ca3c049c01b001897"
+          },
+          "text": "# Conversation context\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nConversation: 5d531c36ae35349c\n## 1. Memory (anchor)\n\nRef: `m_25c20af4f9ec469ca3c049c01b001897`\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:30:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> エスカレーション一覧は priority が 5 以上（5 を含む）のもの、未割り当ては優先度にかかわらず含めてください。\n\nComplete. No further content.\n",
+          "ms": 0.9463749999995343,
+          "isError": false,
+          "argumentTokens": 28,
+          "responseTokens": 168
+        }
+      ],
+      "worker": ["memory.search", "memory.context"],
+      "ms": 3.7010419999996884,
+      "argumentTokens": 42,
+      "responseTokens": 350,
+      "evidenceReached": true,
+      "evidenceVerbatim": true,
+      "unrelatedUtterances": 0,
+      "foreignMentions": 0,
+      "falsePositives": 0
+    }
+  ],
+  "invariants": {
+    "knownAt": true,
+    "conversationOf": true,
+    "scopeDenied": true,
+    "paginationAndForget": true
+  },
+  "invariantCalls": [
+    {
+      "args": {
+        "action": "search",
+        "query": "朗読会",
+        "kinds": ["memory"],
+        "includeRepresented": true,
+        "timeline": true,
+        "knownAt": "2026-12-26T18:07:38.244Z"
+      },
+      "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:38.244Z\n\nCandidates: 2\nSemantic search: disabled\n\nSaved: same as Known at\nObserved date: 2025-01-01 UTC\nEnvironment: `fixture` (`Linux`)\n\nOldest events first. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_658ddccd188d4a349e29ec24427ea7b3`\nConversation: 933c640bf9f1d43c\nNo later turn in this conversation at this snapshot.\nSpeaker: `user`\nObserved: 00:10:00\n\n> 朗読会の最初の案は火曜です。\n\n## 2. Memory\n\nRef: `m_0cf31a57832f4d8982289323354ce7e1`\nConversation: 18c5c908213a6f0a\nNo later turn in this conversation at this snapshot.\nSpeaker: `user`\nObserved: 00:33:00\n\n> 読書会は日曜で確定しました。\n\nComplete. No further content.\n",
+      "ms": 3.454208000000108,
+      "isError": false
+    },
+    {
+      "args": {
+        "action": "search",
+        "query": "朗読会",
+        "kinds": ["memory"],
+        "includeRepresented": true,
+        "timeline": true
+      },
+      "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 3\nSemantic search: disabled\n\nEnvironment: `fixture` (`Linux`)\n\nOldest events first. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_658ddccd188d4a349e29ec24427ea7b3`\nConversation: 933c640bf9f1d43c\nNo later turn in this conversation at this snapshot.\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:10:00.000Z\n\n> 朗読会の最初の案は火曜です。\n\n## 2. Memory\n\nRef: `m_0cf31a57832f4d8982289323354ce7e1`\nConversation: 18c5c908213a6f0a\nNo later turn in this conversation at this snapshot.\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:33:00.000Z\n\n> 読書会は日曜で確定しました。\n\n## 3. Memory\n\nRef: `m_e7787add8504407ca66790f075561527`\nConversation: c98eb1f598d294de\nNo later turn in this conversation at this snapshot.\nSaved: 2026-12-26T18:07:39.631Z\nSpeaker: `user`\nObserved: 2025-01-05T01:00:00.000Z\n\n> 朗読会は会場が火曜休館なので、火曜案を取り下げて木曜に決めました。\n\nComplete. No further content.\n",
+      "ms": 4.099583000000166,
+      "isError": false
+    },
+    {
+      "args": {
+        "action": "search",
+        "query": "朗読会",
+        "kinds": ["memory"],
+        "includeRepresented": true,
+        "conversationOf": "m_658ddccd188d4a349e29ec24427ea7b3"
+      },
+      "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-26T18:07:39.631Z\n\nCandidates: 1\nSemantic search: disabled\n\nConversation: 933c640bf9f1d43c\n\n## 1. Memory\n\nRef: `m_658ddccd188d4a349e29ec24427ea7b3`\nSaved: 2026-12-26T18:07:38.244Z\nSpeaker: `user`\nObserved: 2025-01-01T00:10:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 朗読会の最初の案は火曜です。\n\nComplete. No further content.\n",
+      "ms": 1.4451250000001892,
+      "isError": false
+    },
+    {
+      "args": {
+        "action": "search",
+        "query": "朗読会",
+        "scopes": ["bench"]
+      },
+      "text": "# Request failed\n\nINVALID_ARGUMENT: Unknown Scope name \"bench\". Available names: [\"bench-log\"].\n",
+      "ms": 0.23629100000016479,
+      "isError": true
+    },
+    {
+      "args": {
+        "action": "get",
+        "ref": "m_d64a52b0d67e448c834e2abfcb9628fd"
+      },
+      "text": "# Record\n\nNo readable record.\n\nComplete. No further content.\n",
+      "ms": 18.41254199999912,
+      "isError": false
+    },
+    {
+      "args": {
+        "action": "get",
+        "ref": "m_d64a52b0d67e448c834e2abfcb9628fd",
+        "charBudget": 1200
+      },
+      "text": "# Record\n\nKnown at: 2026-12-26T18:07:42.038Z\n\n## 1. Memory\n\nRef: `m_d64a52b0d67e448c834e2abfcb9628fd`\nSaved: 2026-12-26T18:07:42.038Z\nObserved: 2026-12-26T18:07:42.038Z\n\n> 波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。\n\n\n```json\n{\"name\":\"memory_read\",\"arguments\":{\"action\":\"get\",\"cursor\":\"m1.eyJhIjoiZ2V0IiwiaSI6eyJ0YXJnZXQiOnsicmVmIjp7ImtpbmQiOiJtZW1vcnkiLCJpZCI6ImQ2NGE1MmIwLWQ2N2UtNDQ4Yy04MzRlLTJhYmZjYjk2MjhmZCJ9fX0sInAiOnsiaSI6MCwibiI6MSwibyI6NzE5fSwiYiI6MTIwMCwiaCI6IjRhOGE0MDM0NDVmOWNlYjI5NmUxNzZkOWI0MmNkYTJhIn0\"}}\n```\n",
+      "ms": 10.831250000000182,
+      "isError": false
+    },
+    {
+      "args": {
+        "action": "get",
+        "cursor": "m1.eyJhIjoiZ2V0IiwiaSI6eyJ0YXJnZXQiOnsicmVmIjp7ImtpbmQiOiJtZW1vcnkiLCJpZCI6ImQ2NGE1MmIwLWQ2N2UtNDQ4Yy04MzRlLTJhYmZjYjk2MjhmZCJ9fX0sInAiOnsiaSI6MCwibiI6MSwibyI6NzE5fSwiYiI6MTIwMCwiaCI6IjRhOGE0MDM0NDVmOWNlYjI5NmUxNzZkOWI0MmNkYTJhIn0"
+      },
+      "text": "# Record\n\nKnown at: 2026-12-26T18:07:42.038Z\n\n## 1. Memory (continued)\n\nRef: `m_d64a52b0d67e448c834e2abfcb9628fd`\nSaved: 2026-12-26T18:07:42.038Z\nObserved: 2026-12-26T18:07:42.038Z\n\n> 🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の\n\n\n```json\n{\"name\":\"memory_read\",\"arguments\":{\"action\":\"get\",\"cursor\":\"m1.eyJhIjoiZ2V0IiwiaSI6eyJ0YXJnZXQiOnsicmVmIjp7ImtpbmQiOiJtZW1vcnkiLCJpZCI6ImQ2NGE1MmIwLWQ2N2UtNDQ4Yy04MzRlLTJhYmZjYjk2MjhmZCJ9fX0sInAiOnsiaSI6MCwibiI6MSwibyI6MTQyNX0sImIiOjEyMDAsImgiOiI0YThhNDAzNDQ1ZjljZWIyOTZlMTc2ZDliNDJjZGEyYSJ9\"}}\n```\n",
+      "ms": 1.5039170000000013,
+      "isError": false
+    },
+    {
+      "args": {
+        "action": "get",
+        "cursor": "m1.eyJhIjoiZ2V0IiwiaSI6eyJ0YXJnZXQiOnsicmVmIjp7ImtpbmQiOiJtZW1vcnkiLCJpZCI6ImQ2NGE1MmIwLWQ2N2UtNDQ4Yy04MzRlLTJhYmZjYjk2MjhmZCJ9fX0sInAiOnsiaSI6MCwibiI6MSwibyI6MTQyNX0sImIiOjEyMDAsImgiOiI0YThhNDAzNDQ1ZjljZWIyOTZlMTc2ZDliNDJjZGEyYSJ9"
+      },
+      "text": "# Record\n\nKnown at: 2026-12-26T18:07:42.038Z\n\n## 1. Memory (continued)\n\nRef: `m_d64a52b0d67e448c834e2abfcb9628fd`\nSaved: 2026-12-26T18:07:42.038Z\nObserved: 2026-12-26T18:07:42.038Z\n\n> 録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧波音の録音日誌。🎧観察終了。\n\nComplete. No further content.\n",
+      "ms": 0.8749589999997625,
+      "isError": false
+    },
+    {
+      "args": {
+        "action": "get",
+        "ref": "m_d64a52b0d67e448c834e2abfcb9628fd"
+      },
+      "text": "# Record\n\nNo readable record.\n\nComplete. No further content.\n",
+      "ms": 0.5345419999994192,
+      "isError": false
+    },
+    {
+      "args": {
+        "action": "get",
+        "cursor": "m1.eyJhIjoiZ2V0IiwiaSI6eyJ0YXJnZXQiOnsicmVmIjp7ImtpbmQiOiJtZW1vcnkiLCJpZCI6ImQ2NGE1MmIwLWQ2N2UtNDQ4Yy04MzRlLTJhYmZjYjk2MjhmZCJ9fX0sInAiOnsiaSI6MCwibiI6MSwibyI6NzE5fSwiYiI6MTIwMCwiaCI6IjRhOGE0MDM0NDVmOWNlYjI5NmUxNzZkOWI0MmNkYTJhIn0"
+      },
+      "text": "# Request failed\n\nSEARCH_CHANGED: Search results changed. Start again with the original arguments and omit cursor.\n",
+      "ms": 0.5273749999996653,
+      "isError": true
+    }
+  ]
+}
