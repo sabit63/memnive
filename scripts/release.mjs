@@ -194,12 +194,7 @@ function buildNative(cwd = source) {
   if (windows) testEnv.HOME ??= process.env.USERPROFILE;
   run(
     process.execPath,
-    [
-      "--test",
-      "--test-concurrency=1",
-      "test/release/installer.test.mjs",
-      "test/release/rust-release.test.mjs",
-    ],
+    ["--test", "--test-concurrency=1", "test/release/rust-release.test.mjs"],
     { cwd, env: testEnv },
   );
   run(

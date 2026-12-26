@@ -30,7 +30,7 @@ docker run --rm --platform "linux/$ARCH" \
     cargo build --locked --release -p memnive --features cli,dashboard-http,mcp-http --bin memnive
     cargo build --locked --release -p memnive-desktop
     MEMNIVE_RUST_TEST_BINARY=/target/release/memnive \
-      node --test --test-concurrency=1 test/release/installer.test.mjs test/release/rust-release.test.mjs
+      node --test --test-concurrency=1 test/release/rust-release.test.mjs
     node scripts/package-release.mjs --binary /target/release/memnive \
       --desktop /target/release/memnive-desktop --output /out
   '

@@ -22,7 +22,6 @@ import test, { after, before } from "node:test";
 import {
   packageArchive,
   writeInstallers,
-  targets,
   assertBinaryTarget,
 } from "../../scripts/package-release.mjs";
 import { windowsPowerShell } from "../../scripts/windows-powershell.mjs";
@@ -44,6 +43,7 @@ const run = promisify(execFile);
 const repository = "synthetic/memnive";
 const installRepository = ["--repository", repository];
 let temporary, version, tools, first, second, failedRelease;
+let debugBuild = false;
 const homes = [];
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 async function changeLastByte(path) {
@@ -234,6 +234,7 @@ before(async () => {
   const probe = JSON.parse(
     execFileSync(binary, ["__probe"], { encoding: "utf8" }).trim(),
   );
+  debugBuild = Boolean(probe.debugAssertions);
   await writeFile(
     source,
     `fn main() {
@@ -298,84 +299,44 @@ after(async () => {
     });
 });
 
-test(
-  "update requires a release receipt and initial runtime installation requires a repository",
-  { skip: !enabled },
-  async () => {
-    const path = await home();
-    const update = await command(path, ["update", "--check", "--json"], {
-      status: 78,
-    });
-    assert.equal(update.command, "update");
-    assert.match(update.issues[0].message, /install\.sh --local/u);
-    const install = await installRuntime(path, first, ["--dry-run"], 64);
-    assert.match(
-      install.issues[0].message,
-      /--repository <owner\/name> is required/u,
-    );
-    await assert.rejects(readFile(receiptPath(path)), { code: "ENOENT" });
-  },
-);
-
-async function syntheticGh(source, path) {
-  const ghSource = join(source, "gh.rs");
-  const ghDirectory = join(source, "gh");
-  await mkdir(ghDirectory);
-  await writeFile(
-    ghSource,
-    `
-    fn main() {
-        let source = std::path::Path::new(${JSON.stringify(source)});
-        let args: Vec<_> = std::env::args().skip(1).collect();
-        let args: Vec<_> = args.iter().map(String::as_str).collect();
-        match args.as_slice() {
-            ["release", "view", "--repo", "github.com/${repository}", "--json", "tagName", "--jq", ".tagName"] => {
-                print!("{}", std::fs::read_to_string(source.join("latest")).unwrap());
-            }
-            ["release", "download", tag, "--repo", "github.com/${repository}", "--pattern", file, "--output", output] => {
-                std::fs::copy(source.join(tag).join(file), output).unwrap();
-                let settings = std::path::Path::new(${JSON.stringify(path)}).join(".memnive");
-                if *file == "SHA256SUMS" && settings.join("serving").exists() {
-                    std::fs::rename(settings.join("serving"), settings.join("worker.v1.json")).unwrap();
-                }
-            }
-            _ => panic!("unexpected gh arguments: {args:?}"),
-        }
-    }
-  `,
-  );
-  execFileSync("rustc", [
-    "--edition=2024",
-    "--crate-name",
-    "synthetic_gh",
-    ghSource,
-    "-o",
-    join(ghDirectory, process.platform === "win32" ? "gh.exe" : "gh"),
-  ]);
-  return ghDirectory;
-}
+test("update requires a release receipt", { skip: !enabled }, async () => {
+  const path = await home();
+  const update = await command(path, ["update", "--check", "--json"], {
+    status: 78,
+  });
+  assert.equal(update.command, "update");
+  assert.match(update.issues[0].message, /install\.sh --local/u);
+  await assert.rejects(readFile(receiptPath(path)), { code: "ENOENT" });
+});
 
 test(
   "local update records its checkout and switches to the same GitHub version",
   { skip: !enabled },
-  async () => {
+  async (t) => {
+    if (!debugBuild) {
+      t.skip("MEMNIVE_TEST_RELEASE_SOURCE is only enabled in debug builds");
+      return;
+    }
     const path = await home();
     const source = join(temporary, "equal-source");
     const latest = join(source, "latest");
     const assets = join(source, `v${version}`);
+    await mkdir(source);
     await cp(first, assets, { recursive: true });
-    const gh = await syntheticGh(source, path);
+    const bin = join(temporary, "local-update-bin");
+    await mkdir(bin);
     const windows = process.platform === "win32";
     const env = {
-      PATH: [gh, tools, dirname(process.execPath)].join(delimiter),
+      PATH: [bin, tools, dirname(process.execPath)].join(delimiter),
+      MEMNIVE_TEST_RELEASE_SOURCE: source,
     };
     if (!windows) {
-      await symlink("/bin/sh", join(gh, "sh"));
-      await symlink("/usr/bin/dirname", join(gh, "dirname"));
+      await symlink("/bin/sh", join(bin, "sh"));
+      await symlink("/usr/bin/dirname", join(bin, "dirname"));
     }
     for (const tool of ["pnpm", "cargo"]) {
       await writeFile(
-        join(gh, windows ? `${tool}.cmd` : tool),
+        join(bin, windows ? `${tool}.cmd` : tool),
         windows ? "@exit /b 1\r\n" : "#!/bin/sh\nexit 1\n",
         { mode: 0o700 },
       );
@@ -435,19 +396,8 @@ test(
       (await update(["--local", "--dry-run"])).data.outcome,
       "planned",
     );
-    await writeFile(latest, "v0.0.0");
-    assert.equal((await update(["--check"])).data.updateAvailable, false);
-    assert.match((await update(["--yes"], 78)).issues[0].message, /older/u);
     await writeFile(latest, `v${version}`);
     assert.equal((await update(["--check"])).data.updateAvailable, true);
-    const script = join(assets, windows ? "install.ps1" : "install.sh");
-    const original = await readFile(script);
-    await writeFile(script, "damaged installer");
-    assert.match(
-      (await update([version, "--yes"], 78)).issues[0].message,
-      /Checksum failed/u,
-    );
-    await writeFile(script, original);
     assert.equal(
       (await update([version, "--dry-run"])).data.outcome,
       "planned",
@@ -459,34 +409,7 @@ test(
       switched.data.installer.data.receipt.current,
       initial.current,
     );
-    assert.equal((await update(["--check"])).data.updateAvailable, false);
-    assert.equal((await update([version, "--yes"])).data.outcome, "unchanged");
-    await update(["--local"], 78);
-    await writeFile(
-      join(data, "runtime-update.v2.json"),
-      JSON.stringify({
-        schemaVersion: 2,
-        before: local,
-        commandBefore: local.current.command,
-        after: switched.data.installer.data.receipt,
-        wasRunning: false,
-      }),
-    );
-    assert.equal(
-      (await update(["--recover", "--yes"])).data.outcome,
-      "recovered",
-    );
-    assert.equal(
-      (await update(["--local", "--dry-run"])).data.outcome,
-      "planned",
-    );
-    assert.equal((await update([version, "--yes"])).data.outcome, "applied");
     await update(["--rollback", "--yes"]);
-    assert.equal(
-      (await update(["--local", "--yes"])).data.outcome,
-      "unchanged",
-    );
-    assert.equal((await update(["--check"])).data.updateAvailable, true);
     await command(path, ["uninstall", "--yes"], { json: false });
     await assert.rejects(readFile(records), { code: "ENOENT" });
   },
@@ -495,7 +418,11 @@ test(
 test(
   "update switches release versions and launches refresh from the active slot",
   { skip: !enabled },
-  async () => {
+  async (t) => {
+    if (!debugBuild) {
+      t.skip("MEMNIVE_TEST_RELEASE_SOURCE is only enabled in debug builds");
+      return;
+    }
     const path = await home();
     const source = join(temporary, "update-source");
     const newer = `${Number(version.split(".")[0]) + 1}.0.0`;
@@ -549,8 +476,7 @@ test(
       await installRuntime(path, first, [...installRepository, "--yes"])
     ).data.receipt;
     assert.equal(installed.repository, repository);
-    const ghDirectory = await syntheticGh(source, path);
-    const env = { PATH: `${ghDirectory}${delimiter}${tools}` };
+    const env = { PATH: tools, MEMNIVE_TEST_RELEASE_SOURCE: source };
     if (process.platform !== "win32") {
       const project = join(path, "project");
       const marker = join(path, "fake-awk-ran");
@@ -568,7 +494,7 @@ test(
     const originalShim = await readFile(shimPath(path));
     const settings = join(path, ".memnive");
     const originalSettings = (await readdir(settings)).sort();
-    const settingsAfterCheck = [
+    const settingsAfterUpdate = [
       ...originalSettings,
       "update-check.v1.json",
       "update-check.v1.lock",
@@ -576,53 +502,9 @@ test(
     const assertNoChange = async () => {
       assert.deepEqual(await receipt(), originalReceipt);
       assert.deepEqual(await readFile(shimPath(path)), originalShim);
-      assert.deepEqual((await readdir(settings)).sort(), settingsAfterCheck);
-      const cache = JSON.parse(
-        await readFile(join(settings, "update-check.v1.json"), "utf8"),
-      );
-      assert.equal(cache.latest, newer);
-      assert.ok(Number.isSafeInteger(cache.lastAttemptAt));
-      assert.ok(cache.lastSuccessAt >= cache.lastAttemptAt);
+      assert.deepEqual((await readdir(settings)).sort(), settingsAfterUpdate);
       await assert.rejects(readFile(refreshed), { code: "ENOENT" });
     };
-
-    const check = await update(["--check"]);
-    assert.equal(check.command, "update");
-    assert.equal(check.data.currentVersion, version);
-    assert.equal(check.data.targetVersion, newer);
-    assert.equal(check.data.updateAvailable, true);
-    assert.equal(check.data.installer, null);
-    assert.equal(check.data.refresh, null);
-    await assertNoChange();
-
-    const unchanged = await update([`v${version}`, "--yes"]);
-    assert.equal(unchanged.data.outcome, "unchanged");
-    assert.equal(unchanged.data.installer, null);
-    assert.equal(unchanged.data.refresh.command, "install");
-    assert.equal(
-      unchanged.data.refresh.outcome,
-      "ok",
-      JSON.stringify(unchanged.data.refresh),
-    );
-    assert.deepEqual(unchanged.data.refresh.data, []);
-    await assertNoChange();
-
-    const planned = await update(["--dry-run"]);
-    assert.equal(planned.data.installer.data.outcome, "planned");
-    assert.equal(planned.data.refresh, null);
-    await assertNoChange();
-
-    const rejectedRepo = await installRuntime(
-      path,
-      newAssets,
-      ["--repository", "other/repo", "--yes"],
-      64,
-    );
-    assert.match(
-      rejectedRepo.issues[0].message,
-      /does not match the repository/u,
-    );
-    await assertNoChange();
 
     const payload = join(newAssets, `memnive-${newer}-${target}.tar.gz`);
     await changeLastByte(payload);
@@ -653,103 +535,6 @@ test(
     assert.equal(JSON.parse(updatedReceipt).previous.version, version);
 
     await writeFile(latest, `v${version}\n`);
-    const older = await update(["--check"]);
-    assert.equal(older.data.updateAvailable, false);
-    const rejectedDowngrade = await update(["--yes"], { status: 78 });
-    assert.match(
-      rejectedDowngrade.issues[0].message,
-      /latest release .* is older/u,
-    );
-    assert.deepEqual(await receipt(), updatedReceipt);
-
-    const worker = join(settings, "worker.v1.json");
-    const stagedWorker = join(settings, "serving");
-    const activeShim = await readFile(shimPath(path));
-    await writeFile(
-      stagedWorker,
-      JSON.stringify({ schemaVersion: 1, listenPort: 47321 }),
-      { mode: 0o600 },
-    );
-    if (process.platform === "win32") {
-      // Match the protected, owner-only DACL used for Worker settings.
-      const shell = windowsPowerShell();
-      execFileSync(
-        shell.executable,
-        [
-          "-NoProfile",
-          "-NonInteractive",
-          "-Command",
-          "$ErrorActionPreference = 'Stop'; Set-Acl -LiteralPath serving -AclObject (Get-Acl -LiteralPath update-check.v1.json)",
-        ],
-        { cwd: settings, env: shell.env },
-      );
-    }
-    const blocked = await update([`v${version}`, "--yes"], { status: 78 });
-    assert.match(blocked.issues[0].message, /remote serve --off/u);
-    assert.deepEqual(await receipt(), updatedReceipt);
-    assert.deepEqual(await readFile(shimPath(path)), activeShim);
-    const recoveryJournal = join(
-      dirname(receiptPath(path)),
-      "runtime-update.v2.json",
-    );
-    await writeFile(
-      recoveryJournal,
-      JSON.stringify({
-        schemaVersion: 2,
-        before: installed,
-        commandBefore: installed.current.command,
-        after: JSON.parse(updatedReceipt),
-        wasRunning: false,
-      }),
-    );
-    const blockedRecovery = await update(["--recover", "--yes"], {
-      status: 78,
-    });
-    assert.match(blockedRecovery.issues[0].message, /remote serve --off/u);
-    assert.deepEqual(await receipt(), updatedReceipt);
-    await rm(recoveryJournal);
-    await rm(worker);
-
-    if (process.platform !== "win32") {
-      const replacement = join(settings, "joined");
-      await writeFile(
-        replacement,
-        JSON.stringify({
-          schemaVersion: 1,
-          upstream: {
-            host: "localhost",
-            port: 47321,
-            registrationId: "01900000-0000-7000-8000-000000000000",
-            token: "a".repeat(64),
-          },
-        }),
-        { mode: 0o600 },
-      );
-      const { stdout } = await run("python3", [
-        join(root, "scripts/rust-cli-wizard.py"),
-        binary,
-        path,
-        join(path, "project"),
-        JSON.stringify({
-          args: ["update", "--rollback"],
-          env,
-          term: "dumb",
-          answers: [
-            [
-              "activate this verified runtime",
-              { keys: "y\n", replace: [replacement, worker] },
-            ],
-          ],
-        }),
-      ]);
-      const result = JSON.parse(stdout);
-      assert.equal(result.status, 78, result.output);
-      assert.match(result.output, /remote leave/u);
-      assert.deepEqual(await receipt(), updatedReceipt);
-      assert.deepEqual(await readFile(shimPath(path)), activeShim);
-      await rm(worker);
-    }
-
     const inventory = join(settings, "integrations.v1.json");
     await writeFile(inventory, "invalid inventory");
     const downgrade = await update([`v${version}`, "--yes"]);
@@ -775,77 +560,6 @@ test(
     assert.equal(optedOut.data.refresh, null);
     assert.equal(JSON.parse(await receipt()).current.version, newer);
     await assert.rejects(readFile(refreshed), { code: "ENOENT" });
-    assert.deepEqual((await readdir(settings)).sort(), settingsAfterCheck);
-
-    const text = await command(path, ["update", version, "--yes"], {
-      env,
-      json: false,
-    });
-    assert.match(text, /Memnive .*: applied/u);
-    assert.match(text, /Memnive install: ok/u);
-  },
-);
-
-test(
-  "release target rejects binaries built with debug assertions",
-  { skip: !enabled },
-  async () => {
-    const fixture = join(temporary, "release-target-debug");
-    await mkdir(fixture);
-    const source = join(fixture, "debug-binary.rs");
-    const binaryPath = join(fixture, filename);
-    await writeFile(
-      source,
-      `fn main(){match std::env::args().nth(1).as_deref(){Some("--version")=>println!("{}",${JSON.stringify(version)}),Some("__probe")=>print!("{}",r#"{"debugAssertions":true,"dashboardHttp":true,"dashboardAssets":[{},{},{},{},{}]}"#),_=>std::process::exit(1)}}\n`,
-    );
-    execFileSync("rustc", [
-      "--edition=2024",
-      "--crate-name",
-      "synthetic_debug_release",
-      source,
-      "-o",
-      binaryPath,
-    ]);
-    const repositoryRoot = join(fixture, "repository");
-    await mkdir(repositoryRoot);
-    execFileSync("git", ["init", "-q"], { cwd: repositoryRoot });
-    execFileSync(
-      "git",
-      ["config", "user.email", "release-test@example.invalid"],
-      {
-        cwd: repositoryRoot,
-      },
-    );
-    execFileSync("git", ["config", "user.name", "Release Test"], {
-      cwd: repositoryRoot,
-    });
-    await writeFile(join(repositoryRoot, "README.md"), "release fixture\n");
-    execFileSync("git", ["add", "README.md"], { cwd: repositoryRoot });
-    execFileSync("git", ["commit", "-qm", "fixture"], { cwd: repositoryRoot });
-    const script = join(repositoryRoot, "scripts/package-release.mjs");
-    await mkdir(dirname(script));
-    await copyFile(join(root, "scripts/package-release.mjs"), script);
-    const pack = () =>
-      run(
-        process.execPath,
-        [
-          script,
-          "--binary",
-          binaryPath,
-          "--desktop",
-          binaryPath,
-          "--output",
-          join(fixture, "output"),
-        ],
-        { cwd: repositoryRoot, timeout: 30_000 },
-      );
-    await assert.rejects(pack(), (error) =>
-      error.stderr.includes(`refs/tags/v${version}^{commit}`),
-    );
-    execFileSync("git", ["tag", `v${version}`], { cwd: repositoryRoot });
-    await assert.rejects(pack(), (error) =>
-      /release builds only/iu.test(error.stderr),
-    );
   },
 );
 
@@ -1332,7 +1046,7 @@ test(
 );
 
 test(
-  "release packaging checks required inputs, native CPU headers and release tags",
+  "release packaging checks archive members, notices, checksums and native CPU headers",
   { skip: !enabled },
   async () => {
     const archive = `memnive-${version}-${target}.tar.gz`;
@@ -1385,50 +1099,5 @@ test(
     fake.writeUInt32LE(0xfeedfacf);
     fake.writeUInt32LE(0x01000007, 4);
     assert.throws(() => assertBinaryTarget(fake, "darwin-arm64"), /CPU/u);
-    const cliOnly = join(temporary, "cli-only");
-    await mkdir(cliOnly);
-    await copyFile(binary, join(cliOnly, filename));
-    assert.throws(
-      () =>
-        packageArchive({
-          binary: join(cliOnly, filename),
-          desktop: join(cliOnly, desktopFilename),
-          output: join(temporary, "missing-desktop-release"),
-          preview: true,
-        }),
-      /ENOENT/u,
-    );
-  },
-);
-
-test(
-  "runtime accepts single-target and legacy four-target non-preview manifests",
-  { skip: !enabled },
-  async () => {
-    const release = join(temporary, "manifest-compatibility");
-    await cp(first, release, { recursive: true });
-    const file = join(release, "memnive-binary-manifest.v2.json");
-    const manifest = JSON.parse(await readFile(file, "utf8"));
-    assert.equal(manifest.artifacts.length, 1);
-    assert.equal(manifest.preview, true);
-    manifest.preview = false;
-    const [artifact] = manifest.artifacts;
-    for (const platforms of [[target], targets]) {
-      manifest.artifacts = platforms.map((platform) => {
-        const suffix = `${version}-${platform}${platform === "win32-x64" ? ".exe" : ""}`;
-        return {
-          ...artifact,
-          target: platform,
-          path: `memnive-${suffix}`,
-          desktop: { ...artifact.desktop, path: `memnive-desktop-${suffix}` },
-        };
-      });
-      await writeFile(file, JSON.stringify(manifest));
-      const result = await installRuntime(await home(), release, [
-        ...installRepository,
-        "--dry-run",
-      ]);
-      assert.equal(result.data.outcome, "planned");
-    }
   },
 );

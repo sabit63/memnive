@@ -173,15 +173,19 @@ test(
     Object.defineProperty(process,"arch",{value:arch});
   `,
     );
-    for (const name of ["installer", "rust-release"]) {
-      const body = `import assert from "node:assert/strict";
+    const rustReleaseBody = `import assert from "node:assert/strict";
         const { HOST, HOME, USERPROFILE, MEMNIVE_RUST_TEST_BINARY } = process.env;
         const windows = HOST === "win32-x64";
         assert.ok(MEMNIVE_RUST_TEST_BINARY.endsWith(windows ? "/target/release-target/release/memnive.exe" : "/target/release-target/release/memnive"));
         if (windows) assert.equal(HOME, USERPROFILE);`;
-      writeFileSync(join(tagged, `test/release/${name}.test.mjs`), body);
-      writeFileSync(join(repo, `test/release/${name}.test.mjs`), body);
-    }
+    writeFileSync(
+      join(tagged, "test/release/rust-release.test.mjs"),
+      rustReleaseBody,
+    );
+    writeFileSync(
+      join(repo, "test/release/rust-release.test.mjs"),
+      rustReleaseBody,
+    );
     const stub = (name, body) =>
       writeFileSync(join(bin, name), `#!/bin/sh\nset -eu\n${body}\n`, {
         mode: 0o755,

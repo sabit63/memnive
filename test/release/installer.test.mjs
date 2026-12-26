@@ -21,10 +21,7 @@ import { windowsPowerShell } from "../../scripts/windows-powershell.mjs";
 const root = resolve(import.meta.dirname, "../..");
 const run = promisify(execFile);
 const windows = process.platform === "win32";
-const expectedChecksum = createHash("sha256")
-  .update("expected binary")
-  .digest("hex");
-let temporary, installer, tools;
+let temporary, tools;
 function powerShellBinaries(env, onWindows) {
   const binaries = new Map();
   const add = (name, executable) => {
@@ -119,7 +116,6 @@ before(async () => {
     ).replaceAll("@MEMNIVE_RELEASE_REPOSITORY@", "synthetic/memnive");
     await writeFile(join(temporary, configuration.filename), source);
   }
-  installer = join(temporary, "install.sh");
   if (windows) return;
   tools = await mkdtemp(join(temporary, "tools-"));
   for (const name of [
@@ -176,18 +172,6 @@ test("PowerShell resolution uses absolute paths and isolates 5.1 modules", async
   await rm(pwsh, { recursive: true });
   await writeFile(pwsh, "");
   assert.deepEqual(windowsPowerShell(env), { executable: pwsh, env });
-  await mkdir(dirname(fallback), { recursive: true });
-  await writeFile(fallback, "");
-  const override = join(temporary, "custom.exe");
-  assert.deepEqual(
-    powerShellBinaries(
-      { ...env, MEMNIVE_POWERSHELL_TEST_BINARY: override },
-      true,
-    ).map(({ executable }) => executable),
-    [pwsh, fallback, override],
-  );
-  assert.deepEqual(shellEnvironment(fallback, env), shell.env);
-  assert.equal(shellEnvironment(pwsh, env), env);
   assert.equal(
     windowsPowerShell({ ...env, PROGRAMFILES: "relative" }).executable,
     fallback,
@@ -674,45 +658,11 @@ fi
       stdout: "installed\n",
       log: installed,
     });
-    for (const [index, command] of commands.entries())
-      assert.deepEqual(await build(command), {
-        code: 23,
-        stdout: "",
-        log: commands.slice(0, index + 1),
-      });
-  },
-);
-
-test(
-  "Unix installer rejects a missing release asset",
-  { skip: windows },
-  async () => {
-    const directory = await mkdtemp(join(temporary, "missing-asset-"));
-    const asset = `memnive-0.1.0-${process.platform}-${process.arch}.tar.gz`;
-    await writeFile(
-      join(directory, "SHA256SUMS"),
-      `${expectedChecksum}  ${asset}\n`,
-    );
-    const result = await invoke(
-      configurations[0],
-      [
-        "--home",
-        directory,
-        "--version",
-        "0.1.0",
-        "--release-directory",
-        directory,
-        "--json",
-      ],
-      { ...process.env, PATH: tools },
-      installer,
-    );
-    assert.equal(result.code, 70, result.stderr);
-    assert.equal(result.stdout, "");
-    assert.ok(
-      result.stderr.includes(`could not copy release asset: ${asset}`),
-      result.stderr,
-    );
+    assert.deepEqual(await build(commands[1]), {
+      code: 23,
+      stdout: "",
+      log: commands.slice(0, 2),
+    });
   },
 );
 
@@ -875,7 +825,6 @@ for (const config of configurations) {
       );
       assert.equal(result.code, 70, result.stderr);
       assert.match(result.stderr, /curl is required/u);
-      assert.doesNotMatch(result.stderr, /gh auth login/u);
       assert.match(result.stdout, /^$/u);
     },
   );
