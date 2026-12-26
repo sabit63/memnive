@@ -1,0 +1,927 @@
+use super::{
+    Connection, CoreDispatcher, DispatchError, DispatchResult, confirmation, conflict, invalid,
+    records,
+};
+use crate::capture::{Store, persona::utterance_key, persona_links::RestoreEpoch};
+use crate::platform::{
+    config, ensure_private_directory, open_private_file,
+    persona::{self, PersonaBinding, PersonaSelection},
+    validate_private_directory,
+};
+use memnive_core::{InputId, Scope, ScopeId};
+use psynive_core::{
+    BeliefScope, Cancel, ContextDelivery, Error, Home, ScopePurpose, SharedPersona, TurnMessage,
+};
+use serde_json::{Value, json};
+use std::{collections::HashSet, io, path::Path, time::Instant};
+
+mod compat;
+pub(super) mod context;
+mod creation;
+mod embedding;
+mod forget;
+mod http;
+pub(super) mod learning;
+mod read;
+mod recovery;
+pub(in crate::worker) mod search;
+pub(super) use recovery::{pending_incomplete_archive, resume_incomplete};
+mod template;
+mod usage;
+
+// A home has one user. Changing this ID would split their conversation history.
+pub(super) const PARTNER_ID: &str = "memnive-user";
+
+fn check_seed_name(name: &str) -> DispatchResult<()> {
+    if name == PARTNER_ID {
+        let mut error =
+            invalid("This seed name is reserved by Memnive. Choose a different seed name.");
+        error.values = Some(Box::new(json!({"kind":"ReservedSeedName"})));
+        return Err(error);
+    }
+    Ok(())
+}
+
+fn missing() -> DispatchError {
+    DispatchError::new("NOT_FOUND", -32002, "Persona not found")
+}
+
+pub(super) fn file_error(error: io::Error) -> DispatchError {
+    match error.kind() {
+        io::ErrorKind::NotFound => missing(),
+        _ => DispatchError::internal_with_cause(error),
+    }
+}
+
+// SDK errors can quote stored content. Never attach their Display text as a log cause.
+impl From<Error> for DispatchError {
+    fn from(error: Error) -> Self {
+        let retryable = learning::transient_storage(&error);
+        let kind = match error {
+            Error::SeedMissing => return missing(),
+            Error::SeedMismatch => return conflict("A different seed is already registered"),
+            Error::Invalid("cursor") => return memnive_core::Error::InvalidCursor.into(),
+            Error::Invalid(field) => {
+                return invalid(match field {
+                    "persona_id" => "Invalid persona ID",
+                    "name" | "traits" | "values" | "beliefs" | "revisable_beliefs"
+                    | "value_shift_steps" => "Invalid persona seed",
+                    "partner_id" | "session_id" => "Invalid persona partner or session ID",
+                    "scope binding" => "Invalid persona scope binding",
+                    _ => "Invalid persona data or request",
+                });
+            }
+            Error::Memory(
+                inner @ (memnive_core::Error::Cancelled
+                | memnive_core::Error::InvalidCursor
+                | memnive_core::Error::CursorExpired
+                | memnive_core::Error::KnownAtMismatch),
+            ) => return inner.into(),
+            Error::Memory(_) => "memory store",
+            Error::Sqlite(_) => "database",
+            Error::Json(_) => "JSON",
+            Error::Io(_) => "I/O",
+            Error::UnsupportedSchema { .. } => "schema",
+            Error::ForgetChanged | Error::Forgotten => "forgetting",
+            Error::PersonaMissing | Error::PersonaSymlink | Error::MemoryMissing => "storage",
+            Error::Leased | Error::CommitInUse => "in use",
+            Error::ConsolidationInputTooLarge { .. } => "input size",
+            Error::UnknownPartner | Error::UnknownInput | Error::UtteranceMissing => {
+                "unknown record"
+            }
+            _ => "unknown error",
+        };
+        DispatchError {
+            retryable,
+            ..DispatchError::internal_with_cause(format_args!("Persona SDK: {kind}"))
+        }
+    }
+}
+
+impl CoreDispatcher<'_> {
+    // Check the Worker role only. Background jobs can inherit the previous
+    // request's relay context, and work deletion can originate on a peer.
+    pub(super) fn require_local_personas(&self) -> DispatchResult<()> {
+        if !self.work.local_personas()
+            || self
+                .client
+                .as_ref()
+                .is_some_and(|client| client.relay.get().is_some())
+        {
+            return Err(super::denied());
+        }
+        Ok(())
+    }
+
+    // Handles live for one dispatch only. In particular, never cache them on a
+    // connection, since close_core must release the borrowed database.
+    fn with_persona<T>(
+        &self,
+        id: &str,
+        create: bool,
+        operation: impl FnOnce(SharedPersona) -> DispatchResult<T>,
+    ) -> DispatchResult<T> {
+        self.require_local_personas()?;
+        self.check_persona_archive()?;
+        let dir = Home::resolve(Some(&self.paths.root)).and_then(|home| home.persona_dir(id))?;
+        let core = self.shared_core()?;
+        validate_private_directory(&self.paths.root.join("personas")).map_err(file_error)?;
+        validate_private_directory(&dir).map_err(file_error)?;
+        if !create && creation::pending(&dir).map_err(file_error)? {
+            return Err(missing());
+        }
+
+        // SQLite inherits the database file mode for its WAL. Create the file
+        // with the same owner-only permissions as the rest of the store.
+        let database = dir.join("persona.db");
+        match open_private_file(&database, create) {
+            Err(error) if create && error.kind() == io::ErrorKind::AlreadyExists => {
+                open_private_file(&database, false).map_err(file_error)?;
+            }
+            Err(error) => return Err(file_error(error)),
+            Ok(_) => {}
+        }
+        let persona = SharedPersona::open(&dir, core.clone())?;
+        self.environment_registered(
+            psynive_core::ENVIRONMENT,
+            "psynive-core",
+            std::env::consts::OS,
+        );
+        operation(persona)
+    }
+
+    fn with_bound_persona<T>(
+        &self,
+        binding: &PersonaBinding,
+        operation: impl FnOnce(SharedPersona, &PersonaBinding) -> DispatchResult<T>,
+    ) -> DispatchResult<T> {
+        self.resume_forgetting(Some(&binding.persona_id))?;
+        self.with_persona(&binding.persona_id, false, |persona| {
+            check_seed_name(&persona.seed()?.name)?;
+            operation(persona, binding)
+        })
+    }
+
+    #[cfg(test)]
+    pub(super) fn with_directory_persona<T>(
+        &self,
+        directory: &Path,
+        operation: impl FnOnce(SharedPersona, &PersonaBinding) -> DispatchResult<T>,
+    ) -> DispatchResult<Option<T>> {
+        self.with_selected_persona(directory, &PersonaSelection::Inherit, operation)
+    }
+
+    fn with_selected_persona<T>(
+        &self,
+        directory: &Path,
+        selection: &PersonaSelection,
+        operation: impl FnOnce(SharedPersona, &PersonaBinding) -> DispatchResult<T>,
+    ) -> DispatchResult<Option<T>> {
+        persona::resolve_with_selection(self.paths, directory, selection)
+            .map_err(|error| {
+                if error.get_ref().is_some_and(
+                    <dyn std::error::Error + Send + Sync>::is::<persona::ArchivalPending>,
+                ) {
+                    conflict("Persona archival is pending")
+                } else {
+                    DispatchError::internal_with_cause(error)
+                }
+            })?
+            .binding()
+            .map(|binding| self.with_bound_persona(&binding, operation))
+            .transpose()
+    }
+
+    // Both persona use and an explicit MCP hello need a notes generation. Only
+    // persona use persists the selection in the home configuration.
+    pub(super) fn initialize_persona(&self, id: &str) -> DispatchResult<uuid::Uuid> {
+        let binding = PersonaBinding {
+            persona_id: id.into(),
+        };
+        self.with_bound_persona(&binding, |persona, _| {
+            let notes = persona.ensure_notes_scope(PARTNER_ID, &self.cancel)?;
+            Ok(uuid::Uuid::from_bytes(*notes.as_bytes()))
+        })
+    }
+
+    fn persona_config(&self, input: &Value, apply: bool) -> DispatchResult<config::Config> {
+        let config = self.config()?;
+        if apply
+            && super::integer::<i64>(&input["expectedConfigRevision"])? != Some(config.revision)
+        {
+            return Err(conflict("Configuration changed during review"));
+        }
+        Ok(config)
+    }
+
+    // Keep the permission check and any in-memory scope updates under one lock.
+    fn commit_persona_config(
+        &self,
+        changed: Option<&mut config::Config>,
+    ) -> DispatchResult<std::sync::MutexGuard<'_, crate::worker::work::State>> {
+        let prepared = changed
+            .map(|config| self.prepare_config(config))
+            .transpose()?;
+        let _publish = self.work.publish_config();
+        self.cancel.check()?;
+        if let Some(prepared) = prepared {
+            prepared.commit().map_err(super::admin::config_error)?;
+        }
+        Ok(self.work.lock())
+    }
+
+    pub(super) fn select_persona(&self, input: &Value) -> DispatchResult {
+        let apply = input["dryRun"] == false;
+        let mut config = self.persona_config(input, apply)?;
+        let id = input["personaId"].as_str();
+        if let Some(id) = id {
+            if apply {
+                self.initialize_persona(id)?;
+            } else {
+                self.with_bound_persona(
+                    &PersonaBinding {
+                        persona_id: id.into(),
+                    },
+                    |_, _| Ok(()),
+                )?;
+            }
+        }
+        if apply && config.persona_id.as_deref() != id {
+            config.persona_id = id.map(str::to_owned);
+            drop(self.commit_persona_config(Some(&mut config))?);
+        }
+        Ok(json!({"personaId":id, "configRevision":config.revision}))
+    }
+
+    fn check_persona_archive(&self) -> DispatchResult<()> {
+        if self.paths.discard_stage().try_exists().unwrap_or(true) {
+            return Err(conflict("Persona archival is pending"));
+        }
+        Ok(())
+    }
+
+    fn inspect_seed_name(&self, id: &str, host_scopes: &HashSet<ScopeId>) -> Option<String> {
+        self.check_persona_archive().ok()?;
+        let dir = self.inspection_directory(id).ok()?;
+        let bindings = SharedPersona::inspect_scope_bindings(&dir).ok()?;
+        if bindings
+            .iter()
+            .any(|(scope, _)| !host_scopes.contains(scope))
+        {
+            return None;
+        }
+        let seed = SharedPersona::inspect_seed(&dir).ok()?;
+        check_seed_name(&seed.name).ok()?;
+        Some(seed.name)
+    }
+
+    fn inspection_directory(&self, id: &str) -> DispatchResult<std::path::PathBuf> {
+        persona::check_created(self.paths, id).map_err(file_error)?;
+        Ok(self.paths.root.join("personas").join(id))
+    }
+
+    pub(super) fn list_personas(&self, connection: &Connection) -> DispatchResult {
+        let config = self.config()?;
+        let ids = self.paths.persona_ids().map_err(|error| {
+            let mut result = DispatchError::internal_with_cause(&error);
+            if let Some(entry) = crate::platform::persona::unexpected_entry(&error) {
+                result.values = Some(Box::new(json!(entry)));
+            }
+            result
+        })?;
+        // A live persona checks its bindings on open. Dashboard reads must
+        // perform the same check without resuming forgetting or releases.
+        let host_scopes = if connection.global_admin {
+            None
+        } else {
+            Some(
+                self.current_scopes()?
+                    .into_iter()
+                    .map(|scope| scope.id)
+                    .collect(),
+            )
+        };
+        let mut personas = Vec::with_capacity(ids.len());
+        for persona_id in ids {
+            self.cancel.check()?;
+            let dir = self.paths.root.join("personas").join(&persona_id);
+            if creation::pending(&dir).unwrap_or(false) {
+                continue;
+            }
+            let binding = PersonaBinding { persona_id };
+            let name = if let Some(scopes) = &host_scopes {
+                self.inspect_seed_name(&binding.persona_id, scopes)
+            } else {
+                self.with_bound_persona(&binding, |persona, _| Ok(persona.seed()?.name))
+                    .ok()
+            };
+            personas.push(json!({
+                "personaId":binding.persona_id,
+                "seedName":name,
+                "learningEnabled":config.learns(&binding.persona_id),
+                "embeddingEnabled":config.embeds(&binding.persona_id),
+                "available":name.is_some()
+            }));
+        }
+        Ok(json!({
+            "personaId":config.persona_id,
+            "configRevision":config.revision,
+            "personas":personas
+        }))
+    }
+
+    pub(super) fn persona_access(
+        &self,
+        connection: &Connection,
+    ) -> DispatchResult<Option<PersonaAccess>> {
+        if !connection.persona_mcp || connection.persona_selection == PersonaSelection::Disabled {
+            return Ok(None);
+        }
+        let Some(project) = connection.project_path.as_deref() else {
+            return Ok(None);
+        };
+        let access = |persona: SharedPersona, binding: &PersonaBinding| {
+            // Direct Core reads bypass the SDK's filtering of unfinished turns.
+            // Withhold only the conversation if delivery could not finish.
+            let ready = self.deliver_ready(Some((&persona, binding)));
+            persona.finish_forgetting(PARTNER_ID, &self.cancel)?;
+            let notes = persona.ensure_notes_scope(PARTNER_ID, &self.cancel)?;
+            let bindings = persona.scope_bindings(&self.cancel)?;
+            let mut conversation = None;
+            let mut readable = Vec::new();
+            for scope in self.current_scopes()? {
+                if crate::scope_host::is_work_scope(&scope.name) {
+                    continue;
+                }
+                let Some((_, purpose)) = bindings.iter().find(|(id, _)| *id == scope.id) else {
+                    continue;
+                };
+                match purpose {
+                    ScopePurpose::Conversation(p) if ready && p == PARTNER_ID => {
+                        conversation = Some(scope);
+                    }
+                    ScopePurpose::Notes(p) | ScopePurpose::Background(BeliefScope::Partner(p))
+                        if p == PARTNER_ID =>
+                    {
+                        readable.push(scope);
+                    }
+                    ScopePurpose::Background(BeliefScope::Global) => readable.push(scope),
+                    _ => {}
+                }
+            }
+            if !readable.iter().any(|s| s.id == notes) {
+                return Err(super::denied());
+            }
+            Ok(PersonaAccess {
+                persona,
+                binding: binding.clone(),
+                notes,
+                conversation,
+                readable,
+            })
+        };
+        if connection.peer.is_some() {
+            // A peer's path belongs to its filesystem. Only the terminal
+            // resolves it. The server owns both explicit and inherited personas.
+            if !matches!(
+                self.context,
+                super::relay::Context::Operation {
+                    persona_enabled: true,
+                    ..
+                }
+            ) {
+                return Ok(None);
+            }
+            let persona_id = match &connection.persona_selection {
+                PersonaSelection::Inherit => {
+                    let Some(id) = self.config()?.persona_id else {
+                        return Ok(None);
+                    };
+                    id
+                }
+                PersonaSelection::Explicit(id) => id.clone(),
+                PersonaSelection::Disabled => return Ok(None),
+            };
+            self.with_bound_persona(&PersonaBinding { persona_id }, access)
+                .map(Some)
+        } else {
+            self.with_selected_persona(Path::new(project), &connection.persona_selection, access)
+        }
+    }
+
+    // Work grants remain usable when the optional persona cannot be opened.
+    pub(super) fn work_persona_access(
+        &self,
+        connection: &Connection,
+    ) -> DispatchResult<Option<PersonaAccess>> {
+        self.persona_access(connection)
+            .inspect(|access| {
+                if access.is_some() {
+                    self.last_persona_error.set(None);
+                }
+            })
+            .inspect_err(|error| {
+                self.log_error("persona access", error);
+                let previous = self.last_persona_error.replace(Some(error.code.clone()));
+                if previous.as_ref() != Some(&error.code) {
+                    self.work.log(
+                        None,
+                        "PERSONA_UNAVAILABLE",
+                        &format!("Persona access failed ({})", error.code),
+                    );
+                }
+            })
+    }
+
+    fn persona_context(
+        &self,
+        input: &Value,
+        connection: &Connection,
+        search: &mut search::Search,
+    ) -> DispatchResult {
+        let key = input["turnKey"].as_str().expect("validated key");
+        let (Some(session), Some(project)) = (
+            connection.external_session.as_deref(),
+            connection.project_path.as_deref(),
+        ) else {
+            return Err(invalid("Missing session or project"));
+        };
+        if connection.persona_selection == PersonaSelection::Disabled {
+            return Ok(json!({"context":null}));
+        }
+        let Some(turn) = Store::for_home(&self.paths.home)
+            .and_then(|s| s.persona_prompt(key, session))
+            .map_err(DispatchError::internal_with_cause)?
+        else {
+            return Ok(json!({"context":null}));
+        };
+        if crate::platform::resolve_directory(Path::new(project))
+            .map_err(DispatchError::internal_with_cause)?
+            != turn.directory
+        {
+            return Ok(json!({"context":null}));
+        }
+        let rendered = self.with_selected_persona(
+            Path::new(&turn.directory),
+            &connection.persona_selection,
+            |persona, binding| {
+                if binding != &turn.binding {
+                    return Ok(None);
+                }
+                self.render_context(&persona, binding, turn.session, &turn.prompt.text, search)
+            },
+        )?;
+        Ok(match rendered.flatten() {
+            Some(output) => json!({"context":output.text, "metrics":output.metrics}),
+            None => json!({"context":null}),
+        })
+    }
+
+    fn render_context(
+        &self,
+        persona: &SharedPersona,
+        binding: &PersonaBinding,
+        session: String,
+        prompt: &str,
+        request: &mut search::Search,
+    ) -> DispatchResult<Option<context::Rendered>> {
+        let deadline = request.deadline;
+        if Instant::now() >= deadline {
+            return Ok(None);
+        }
+        let mut rendered = context::with_time_limit(request.budget(), &self.cancel, |search| {
+            context::render(
+                persona,
+                session,
+                prompt,
+                |query| {
+                    self.background_search(
+                        &binding.persona_id,
+                        persona,
+                        query,
+                        search,
+                        &mut None,
+                        request,
+                    )
+                },
+                search,
+                &self.cancel,
+            )
+        })?;
+        rendered.metrics.search_timed_out |= request.timed_out();
+        if !request.pending() && rendered.metrics.overflowed {
+            let _ = crate::worker_logs::append(
+                &self.paths.root.join("logs"),
+                "warning",
+                "PERSONA_CONTEXT_TOO_LONG",
+                "The fixed persona context and notes notice exceed the Hook limit.",
+                None,
+            );
+        }
+        // Keep overflow metrics for the local Hook even when there is no text.
+        rendered.text = rendered.text.filter(|s| !s.trim().is_empty());
+        Ok((Instant::now() < deadline).then_some(rendered))
+    }
+
+    // Selection creates the notes Scope. Its SDK binding survives edits and
+    // switches but changes when a persona is recreated under the same name.
+    fn generation(&self, persona: &SharedPersona) -> DispatchResult<Option<uuid::Uuid>> {
+        Ok(persona
+            .scope_bindings(&self.cancel)?
+            .into_iter()
+            .find_map(|(id, purpose)| {
+                matches!(purpose, ScopePurpose::Notes(p) if p == PARTNER_ID)
+                    .then(|| uuid::Uuid::from_bytes(*id.as_bytes()))
+            }))
+    }
+
+    pub(super) fn restore_epoch(&self) -> DispatchResult<RestoreEpoch> {
+        super::relay::config::restore_epoch(self.paths).map_err(DispatchError::internal_with_cause)
+    }
+
+    pub(super) fn persona_generation(&self, id: &str) -> Option<uuid::Uuid> {
+        let epoch = self.restore_epoch().ok()?;
+        self.with_persona(id, false, |persona| self.generation(&persona))
+            .ok()
+            .flatten()
+            .map(|notes| epoch.generation(notes))
+    }
+
+    pub(in crate::worker) fn remote_persona_context(
+        &self,
+        request: &search::Remote,
+        search: &mut search::Search,
+    ) -> memnive_protocol::relay::CaptureReply {
+        use memnive_protocol::relay::CaptureReply as Reply;
+        match self.render_remote(request, search) {
+            Ok(reply) => reply,
+            Err(error) if request.persona_id.is_some() && error.code == "NOT_FOUND" => {
+                Reply::PersonaNotFound
+            }
+            Err(_) => Reply::NoContext,
+        }
+    }
+
+    fn render_remote(
+        &self,
+        request: &search::Remote,
+        search: &mut search::Search,
+    ) -> DispatchResult<memnive_protocol::relay::CaptureReply> {
+        use memnive_protocol::relay::CaptureReply as Reply;
+        let deadline = search.deadline;
+        if Instant::now() >= deadline {
+            return Ok(Reply::NoContext);
+        }
+        let persona_id = match request.persona_id.clone() {
+            Some(id) => id,
+            None => match self.config()?.persona_id {
+                Some(id) => id,
+                None => return Ok(Reply::StaleGeneration),
+            },
+        };
+        self.with_bound_persona(&PersonaBinding { persona_id }, |persona, binding| {
+            let epoch = self.restore_epoch()?;
+            let Some(notes) = self.generation(&persona)? else {
+                return Ok(Reply::StaleGeneration);
+            };
+            if epoch.generation(notes) != request.generation {
+                return Ok(Reply::StaleGeneration);
+            }
+            let rendered = self.render_context(
+                &persona,
+                binding,
+                request.session.clone(),
+                &request.query,
+                search,
+            )?;
+            if search.pending() {
+                return Ok(Reply::NoContext);
+            }
+            let Some(context) = rendered.and_then(|output| output.text) else {
+                return Ok(Reply::NoContext);
+            };
+            let ticket = Store::local(self.paths)
+                .and_then(|store| {
+                    store.issue_remote_turn(
+                        &request.key,
+                        &binding.persona_id,
+                        notes,
+                        epoch,
+                        &request.session,
+                        deadline,
+                    )
+                })
+                .map_err(DispatchError::internal_with_cause)?;
+            Ok(match ticket {
+                Some(ticket) if Instant::now() < deadline => {
+                    Reply::PersonaContext { context, ticket }
+                }
+                _ => Reply::NoContext,
+            })
+        })
+    }
+
+    pub(in crate::worker) fn recover_personas(&mut self) {
+        self.drain_personas();
+        if self.core().is_err() || self.require_local_personas().is_err() {
+            return;
+        }
+        // A crash after publishing the delivery receipt leaves no queue entry.
+        // The original persona may no longer be selected.
+        let root = self.paths.root.join("personas");
+        let entries =
+            match validate_private_directory(&root).and_then(|()| std::fs::read_dir(&root)) {
+                Ok(entries) => entries,
+                Err(e) if e.kind() == io::ErrorKind::NotFound => return,
+                Err(_) => return self.log_release_failure("directory unreadable"),
+            };
+        for entry in entries {
+            let Ok((name, kind)) = entry.and_then(|e| Ok((e.file_name(), e.file_type()?))) else {
+                self.log_release_failure("directory unreadable");
+                continue;
+            };
+            if kind.is_dir()
+                && let Some(id) = name.to_str()
+                && !creation::pending(&root.join(id)).unwrap_or(true)
+            {
+                self.release_after_forgetting(id);
+            }
+        }
+    }
+
+    fn release_after_forgetting(&self, id: &str) {
+        match self.resume_forgetting(Some(id)) {
+            Ok(_) => self.release_persona(id),
+            Err(_) => self.log_release_failure(id),
+        }
+    }
+
+    // A saved turn or an accepted deletion stands even when this fails. The
+    // SDK resumes an interrupted release on its next open.
+    fn release_persona(&self, id: &str) {
+        // Release is retention, not a user's deletion, so it leaves the fence
+        // that fails running exports of work Scopes alone.
+        let Ok(config) = config::read_optional(&self.paths.root.join("config.json")) else {
+            return self.log_release_failure(id);
+        };
+        let enabled = config.unwrap_or_default().learns(id);
+        let released = self.with_persona(id, false, |persona| {
+            match persona.release_turn_text(PARTNER_ID, enabled, &Cancel::new()) {
+                Ok(_) | Err(Error::Leased) => Ok(()),
+                Err(error) => Err(error.into()),
+            }
+        });
+        if enabled {
+            self.wake_learning();
+        }
+        if released.is_err() {
+            self.log_release_failure(id);
+        }
+    }
+
+    fn log_release_failure(&self, subject: &str) {
+        let _ = crate::worker_logs::append(
+            &self.paths.root.join("logs"),
+            "warning",
+            "PERSONA_RELEASE_FAILED",
+            &format!(
+                "Could not release old persona turn text ({subject}). Retrying on the next save, forget or Worker restart."
+            ),
+            None,
+        );
+    }
+
+    pub(in crate::worker) fn drain_personas(&mut self) {
+        self.recover_forgetting();
+        self.deliver_ready(None);
+    }
+
+    // A bound MCP persona has already resumed forgetting once for this scan.
+    fn deliver_ready(&self, only: Option<(&SharedPersona, &PersonaBinding)>) -> bool {
+        let logs = self.paths.root.join("logs");
+        let report = |error: &io::Error| {
+            let _ = crate::worker_logs::append(
+                &logs,
+                "warning",
+                "PERSONA_QUEUE_READ_FAILED",
+                &format!("Could not read the persona queue ({}).", error.kind()),
+                None,
+            );
+        };
+        let store = match Store::persona_queue(self.paths).inspect_err(report) {
+            Ok(Some(store)) => store,
+            Ok(None) => return true,
+            Err(_) => return false,
+        };
+        let Ok(keys) = store.persona_keys().inspect_err(report) else {
+            return false;
+        };
+        // Finish the scan before delivery removes files from this directory.
+        let mut complete = true;
+        let keys: Vec<_> = keys
+            .filter_map(|key| {
+                key.inspect_err(|error| {
+                    complete = false;
+                    report(error);
+                })
+                .ok()
+            })
+            .collect();
+        for key in keys {
+            if let Err(error) = self.deliver_pair(
+                &store,
+                &key,
+                only.map(|(_, binding)| binding),
+                only.map(|(persona, _)| persona),
+            ) {
+                complete = false;
+                let _ = crate::worker_logs::append(
+                    &logs,
+                    "warning",
+                    "PERSONA_DELIVERY_FAILED",
+                    &format!(
+                        "Persona turn {key} could not be saved ({}). Retrying on Worker restart or the next persona Stop.",
+                        error.code
+                    ),
+                    None,
+                );
+            }
+        }
+        complete
+    }
+
+    pub(super) fn deliver_persona(
+        &self,
+        store: &Store,
+        key: &str,
+        only: Option<&PersonaBinding>,
+    ) -> DispatchResult<bool> {
+        self.deliver_pair(store, key, only, None)
+    }
+
+    fn deliver_pair(
+        &self,
+        store: &Store,
+        key: &str,
+        only: Option<&PersonaBinding>,
+        opened: Option<&SharedPersona>,
+    ) -> DispatchResult<bool> {
+        let Some(turn) = store
+            .persona_pair_for(key, only, None)
+            .map_err(DispatchError::internal_with_cause)?
+        else {
+            return Ok(false);
+        };
+        let deliver = |persona: &SharedPersona, binding: &PersonaBinding| {
+            if turn.remote_generation.is_some()
+                && self.generation(persona)? != turn.remote_generation
+            {
+                return Err(missing());
+            }
+            let Some(turn) = store
+                .persona_pair(key, Some(binding))
+                .map_err(DispatchError::internal_with_cause)?
+            else {
+                return Ok(false);
+            };
+            self.commit_pair(persona, &turn)?;
+            if let Some(http) = &turn.http {
+                self.finish_http_pair(store, &turn, http)?;
+            }
+            store
+                .complete_persona(key, &turn.work_identity, binding)
+                .map_err(DispatchError::internal_with_cause)?;
+            self.release_persona(&binding.persona_id);
+            Ok(true)
+        };
+        let result = match opened {
+            Some(persona) => deliver(persona, &turn.binding),
+            None => self
+                .with_bound_persona(&turn.binding, |persona, binding| deliver(&persona, binding)),
+        };
+        if turn.remote_generation.is_some() && matches!(&result, Err(e) if e.code == "NOT_FOUND") {
+            store
+                .retire_remote_pair(key)
+                .map_err(DispatchError::internal_with_cause)?;
+            return Ok(false);
+        }
+        result
+    }
+
+    fn commit_pair(
+        &self,
+        persona: &SharedPersona,
+        turn: &crate::capture::persona::Turn,
+    ) -> DispatchResult<(InputId, InputId)> {
+        let key = &turn.key;
+        let reply = turn.reply.as_ref().expect("completed pair");
+        let suffix = &key[..38];
+        persona
+            .commit_turn(
+                PARTNER_ID,
+                &turn.session,
+                TurnMessage {
+                    text: &turn.prompt.text,
+                    occurred_at: turn.prompt.occurred_at,
+                    dedupe_key: Some(&utterance_key(key)),
+                },
+                TurnMessage {
+                    text: &reply.text,
+                    occurred_at: reply.occurred_at,
+                    dedupe_key: Some(&format!("a-{suffix}")),
+                },
+                if turn.context_supplied {
+                    ContextDelivery::Supplied
+                } else {
+                    ContextDelivery::NotSupplied
+                },
+                &Cancel::new(),
+            )
+            .map_err(|error| match error {
+                Error::Forgotten if turn.http.is_some() => {
+                    conflict("The persona turn was forgotten")
+                }
+                Error::Memory(memnive_core::Error::Conflict) if turn.http.is_some() => {
+                    conflict("The persona turn already has different content")
+                }
+                other => other.into(),
+            })
+    }
+}
+
+pub(super) struct PersonaAccess {
+    persona: SharedPersona,
+    binding: PersonaBinding,
+    pub(super) notes: ScopeId,
+    pub(super) conversation: Option<Scope>,
+    pub(super) readable: Vec<Scope>,
+}
+
+impl PersonaAccess {
+    pub(super) fn remember(
+        &self,
+        dispatcher: &CoreDispatcher<'_>,
+        input: &Value,
+        connection: &Connection,
+    ) -> DispatchResult {
+        let body = input["body"].as_str().expect("validated body");
+        let redacted;
+        let body = if connection.peer.is_some() {
+            body
+        } else {
+            redacted = dispatcher.redactor()?(body);
+            &redacted
+        };
+        if body.encode_utf16().nth(1_024).is_some() {
+            return Err(invalid(
+                "Persona notes may contain at most 1,024 UTF-16 code units",
+            ));
+        }
+        let at = records::time(&input["occurredAt"])?
+            .unwrap_or_else(|| chrono::Utc::now().timestamp_millis());
+        let id = self
+            .persona
+            .record_note(PARTNER_ID, body, at, &dispatcher.cancel)?;
+        Ok(json!({"id":id.to_string()}))
+    }
+}
+
+#[test]
+fn persona_cancellation_preserves_the_core_rpc_error() {
+    let error = DispatchError::from(Error::Memory(memnive_core::Error::Cancelled));
+    assert_eq!(error.code, "CANCELLED");
+    assert_eq!(error.rpc_code, -32004);
+    assert!(error.log_cause.is_none());
+}
+
+#[test]
+fn persona_cursors_use_core_error_reasons() {
+    use memnive_core::Error as Core;
+    for (error, reason) in [
+        (Error::Invalid("cursor"), "INVALID_CURSOR"),
+        (Error::Memory(Core::InvalidCursor), "INVALID_CURSOR"),
+        (Error::Memory(Core::CursorExpired), "CURSOR_EXPIRED"),
+        (Error::Memory(Core::KnownAtMismatch), "KNOWN_AT_MISMATCH"),
+    ] {
+        let error = DispatchError::from(error);
+        assert_eq!(error.code, "INVALID_ARGUMENT");
+        assert_eq!(error.rpc_code, -32602);
+        assert_eq!(error.reason, Some(reason));
+        assert!(error.log_cause.is_none());
+    }
+}
+
+#[test]
+fn invalid_persona_errors_classify_only_known_fields() {
+    for (field, message) in [
+        ("persona_id", "Invalid persona ID"),
+        ("values", "Invalid persona seed"),
+        ("session_id", "Invalid persona partner or session ID"),
+        ("sensitive content", "Invalid persona data or request"),
+    ] {
+        let error = DispatchError::from(Error::Invalid(field));
+        assert_eq!(error.code, "INVALID_ARGUMENT");
+        assert_eq!(error.message, message);
+        assert!(error.log_cause.is_none());
+    }
+}

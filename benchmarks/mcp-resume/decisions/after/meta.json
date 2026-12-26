@@ -1,0 +1,18 @@
+{
+  "model": "gpt-6-luna",
+  "effort": "low",
+  "codex": "codex-cli 0.177.3",
+  "binarySha256": "8e85c9be528af0f0253fcbac284f62c06dbe73670e5f46a007aceb14520db406",
+  "cutoff": "2026-12-14T06:17:13.933Z",
+  "decisionsSha256": "2ebc85c071d9f88c8295e6b3a96330ee96eb77cb09acb5ed0d3d16573bd4ee26",
+  "fixtureSha256": "eb4cf99223027b94b9c584019b2157a18f1b3fe517cb2a7cfe933cf24875a778",
+  "casesSha256": "94e7232e8e16f34b073e43d73446bcbc75d83040f30b745b337f0f40a09ee632",
+  "revision": "2ee7dd4b1c032ff5a1ed539bc72afe7908dbad90",
+  "definitions": {
+    "projectBytes": 0,
+    "readBytes": 15439,
+    "instructionsBytes": 2798
+  },
+  "started": "2026-12-14T06:17:14.529Z",
+  "pilot": false
+}

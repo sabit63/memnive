@@ -1,0 +1,289 @@
+[
+  {
+    "id": "travel",
+    "action": "search",
+    "refs": 3,
+    "before": 412,
+    "after": 294
+  },
+  {
+    "id": "travel",
+    "action": "timeline",
+    "refs": 3,
+    "before": 451,
+    "after": 317
+  },
+  {
+    "id": "travel",
+    "action": "recent",
+    "refs": 3,
+    "before": 414,
+    "after": 296
+  },
+  {
+    "id": "travel",
+    "action": "context",
+    "refs": 3,
+    "before": 335,
+    "after": 249
+  },
+  {
+    "id": "travel",
+    "action": "get",
+    "refs": 1,
+    "before": 123,
+    "after": 123
+  },
+  {
+    "id": "writing",
+    "action": "search",
+    "refs": 3,
+    "before": 412,
+    "after": 298
+  },
+  {
+    "id": "writing",
+    "action": "timeline",
+    "refs": 3,
+    "before": 451,
+    "after": 321
+  },
+  {
+    "id": "writing",
+    "action": "recent",
+    "refs": 3,
+    "before": 414,
+    "after": 300
+  },
+  {
+    "id": "writing",
+    "action": "context",
+    "refs": 3,
+    "before": 341,
+    "after": 255
+  },
+  {
+    "id": "writing",
+    "action": "get",
+    "refs": 1,
+    "before": 126,
+    "after": 126
+  },
+  {
+    "id": "research",
+    "action": "search",
+    "refs": 4,
+    "before": 511,
+    "after": 354
+  },
+  {
+    "id": "research",
+    "action": "timeline",
+    "refs": 4,
+    "before": 550,
+    "after": 377
+  },
+  {
+    "id": "research",
+    "action": "recent",
+    "refs": 4,
+    "before": 513,
+    "after": 356
+  },
+  {
+    "id": "research",
+    "action": "context",
+    "refs": 4,
+    "before": 413,
+    "after": 289
+  },
+  {
+    "id": "research",
+    "action": "get",
+    "refs": 1,
+    "before": 121,
+    "after": 121
+  },
+  {
+    "id": "preference",
+    "action": "search",
+    "refs": 3,
+    "before": 409,
+    "after": 297
+  },
+  {
+    "id": "preference",
+    "action": "timeline",
+    "refs": 3,
+    "before": 448,
+    "after": 320
+  },
+  {
+    "id": "preference",
+    "action": "recent",
+    "refs": 3,
+    "before": 411,
+    "after": 299
+  },
+  {
+    "id": "preference",
+    "action": "context",
+    "refs": 3,
+    "before": 337,
+    "after": 251
+  },
+  {
+    "id": "preference",
+    "action": "get",
+    "refs": 1,
+    "before": 129,
+    "after": 129
+  },
+  {
+    "id": "resume",
+    "action": "search",
+    "refs": 2,
+    "before": 306,
+    "after": 239
+  },
+  {
+    "id": "resume",
+    "action": "timeline",
+    "refs": 2,
+    "before": 329,
+    "after": 252
+  },
+  {
+    "id": "resume",
+    "action": "recent",
+    "refs": 2,
+    "before": 308,
+    "after": 241
+  },
+  {
+    "id": "resume",
+    "action": "context",
+    "refs": 2,
+    "before": 263,
+    "after": 215
+  },
+  {
+    "id": "resume",
+    "action": "get",
+    "refs": 1,
+    "before": 134,
+    "after": 134
+  },
+  {
+    "id": "rejection",
+    "action": "search",
+    "refs": 2,
+    "before": 350,
+    "after": 288
+  },
+  {
+    "id": "rejection",
+    "action": "timeline",
+    "refs": 2,
+    "before": 389,
+    "after": 311
+  },
+  {
+    "id": "rejection",
+    "action": "recent",
+    "refs": 2,
+    "before": 352,
+    "after": 290
+  },
+  {
+    "id": "rejection",
+    "action": "context",
+    "refs": 2,
+    "before": 295,
+    "after": 247
+  },
+  {
+    "id": "rejection",
+    "action": "get",
+    "refs": 1,
+    "before": 131,
+    "after": 131
+  },
+  {
+    "id": "correction",
+    "action": "search",
+    "refs": 3,
+    "before": 428,
+    "after": 316
+  },
+  {
+    "id": "correction",
+    "action": "timeline",
+    "refs": 3,
+    "before": 467,
+    "after": 339
+  },
+  {
+    "id": "correction",
+    "action": "recent",
+    "refs": 3,
+    "before": 430,
+    "after": 318
+  },
+  {
+    "id": "correction",
+    "action": "context",
+    "refs": 3,
+    "before": 362,
+    "after": 276
+  },
+  {
+    "id": "correction",
+    "action": "get",
+    "refs": 1,
+    "before": 131,
+    "after": 131
+  },
+  {
+    "id": "handoff",
+    "action": "search",
+    "refs": 2,
+    "before": 314,
+    "after": 254
+  },
+  {
+    "id": "handoff",
+    "action": "timeline",
+    "refs": 2,
+    "before": 353,
+    "after": 277
+  },
+  {
+    "id": "handoff",
+    "action": "recent",
+    "refs": 2,
+    "before": 316,
+    "after": 256
+  },
+  {
+    "id": "handoff",
+    "action": "context",
+    "refs": 2,
+    "before": 260,
+    "after": 212
+  },
+  {
+    "id": "handoff",
+    "action": "get",
+    "refs": 1,
+    "before": 133,
+    "after": 133
+  },
+  {
+    "id": "missing",
+    "action": "find",
+    "refs": 0,
+    "before": 81,
+    "after": 62
+  }
+]

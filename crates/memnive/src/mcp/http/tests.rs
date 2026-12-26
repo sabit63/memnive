@@ -1,0 +1,952 @@
+use super::*;
+use crate::mcp::tests::reconnect::{connected, receive, reply, session};
+use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
+
+const AUTH: &str = "Authorization: Bearer custom+/==\r\n";
+const INIT: &str = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}"#;
+const PING: &str = r#"{"jsonrpc":"2.0","id":2,"method":"ping"}"#;
+
+type TestState = State<Box<dyn Fn() -> std::future::Ready<io::Result<McpServer>> + Send + Sync>>;
+
+fn state(workers: Arc<Mutex<Vec<DuplexStream>>>) -> Arc<TestState> {
+    let home = tempfile::tempdir().unwrap();
+    Arc::new(State {
+        token: digest("custom+/=="),
+        connect: Box::new(move || {
+            let (mut server, peer) = connected(home.path());
+            server.initialized = false;
+            workers.lock().unwrap().push(peer);
+            std::future::ready(Ok(server))
+        }),
+        sessions: Mutex::default(),
+    })
+}
+
+async fn send(socket: &mut DuplexStream, method: &str, headers: &str, body: &str) {
+    let length = if headers.contains("Content-Length:") {
+        String::new()
+    } else {
+        format!("Content-Length: {}\r\n", body.len())
+    };
+    let request = format!(
+        "{method} /mcp HTTP/1.1\r\nHost: tail.example\r\nConnection: close\r\n{headers}Content-Type: application/json\r\n{length}\r\n{body}"
+    );
+    socket.write_all(request.as_bytes()).await.unwrap();
+}
+
+async fn exchange(state: &Arc<TestState>, headers: &str, body: &str, status: u16) -> String {
+    request(state, "POST", headers, body, status).await
+}
+
+async fn request(
+    state: &Arc<TestState>,
+    method: &str,
+    headers: &str,
+    body: &str,
+    status: u16,
+) -> String {
+    let (mut client, socket) = tokio::io::duplex(16384);
+    let driver = async {
+        send(&mut client, method, headers, body).await;
+        let mut reply = String::new();
+        client.read_to_string(&mut reply).await.unwrap();
+        assert!(reply.starts_with(&format!("HTTP/1.1 {status} ")), "{reply}");
+        reply
+    };
+    tokio::join!(state.clone().serve_connection(socket), driver).1
+}
+
+fn session_headers(response: &str) -> String {
+    let id = response
+        .lines()
+        .find_map(|line| line.strip_prefix("mcp-session-id: "))
+        .unwrap();
+    format!("{AUTH}Mcp-Session-Id: {id}\r\n")
+}
+
+#[tokio::test]
+async fn http_boundary_and_idle_session_eviction() {
+    let state = state(Arc::default());
+    for headers in ["", "Authorization: Bearer wrong\r\n"] {
+        assert!(
+            exchange(&state, headers, INIT, 401)
+                .await
+                .contains("www-authenticate: Bearer")
+        );
+    }
+    exchange(&state, &format!("{AUTH}Origin: null\r\n"), INIT, 403).await;
+    request(&state, "GET", AUTH, "", 405).await;
+    exchange(
+        &state,
+        &format!("{AUTH}Content-Length: 8388609\r\n"),
+        "",
+        413,
+    )
+    .await;
+    exchange(&state, AUTH, "{", 400).await;
+    exchange(&state, AUTH, PING, 400).await;
+    exchange(
+        &state,
+        &format!("{AUTH}Mcp-Session-Id: missing\r\n"),
+        PING,
+        404,
+    )
+    .await;
+    let first = exchange(&state, AUTH, INIT, 200).await;
+    assert!(first.contains(r#""protocolVersion":"2025-06-18""#));
+    let headers = session_headers(&first);
+    exchange(
+        &state,
+        &format!("{headers}MCP-Protocol-Version: bad\r\n"),
+        PING,
+        400,
+    )
+    .await;
+    exchange(
+        &state,
+        &headers,
+        r#"{"jsonrpc":"2.0","id":3,"result":{}}"#,
+        202,
+    )
+    .await;
+    let another = session_headers(&exchange(&state, AUTH, INIT, 200).await);
+    request(&state, "DELETE", &another, "", 200).await;
+    exchange(&state, &another, PING, 404).await;
+    for _ in 0..SESSION_LIMIT {
+        exchange(&state, AUTH, INIT, 200).await;
+    }
+    exchange(&state, &headers, PING, 404).await;
+}
+
+#[tokio::test]
+async fn a_running_request_survives_disconnect_and_session_eviction() {
+    let worker = Arc::default();
+    let state = state(Arc::clone(&worker));
+    let headers = session_headers(&exchange(&state, AUTH, INIT, 200).await);
+    let mut worker = worker.lock().unwrap().pop().unwrap();
+    exchange(
+        &state,
+        &headers,
+        r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+        202,
+    )
+    .await;
+    let call = r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"memory_read","arguments":{"action":"session"}}}"#;
+    let (mut client, socket) = tokio::io::duplex(4096);
+    let connection = tokio::spawn(state.clone().serve_connection(socket));
+    send(&mut client, "POST", &headers, call).await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let request = receive(&mut worker).await;
+        assert_eq!(request["method"], "session.get");
+        drop(client);
+        connection.await.unwrap();
+        for _ in 0..SESSION_LIMIT {
+            exchange(&state, AUTH, INIT, 200).await;
+        }
+        reply(
+            &mut worker,
+            &request,
+            &serde_json::json!({"ok":true,"requestId":request["requestId"],"value":session()}),
+        )
+        .await;
+        assert!(
+            exchange(&state, &headers, PING, 200)
+                .await
+                .contains(r#""id":2"#)
+        );
+        drop(worker);
+        exchange(&state, &headers, PING, 404).await;
+    })
+    .await
+    .unwrap();
+}
+
+#[test]
+fn token_file_is_private_stable_and_never_replaces_invalid_input() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join(".memnive");
+    platform::ensure_private_directory(&root).unwrap();
+    let path = root.join("mcp.token");
+    let load = || load_token(&root, &path);
+    std::thread::scope(|scope| {
+        let one = scope.spawn(load);
+        let two = load().unwrap();
+        assert!(one.join().unwrap().unwrap() == two);
+    });
+    platform::read_private_file(&path).unwrap();
+    for value in ["custom+/==", "custom+/==\n", "custom+/==\r\n"] {
+        std::fs::write(&path, value).unwrap();
+        assert!(load().unwrap() == digest("custom+/=="));
+    }
+    for value in ["", "\n", "two lines\nsecret", "not valid", "日本語"] {
+        std::fs::write(&path, value).unwrap();
+        assert!(load().is_err());
+        assert!(std::fs::read_to_string(&path).unwrap() == value);
+    }
+}
+
+async fn capture_session(home: &Path, log: Option<&str>) -> (Arc<TestState>, String) {
+    http_session(McpServer::connect(home, options(home, log)).await.unwrap()).await
+}
+
+fn options(home: &Path, log: Option<&str>) -> crate::mcp::ConnectionOptions {
+    use crate::mcp::ConnectionOptions;
+    use memnive_protocol::access::MemoryAccess;
+    let mut read_scopes = vec!["work".to_owned(), "log".to_owned()];
+    if let Some(scope) = log
+        && !read_scopes.iter().any(|read_scope| read_scope == scope)
+    {
+        read_scopes.push(scope.to_owned());
+    }
+    ConnectionOptions {
+        conversations: None,
+        persona: Default::default(),
+        has_hooks: false,
+        project_path: home.into(),
+        connection: "http-test".into(),
+        session: None,
+        access: MemoryAccess {
+            read_scopes,
+            capture_scope: log.map(str::to_owned),
+            ..Default::default()
+        },
+        admin: false,
+    }
+}
+
+async fn http_session(server: McpServer) -> (Arc<TestState>, String) {
+    let server = Mutex::new(Some(server));
+    let state: Arc<TestState> = Arc::new(State {
+        token: digest("custom+/=="),
+        connect: Box::new(move || std::future::ready(Ok(server.lock().unwrap().take().unwrap()))),
+        sessions: Mutex::default(),
+    });
+    let headers = session_headers(&exchange(&state, AUTH, INIT, 200).await);
+    exchange(
+        &state,
+        &headers,
+        r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+        202,
+    )
+    .await;
+    (state, headers)
+}
+
+async fn call(client: &(Arc<TestState>, String), name: &str, args: Value) -> Value {
+    let body = serde_json::json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":name,"arguments":args}});
+    let reply = exchange(&client.0, &client.1, &body.to_string(), 200).await;
+    let response: Value = serde_json::from_str(reply.split_once("\r\n\r\n").unwrap().1).unwrap();
+    response["result"].clone()
+}
+
+#[tokio::test]
+async fn http_capture_uses_only_the_log_and_checks_the_live_switch() {
+    use crate::platform::config::{self, Config, ScopePermission};
+    use serde_json::json;
+    let db = memnive_core::testing::TestDb::new();
+    let main = db.scope("work");
+    let log = db.scope("log");
+    let home = crate::mcp::tests::home(&db);
+    let set_capture = |allow_capture| {
+        let mut config = Config::default();
+        config.scope_permissions.insert(
+            log.to_string(),
+            ScopePermission {
+                log_of: Some(main),
+                allow_capture,
+                ..Default::default()
+            },
+        );
+        config::save(&home.path().join(".memnive/config.json"), &config).unwrap();
+    };
+    set_capture(true);
+    let worker = crate::mcp::tests::start(home.path()).await;
+    let client = capture_session(home.path(), Some("log")).await;
+    let read = |args| call(&client, "memory_read", args);
+    let capture = |args| call(&client, "memory_write", args);
+    let session = read(json!({"action":"session"})).await;
+    let text = session["content"][0]["text"].as_str().unwrap();
+    assert!(
+        text.contains("Capture scope: `log`") && text.contains("Capture: true"),
+        "{text}"
+    );
+
+    let message = json!({"action":"capture","speaker":"user","conversationId":"muse/会話#1",
+        "content":"pulsar ghp_synthetic12345678901234567890", "observedAt":"2026-01-02T03:04:05Z"});
+    for (key, value) in [
+        ("scope", "work"),
+        ("speaker", "system"),
+        ("observedAt", "yesterday"),
+    ] {
+        let mut invalid = message.clone();
+        invalid[key] = json!(value);
+        assert_eq!(capture(invalid).await["isError"], true);
+    }
+    let saved = capture(message.clone()).await;
+    assert_eq!(saved["isError"], false, "{saved}");
+    let reference = &saved["structuredContent"]["ref"];
+    assert!(reference.is_string());
+    let retry = capture_session(home.path(), Some("log")).await;
+    assert_eq!(
+        call(&retry, "memory_write", message.clone()).await["structuredContent"]["ref"],
+        *reference
+    );
+    let mut retimed = message.clone();
+    retimed["observedAt"] = json!("2026-01-02T03:04:07Z");
+    let retried = capture(retimed).await;
+    assert_eq!(retried["isError"], false, "{retried}");
+    assert_eq!(
+        retried["structuredContent"],
+        json!({"status":"skipped","stored":false,"reason":"alreadyCaptured"})
+    );
+    let record = read(json!({"action":"get","ref":reference})).await;
+    let text = record["content"][0]["text"].as_str().unwrap();
+    assert!(
+        text.contains("pulsar") && !text.contains("ghp_synthetic"),
+        "{text}"
+    );
+    assert!(text.contains("Observed: 2026-01-02T03:04:05"), "{text}");
+    let found = read(json!({"action":"find","scopes":["log"],"words":"pulsar"})).await;
+    assert!(
+        found["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains(reference.as_str().unwrap()),
+        "{found}"
+    );
+    for (key, value) in [("conversationId", "another"), ("speaker", "assistant")] {
+        let mut distinct = message.clone();
+        distinct[key] = json!(value);
+        let other = capture(distinct).await;
+        assert_eq!(other["isError"], false, "{other}");
+        assert_ne!(other["structuredContent"]["ref"], *reference);
+    }
+
+    let mut repeated = json!({"action":"capture","speaker":"assistant","content":"OK",
+        "conversationId":"muse/会話#1","messageId":"reply-1"});
+    let first = capture(repeated.clone()).await;
+    let first_ref = &first["structuredContent"]["ref"];
+    assert!(first_ref.is_string(), "{first}");
+    assert_eq!(
+        call(&retry, "memory_write", repeated.clone()).await["structuredContent"]["ref"],
+        *first_ref
+    );
+    repeated["messageId"] = json!("reply-2");
+    let second = capture(repeated).await;
+    assert!(second["structuredContent"]["ref"].is_string(), "{second}");
+    assert_ne!(second["structuredContent"]["ref"], *first_ref);
+
+    let skipped = json!({"action":"capture","speaker":"assistant","conversationId":"muse/会話#1","content":"unrecorded"});
+    let unset = capture_session(home.path(), None).await;
+    let result = call(&unset, "memory_write", skipped.clone()).await;
+    assert_eq!(result["isError"], false, "{result}");
+    assert_eq!(
+        result["structuredContent"],
+        json!({"status":"skipped","stored":false,"reason":"captureScopeUnset"})
+    );
+
+    for (scope, content) in [
+        ("missing", "missingcapturesentinel"),
+        ("work", "workcapturesentinel"),
+    ] {
+        let unavailable = capture_session(home.path(), Some(scope)).await;
+        let result = call(
+            &unavailable,
+            "memory_write",
+            json!({"action":"capture","speaker":"assistant","conversationId":"muse/会話#1","content":content}),
+        )
+        .await;
+        assert_eq!(result["isError"], true, "{result}");
+        assert!(
+            result["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("FAILED_PRECONDITION"),
+            "{result}"
+        );
+        let found = read(json!({"action":"find","scopes":["work","log"],"words":content})).await;
+        assert_eq!(found["isError"], false, "{found}");
+        assert!(
+            !found["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("Ref: "),
+            "{found}"
+        );
+    }
+
+    set_capture(false);
+    let result = capture(skipped).await;
+    assert_eq!(result["isError"], false, "{result}");
+    assert_eq!(
+        result["structuredContent"],
+        json!({"status":"skipped","stored":false,"reason":"captureOff"})
+    );
+    let session = read(json!({"action":"session"})).await;
+    let text = session["content"][0]["text"].as_str().unwrap();
+    assert!(
+        text.contains("Capture scope: `log`") && text.contains("Capture: false"),
+        "{text}"
+    );
+    let found = read(json!({"action":"find","words":"unrecorded"})).await;
+    assert_eq!(found["isError"], false, "{found}");
+    assert!(
+        !found["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Ref: "),
+        "{found}"
+    );
+    worker.shutdown().await.unwrap();
+}
+
+mod persona {
+    use super::*;
+    use crate::{
+        Worker,
+        mcp::tests::reconnect::with_worker,
+        platform::config::{self, Config, ScopePermission},
+    };
+    use memnive_protocol::access::PersonaSelection;
+    use serde_json::json;
+    use uuid::Uuid;
+
+    type Client = (Arc<TestState>, String);
+
+    async fn setup() -> (tempfile::TempDir, Worker, Config) {
+        let home = tempfile::tempdir().unwrap();
+        crate::keys::MemoryKeyStore::for_home(home.path())
+            .unwrap()
+            .ensure_base_keys()
+            .unwrap();
+        let paths = platform::PlatformPaths::for_home(home.path()).unwrap();
+        platform::ensure_private_directory(&paths.root.join("data")).unwrap();
+        let core = memnive_core::Core::open(paths.database).unwrap();
+        let create = |name| {
+            core.create_scope(name, &[], &[], &memnive_core::Cancel::new())
+                .unwrap()
+        };
+        let main = create("work");
+        let log = create("log");
+        drop(core);
+        let worker = Worker::start_initialized(home.path(), None).await.unwrap();
+        let mut admin = worker.connect().await.unwrap();
+        for (method, params) in [
+            (
+                "system.hello",
+                json!({"protocolVersion":1,"connectionKind":"global-admin","client":{"kind":"cli"}}),
+            ),
+            (
+                "admin.persona.create",
+                json!({"personaId":"mira","dryRun":false,
+                "seedJson":json!({"name":"Mira","profile":"Evening","beliefs":[]}).to_string(),
+                "backgroundsJson":json!([{"text":"Orion background"}]).to_string()}),
+            ),
+        ] {
+            let reply = admin.request(json!({"jsonrpc":"2.0","id":1,"requestId":Uuid::now_v7(),"method":method,"params":params})).await.unwrap().value;
+            assert!(
+                reply.get("result").is_some() && reply["result"]["ok"] != false,
+                "{reply}"
+            );
+        }
+        let mut config = Config {
+            persona_id: Some("mira".into()),
+            ..Default::default()
+        };
+        config.scope_permissions.insert(
+            log.to_string(),
+            ScopePermission {
+                log_of: Some(main),
+                ..Default::default()
+            },
+        );
+        config::save(&home.path().join(".memnive/config.json"), &config).unwrap();
+        (home, worker, config)
+    }
+
+    async fn connect(
+        home: &Path,
+        worker: &Worker,
+        log: Option<&str>,
+        id: Option<&str>,
+    ) -> io::Result<Client> {
+        let mut options = options(home, log);
+        if log.is_none() {
+            options.access.read_scopes.clear();
+        }
+        if let Some(id) = id {
+            options.persona = PersonaSelection::Explicit(id.into());
+        }
+        let server = with_worker(worker, McpServer::connect(home, options)).await?;
+        Ok(http_session(server).await)
+    }
+
+    async fn listed(client: &Client) -> Value {
+        let response = exchange(
+            &client.0,
+            &client.1,
+            r#"{"jsonrpc":"2.0","id":4,"method":"tools/list"}"#,
+            200,
+        )
+        .await;
+        let response: Value =
+            serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap();
+        response["result"]["tools"].clone()
+    }
+
+    async fn success(client: &Client, tool: &str, args: Value) -> Value {
+        let result = call(client, tool, args).await;
+        assert_eq!(result["isError"], false, "{result}");
+        result["structuredContent"].clone()
+    }
+
+    fn turn(id: &str) -> Value {
+        json!({"action":"persona_turn","conversationId":"Muse/会話","turnId":id,
+            "prompt":format!("question{id}"),"reply":format!("answer{id}")})
+    }
+
+    async fn session(client: &Client) -> String {
+        let result = call(client, "memory_read", json!({"action":"session"})).await;
+        assert_eq!(result["isError"], false, "{result}");
+        result["content"][0]["text"].as_str().unwrap().to_owned()
+    }
+
+    #[tokio::test]
+    async fn restore_epoch_requires_fresh_http_context_without_splitting_turns() {
+        let (home, worker, _) = setup().await;
+        let paths = platform::PlatformPaths::for_home(home.path()).unwrap();
+        let client = connect(home.path(), &worker, None, Some("mira"))
+            .await
+            .unwrap();
+        let mut pair = turn("restore");
+        let query = json!({"action":"persona_context","conversationId":pair["conversationId"],
+            "turnId":pair["turnId"],"query":"Orion"});
+        pair["contextTicket"] =
+            success(&client, "memory_read", query.clone()).await["contextTicket"].clone();
+        let assert_expired = async |pair: &Value| {
+            let rejected = call(&client, "memory_write", pair.clone()).await;
+            assert_eq!(rejected["isError"], true, "{rejected}");
+            let error = rejected.to_string();
+            assert!(
+                error.contains("CONFLICT") && error.contains("persona_context"),
+                "{error}"
+            );
+        };
+        for _ in 0..2 {
+            crate::worker::advance_restore_epoch(&paths).unwrap();
+            assert_expired(&pair).await;
+            let fresh = success(&client, "memory_read", query.clone()).await;
+            assert_ne!(fresh["contextTicket"], pair["contextTicket"]);
+            assert_expired(&pair).await;
+            pair["contextTicket"] = fresh["contextTicket"].clone();
+            assert_eq!(
+                success(&client, "memory_write", pair.clone()).await["contextSupplied"],
+                true
+            );
+        }
+        let db = rusqlite::Connection::open(paths.root.join("personas/mira/persona.db")).unwrap();
+        assert_eq!(
+            db.query_row("SELECT count(*) FROM shared_turn", [], |r| r
+                .get::<_, i64>(0))
+                .unwrap(),
+            1
+        );
+        let mut mismatch = turn("unissued");
+        mismatch["contextTicket"] = json!("never-issued");
+        assert_eq!(
+            success(&client, "memory_write", mismatch).await["contextSupplied"],
+            false
+        );
+        let mut other = turn("other");
+        other["contextTicket"] = pair["contextTicket"].clone();
+        assert_eq!(
+            success(&client, "memory_write", other).await["contextSupplied"],
+            false
+        );
+        worker.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn persona_http_requires_opt_in_and_binds_ticket_across_sessions() {
+        let (home, worker, _) = setup().await;
+        let home = home.path();
+        let missing = connect(home, &worker, None, Some("missing")).await;
+        assert!(missing.err().unwrap().to_string().contains("NOT_FOUND"));
+        let file = home.join(".memnive/personas/mira/creation.v1.json");
+        let complete = std::fs::read(&file).unwrap();
+        let mut state: Value = serde_json::from_slice(&complete).unwrap();
+        state["complete"] = json!(false);
+        std::fs::write(&file, state.to_string()).unwrap();
+        let unfinished = connect(home, &worker, None, Some("mira")).await;
+        assert!(unfinished.err().unwrap().to_string().contains("NOT_FOUND"));
+        std::fs::write(file, complete).unwrap();
+        let plain = connect(home, &worker, None, None).await.unwrap();
+        assert!(!session(&plain).await.contains("persona"));
+        let tools = listed(&plain).await;
+        // Shared Scope descriptions mention personaConversation even without opt-in.
+        for action in ["persona_context", "persona_turn"] {
+            assert!(!tools.to_string().contains(action), "{action}");
+        }
+        assert_eq!(tools[0]["annotations"]["readOnlyHint"], true);
+        let capture = json!({"action":"capture","conversationId":"ordinary",
+            "speaker":"user","content":"separate work message"});
+        assert_eq!(
+            success(&plain, "memory_write", capture).await["reason"],
+            "captureScopeUnset"
+        );
+        let query = json!({"action":"persona_context","conversationId":"Muse/会話","turnId":"one","query":"Orion"});
+        assert_eq!(
+            call(&plain, "memory_read", query.clone()).await["isError"],
+            true
+        );
+        assert_eq!(
+            call(&plain, "memory_write", turn("one")).await["isError"],
+            true
+        );
+        let first = connect(home, &worker, None, Some("mira")).await.unwrap();
+        let tools = listed(&first).await;
+        assert_eq!(tools[0]["annotations"]["readOnlyHint"], false);
+        assert!(
+            tools[0]["inputSchema"]
+                .to_string()
+                .contains("persona_context")
+        );
+        assert!(tools[1]["inputSchema"].to_string().contains("persona_turn"));
+        let status = session(&first).await;
+        for label in [
+            "Persona enabled: true",
+            "Persona turn saving: true",
+            "persona notes",
+            "persona background",
+            "Capture: false",
+        ] {
+            assert!(status.contains(label), "{status}");
+        }
+        let notes = scope_before(&status, "` (persona notes)");
+        let background = scope_before(&status, "` (persona background");
+        assert_eq!(refs(&first, background, "Orion").await.len(), 1);
+        success(
+            &first,
+            "memory_write",
+            json!({
+                "action":"remember","scope":notes,"content":"Vega preference"
+            }),
+        )
+        .await;
+        assert_eq!(refs(&first, notes, "Vega").await.len(), 1);
+        let context = call(&first, "memory_read", query.clone()).await;
+        let ticket = &context["structuredContent"]["contextTicket"];
+        assert!(ticket.is_string(), "{context}");
+        assert_eq!(
+            serde_json::from_str::<Value>(context["content"][0]["text"].as_str().unwrap()).unwrap(),
+            context["structuredContent"]
+        );
+        assert!(
+            context["structuredContent"]["context"]
+                .as_str()
+                .unwrap()
+                .contains("Mira")
+        );
+        let next = connect(home, &worker, None, Some("mira")).await.unwrap();
+        assert_eq!(
+            success(&next, "memory_read", query).await["contextTicket"],
+            *ticket
+        );
+        let mut pair = turn("one");
+        pair["contextTicket"] = ticket.clone();
+        let saved = success(&next, "memory_write", pair.clone()).await;
+        assert_eq!(
+            saved,
+            json!({"stored":true,"status":"stored","contextSupplied":true,"captured":false})
+        );
+        assert_eq!(success(&first, "memory_write", turn("one")).await, saved);
+        pair["prompt"] = json!("changed");
+        let rejected = call(&first, "memory_write", pair.clone()).await;
+        assert!(
+            rejected["isError"] == true && rejected.to_string().contains("CONFLICT"),
+            "{rejected}"
+        );
+        pair["turnId"] = json!("two");
+        assert_eq!(
+            success(&first, "memory_write", pair.clone()).await["contextSupplied"],
+            false
+        );
+        pair["turnId"] = json!("one");
+        pair["conversationId"] = json!("another");
+        assert_eq!(
+            success(&first, "memory_write", pair).await["contextSupplied"],
+            false
+        );
+        let db =
+            rusqlite::Connection::open(home.join(".memnive/personas/mira/persona.db")).unwrap();
+        let counts: (i64, i64) = db
+            .query_row(
+                "SELECT count(*),sum(context_supplied) FROM shared_turn",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(counts, (3, 1));
+        worker.shutdown().await.unwrap();
+    }
+
+    async fn refs(client: &Client, scope: &str, word: &str) -> Vec<String> {
+        let found = success(
+            client,
+            "memory_read",
+            json!({"action":"find","scopes":[scope],"words":word,"kinds":["memory"]}),
+        )
+        .await;
+        found["text"]
+            .as_str()
+            .unwrap()
+            .lines()
+            .filter_map(|line| Some(line.strip_prefix("Ref: `")?.strip_suffix('`')?.to_owned()))
+            .collect()
+    }
+
+    async fn enable_capture(worker: &Worker, config: &Config) {
+        let scope = config.scope_permissions.keys().next().unwrap();
+        let mut admin = worker.connect().await.unwrap();
+        for (method, params) in [
+            (
+                "system.hello",
+                json!({"protocolVersion":1,"connectionKind":"global-admin","client":{"kind":"cli"}}),
+            ),
+            (
+                "admin.scope.update",
+                json!({"scopeId":scope,"allowCapture":true}),
+            ),
+        ] {
+            let reply = admin.request(json!({"jsonrpc":"2.0","id":1,"requestId":Uuid::now_v7(),"method":method,"params":params})).await.unwrap().value;
+            assert!(
+                reply.get("result").is_some() && reply["result"]["ok"] != false,
+                "{reply}"
+            );
+        }
+    }
+
+    async fn interrupt_link(home: &Path, worker: &Worker, config: Config) -> Client {
+        enable_capture(worker, &config).await;
+        let client = connect(home, worker, Some("log"), Some("mira"))
+            .await
+            .unwrap();
+        let capture = home.join(".memnive/capture");
+        platform::ensure_private_directory(&capture).unwrap();
+        let blocked = capture.join("persona-linking");
+        std::fs::write(&blocked, b"").unwrap();
+        let mut pair = turn("interrupted");
+        let context = success(
+            &client,
+            "memory_read",
+            json!({
+                "action":"persona_context","conversationId":pair["conversationId"],
+                "turnId":pair["turnId"],"query":"Orion"
+            }),
+        )
+        .await;
+        pair["contextTicket"] = context["contextTicket"].clone();
+        let failed = call(&client, "memory_write", pair).await;
+        assert_eq!(failed["isError"], true, "{failed}");
+        let pending = capture.join("persona/pending");
+        assert_eq!(std::fs::read_dir(&pending).unwrap().count(), 1);
+        std::fs::remove_file(blocked).unwrap();
+        client
+    }
+
+    #[tokio::test]
+    async fn persona_http_committed_retry_does_not_write_another_trace() {
+        let (home, worker, _) = setup().await;
+        let client = connect(home.path(), &worker, None, Some("mira"))
+            .await
+            .unwrap();
+        let saved = success(&client, "memory_write", turn("once")).await;
+        let db = rusqlite::Connection::open(home.path().join(".memnive/personas/mira/persona.db"))
+            .unwrap();
+        // Even an idempotent SDK commit attempts to insert the utterance trace.
+        db.execute_batch(
+            "CREATE TRIGGER reject_retry BEFORE INSERT ON experience_trace
+             BEGIN SELECT RAISE(ABORT, 'unexpected commit'); END;",
+        )
+        .unwrap();
+        assert_eq!(success(&client, "memory_write", turn("once")).await, saved);
+        db.execute_batch("DROP TRIGGER reject_retry").unwrap();
+        // Retention drops text after 20 newer pairs, but this is not a forget.
+        for i in 0..20 {
+            success(&client, "memory_write", turn(&i.to_string())).await;
+        }
+        let status = session(&client).await;
+        let scope = scope_before(&status, "` (persona conversation");
+        assert!(refs(&client, scope, "questiononce").await.is_empty());
+        assert_eq!(success(&client, "memory_write", turn("once")).await, saved);
+        assert!(refs(&client, scope, "questiononce").await.is_empty());
+        worker.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn persona_http_restart_recovers_the_original_pair_and_ticket() {
+        let (home, worker, config) = setup().await;
+        let home = home.path();
+        drop(interrupt_link(home, &worker, config).await);
+        worker.shutdown().await.unwrap();
+        let worker = Worker::start_initialized(home, None).await.unwrap();
+        let client = connect(home, &worker, Some("log"), Some("mira"))
+            .await
+            .unwrap();
+        let saved = success(&client, "memory_write", turn("interrupted")).await;
+        assert_eq!(saved["captured"], true);
+        assert_eq!(saved["contextSupplied"], true);
+        let anchor = success(
+            &client,
+            "memory_write",
+            json!({
+                "action":"capture","conversationId":turn("interrupted")["conversationId"],
+                "speaker":"user","content":"standalone"
+            }),
+        )
+        .await;
+        let conversation = success(
+            &client,
+            "memory_read",
+            json!({
+                "action":"search","conversationOf":anchor["ref"],"query":"questioninterrupted"
+            }),
+        )
+        .await;
+        assert!(
+            conversation["text"]
+                .as_str()
+                .unwrap()
+                .contains("questioninterrupted"),
+            "{conversation}"
+        );
+        let status = session(&client).await;
+        let scope = scope_before(&status, "` (persona conversation");
+        for name in [scope, "log"] {
+            for word in ["questioninterrupted", "answerinterrupted"] {
+                assert_eq!(refs(&client, name, word).await.len(), 1);
+            }
+        }
+        worker.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn persona_http_interrupted_link_is_repaired_before_work_only_forget() {
+        let (home, worker, config) = setup().await;
+        let home = home.path();
+        let client = interrupt_link(home, &worker, config).await;
+        let pending = home.join(".memnive/capture/persona/pending");
+        let selected = refs(&client, "log", "questioninterrupted").await;
+        assert_eq!(selected.len(), 1);
+        let preview = success(
+            &client,
+            "memory_forget",
+            json!({"action":"preview","scope":"log","refs":selected}),
+        )
+        .await;
+        assert!(
+            preview["notices"].to_string().contains("persona"),
+            "{preview}"
+        );
+        success(
+            &client,
+            "memory_forget",
+            preview["nextCalls"][0]["arguments"].clone(),
+        )
+        .await;
+        assert_eq!(std::fs::read_dir(pending).unwrap().count(), 0);
+        let rejected = call(&client, "memory_write", turn("interrupted")).await;
+        assert!(
+            rejected["isError"] == true && rejected.to_string().contains("forgotten"),
+            "{rejected}"
+        );
+        assert!(refs(&client, "log", "questioninterrupted").await.is_empty());
+        worker.shutdown().await.unwrap();
+    }
+
+    fn scope_before<'a>(status: &'a str, marker: &str) -> &'a str {
+        status
+            .split_once(marker)
+            .unwrap()
+            .0
+            .rsplit_once('`')
+            .unwrap()
+            .1
+    }
+
+    #[tokio::test]
+    async fn persona_http_capture_switch_and_forget_from_either_scope() {
+        let (home, worker, config) = setup().await;
+        let home = home.path();
+        let client = connect(home, &worker, Some("log"), Some("mira"))
+            .await
+            .unwrap();
+        let off = success(&client, "memory_write", turn("off")).await;
+        assert_eq!(off["captured"], false);
+        assert_eq!(off["contextSupplied"], false);
+        let status = session(&client).await;
+        assert!(status.contains("Capture: false") && status.contains("Persona turn saving: true"));
+        let scope = scope_before(&status, "` (persona conversation");
+        assert_eq!(refs(&client, scope, "questionoff").await.len(), 1);
+        assert!(refs(&client, "log", "questionoff").await.is_empty());
+        enable_capture(&worker, &config).await;
+        assert!(session(&client).await.contains("Capture: true"));
+        let capture = json!({"action":"capture","conversationId":"ordinary",
+            "speaker":"user","content":"standalonecapture"});
+        assert_eq!(
+            success(&client, "memory_write", capture).await["stored"],
+            true
+        );
+        assert_eq!(refs(&client, "log", "standalonecapture").await.len(), 1);
+        assert!(refs(&client, scope, "standalonecapture").await.is_empty());
+        assert_eq!(success(&client, "memory_write", turn("off")).await, off);
+        assert!(refs(&client, "log", "questionoff").await.is_empty());
+        for (id, source) in [("linked", "log"), ("direct", scope)] {
+            let mut pair = turn(id);
+            pair["observedAt"] = json!("2026-01-02T03:04:05Z");
+            for _ in 0..2 {
+                assert_eq!(
+                    success(&client, "memory_write", pair.clone()).await["captured"],
+                    true
+                );
+            }
+            let question = format!("question{id}");
+            let answer = format!("answer{id}");
+            for name in [scope, "log"] {
+                for word in [&question, &answer] {
+                    assert_eq!(refs(&client, name, word).await.len(), 1, "{name} {word}");
+                }
+            }
+            let selected = refs(&client, source, &answer).await;
+            let preview = success(
+                &client,
+                "memory_forget",
+                json!({"action":"preview","scope":source,"refs":selected}),
+            )
+            .await;
+            assert!(
+                preview["notices"].to_string().contains("persona"),
+                "{preview}"
+            );
+            success(
+                &client,
+                "memory_forget",
+                preview["nextCalls"][0]["arguments"].clone(),
+            )
+            .await;
+            let rejected = call(&client, "memory_write", pair).await;
+            assert!(
+                rejected["isError"] == true && rejected.to_string().contains("forgotten"),
+                "{rejected}"
+            );
+            assert!(refs(&client, scope, &question).await.is_empty());
+            assert!(refs(&client, scope, &answer).await.is_empty());
+            assert_eq!(
+                refs(&client, "log", &answer).await.is_empty(),
+                source == "log"
+            );
+            assert_eq!(refs(&client, "log", &question).await.len(), 1);
+        }
+        worker.shutdown().await.unwrap();
+    }
+}

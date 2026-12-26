@@ -1,0 +1,31 @@
+{
+  "$id": "urn:memnive:contract:admin-remote:code:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "admin.remote.code",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "code": {
+        "pattern": "^[a-f0-9]{32}$",
+        "type": "string"
+      },
+      "expiresAt": {
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "code",
+      "expiresAt"
+    ],
+    "type": "object"
+  }
+}

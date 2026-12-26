@@ -1,0 +1,63 @@
+{
+  "$id": "urn:memnive:contract:admin-persona:select:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "dryRun": {
+        "type": "boolean"
+      },
+      "expectedConfigRevision": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "personaId": {
+        "anyOf": [
+          {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "personaId",
+      "dryRun"
+    ],
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "admin.persona.select",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "configRevision": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "personaId": {
+        "anyOf": [
+          {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "personaId",
+      "configRevision"
+    ],
+    "type": "object"
+  }
+}

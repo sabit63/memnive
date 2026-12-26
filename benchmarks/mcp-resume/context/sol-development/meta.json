@@ -1,0 +1,26 @@
+{
+  "variant": "development",
+  "cutoff": "2026-12-14T08:52:50.379Z",
+  "topicsSha256": "03da380e65e54a933c92462cd7219b78063189f7d0e18d73d941a22b67181e7e",
+  "installedTokens": 243,
+  "model": "gpt-6-sol",
+  "effort": "low",
+  "codex": "codex-cli 0.177.3",
+  "binarySha256": "ee24e9e6df05cc1f003ef79a855d4583a494d9205ac2a4d4a5ff82ae7e340594",
+  "fixtureSha256": "eb4cf99223027b94b9c584019b2157a18f1b3fe517cb2a7cfe933cf24875a778",
+  "casesSha256": "94e7232e8e16f34b073e43d73446bcbc75d83040f30b745b337f0f40a09ee632",
+  "revision": "6fd1608631bbc6102d080be983316f5180ab56a8",
+  "definitions": {
+    "projectBytes": 1076,
+    "readBytes": 15896,
+    "instructionsBytes": 1829,
+    "o200k": {
+      "instructions": 352,
+      "readDefinition": 5728,
+      "readDescription": 287,
+      "allDefinitions": 9955
+    }
+  },
+  "started": "2026-12-14T08:52:51.027Z",
+  "pilot": false
+}

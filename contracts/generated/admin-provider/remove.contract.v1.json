@@ -1,0 +1,50 @@
+{
+  "$id": "urn:memnive:contract:admin-provider:remove:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "providerId": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "providerId"
+    ],
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "admin.provider.remove",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "id": {
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+        "type": "string"
+      },
+      "revision": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "status": {
+        "enum": [
+          "created",
+          "updated",
+          "removed",
+          "unchanged",
+          "accepted"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "status"
+    ],
+    "type": "object"
+  }
+}

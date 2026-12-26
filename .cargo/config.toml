@@ -1,0 +1,12 @@
+# memnive-core is a private repository; fetch it with the git CLI so the
+# local git credentials apply.
+[net]
+git-fetch-with-cli = true
+
+# /usr/bin/python3 and other Xcode shims export these to the commands they run.
+# SQLite, aws-lc and everything above them are rebuilt whenever a value changes,
+# so keep the values the same however Cargo is started. Empty means unset here.
+[env]
+CPATH = { value = "", force = true }
+LIBRARY_PATH = { value = "", force = true }
+SDKROOT = { value = "", force = true }

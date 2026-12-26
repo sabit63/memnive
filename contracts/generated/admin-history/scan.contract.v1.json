@@ -1,0 +1,457 @@
+{
+  "$id": "urn:memnive:contract:admin-history:scan:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "directory": {
+        "pattern": "^(?:\\/|[A-Za-z]:[\\\\/]|\\\\\\\\)",
+        "type": "string"
+      },
+      "roots": {
+        "additionalProperties": false,
+        "properties": {
+          "agy": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          },
+          "claude-code": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          },
+          "codex": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "sources": {
+        "anyOf": [
+          {
+            "items": false,
+            "maxItems": 1,
+            "minItems": 1,
+            "prefixItems": [
+              {
+                "enum": [
+                  "codex",
+                  "claude-code",
+                  "agy"
+                ],
+                "type": "string"
+              }
+            ],
+            "type": "array"
+          },
+          {
+            "items": false,
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "const": "codex",
+                "type": "string"
+              },
+              {
+                "anyOf": [
+                  {
+                    "const": "claude-code",
+                    "type": "string"
+                  },
+                  {
+                    "const": "agy",
+                    "type": "string"
+                  }
+                ]
+              }
+            ],
+            "type": "array"
+          },
+          {
+            "items": false,
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "const": "claude-code",
+                "type": "string"
+              },
+              {
+                "anyOf": [
+                  {
+                    "const": "codex",
+                    "type": "string"
+                  },
+                  {
+                    "const": "agy",
+                    "type": "string"
+                  }
+                ]
+              }
+            ],
+            "type": "array"
+          },
+          {
+            "items": false,
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "const": "agy",
+                "type": "string"
+              },
+              {
+                "anyOf": [
+                  {
+                    "const": "codex",
+                    "type": "string"
+                  },
+                  {
+                    "const": "claude-code",
+                    "type": "string"
+                  }
+                ]
+              }
+            ],
+            "type": "array"
+          },
+          {
+            "items": false,
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "const": "codex",
+                "type": "string"
+              },
+              {
+                "const": "claude-code",
+                "type": "string"
+              },
+              {
+                "const": "agy",
+                "type": "string"
+              }
+            ],
+            "type": "array"
+          },
+          {
+            "items": false,
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "const": "codex",
+                "type": "string"
+              },
+              {
+                "const": "agy",
+                "type": "string"
+              },
+              {
+                "const": "claude-code",
+                "type": "string"
+              }
+            ],
+            "type": "array"
+          },
+          {
+            "items": false,
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "const": "claude-code",
+                "type": "string"
+              },
+              {
+                "const": "codex",
+                "type": "string"
+              },
+              {
+                "const": "agy",
+                "type": "string"
+              }
+            ],
+            "type": "array"
+          },
+          {
+            "items": false,
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "const": "claude-code",
+                "type": "string"
+              },
+              {
+                "const": "agy",
+                "type": "string"
+              },
+              {
+                "const": "codex",
+                "type": "string"
+              }
+            ],
+            "type": "array"
+          },
+          {
+            "items": false,
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "const": "agy",
+                "type": "string"
+              },
+              {
+                "const": "codex",
+                "type": "string"
+              },
+              {
+                "const": "claude-code",
+                "type": "string"
+              }
+            ],
+            "type": "array"
+          },
+          {
+            "items": false,
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "const": "agy",
+                "type": "string"
+              },
+              {
+                "const": "claude-code",
+                "type": "string"
+              },
+              {
+                "const": "codex",
+                "type": "string"
+              }
+            ],
+            "type": "array"
+          }
+        ]
+      },
+      "version": {
+        "const": 3,
+        "type": "number"
+      }
+    },
+    "required": [
+      "version"
+    ],
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "admin.history.scan",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "configRevision": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "rows": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "directory": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "groups": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "firstAt": {
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+                    "type": "string"
+                  },
+                  "key": {
+                    "pattern": "^[0-9a-f]{64}$",
+                    "type": "string"
+                  },
+                  "lastAt": {
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+                    "type": "string"
+                  },
+                  "sessions": {
+                    "maximum": 9007199254740991,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "source": {
+                    "enum": [
+                      "codex",
+                      "claude-code",
+                      "agy"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "key",
+                  "source",
+                  "sessions",
+                  "firstAt",
+                  "lastAt"
+                ],
+                "type": "object"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "suggestion": {
+              "additionalProperties": false,
+              "properties": {
+                "reason": {
+                  "enum": [
+                    "init",
+                    "projectPath",
+                    "disabled",
+                    "none",
+                    "mixed"
+                  ],
+                  "type": "string"
+                },
+                "scopeId": {
+                  "anyOf": [
+                    {
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "scopeId",
+                "reason"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "directory",
+            "suggestion",
+            "groups"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "scopes": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "embedding": {
+              "type": "boolean"
+            },
+            "generation": {
+              "type": "boolean"
+            },
+            "scopeId": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "scopeId",
+            "generation",
+            "embedding"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "sources": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "found": {
+              "type": "boolean"
+            },
+            "issues": {
+              "additionalProperties": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "propertyNames": {
+                "enum": [
+                  "RECORD_INVALID",
+                  "RECORD_EMPTY_AFTER_REDACTION",
+                  "RECORD_UNSUPPORTED",
+                  "TIMESTAMP_INVALID",
+                  "TURN_INVALID",
+                  "TURN_INCOMPLETE",
+                  "AFTER_CAPTURE_START",
+                  "FORGET_TURN",
+                  "CHILD_TASK",
+                  "LAUNCH_DIRECTORY_UNKNOWN",
+                  "FILE_INVALID",
+                  "SOURCE_UNSAFE",
+                  "SOURCE_MISSING",
+                  "SETTINGS_UNAVAILABLE",
+                  "SOURCE_CHANGED",
+                  "SOURCE_BUSY",
+                  "TRANSCRIPT_UNAVAILABLE",
+                  "CONVERSATION_TOO_LARGE",
+                  "EVENT_FRAME_TOO_LARGE",
+                  "READER_FAILED",
+                  "DB_FAILED",
+                  "SCOPE_DENIED",
+                  "CONFLICT",
+                  "CANCELLED"
+                ],
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "source": {
+              "enum": [
+                "codex",
+                "claude-code",
+                "agy"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "source",
+            "found",
+            "issues"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "version": {
+        "const": 3,
+        "type": "number"
+      }
+    },
+    "required": [
+      "version",
+      "configRevision",
+      "scopes",
+      "sources",
+      "rows"
+    ],
+    "type": "object"
+  }
+}

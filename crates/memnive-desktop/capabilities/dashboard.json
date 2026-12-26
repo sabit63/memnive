@@ -1,0 +1,10 @@
+{
+  "identifier": "dashboard",
+  "description": "Use the shared Worker Dashboard and save verified exports from the main window.",
+  "windows": ["main"],
+  "permissions": [
+    "allow-dashboard-request",
+    "allow-dashboard-cancel",
+    "allow-dashboard-save-export"
+  ]
+}

@@ -1,0 +1,103 @@
+{
+  "$id": "urn:memnive:contract:admin-persona:learning:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "action": {
+        "enum": [
+          "on",
+          "off",
+          "status",
+          "retry"
+        ],
+        "type": "string"
+      },
+      "dryRun": {
+        "type": "boolean"
+      },
+      "expectedConfigRevision": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "personaId": {
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "personaId",
+      "action",
+      "dryRun"
+    ],
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "admin.persona.learning",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "configRevision": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "enabled": {
+        "type": "boolean"
+      },
+      "model": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "pendingTraces": {
+        "anyOf": [
+          {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "personaId": {
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+        "type": "string"
+      },
+      "reason": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "state": {
+        "enum": [
+          "off",
+          "idle",
+          "waiting",
+          "pending",
+          "running",
+          "blocked",
+          "unknown"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "personaId",
+      "configRevision",
+      "enabled",
+      "model",
+      "state",
+      "reason",
+      "pendingTraces"
+    ],
+    "type": "object"
+  }
+}

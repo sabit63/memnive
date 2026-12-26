@@ -1,0 +1,484 @@
+{
+  "cases": [
+    {
+      "name": "Empty inventory",
+      "text": "{\"schemaVersion\":1,\"records\":[]}",
+      "outcome": {
+        "ok": true,
+        "ids": []
+      }
+    },
+    {
+      "name": "Multiple user integrations",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}},{\"integrationId\":\"01900000-0000-7000-8000-00000000000d\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}},{\"integrationId\":\"01900000-0000-7000-8000-00000000000e\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}},{\"integrationId\":\"01900000-0000-7000-8000-00000000000f\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": true,
+        "ids": [
+          "01900000-0000-7000-8000-00000000000c",
+          "01900000-0000-7000-8000-00000000000d",
+          "01900000-0000-7000-8000-00000000000e",
+          "01900000-0000-7000-8000-00000000000f"
+        ]
+      }
+    },
+    {
+      "name": "Case sensitive duplicate identity",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}},{\"integrationId\":\"01900000-0000-7000-8000-00000000000C\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": true,
+        "ids": [
+          "01900000-0000-7000-8000-00000000000C",
+          "01900000-0000-7000-8000-00000000000c"
+        ]
+      }
+    },
+    {
+      "name": "Duplicate identity rejected",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}},{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Invalid unrelated record invalidates complete inventory",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}},{\"integrationId\":\"invalid\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Missing integrationId",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Missing adapterId",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Missing adapterVersion",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Missing adapterApiVersion",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Missing host",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Missing hostVersion",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Missing target",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Missing components",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Missing createdAt",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Missing managed",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\"}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Unknown record field",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}},\"extra\":true}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Unpaired surrogate in metadata rejected",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"\\ud800\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"\\udfff\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Paired and escaped unicode metadata",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"😀\\\\ud800\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": true,
+        "ids": ["01900000-0000-7000-8000-00000000000c"]
+      }
+    },
+    {
+      "name": "UUID version 0",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-0000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "UUID version 1",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-1000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": true,
+        "ids": ["01900000-0000-1000-8000-00000000000c"]
+      }
+    },
+    {
+      "name": "UUID version 8",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-8000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": true,
+        "ids": ["01900000-0000-8000-8000-00000000000c"]
+      }
+    },
+    {
+      "name": "UUID version 9",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-9000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Uppercase UUID and host accepted",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000C\",\"adapterId\":\"claude-code\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"claude_code\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"claude-mcp:user:memnive\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.claude.json\"}}}]}",
+      "outcome": {
+        "ok": true,
+        "ids": ["01900000-0000-7000-8000-00000000000C"]
+      }
+    },
+    {
+      "name": "UUID wrong variant",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-7000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Unhyphenated UUID rejected",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"0190000000007000800000000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Nested array host rejected",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":[[\"codex\"]],\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Array target rejected",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":[\"user\"],\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Components []",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Components [\"unknown\"]",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"unknown\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"unknown\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Components [\"mcp\",\"mcp\"]",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\",\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Components [[\"mcp\"]]",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[[\"mcp\"]],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Valid components [\"mcp\",\"hook\",\"instructions\"]",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\",\"hook\",\"instructions\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false},\"hook\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false},\"instructions\":{\"locator\":\"user:.codex/AGENTS.md\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/AGENTS.md\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": true,
+        "ids": ["01900000-0000-7000-8000-00000000000c"]
+      }
+    },
+    {
+      "name": "Managed missing selected component",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Managed extra component",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false},\"extra\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Managed ownership extra field",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"extra\":true,\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Missing ownership locator",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Missing ownership managedContentSha256",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Empty ownership locator",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Uppercase ownership hash",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Short ownership hash",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "createdAt rejects \"2026-10-05\"",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "createdAt rejects \"2026-10-05T24:00:00Z\"",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T24:00:00Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "createdAt rejects \"\\ud800\"",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"\\ud800\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Invalid document null",
+      "text": "null",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Invalid document []",
+      "text": "[]",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Invalid document {}",
+      "text": "{}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Invalid document {\"schemaVersion\":2,\"records\":[]}",
+      "text": "{\"schemaVersion\":2,\"records\":[]}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Invalid document {\"schemaVersion\":1,\"records\":{}}",
+      "text": "{\"schemaVersion\":1,\"records\":{}}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Invalid document {\"schemaVersion\":1,\"records\":[],\"extra\":true}",
+      "text": "{\"schemaVersion\":1,\"records\":[],\"extra\":true}",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Invalid JSON",
+      "text": "{",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Missing file does not inspect parent mode",
+      "text": "{\"schemaVersion\":1,\"records\":[]}",
+      "kind": "missing",
+      "parentMode": 493,
+      "outcome": {
+        "ok": true,
+        "ids": []
+      }
+    },
+    {
+      "name": "Missing parent does not create directory",
+      "text": "{\"schemaVersion\":1,\"records\":[]}",
+      "kind": "missing-parent",
+      "outcome": {
+        "ok": true,
+        "ids": []
+      }
+    },
+    {
+      "name": "Wrong file mode",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "fileMode": 420,
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Wrong parent mode",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "parentMode": 493,
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Symlink file rejected",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "kind": "symlink-file",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Symlink parent rejected",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "kind": "symlink-parent",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Directory as file rejected",
+      "text": "{\"schemaVersion\":1,\"records\":[{\"integrationId\":\"01900000-0000-7000-8000-00000000000c\",\"adapterId\":\"codex\",\"adapterVersion\":\"1\",\"adapterApiVersion\":1,\"host\":\"codex\",\"hostVersion\":\"1\",\"target\":\"user\",\"components\":[\"mcp\"],\"createdAt\":\"2026-10-05T00:00:00.000Z\",\"managed\":{\"mcp\":{\"locator\":\"user:.codex/config.toml\",\"managedContentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"//localhost/memnive-fixture/.codex/config.toml\",\"fileExisted\":false}}}]}",
+      "kind": "directory",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    },
+    {
+      "name": "Malformed UTF-8 in metadata rejected",
+      "bytesBase64": "eyJzY2hlbWFWZXJzaW9uIjoxLCJyZWNvcmRzIjpbeyJpbnRlZ3JhdGlvbklkIjoiMDE5MDAwMDAtMDAwMC03MDAwLTgwMDAtMDAwMDAwMDAwMDBjIiwiYWRhcHRlcklkIjoiY29kZXgiLCJhZGFwdGVyVmVyc2lvbiI6Iv9BUksiLCJhZGFwdGVyQXBpVmVyc2lvbiI6MSwiaG9zdCI6ImNvZGV4IiwiaG9zdFZlcnNpb24iOiIxIiwidGFyZ2V0IjoidXNlciIsImNvbXBvbmVudHMiOlsibWNwIl0sImNyZWF0ZWRBdCI6IjIwMjYtMTAtMDVUMDA6MDA6MDAuMDAwWiIsIm1hbmFnZWQiOnsibWNwIjp7ImxvY2F0b3IiOiJ1c2VyOi5jb2RleC9jb25maWcudG9tbCIsIm1hbmFnZWRDb250ZW50U2hhMjU2IjoiYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsInBhdGgiOiIvL2xvY2FsaG9zdC9tZW1uaXZlLWZpeHR1cmUvLmNvZGV4L2NvbmZpZy50b21sIiwiZmlsZUV4aXN0ZWQiOmZhbHNlfX19XX0=",
+      "outcome": {
+        "ok": false,
+        "code": "INTERNAL"
+      }
+    }
+  ]
+}

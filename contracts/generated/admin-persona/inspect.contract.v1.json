@@ -1,0 +1,357 @@
+{
+  "$id": "urn:memnive:contract:admin-persona:inspect:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "personaId": {
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+        "type": "string"
+      },
+      "query": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "personaId"
+    ],
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "admin.persona.inspect",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "backgroundCount": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "backgroundSemantic": {
+        "enum": [
+          "used",
+          "notRequested",
+          "failed"
+        ],
+        "type": "string"
+      },
+      "context": {
+        "additionalProperties": false,
+        "properties": {
+          "hostLimit": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "nudgeReserved": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "overflowed": {
+            "type": "boolean"
+          },
+          "personaBudget": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "searchTimedOut": {
+            "type": "boolean"
+          },
+          "sections": {
+            "additionalProperties": false,
+            "properties": {
+              "background": {
+                "additionalProperties": false,
+                "properties": {
+                  "excerpted": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "included": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "omitted": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "units": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "units",
+                  "included",
+                  "omitted",
+                  "excerpted"
+                ],
+                "type": "object"
+              },
+              "beliefs": {
+                "additionalProperties": false,
+                "properties": {
+                  "evidenceExcerpted": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "evidenceIncluded": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "included": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "omitted": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "units": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "units",
+                  "included",
+                  "omitted",
+                  "evidenceIncluded",
+                  "evidenceExcerpted"
+                ],
+                "type": "object"
+              },
+              "earlier": {
+                "additionalProperties": false,
+                "properties": {
+                  "excerpted": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "included": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "omitted": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "units": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "units",
+                  "included",
+                  "omitted",
+                  "excerpted"
+                ],
+                "type": "object"
+              },
+              "fixed": {
+                "additionalProperties": false,
+                "properties": {
+                  "beliefs": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "units": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "units",
+                  "beliefs"
+                ],
+                "type": "object"
+              },
+              "framing": {
+                "additionalProperties": false,
+                "properties": {
+                  "units": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "units"
+                ],
+                "type": "object"
+              },
+              "memories": {
+                "additionalProperties": false,
+                "properties": {
+                  "excerpted": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "included": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "omitted": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "units": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "units",
+                  "included",
+                  "omitted",
+                  "excerpted"
+                ],
+                "type": "object"
+              },
+              "notes": {
+                "additionalProperties": false,
+                "properties": {
+                  "included": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "omitted": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "units": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "units",
+                  "included",
+                  "omitted"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "fixed",
+              "notes",
+              "framing",
+              "earlier",
+              "beliefs",
+              "memories",
+              "background"
+            ],
+            "type": "object"
+          },
+          "totalUnits": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hostLimit",
+          "nudgeReserved",
+          "personaBudget",
+          "totalUnits",
+          "overflowed",
+          "searchTimedOut",
+          "sections"
+        ],
+        "type": "object"
+      },
+      "failedEmbeddings": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "matches": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "excerpt": {
+              "type": "string"
+            },
+            "included": {
+              "type": "boolean"
+            },
+            "inputId": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "inputId",
+            "excerpt",
+            "included"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "pendingAtLeast": {
+        "type": "boolean"
+      },
+      "pendingEmbeddings": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "personaId": {
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+        "type": "string"
+      },
+      "seed": {
+        "additionalProperties": {},
+        "propertyNames": {
+          "type": "string"
+        },
+        "type": "object"
+      },
+      "text": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "personaId",
+      "seed",
+      "context",
+      "text",
+      "backgroundCount",
+      "pendingEmbeddings",
+      "pendingAtLeast",
+      "failedEmbeddings"
+    ],
+    "type": "object"
+  }
+}

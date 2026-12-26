@@ -1,0 +1,193 @@
+{
+  "$id": "urn:memnive:contract:admin-knowledge:sessions:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "cursor": {
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "type": "string"
+      },
+      "limit": {
+        "default": 50,
+        "maximum": 100,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "scopeId": {
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "scopeId"
+    ],
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "admin.knowledge.sessions",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "items": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "environment": {
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "allOf": [
+                    {
+                      "pattern": "^[^\\uD800-\\uDFFF]*$"
+                    },
+                    {
+                      "pattern": "^[^\\x00]+$"
+                    },
+                    {
+                      "pattern": "^[\\s\\S]{1,64}$"
+                    }
+                  ],
+                  "type": "string"
+                },
+                "os": {
+                  "allOf": [
+                    {
+                      "pattern": "^[^\\uD800-\\uDFFF]*$"
+                    },
+                    {
+                      "pattern": "^[^\\x00]+$"
+                    },
+                    {
+                      "pattern": "^[\\s\\S]{1,64}$"
+                    }
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "os"
+              ],
+              "type": "object"
+            },
+            "extraction": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "state": {
+                      "const": "done",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "state"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "state": {
+                      "const": "pending",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "state"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "stage": {
+                      "enum": [
+                        "plan",
+                        "contents"
+                      ],
+                      "type": "string"
+                    },
+                    "state": {
+                      "const": "failed",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "stage"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "firstAt": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+              "type": "string"
+            },
+            "id": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            "lastAt": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+              "type": "string"
+            },
+            "memories": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "outdated": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id",
+            "firstAt",
+            "lastAt",
+            "memories",
+            "extraction",
+            "outdated"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "nextCursor": {
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "type": "string"
+      },
+      "rebuildBlocked": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              "GENERATION_NOT_SELECTED",
+              "SCOPE_PERMISSION_REQUIRED",
+              "CREDENTIAL_MISSING"
+            ],
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": false,
+            "properties": {},
+            "type": "object"
+          }
+        },
+        "required": [
+          "code",
+          "values"
+        ],
+        "type": "object"
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "type": "object"
+  }
+}

@@ -1,0 +1,358 @@
+//! Review and remove owned Agent registrations, runtime files and optional user data.
+use super::{
+    Error, Result, check_integration_recorded_paths, confirm, finish_with_warnings,
+    friendly_locators,
+    install::{agent_label, integration_warning},
+    integration_error, stopped_worker,
+};
+use crate::{
+    cli_admin,
+    cli_args::{Agent, Confirm, Uninstall},
+    cli_release, cli_ui,
+};
+use memnive::{host_setup, platform::PlatformPaths};
+use serde_json::{Value, json};
+use std::{io, path::Path};
+
+pub(crate) async fn run_uninstall(home: &Path, options: Uninstall, handoff: Option<String>) -> u8 {
+    let mode = Confirm {
+        yes: options.yes,
+        json: options.json,
+    };
+    let mut warnings = Vec::new();
+    let result = match cli_ui::start(
+        if handoff.is_some() {
+            "__uninstall"
+        } else {
+            "uninstall"
+        },
+        mode,
+    ) {
+        Ok(()) => uninstall(home, options, mode, handoff, &mut warnings).await,
+        Err(error) => Err(error),
+    };
+    finish_with_warnings("uninstall", mode, result, warnings)
+}
+
+fn uninstall_review(
+    home: &Path,
+    plan: &host_setup::UninstallFiles,
+    records: &[Value],
+    data_line: Option<String>,
+    tui: bool,
+) -> Result<()> {
+    let mut lines = Vec::new();
+    for agent in Agent::ALL {
+        let entries = records
+            .iter()
+            .filter(|record| record["adapterId"] == agent.name());
+        let parts = [
+            ("mcp", "MCP server"),
+            ("hook", "hooks"),
+            ("instructions", "instructions"),
+            ("permissions", "permissions"),
+            ("skills", "skills"),
+        ]
+        .into_iter()
+        .filter_map(|(key, label)| {
+            entries
+                .clone()
+                .any(|record| {
+                    record["components"]
+                        .as_array()
+                        .is_some_and(|components| components.iter().any(|name| name == key))
+                        && (key != "permissions"
+                            || !record["managed"][key]["managedContentSha256"].is_null())
+                })
+                .then_some(label)
+        })
+        .collect::<Vec<_>>();
+        if !parts.is_empty() {
+            lines.push(format!("{}: remove {}", agent.label(), parts.join(", ")));
+        }
+    }
+    for directory in &plan.codex_directories {
+        lines.push(format!(
+            "Codex project settings: remove from {}",
+            cli_ui::short_path(home, &directory.join(".codex/config.toml"))
+        ));
+    }
+    for path in &plan.removals {
+        if path != &plan.root {
+            let label = if plan.shortcut_files().contains(path) {
+                "Dashboard shortcut"
+            } else {
+                "Command"
+            };
+            lines.push(format!(
+                "{label}: remove {}",
+                cli_ui::short_path(home, path)
+            ));
+        }
+    }
+    if let Some(directory) = &plan.user_path {
+        lines.push(format!(
+            "PATH: remove {}",
+            cli_ui::short_path(home, directory)
+        ));
+    }
+    if lines.is_empty() {
+        lines.push("No Agent integrations or installed commands to remove.".into());
+    }
+    lines.extend(data_line);
+    if tui {
+        return cli_ui::note_lines("Uninstall plan", &lines);
+    }
+    println!("Uninstall plan:");
+    for line in lines {
+        println!("  {}", cli_admin::text(&line));
+    }
+    Ok(())
+}
+
+async fn uninstall(
+    home: &Path,
+    mut options: Uninstall,
+    mode: Confirm,
+    handoff: Option<String>,
+    warnings: &mut Vec<Value>,
+) -> Result<Value> {
+    let tui = cli_ui::interactive(mode);
+    let executable = std::env::current_exe()?;
+    let environment = memnive::process_environment::read()?;
+    let installer_env = memnive::release::installer_environment()?;
+    let mut plan = host_setup::UninstallFiles::plan(home, &installer_env, options.purge)?;
+    if handoff.is_some_and(|review| review != plan.review_sha256()) {
+        return Err(io::Error::other(
+            "Uninstall ownership changed after confirmation; nothing was removed.",
+        )
+        .into());
+    }
+    let paths = PlatformPaths::for_home(home)?;
+    let records = host_setup::integrations(home)?;
+    let mut mismatches = records
+        .iter()
+        .filter_map(|record| check_integration_recorded_paths(home, record, &environment).err());
+    if let Some(mut error) = mismatches.next() {
+        for other in mismatches {
+            error.issues.extend(other.issues);
+        }
+        return Err(error);
+    }
+    let root = cli_ui::short_path(home, &plan.root);
+    let choose_data = mode.interactive() && !options.purge && !options.dry_run;
+    if !mode.json {
+        let data_line = if choose_data {
+            None
+        } else if options.purge {
+            Some(format!("Data: delete {root} (no backup)"))
+        } else {
+            Some(format!("Data: keep {root}"))
+        };
+        uninstall_review(home, &plan, &records, data_line, tui)?;
+    }
+    if options.dry_run {
+        let mut display_records = json!(records);
+        friendly_locators(&mut display_records);
+        let mut data = json!({"outcome":"planned","remove":plan.removals,"integrations":display_records,"codexProjectSettings":plan.codex_directories.iter().map(|d| d.join(".codex/config.toml")).collect::<Vec<_>>(),"retained":plan.retained});
+        if let Some(directory) = &plan.user_path {
+            data["userPath"] = json!(directory);
+        }
+        return Ok(data);
+    }
+    if choose_data {
+        #[derive(Clone, PartialEq, Eq)]
+        enum Choice {
+            Cancel,
+            Keep,
+            Delete,
+        }
+        match cli_ui::select(
+            "Uninstall Memnive?",
+            &[
+                (Choice::Cancel, "Cancel".into(), String::new()),
+                (
+                    Choice::Keep,
+                    format!("Uninstall and keep data in {root}"),
+                    String::new(),
+                ),
+                (
+                    Choice::Delete,
+                    "Uninstall and delete all data".into(),
+                    String::new(),
+                ),
+            ],
+            Some(Choice::Cancel),
+        )? {
+            Choice::Cancel => return Ok(json!({"outcome":"cancelled"})),
+            Choice::Keep => {}
+            Choice::Delete => {
+                options.purge = true;
+                plan = host_setup::UninstallFiles::plan(home, &installer_env, true)?;
+            }
+        }
+    }
+    if (options.purge || !mode.interactive())
+        && !confirm(
+            mode,
+            &format!(
+                "Uninstall Memnive and permanently delete {root}? There is no backup and this cannot be undone."
+            ),
+            false,
+        )?
+    {
+        return Ok(json!({"outcome":"cancelled"}));
+    }
+    let mut locked = plan
+        .lock()
+        .map_err(|error| cli_release::lock_runtime_error(error, Error::from))?;
+    #[cfg(windows)]
+    if plan.contains_executable(&executable) {
+        let result_file = host_setup::uninstall_handoff::start(
+            &executable,
+            memnive::release::explicit_home().then_some(home),
+            options.purge,
+            &plan,
+        )
+        .await?;
+        return Ok(json!({"outcome":"handed_off","resultFile":result_file}));
+    }
+    let (mut lease, _) = stopped_worker(home).await?;
+    locked.stage(&executable, options.purge)?;
+    // After staging, a failed terminal write must not skip deleting the staged files.
+    for record in &records {
+        let mut failures = Vec::<Error>::new();
+        // Remove components separately so an edited skill or unavailable CLI
+        // does not keep other managed files in place.
+        let components = record["components"].as_array().unwrap();
+        let steps = ["hook", "instructions", "permissions", "skills"]
+            .into_iter()
+            .filter(|name| components.iter().any(|component| component == name))
+            .map(Some)
+            .chain([None]);
+        for component in steps {
+            let error = match locked
+                .remove_integration(&environment, &record["integrationId"], component)
+                .await
+            {
+                Ok(reply) if reply["ok"] == true => continue,
+                Ok(reply) => integration_error(&reply),
+                Err(error) => error.into(),
+            };
+            let report = match component {
+                Some(_) => !error.issues.is_empty(),
+                None => {
+                    error.issues.is_empty()
+                        || !failures
+                            .iter()
+                            .any(|failure| failure.issues == error.issues)
+                }
+            };
+            if report {
+                failures.push(error);
+            }
+        }
+        for error in failures {
+            let issue = error.issues.first();
+            let remediation = issue
+                .filter(|issue| issue["details"]["recordedPath"].is_string())
+                .and_then(|issue| issue["message"].as_str())
+                .unwrap_or_else(|| {
+                    if record["adapterId"] == "claude-code" {
+                        "Run claude mcp remove memnive --scope user to remove the remaining MCP entry."
+                    } else {
+                        "Remove any remaining Memnive blocks manually."
+                    }
+                });
+            let message = if tui {
+                format!(
+                    "{} integration cleanup failed; uninstall will continue. {remediation}",
+                    agent_label(record["adapterId"].as_str().unwrap())
+                )
+            } else {
+                format!(
+                    "Agent integration cleanup failed ({}); uninstall will continue. {remediation}",
+                    record["integrationId"]
+                )
+            };
+            let _ = integration_warning(home, mode, warnings, &message, issue);
+        }
+    }
+    let mut removed = Vec::new();
+    for directory in &plan.codex_directories {
+        match host_setup::remove_memory_settings(directory) {
+            Ok(()) => removed.push(directory.clone()),
+            Err(error) => {
+                if tui {
+                    let _ = cli_ui::warning(&format!(
+                        "Codex project settings cleanup failed ({}): {error}; uninstall will continue.",
+                        cli_ui::short_path(home, &directory.join(".codex/config.toml"))
+                    ));
+                } else {
+                    eprintln!(
+                        "Warning: Codex project settings cleanup failed ({}): {error}; uninstall will continue.",
+                        directory.join(".codex/config.toml").display()
+                    );
+                }
+            }
+        }
+    }
+    // Failed directories stay recorded for the next uninstall.
+    if !options.purge
+        && let Err(error) = memnive::platform::directories::CodexDirectoryStore::for_home(home)
+            .and_then(|store| store.forget(&removed))
+    {
+        if tui {
+            let _ = cli_ui::warning(&format!(
+                "Codex project settings record could not be updated: {error}; uninstall will continue."
+            ));
+        } else {
+            eprintln!(
+                "Warning: Codex project settings record could not be updated: {error}; uninstall will continue."
+            );
+        }
+    }
+    let removed = locked.delete();
+    let released = lease.release();
+    removed?;
+    #[cfg(windows)]
+    if let Some(directory) = &plan.user_path
+        && let Err(error) = memnive::user_path::remove(directory)
+    {
+        warnings.push(json!({"severity":"warning","code":"PATH_UPDATE_FAILED","category":"FAILED_PRECONDITION",
+            "message": format!("Could not update the user PATH: {error}")}));
+    }
+    released?;
+    if options.purge {
+        std::fs::remove_dir(paths.root.join("run"))?;
+        std::fs::remove_dir(paths.root)?;
+    }
+    locked.remove_empty_runtime_dirs();
+    if !mode.json {
+        let mut summary = "Memnive uninstalled.".to_owned();
+        let mut details = Vec::new();
+        if options.purge {
+            summary = format!("{summary} All data in {root} was deleted.");
+        } else {
+            details.push(format!(
+                "Data kept in {root}. Delete that folder to remove it."
+            ));
+        }
+        if !records.is_empty() {
+            details
+                .push("Restart running Agent sessions to stop their Memnive MCP servers.".into());
+        }
+        if tui {
+            cli_ui::success(&summary)?;
+            for line in details {
+                cli_ui::info(&line)?;
+            }
+        } else {
+            println!("{}", cli_admin::text(&summary));
+            for line in details {
+                println!("{}", cli_admin::text(&line));
+            }
+        }
+    }
+    Ok(json!({"outcome":"applied","retained":plan.retained}))
+}

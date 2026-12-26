@@ -1,0 +1,57 @@
+{
+  "$id": "urn:memnive:contract:admin-data:export:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "destination": {
+        "description": "Absolute path for the JSONL export.",
+        "minLength": 1,
+        "type": "string"
+      },
+      "scopeId": {
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "scopeId",
+      "destination"
+    ],
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "admin.data.export",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "bytes": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "recordCount": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "scopeId": {
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+        "type": "string"
+      },
+      "status": {
+        "const": "exported",
+        "type": "string"
+      }
+    },
+    "required": [
+      "scopeId",
+      "status",
+      "recordCount",
+      "bytes"
+    ],
+    "type": "object"
+  }
+}

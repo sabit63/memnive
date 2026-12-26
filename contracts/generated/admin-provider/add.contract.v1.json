@@ -1,0 +1,370 @@
+{
+  "$id": "urn:memnive:contract:admin-provider:add:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "oneOf": [
+      {
+        "additionalProperties": false,
+        "properties": {
+          "apiKey": {
+            "pattern": "^[!-~]{1,16384}$",
+            "type": "string"
+          },
+          "credential": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "environment",
+                "type": "string"
+              },
+              "variableName": {
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "variableName"
+            ],
+            "type": "object"
+          },
+          "kind": {
+            "const": "generation",
+            "type": "string"
+          },
+          "model": {
+            "enum": [
+              "gpt-6-luna",
+              "claude-haiku-5-5"
+            ],
+            "type": "string"
+          },
+          "providerId": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "providerId",
+          "kind",
+          "model"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "apiKey": {
+            "pattern": "^[!-~]{1,16384}$",
+            "type": "string"
+          },
+          "credential": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "environment",
+                "type": "string"
+              },
+              "variableName": {
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "variableName"
+            ],
+            "type": "object"
+          },
+          "dimensions": {
+            "exclusiveMinimum": 0,
+            "maximum": 8192,
+            "type": "integer"
+          },
+          "endpoint": {
+            "pattern": "^https?:\\/\\/[^/?#@\\s]+(?:\\/[^?#\\s]*)?$",
+            "type": "string"
+          },
+          "entityMinSimilarity": {
+            "default": 0.8,
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "kind": {
+            "const": "http_embedding",
+            "type": "string"
+          },
+          "maxChars": {
+            "exclusiveMinimum": 0,
+            "maximum": 4294967295,
+            "type": "integer"
+          },
+          "minSimilarity": {
+            "default": 0.78,
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "modelId": {
+            "allOf": [
+              {
+                "pattern": "^[^\\uD800-\\uDFFF]*$"
+              },
+              {
+                "pattern": "^[^\\x00]+$"
+              }
+            ],
+            "maxLength": 256,
+            "type": "string"
+          },
+          "providerId": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "textsPerCall": {
+            "default": 8,
+            "maximum": 64,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "timeoutSeconds": {
+            "maximum": 1800,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "providerId",
+          "kind",
+          "endpoint",
+          "modelId",
+          "dimensions",
+          "maxChars"
+        ],
+        "type": "object"
+      }
+    ]
+  },
+  "kind": "operation",
+  "operationId": "admin.provider.add",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "oneOf": [
+      {
+        "additionalProperties": false,
+        "properties": {
+          "createdAt": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+            "type": "string"
+          },
+          "kind": {
+            "const": "generation",
+            "type": "string"
+          },
+          "model": {
+            "enum": [
+              "gpt-6-luna",
+              "claude-haiku-5-5"
+            ],
+            "type": "string"
+          },
+          "observation": {
+            "additionalProperties": false,
+            "properties": {
+              "failureCode": {
+                "enum": [
+                  "CREDENTIAL_MISSING",
+                  "AUTHENTICATION_FAILED",
+                  "CONNECTION_FAILED",
+                  "TIMEOUT",
+                  "MODEL_UNAVAILABLE",
+                  "INVALID_RESPONSE",
+                  "DIMENSION_MISMATCH",
+                  "HTTP_ERROR",
+                  "UNKNOWN"
+                ],
+                "type": "string"
+              },
+              "lastCallAt": {
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+                "type": "string"
+              },
+              "lastFailureAt": {
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+                "type": "string"
+              },
+              "lastSuccessAt": {
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+                "type": "string"
+              },
+              "state": {
+                "enum": [
+                  "unknown",
+                  "ok",
+                  "error",
+                  "disabled"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "type": "object"
+          },
+          "providerId": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "ready",
+              "degraded",
+              "disabled"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "providerId",
+          "kind",
+          "model",
+          "state",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "createdAt": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+            "type": "string"
+          },
+          "dimensions": {
+            "exclusiveMinimum": 0,
+            "maximum": 8192,
+            "type": "integer"
+          },
+          "endpoint": {
+            "pattern": "^https?:\\/\\/[^/?#@\\s]+(?:\\/[^?#\\s]*)?$",
+            "type": "string"
+          },
+          "entityMinSimilarity": {
+            "default": 0.8,
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "kind": {
+            "const": "http_embedding",
+            "type": "string"
+          },
+          "maxChars": {
+            "exclusiveMinimum": 0,
+            "maximum": 4294967295,
+            "type": "integer"
+          },
+          "minSimilarity": {
+            "default": 0.78,
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "modelId": {
+            "allOf": [
+              {
+                "pattern": "^[^\\uD800-\\uDFFF]*$"
+              },
+              {
+                "pattern": "^[^\\x00]+$"
+              }
+            ],
+            "maxLength": 256,
+            "type": "string"
+          },
+          "observation": {
+            "additionalProperties": false,
+            "properties": {
+              "failureCode": {
+                "enum": [
+                  "CREDENTIAL_MISSING",
+                  "AUTHENTICATION_FAILED",
+                  "CONNECTION_FAILED",
+                  "TIMEOUT",
+                  "MODEL_UNAVAILABLE",
+                  "INVALID_RESPONSE",
+                  "DIMENSION_MISMATCH",
+                  "HTTP_ERROR",
+                  "UNKNOWN"
+                ],
+                "type": "string"
+              },
+              "lastCallAt": {
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+                "type": "string"
+              },
+              "lastFailureAt": {
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+                "type": "string"
+              },
+              "lastSuccessAt": {
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+                "type": "string"
+              },
+              "state": {
+                "enum": [
+                  "unknown",
+                  "ok",
+                  "error",
+                  "disabled"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "type": "object"
+          },
+          "providerId": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "ready",
+              "degraded",
+              "disabled"
+            ],
+            "type": "string"
+          },
+          "textsPerCall": {
+            "default": 8,
+            "maximum": 64,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "timeoutSeconds": {
+            "maximum": 1800,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "providerId",
+          "kind",
+          "endpoint",
+          "modelId",
+          "dimensions",
+          "maxChars",
+          "state",
+          "createdAt"
+        ],
+        "type": "object"
+      }
+    ]
+  }
+}

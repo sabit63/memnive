@@ -1,0 +1,31 @@
+{
+  "$id": "urn:memnive:contract:dashboard:session:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "applicationVersion": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "csrfToken": {
+      "type": "string"
+    },
+    "destination": {
+      "maxLength": 64,
+      "minLength": 64,
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 1,
+      "type": "number"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "csrfToken",
+    "destination",
+    "applicationVersion"
+  ],
+  "type": "object"
+}

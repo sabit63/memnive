@@ -1,0 +1,552 @@
+{
+  "$id": "urn:memnive:contract:mcp:memory-admin:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$defs": {
+      "d0": {
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+        "type": "string"
+      },
+      "d1": {
+        "allOf": [
+          {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+            "type": "string"
+          },
+          {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          }
+        ]
+      },
+      "d2": {
+        "pattern": "^(?:(?:19(?:7[1-9]|[89]\\d)|[2-9]\\d{3})-|1970-(?!01-01T)|1970-01-01T(?:.{8,18}[Z-]|(?:(?:01.{0,16}\\+00|02.{0,16}\\+0[01]|03.{0,16}\\+0[012]|04.{0,16}\\+0[0123]|05.{0,16}\\+0[01234]|06.{0,16}\\+0[012345]|07.{0,16}\\+0[0123456]|08.{0,16}\\+0[01234567]|09.{0,16}\\+0[012345678]|10.{0,16}\\+0[0123456789]|11.{0,16}\\+(?:0[0123456789]|10)|12.{0,16}\\+(?:0[0123456789]|1[01])|13.{0,16}\\+(?:0[0123456789]|1[012])|14.{0,16}\\+(?:0[0123456789]|1[0123])|15.{0,16}\\+(?:0[0123456789]|1[01234])|16.{0,16}\\+(?:0[0123456789]|1[012345])|17.{0,16}\\+(?:0[0123456789]|1[0123456])|18.{0,16}\\+(?:0[0123456789]|1[01234567])|19.{0,16}\\+(?:0[0123456789]|1[012345678])|20.{0,16}\\+(?:0[0123456789]|1[0123456789])|21.{0,16}\\+(?:0[0123456789]|1[0123456789]|20)|22.{0,16}\\+(?:0[0123456789]|1[0123456789]|2[01])|23.{0,16}\\+(?:0[0123456789]|1[0123456789]|2[012]))|(?=(?:00.{0,16}\\+00|01.{0,16}\\+01|02.{0,16}\\+02|03.{0,16}\\+03|04.{0,16}\\+04|05.{0,16}\\+05|06.{0,16}\\+06|07.{0,16}\\+07|08.{0,16}\\+08|09.{0,16}\\+09|10.{0,16}\\+10|11.{0,16}\\+11|12.{0,16}\\+12|13.{0,16}\\+13|14.{0,16}\\+14|15.{0,16}\\+15|16.{0,16}\\+16|17.{0,16}\\+17|18.{0,16}\\+18|19.{0,16}\\+19|20.{0,16}\\+20|21.{0,16}\\+21|22.{0,16}\\+22|23.{0,16}\\+23))\\d\\d:(?:(?:1.{0,16}\\+\\d\\d:0|2.{0,16}\\+\\d\\d:[01]|3.{0,16}\\+\\d\\d:[012]|4.{0,16}\\+\\d\\d:[0123]|5.{0,16}\\+\\d\\d:[01234])|(?=(?:0.{0,16}\\+\\d\\d:0|1.{0,16}\\+\\d\\d:1|2.{0,16}\\+\\d\\d:2|3.{0,16}\\+\\d\\d:3|4.{0,16}\\+\\d\\d:4|5.{0,16}\\+\\d\\d:5))\\d(?:0.{0,16}\\+\\d\\d:\\d0|1.{0,16}\\+\\d\\d:\\d[01]|2.{0,16}\\+\\d\\d:\\d[012]|3.{0,16}\\+\\d\\d:\\d[0123]|4.{0,16}\\+\\d\\d:\\d[01234]|5.{0,16}\\+\\d\\d:\\d[012345]|6.{0,16}\\+\\d\\d:\\d[0123456]|7.{0,16}\\+\\d\\d:\\d[01234567]|8.{0,16}\\+\\d\\d:\\d[012345678]|9.{0,16}\\+\\d\\d:\\d[0123456789]))))|1969-12-31T(?:(?:01.{0,16}-23|02.{0,16}-2[23]|03.{0,16}-2[123]|04.{0,16}-2[0123]|05.{0,16}-(?:19|2[0123])|06.{0,16}-(?:1[89]|2[0123])|07.{0,16}-(?:1[789]|2[0123])|08.{0,16}-(?:1[6789]|2[0123])|09.{0,16}-(?:1[56789]|2[0123])|10.{0,16}-(?:1[456789]|2[0123])|11.{0,16}-(?:1[3456789]|2[0123])|12.{0,16}-(?:1[23456789]|2[0123])|13.{0,16}-(?:1[123456789]|2[0123])|14.{0,16}-(?:1[0123456789]|2[0123])|15.{0,16}-(?:09|1[0123456789]|2[0123])|16.{0,16}-(?:0[89]|1[0123456789]|2[0123])|17.{0,16}-(?:0[789]|1[0123456789]|2[0123])|18.{0,16}-(?:0[6789]|1[0123456789]|2[0123])|19.{0,16}-(?:0[56789]|1[0123456789]|2[0123])|20.{0,16}-(?:0[456789]|1[0123456789]|2[0123])|21.{0,16}-(?:0[3456789]|1[0123456789]|2[0123])|22.{0,16}-(?:0[23456789]|1[0123456789]|2[0123])|23.{0,16}-(?:0[123456789]|1[0123456789]|2[0123]))|(?=(?:00.{0,16}-23|01.{0,16}-22|02.{0,16}-21|03.{0,16}-20|04.{0,16}-19|05.{0,16}-18|06.{0,16}-17|07.{0,16}-16|08.{0,16}-15|09.{0,16}-14|10.{0,16}-13|11.{0,16}-12|12.{0,16}-11|13.{0,16}-10|14.{0,16}-09|15.{0,16}-08|16.{0,16}-07|17.{0,16}-06|18.{0,16}-05|19.{0,16}-04|20.{0,16}-03|21.{0,16}-02|22.{0,16}-01|23.{0,16}-00))\\d\\d:(?:(?:1.{0,16}-\\d\\d:5|2.{0,16}-\\d\\d:[45]|3.{0,16}-\\d\\d:[345]|4.{0,16}-\\d\\d:[2345]|5.{0,16}-\\d\\d:[12345])|(?=(?:0.{0,16}-\\d\\d:5|1.{0,16}-\\d\\d:4|2.{0,16}-\\d\\d:3|3.{0,16}-\\d\\d:2|4.{0,16}-\\d\\d:1|5.{0,16}-\\d\\d:0))\\d(?:1.{0,16}-\\d\\d:\\d9|2.{0,16}-\\d\\d:\\d[89]|3.{0,16}-\\d\\d:\\d[789]|4.{0,16}-\\d\\d:\\d[6789]|5.{0,16}-\\d\\d:\\d[56789]|6.{0,16}-\\d\\d:\\d[456789]|7.{0,16}-\\d\\d:\\d[3456789]|8.{0,16}-\\d\\d:\\d[23456789]|9.{0,16}-\\d\\d:\\d[123456789]))))",
+        "type": "string"
+      },
+      "d3": {
+        "allOf": [
+          {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+            "type": "string"
+          },
+          {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          {
+            "$ref": "#/$defs/d2"
+          }
+        ]
+      },
+      "d4": {
+        "maximum": 256000,
+        "minimum": 1000,
+        "type": "integer"
+      },
+      "d5": {
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "ref": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/d6"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": {
+                        "$ref": "#/$defs/d0"
+                      },
+                      "kind": {
+                        "$ref": "#/$defs/d7"
+                      },
+                      "knownAt": {
+                        "$ref": "#/$defs/d3"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "id",
+                      "knownAt"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": {
+                        "$ref": "#/$defs/d0"
+                      },
+                      "kind": {
+                        "$ref": "#/$defs/d8"
+                      },
+                      "knownAt": {
+                        "$ref": "#/$defs/d3"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "id",
+                      "knownAt"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "ref"
+            ],
+            "type": "object"
+          },
+          {
+            "$ref": "#/$defs/d6"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/d0"
+              },
+              "kind": {
+                "$ref": "#/$defs/d7"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/d0"
+              },
+              "kind": {
+                "$ref": "#/$defs/d8"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "d6": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/d0"
+          },
+          "kind": {
+            "const": "memory",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "type": "object"
+      },
+      "d7": {
+        "const": "claim",
+        "type": "string"
+      },
+      "d8": {
+        "const": "topic",
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "export",
+            "description": "Export complete Memories in the requested ID order as Markdown.",
+            "type": "string"
+          },
+          "charBudget": {
+            "$ref": "#/$defs/d4",
+            "description": "Complete Markdown budget in Unicode scalars. Default 64000. Truncated exports have no continuation cursor."
+          },
+          "ids": {
+            "items": {
+              "$ref": "#/$defs/d0"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          },
+          "knownAt": {
+            "$ref": "#/$defs/d3",
+            "allOf": [
+              {
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+                "type": "string"
+              },
+              {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/d2"
+              }
+            ],
+            "description": "Recorded-history cutoff in RFC 3339, at or after the Unix epoch."
+          }
+        },
+        "required": [
+          "action",
+          "ids"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "topic.rebuild",
+            "description": "Rebuild knowledge from a Topic ID and optional Scope ID.",
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/$defs/d0"
+          },
+          "scope": {
+            "$ref": "#/$defs/d0"
+          }
+        },
+        "required": [
+          "id",
+          "action"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "memory.forget",
+            "type": "string"
+          },
+          "mode": {
+            "const": "preview",
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/$defs/d0"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/$defs/d5"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "mode",
+          "targets",
+          "action"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "memory.forget",
+            "type": "string"
+          },
+          "confirmation": {
+            "additionalProperties": false,
+            "properties": {
+              "hmac": {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              "issuedAt": {
+                "$ref": "#/$defs/d1"
+              }
+            },
+            "required": [
+              "issuedAt",
+              "hmac"
+            ],
+            "type": "object"
+          },
+          "ids": {
+            "items": {
+              "$ref": "#/$defs/d0"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "const": "execute",
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/$defs/d0"
+          }
+        },
+        "required": [
+          "mode",
+          "scope",
+          "ids",
+          "confirmation",
+          "action"
+        ],
+        "type": "object"
+      }
+    ]
+  },
+  "kind": "operation",
+  "operationId": "mcp.memory-admin",
+  "outputSchema": {
+    "$defs": {
+      "d0": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "d1": {
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+        "type": "string"
+      },
+      "d2": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "pattern": "^[A-Z][A-Z0-9_]*$",
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "code",
+          "values"
+        ],
+        "type": "object"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "additionalProperties": false,
+        "properties": {
+          "charBudgetUsed": {
+            "$ref": "#/$defs/d0"
+          },
+          "markdown": {
+            "type": "string"
+          },
+          "status": {
+            "const": "ok",
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "charBudgetUsed",
+          "truncated",
+          "markdown"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "deletedTopics": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/d0"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "deletedTopics"
+        ],
+        "type": "object"
+      },
+      {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "confirmation": {
+                "additionalProperties": false,
+                "properties": {
+                  "hmac": {
+                    "pattern": "^[0-9a-f]{64}$",
+                    "type": "string"
+                  },
+                  "issuedAt": {
+                    "allOf": [
+                      {
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+                        "type": "string"
+                      },
+                      {
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "issuedAt",
+                  "hmac"
+                ],
+                "type": "object"
+              },
+              "items": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "excerpt": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "end": {
+                          "$ref": "#/$defs/d0"
+                        },
+                        "omittedAfter": {
+                          "type": "boolean"
+                        },
+                        "omittedBefore": {
+                          "type": "boolean"
+                        },
+                        "start": {
+                          "$ref": "#/$defs/d0"
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "total": {
+                          "$ref": "#/$defs/d0"
+                        }
+                      },
+                      "required": [
+                        "text",
+                        "start",
+                        "end",
+                        "total",
+                        "omittedBefore",
+                        "omittedAfter"
+                      ],
+                      "type": "object"
+                    },
+                    "id": {
+                      "$ref": "#/$defs/d1"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "excerpt"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "mode": {
+                "const": "preview",
+                "type": "string"
+              },
+              "notices": {
+                "items": {
+                  "$ref": "#/$defs/d2"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              "scope": {
+                "$ref": "#/$defs/d1"
+              }
+            },
+            "required": [
+              "mode",
+              "scope",
+              "items",
+              "confirmation",
+              "notices"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "ids": {
+                "items": {
+                  "$ref": "#/$defs/d1"
+                },
+                "type": "array"
+              },
+              "mode": {
+                "const": "execute",
+                "type": "string"
+              }
+            },
+            "required": [
+              "mode",
+              "ids"
+            ],
+            "type": "object"
+          }
+        ]
+      }
+    ]
+  }
+}

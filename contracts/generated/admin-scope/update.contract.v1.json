@@ -1,0 +1,423 @@
+{
+  "$id": "urn:memnive:contract:admin-scope:update:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "aliases": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "gitRemote",
+                "displayName",
+                "importLabel"
+              ],
+              "type": "string"
+            },
+            "value": {
+              "allOf": [
+                {
+                  "pattern": "^[^\\uD800-\\uDFFF]*$"
+                },
+                {
+                  "pattern": "^[^\\x00]+$"
+                }
+              ],
+              "maxLength": 4096,
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "allowCapture": {
+        "type": "boolean"
+      },
+      "allowEmbedding": {
+        "type": "boolean"
+      },
+      "allowGeneration": {
+        "type": "boolean"
+      },
+      "expectedAliases": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "gitRemote",
+                "displayName",
+                "importLabel"
+              ],
+              "type": "string"
+            },
+            "value": {
+              "allOf": [
+                {
+                  "pattern": "^[^\\uD800-\\uDFFF]*$"
+                },
+                {
+                  "pattern": "^[^\\x00]+$"
+                }
+              ],
+              "maxLength": 4096,
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "expectedPaths": {
+        "items": {
+          "allOf": [
+            {
+              "pattern": "^[^\\uD800-\\uDFFF]*$"
+            },
+            {
+              "pattern": "^[^\\x00]+$"
+            }
+          ],
+          "maxLength": 4096,
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "name": {
+        "allOf": [
+          {
+            "pattern": "^[^\\uD800-\\uDFFF]*$"
+          },
+          {
+            "pattern": "^[^\\x00]+$"
+          },
+          {
+            "pattern": "^[\\s\\S]{1,64}$"
+          }
+        ],
+        "type": "string"
+      },
+      "paths": {
+        "items": {
+          "allOf": [
+            {
+              "pattern": "^[^\\uD800-\\uDFFF]*$"
+            },
+            {
+              "pattern": "^[^\\x00]+$"
+            }
+          ],
+          "maxLength": 4096,
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "scopeId": {
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "scopeId"
+    ],
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "admin.scope.update",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "additionalProperties": false,
+        "properties": {
+          "aliases": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "gitRemote",
+                    "displayName",
+                    "importLabel"
+                  ],
+                  "type": "string"
+                },
+                "value": {
+                  "allOf": [
+                    {
+                      "pattern": "^[^\\uD800-\\uDFFF]*$"
+                    },
+                    {
+                      "pattern": "^[^\\x00]+$"
+                    }
+                  ],
+                  "maxLength": 4096,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "allowEmbedding": {
+            "type": "boolean"
+          },
+          "allowGeneration": {
+            "type": "boolean"
+          },
+          "logScopeId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "name": {
+            "allOf": [
+              {
+                "pattern": "^[^\\uD800-\\uDFFF]*$"
+              },
+              {
+                "pattern": "^[^\\x00]+$"
+              },
+              {
+                "pattern": "^[\\s\\S]{1,64}$"
+              }
+            ],
+            "type": "string"
+          },
+          "paths": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "environment": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "allOf": [
+                        {
+                          "pattern": "^[^\\uD800-\\uDFFF]*$"
+                        },
+                        {
+                          "pattern": "^[^\\x00]+$"
+                        },
+                        {
+                          "pattern": "^[\\s\\S]{1,64}$"
+                        }
+                      ],
+                      "type": "string"
+                    },
+                    "os": {
+                      "allOf": [
+                        {
+                          "pattern": "^[^\\uD800-\\uDFFF]*$"
+                        },
+                        {
+                          "pattern": "^[^\\x00]+$"
+                        },
+                        {
+                          "pattern": "^[\\s\\S]{1,64}$"
+                        }
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "os"
+                  ],
+                  "type": "object"
+                },
+                "path": {
+                  "allOf": [
+                    {
+                      "pattern": "^[^\\uD800-\\uDFFF]*$"
+                    },
+                    {
+                      "pattern": "^[^\\x00]+$"
+                    }
+                  ],
+                  "maxLength": 4096,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "scopeId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scopeId",
+          "name",
+          "aliases",
+          "paths",
+          "allowEmbedding",
+          "allowGeneration"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "aliases": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "gitRemote",
+                    "displayName",
+                    "importLabel"
+                  ],
+                  "type": "string"
+                },
+                "value": {
+                  "allOf": [
+                    {
+                      "pattern": "^[^\\uD800-\\uDFFF]*$"
+                    },
+                    {
+                      "pattern": "^[^\\x00]+$"
+                    }
+                  ],
+                  "maxLength": 4096,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "allowCapture": {
+            "type": "boolean"
+          },
+          "allowEmbedding": {
+            "type": "boolean"
+          },
+          "allowGeneration": {
+            "type": "boolean"
+          },
+          "logOf": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "name": {
+            "allOf": [
+              {
+                "pattern": "^[^\\uD800-\\uDFFF]*$"
+              },
+              {
+                "pattern": "^[^\\x00]+$"
+              },
+              {
+                "pattern": "^[\\s\\S]{1,64}$"
+              }
+            ],
+            "type": "string"
+          },
+          "paths": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "environment": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "allOf": [
+                        {
+                          "pattern": "^[^\\uD800-\\uDFFF]*$"
+                        },
+                        {
+                          "pattern": "^[^\\x00]+$"
+                        },
+                        {
+                          "pattern": "^[\\s\\S]{1,64}$"
+                        }
+                      ],
+                      "type": "string"
+                    },
+                    "os": {
+                      "allOf": [
+                        {
+                          "pattern": "^[^\\uD800-\\uDFFF]*$"
+                        },
+                        {
+                          "pattern": "^[^\\x00]+$"
+                        },
+                        {
+                          "pattern": "^[\\s\\S]{1,64}$"
+                        }
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "os"
+                  ],
+                  "type": "object"
+                },
+                "path": {
+                  "allOf": [
+                    {
+                      "pattern": "^[^\\uD800-\\uDFFF]*$"
+                    },
+                    {
+                      "pattern": "^[^\\x00]+$"
+                    }
+                  ],
+                  "maxLength": 4096,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "scopeId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scopeId",
+          "name",
+          "aliases",
+          "paths",
+          "allowEmbedding",
+          "allowGeneration",
+          "allowCapture",
+          "logOf"
+        ],
+        "type": "object"
+      }
+    ]
+  }
+}

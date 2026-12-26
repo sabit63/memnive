@@ -1,0 +1,11 @@
+packages:
+  - contracts
+  - packages/dashboard
+
+minimumReleaseAge: 1440
+linkWorkspacePackages: false
+injectWorkspacePackages: true
+nodeLinker: hoisted
+
+allowBuilds:
+  "esbuild@0.28.2": true

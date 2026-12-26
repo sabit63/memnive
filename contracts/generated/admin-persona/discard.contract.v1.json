@@ -1,0 +1,346 @@
+{
+  "$id": "urn:memnive:contract:admin-persona:discard:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "additionalProperties": false,
+        "properties": {
+          "backupId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "dryRun": {
+            "const": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "backupId",
+          "dryRun"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "backupId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "confirmedBackupId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "confirmedPersonaIds": {
+            "anyOf": [
+              {
+                "items": {
+                  "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dryRun": {
+            "const": false,
+            "type": "boolean"
+          },
+          "expectedConfigRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "backupId",
+          "confirmedBackupId",
+          "confirmedPersonaIds",
+          "expectedConfigRevision"
+        ],
+        "type": "object"
+      }
+    ]
+  },
+  "kind": "operation",
+  "operationId": "admin.persona.discard",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "oneOf": [
+      {
+        "additionalProperties": false,
+        "properties": {
+          "archivePath": {
+            "type": "string"
+          },
+          "backup": {
+            "additionalProperties": false,
+            "properties": {
+              "applicationVersion": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "backupId": {
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                "type": "string"
+              },
+              "bytes": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "createdAt": {
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+                "type": "string"
+              },
+              "format": {
+                "const": "database",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "manual",
+                  "pre-restore"
+                ],
+                "type": "string"
+              },
+              "mayContainOriginals": {
+                "type": "boolean"
+              },
+              "personaCount": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "format",
+              "mayContainOriginals",
+              "personaCount",
+              "backupId",
+              "kind",
+              "applicationVersion",
+              "bytes",
+              "createdAt"
+            ],
+            "type": "object"
+          },
+          "configRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "discardPersonas": {
+            "anyOf": [
+              {
+                "items": {
+                  "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notices": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "pattern": "^[A-Z][A-Z0-9_]*$",
+                  "type": "string"
+                },
+                "values": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "items": {
+                          "type": "number"
+                        },
+                        "type": "array"
+                      }
+                    ]
+                  },
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              },
+              "required": [
+                "code",
+                "values"
+              ],
+              "type": "object"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "status": {
+            "const": "planned",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "backup",
+          "notices",
+          "configRevision",
+          "discardPersonas",
+          "archivePath"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "archivePath": {
+            "type": "string"
+          },
+          "backup": {
+            "additionalProperties": false,
+            "properties": {
+              "applicationVersion": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "backupId": {
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                "type": "string"
+              },
+              "bytes": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "createdAt": {
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+                "type": "string"
+              },
+              "format": {
+                "const": "database",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "manual",
+                  "pre-restore"
+                ],
+                "type": "string"
+              },
+              "mayContainOriginals": {
+                "type": "boolean"
+              },
+              "personaCount": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "format",
+              "mayContainOriginals",
+              "personaCount",
+              "backupId",
+              "kind",
+              "applicationVersion",
+              "bytes",
+              "createdAt"
+            ],
+            "type": "object"
+          },
+          "notices": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "pattern": "^[A-Z][A-Z0-9_]*$",
+                  "type": "string"
+                },
+                "values": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "items": {
+                          "type": "number"
+                        },
+                        "type": "array"
+                      }
+                    ]
+                  },
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              },
+              "required": [
+                "code",
+                "values"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "preRestoreBackupId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "status": {
+            "const": "restored",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "backup",
+          "archivePath"
+        ],
+        "type": "object"
+      }
+    ]
+  }
+}

@@ -1,0 +1,693 @@
+{
+  "local": {
+    "MEMNIVE_READ_SCOPES": "synthetic,logs",
+    "MEMNIVE_CAPTURE_SCOPE": "logs",
+    "MEMNIVE_WRITE_SCOPES": "synthetic"
+  },
+  "cases": [
+    {
+      "name": "no servers",
+      "result": {
+        "config": {}
+      },
+      "expected": {
+        "access": {
+          "readScopes": [],
+          "writeScopes": []
+        }
+      }
+    },
+    {
+      "name": "no entry",
+      "result": {
+        "config": {
+          "mcp_servers": {}
+        }
+      },
+      "expected": {
+        "access": {
+          "readScopes": [],
+          "writeScopes": []
+        }
+      }
+    },
+    {
+      "name": "enabled without explicit grants",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": ["serve"]
+            }
+          }
+        }
+      },
+      "expected": {
+        "access": {
+          "readScopes": [],
+          "writeScopes": []
+        }
+      }
+    },
+    {
+      "name": "disabled",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": ["serve"],
+              "enabled": false
+            }
+          }
+        }
+      },
+      "expected": {
+        "access": {
+          "readScopes": [],
+          "writeScopes": []
+        }
+      }
+    },
+    {
+      "name": "unknown entry fields allowed",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": ["serve"],
+              "unknown": true
+            }
+          }
+        }
+      },
+      "expected": {
+        "access": {
+          "readScopes": [],
+          "writeScopes": []
+        }
+      }
+    },
+    {
+      "name": "explicit environment",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": ["serve"],
+              "env": {
+                "MEMNIVE_READ_SCOPES": "synthetic,logs",
+                "MEMNIVE_CAPTURE_SCOPE": "logs",
+                "MEMNIVE_WRITE_SCOPES": "synthetic"
+              }
+            }
+          }
+        }
+      },
+      "expected": {
+        "access": {
+          "readScopes": ["synthetic", "logs"],
+          "captureScope": "logs",
+          "writeScopes": ["synthetic"],
+          "writeScope": "synthetic"
+        }
+      }
+    },
+    {
+      "name": "local environment forwarded",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": ["serve"],
+              "env_vars": [
+                "MEMNIVE_READ_SCOPES",
+                "MEMNIVE_WRITE_SCOPES",
+                "MEMNIVE_CAPTURE_SCOPE"
+              ]
+            }
+          }
+        }
+      },
+      "expected": {
+        "access": {
+          "readScopes": ["synthetic", "logs"],
+          "captureScope": "logs",
+          "writeScopes": ["synthetic"],
+          "writeScope": "synthetic"
+        }
+      }
+    },
+    {
+      "name": "local objects forwarded",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": ["serve"],
+              "env_vars": [
+                {
+                  "name": "MEMNIVE_READ_SCOPES",
+                  "source": "local"
+                },
+                {
+                  "name": "MEMNIVE_WRITE_SCOPES",
+                  "source": "local"
+                },
+                {
+                  "name": "MEMNIVE_CAPTURE_SCOPE",
+                  "source": "local"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "expected": {
+        "access": {
+          "readScopes": ["synthetic", "logs"],
+          "captureScope": "logs",
+          "writeScopes": ["synthetic"],
+          "writeScope": "synthetic"
+        }
+      }
+    },
+    {
+      "name": "remote environment denied",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": ["serve"],
+              "env_vars": [
+                {
+                  "name": "MEMNIVE_READ_SCOPES",
+                  "source": "remote"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "command null",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": null,
+              "args": ["serve"]
+            }
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "command \"other\"",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "other",
+              "args": ["serve"]
+            }
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "command \"memnive.exe\"",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "memnive.exe",
+              "args": ["serve"]
+            }
+          }
+        }
+      },
+      "expected": null,
+      "windowsExpected": {
+        "access": {
+          "readScopes": [],
+          "writeScopes": []
+        }
+      }
+    },
+    {
+      "name": "args null",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": null
+            }
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "args []",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": []
+            }
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "args [\"serve\",\"--bad\",\"x\"]",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": ["serve", "--bad", "x"]
+            }
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "args [\"serve\",\"--read-scopes\"]",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": ["serve", "--read-scopes"]
+            }
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "args [\"serve\",\"--read-scopes\",\"--capture\"]",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": ["serve", "--read-scopes", "--capture"]
+            }
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "env null",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": ["serve"],
+              "env": null
+            }
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "env_vars null",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": ["serve"],
+              "env_vars": null
+            }
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "env_vars [1]",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": ["serve"],
+              "env_vars": [1]
+            }
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "env_vars [{}]",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": ["serve"],
+              "env_vars": [{}]
+            }
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "env_vars [{\"name\":\"x\"}]",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": ["serve"],
+              "env_vars": [
+                {
+                  "name": "x"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "enabled null",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": ["serve"],
+              "enabled": null
+            }
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "flags []",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": ["serve"]
+            }
+          }
+        }
+      },
+      "expected": {
+        "access": {
+          "readScopes": [],
+          "writeScopes": []
+        }
+      }
+    },
+    {
+      "name": "flags [\"--connection\",\"fixture\",\"--session\",\"session\"]",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": [
+                "serve",
+                "--connection",
+                "fixture",
+                "--session",
+                "session"
+              ]
+            }
+          }
+        }
+      },
+      "expected": {
+        "access": {
+          "readScopes": [],
+          "writeScopes": []
+        },
+        "connection": "fixture"
+      }
+    },
+    {
+      "name": "flags [\"--read-scopes=common\"]",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": ["serve", "--read-scopes=common"]
+            }
+          }
+        }
+      },
+      "expected": {
+        "access": {
+          "readScopes": ["common"],
+          "writeScopes": []
+        }
+      }
+    },
+    {
+      "name": "flags [\"--read-scopes\",\"work,common\",\"--write-scopes\",\"work\"]",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": [
+                "serve",
+                "--read-scopes",
+                "work,common",
+                "--write-scopes",
+                "work",
+                "--capture-scope",
+                "common"
+              ]
+            }
+          }
+        }
+      },
+      "expected": {
+        "access": {
+          "readScopes": ["work", "common"],
+          "writeScopes": ["work"],
+          "writeScope": "work",
+          "captureScope": "common"
+        }
+      }
+    },
+    {
+      "name": "flags [\"--read-scopes\",\"work,common\",\"--write-scopes\",\"work,common\",\"--default-scope\",\"common\"]",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": [
+                "serve",
+                "--read-scopes",
+                "work,common",
+                "--write-scopes",
+                "work,common",
+                "--default-scope",
+                "common"
+              ]
+            }
+          }
+        }
+      },
+      "expected": {
+        "access": {
+          "readScopes": ["work", "common"],
+          "writeScopes": ["work", "common"],
+          "writeScope": "common"
+        }
+      }
+    },
+    {
+      "name": "flags [\"--read-scopes\",\" work,　common \"]",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": ["serve", "--read-scopes", " work,　common "]
+            }
+          }
+        }
+      },
+      "expected": {
+        "access": {
+          "readScopes": ["work", "common"],
+          "writeScopes": []
+        }
+      }
+    },
+    {
+      "name": "flags [\"--read-scopes\",\"work,work\"]",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": ["serve", "--read-scopes", "work,work"]
+            }
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "flags [\"--read-scopes\",\"work\",\"--write-scopes\",\"missing\"]",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": [
+                "serve",
+                "--read-scopes",
+                "work",
+                "--write-scopes",
+                "missing"
+              ]
+            }
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "flags [\"--read-scopes\",\"work\",\"--write-scopes\",\"work\",\"--default-scope\",\"\"]",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": [
+                "serve",
+                "--read-scopes",
+                "work",
+                "--write-scopes",
+                "work",
+                "--default-scope",
+                ""
+              ]
+            }
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "flags [\"--read-scopes\",\"common\",\"--read-scopes\",\"work\"]",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": [
+                "serve",
+                "--read-scopes",
+                "common",
+                "--read-scopes",
+                "work"
+              ]
+            }
+          }
+        }
+      },
+      "expected": {
+        "access": {
+          "readScopes": ["work"],
+          "writeScopes": []
+        }
+      }
+    },
+    {
+      "name": "flags [\"--read-scopes\",\"common\",\"position\"]",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": ["serve", "--read-scopes", "common", "position"]
+            }
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "flags [\"--connection=--synthetic\"]",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": {
+              "command": "/synthetic/bin/memnive",
+              "args": ["serve", "--connection=--synthetic"]
+            }
+          }
+        }
+      },
+      "expected": {
+        "access": {
+          "readScopes": [],
+          "writeScopes": []
+        },
+        "connection": "--synthetic"
+      }
+    },
+    {
+      "name": "shape null",
+      "result": null,
+      "expected": null
+    },
+    {
+      "name": "shape {\"config\":{\"mcp_servers\":null}}",
+      "result": {
+        "config": {
+          "mcp_servers": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "shape {\"config\":{\"mcp_servers\":{\"memnive\":null}}}",
+      "result": {
+        "config": {
+          "mcp_servers": {
+            "memnive": null
+          }
+        }
+      },
+      "expected": null
+    }
+  ]
+}

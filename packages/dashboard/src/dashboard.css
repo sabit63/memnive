@@ -1,0 +1,3545 @@
+/* Layout for the Dashboard. Colors and radii come from theme.json.
+
+   Order: base, shell, controls, surfaces, feedback, overlays, then one
+   block per view, then narrow windows. Sizes are compact for a pointer and
+   grow for touch at the end. */
+
+:root {
+  --text-small: 13px;
+  --text-min: 12px;
+  --text-reading: 16px;
+  --list-row: 44px;
+  --panel-pad: 1rem;
+  --control-height: 32px;
+  --compact-height: 1.5rem;
+  --radius-control: calc(var(--radius) - 2px);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Base */
+
+* {
+  box-sizing: border-box;
+}
+html {
+  min-width: 320px;
+  background: var(--background);
+}
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+button {
+  cursor: pointer;
+}
+/* A select has one look, in a field or on its own. */
+select {
+  min-width: 0;
+  min-height: var(--control-height);
+  padding: 0 0.5rem;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-control);
+  background: var(--background);
+  color: var(--foreground);
+}
+input:where([type="checkbox"], [type="radio"]) {
+  accent-color: var(--primary);
+}
+:where(
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  summary,
+  [tabindex]:not([tabindex="-1"])
+):focus-visible {
+  /* One line in the border's place, not a second line around it. */
+  outline: 2px solid var(--ring);
+  outline-offset: -1px;
+}
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 600;
+  line-height: 1.3;
+}
+h1 {
+  font-size: 20px;
+}
+h2 {
+  font-size: 15px;
+}
+h3 {
+  font-size: 0.75rem;
+}
+pre,
+code {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+code {
+  overflow-wrap: anywhere;
+}
+.muted {
+  color: var(--muted-foreground);
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Shell: the sidebar, the page header and the shared Scope selector */
+
+.skip-link {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 50;
+  transform: translateY(-200%);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--ring);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  color: var(--card-foreground);
+  font-weight: 600;
+}
+.skip-link:focus {
+  transform: translateY(0);
+}
+.dashboard-shell {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  min-height: 100vh;
+  background: var(--background);
+}
+.dashboard-sidebar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  height: 100dvh;
+  padding: 16px 12px;
+  border-right: 1px solid var(--sidebar-border);
+  background: var(--sidebar);
+  color: var(--sidebar-foreground);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--control-height);
+  padding: 0 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.brand-mark {
+  display: block;
+  width: 1.25rem;
+  height: 1.25rem;
+  object-fit: contain;
+}
+.brand-version {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+button.nav-button.icon-button {
+  width: 100%;
+  height: auto;
+  min-height: var(--control-height);
+  gap: 0.5rem;
+  justify-content: flex-start;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+button.nav-button.icon-button svg {
+  width: 1rem;
+  height: 1rem;
+}
+button.nav-button.icon-button:hover {
+  background: color-mix(in oklch, var(--sidebar-accent) 60%, transparent);
+  color: var(--sidebar-foreground);
+}
+button.nav-button.icon-button[aria-current="page"] {
+  background: var(--sidebar-accent);
+  color: var(--sidebar-accent-foreground);
+}
+
+.nav-button[data-view="persona"] {
+  position: relative;
+  margin-top: 16px;
+}
+.nav-button[data-view="persona"]::before {
+  content: "";
+  position: absolute;
+  inset: -9px 8px auto;
+  border-top: 1px solid var(--border);
+}
+/* Overview stands above the Scope selector, a rule between them; the sections
+   the selector applies to follow it. */
+.nav-button[data-view="overview"] {
+  order: 1;
+}
+.scope-toolbar {
+  order: 2;
+}
+.nav-button {
+  order: 3;
+}
+.connection-bar {
+  order: 4;
+}
+@media (min-width: 901px) {
+  .dashboard-sidebar {
+    gap: 0;
+  }
+  .nav-list {
+    display: contents;
+  }
+  .brand {
+    margin-bottom: 16px;
+  }
+  .scope-toolbar {
+    position: relative;
+    margin-block: 17px 8px;
+  }
+  .scope-toolbar::before {
+    content: "";
+    position: absolute;
+    inset: -9px 8px auto;
+    border-top: 1px solid var(--border);
+  }
+  .nav-button + .nav-button:not([data-view="persona"]) {
+    margin-top: 2px;
+  }
+}
+.dashboard-main {
+  min-width: 0;
+}
+.dashboard-main:focus {
+  outline: 0;
+}
+.page {
+  width: 100%;
+  max-width: 1120px;
+  padding: 28px 40px 64px;
+}
+.page[data-view="graph"],
+.page[data-view="sessions"],
+.page[data-view="records"] {
+  max-width: none;
+}
+.page.narrow {
+  max-width: 720px;
+}
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--control-height);
+  margin-bottom: 20px;
+}
+.connection-bar,
+.connection-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.connection-bar {
+  margin-top: auto;
+  padding-left: 8px;
+  justify-content: space-between;
+  font-size: var(--text-small);
+}
+.connection-status {
+  color: var(--muted-foreground);
+}
+.connection-status[data-state="ready"] {
+  color: var(--signal);
+}
+/* Offline is a chosen state, not a healthy link. */
+.connection-status[data-state="ready"][data-mode="offline"] {
+  color: var(--muted-foreground);
+}
+.connection-status[data-state="error"] {
+  color: var(--destructive);
+}
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+/* Every view is a column of blocks one gap apart. */
+#view,
+.detail-stack,
+.graph-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  min-width: 0;
+}
+.detail-stack p:where(:not(.memory-body *)) {
+  margin: 0;
+}
+
+/* Controls */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-height: var(--control-height);
+  padding: 0 0.625rem;
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-control);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 500;
+  line-height: 1.2;
+}
+.button:hover:not(:disabled) {
+  background: color-mix(in oklch, var(--primary) 88%, var(--foreground));
+}
+.button.secondary {
+  border-color: var(--border);
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+}
+.button.ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--foreground);
+}
+.button.danger,
+.button.danger:hover:not(:disabled) {
+  border-color: color-mix(in oklab, var(--destructive) 60%, var(--border));
+  background: color-mix(in oklab, var(--destructive) 24%, var(--secondary));
+  color: color-mix(in oklab, var(--destructive) 75%, var(--foreground));
+}
+/* A delete inside a row: the red icon alone, without a frame. */
+.button.ghost.destructive {
+  color: var(--destructive);
+}
+.button:is(.secondary, .ghost):hover:not(:disabled) {
+  border-color: var(--input);
+  background: color-mix(in oklch, var(--foreground) 6%, var(--secondary));
+}
+.button.danger:hover:not(:disabled) {
+  border-color: var(--destructive);
+}
+/* Closing is the mark alone, with no frame around it. */
+.button.close:not(:hover) {
+  color: var(--muted-foreground);
+}
+.button.close:hover:not(:disabled) {
+  border-color: transparent;
+  background: transparent;
+}
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+/* A button shows its icon and its label; the few that show the icon alone
+   are square. */
+button.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+button.icon-button:not(.with-label) {
+  width: var(--control-height);
+  min-width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+}
+button.icon-button svg {
+  flex: 0 0 auto;
+  width: 1rem;
+  height: 1rem;
+}
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+/* What stands out about a row, beside its name. */
+.provider-mark {
+  margin-left: 0.5rem;
+  padding: 0.0625rem 0.375rem;
+  border: 1px solid color-mix(in oklch, var(--ring) 40%, var(--border));
+  border-radius: 999px;
+  color: var(--muted-foreground);
+  font-size: var(--text-min);
+  font-weight: 500;
+  white-space: nowrap;
+}
+/* An on-off setting that takes effect when it is switched. */
+.switch {
+  appearance: none;
+  position: relative;
+  display: block;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--secondary);
+  cursor: pointer;
+  transition: background-color 120ms;
+}
+.switch::before {
+  content: "";
+  position: absolute;
+  top: 0.0625rem;
+  left: 0.0625rem;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--muted-foreground);
+  transition: transform 120ms;
+}
+.switch:checked {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+.switch:checked::before {
+  background: var(--primary-foreground);
+  transform: translateX(16px);
+}
+.switch:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+/* Where the system picks the colors, the system draws the control. */
+@media (forced-colors: active) {
+  .switch {
+    appearance: auto;
+    width: auto;
+    height: auto;
+    border: 0;
+    background: none;
+  }
+  .switch::before {
+    content: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .switch,
+  .switch::before {
+    transition: none;
+  }
+}
+/* What a save changes, one line per setting. */
+.change-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+}
+.change-list > div {
+  display: grid;
+  grid-template-columns: 4rem 1fr;
+  gap: 0.75rem;
+}
+.change-list dt {
+  color: var(--muted-foreground);
+}
+.change-list dd {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0;
+}
+.change-list p {
+  margin: 0;
+}
+.change-list small {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+/* A dialog's buttons stand at the right, the one that acts last. */
+.dialog-actions {
+  justify-content: flex-end;
+}
+/* Removing stands apart from the buttons that keep what is there. */
+.dialog-actions > .destructive {
+  margin-right: auto;
+}
+/* What a test found stands beside the buttons, which stay where they are
+   however long it is. */
+.dialog-actions:has(> .test-result) {
+  align-items: flex-start;
+}
+.test-result {
+  flex: 1 1 0;
+  align-content: center;
+  min-height: var(--control-height);
+  margin: 0;
+  text-align: right;
+}
+/* Rows of a table and the page header take the smaller control. */
+.data-table button.icon-button {
+  height: var(--compact-height);
+  min-height: var(--compact-height);
+}
+.data-table select {
+  min-height: var(--compact-height);
+}
+.data-table button.icon-button:not(.with-label) {
+  width: var(--compact-height);
+  min-width: var(--compact-height);
+}
+.data-table .icon-button svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+/* In a column of blocks a button keeps its own width. */
+:where(.detail-stack) > .button {
+  justify-self: start;
+}
+.action-submit {
+  align-self: end;
+  justify-self: end;
+  margin-inline-start: auto;
+}
+.field {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+.field :where(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-height);
+  padding: 0 0.5rem;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-control);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 0.8125rem;
+}
+/* A value that is shown but cannot be changed, unlike one locked only while a
+   request is under way. */
+.field input[disabled] {
+  border-color: transparent;
+  background: var(--secondary);
+  color: var(--muted-foreground);
+  cursor: not-allowed;
+}
+.date-time-input {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+/* The native empty text follows the browser's locale; show one fixed form. */
+.date-time-input[data-empty]:not(:focus-within) > input {
+  color: transparent;
+}
+.date-time-input[data-empty]:not(:focus-within)::after {
+  content: "-/-/- --:--";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(0.5rem + 1px);
+  display: flex;
+  align-items: center;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  pointer-events: none;
+}
+.field textarea {
+  min-height: 4.5rem;
+  padding-block: 0.375rem;
+  resize: vertical;
+}
+.field input[type="file"] {
+  padding: 0.1875rem;
+}
+/* The explanation opens over what is above the field, so the field and its
+   name stay in view. */
+.explained-field {
+  position: relative;
+}
+.help-mark {
+  width: 1rem;
+  height: 1rem;
+  margin-left: 0.375rem;
+  padding: 0;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  font-size: 0.625rem;
+  line-height: 1;
+  cursor: help;
+}
+.help-text {
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(100% + 0.25rem);
+  z-index: 1;
+  visibility: hidden;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--muted-foreground);
+  border-radius: var(--radius-control);
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+  line-height: 1.4;
+  pointer-events: none;
+}
+.help-mark:is(:hover, :focus-visible) + .help-text {
+  visibility: visible;
+}
+.field small {
+  font-size: 0.75rem;
+}
+fieldset:where(.detail-stack, .form-grid) {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem;
+}
+.form-grid > .button {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+/* A port is five digits; the host takes the rest. */
+.form-grid.address-fields {
+  grid-template-columns: minmax(0, 1fr) 7rem;
+}
+.port-field {
+  max-width: 7rem;
+}
+.knowledge-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.knowledge-checkbox input {
+  flex: 0 0 auto;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin: 0;
+}
+
+.transfer-choice {
+  min-width: 0;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  border: 0;
+}
+.transfer-choice legend {
+  margin-bottom: 0.25rem;
+  padding: 0;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+.transfer-choice label:has(:disabled) {
+  opacity: 0.5;
+}
+.transfer-progress {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin-top: 0.75rem;
+}
+.transfer-progress progress {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 0.375rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  appearance: none;
+  background: var(--input);
+}
+.transfer-progress ::-webkit-progress-bar {
+  background: var(--input);
+}
+/* Before the amount is known the track is empty, not a moving stripe. */
+.transfer-progress progress:indeterminate::-moz-progress-bar {
+  background: transparent;
+}
+.transfer-progress ::-webkit-progress-value {
+  background: var(--primary);
+}
+.transfer-progress ::-moz-progress-bar {
+  background: var(--primary);
+}
+
+/* Surfaces: cards, panels, tables and fact grids */
+
+.card {
+  min-width: 0;
+  padding: var(--panel-pad);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+/* A panel runs its heading and tables edge to edge; everything else keeps
+   the panel's padding. */
+.panel {
+  overflow: hidden;
+  padding: 0;
+}
+.panel-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.375rem 1rem;
+  min-height: 2.5rem;
+  padding: 0.3125rem var(--panel-pad);
+  border-bottom: 1px solid var(--border);
+}
+.panel > :where(p, .info-grid, .button-row, .detail-stack, .field) {
+  margin: 0;
+  padding: 0.75rem var(--panel-pad);
+}
+.panel
+  > :where(p, .info-grid, .button-row, .detail-stack, .field)
+  + :where(p, .info-grid, .button-row, .detail-stack, .field) {
+  padding-top: 0;
+}
+.summary-note {
+  margin: 0;
+  color: var(--muted-foreground);
+}
+.info-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.625rem 1rem;
+}
+.info-grid.compact {
+  gap: 0.5rem 1rem;
+}
+.info-grid.wide {
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+}
+@media (max-width: 480px) {
+  .info-grid.wide {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.info-item {
+  display: grid;
+  align-content: start;
+  gap: 0.125rem;
+  min-width: 0;
+}
+.info-item > span {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+.info-item > strong {
+  color: var(--foreground);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.table-wrap {
+  overflow-x: auto;
+}
+.info-grid + .table-wrap {
+  margin-top: 0.75rem;
+}
+/* Two tables in a row read as two, each under its own header. */
+.model-dialog-body .table-wrap + .table-wrap {
+  margin-top: 1rem;
+}
+/* The name takes the width, so the permissions stand together. */
+.data-table.permissions :is(th, td):first-child {
+  width: 100%;
+}
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+/* Work in progress, beside a panel's actions. */
+.spinner {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 2px solid color-mix(in oklch, currentColor 25%, transparent);
+  border-top-color: currentColor;
+  border-radius: 999px;
+  color: var(--muted-foreground);
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 2.4s;
+  }
+}
+/* A row's own action sits at the row's end; the columns before it stay as
+   narrow as their contents, so they read together. */
+.data-table td.row-action {
+  text-align: right;
+}
+.data-table th,
+.data-table td {
+  height: 2.125rem;
+  padding: 0.3125rem var(--panel-pad);
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+.table-wrap:last-child tbody:last-child tr:last-child td {
+  border-bottom: 0;
+}
+.data-table th {
+  height: 1.875rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.data-table :is(th, td).numeric {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+/* The outdated sessions that open the list end at a stronger rule. */
+.session-table tr[data-block-end] td {
+  border-bottom-color: var(--muted-foreground);
+}
+.session-table .status-dot {
+  display: block;
+  color: var(--ring);
+}
+/* A checkbox starts at the cell's edge, under its column's name. */
+.data-table :is(th, td) > input[type="checkbox"] {
+  display: block;
+  margin: 0;
+}
+/* A column as narrow as what it holds. */
+.data-table :is(th, td).fit {
+  width: 1%;
+  white-space: nowrap;
+}
+/* A long address breaks where it must, so the other columns stay in view. */
+.data-table td.break {
+  overflow-wrap: anywhere;
+}
+.data-table td.nowrap {
+  white-space: nowrap;
+}
+/* Vector and AI are separate tables with their columns in one line. */
+.provider-table th:nth-child(n + 3):not(.fit) {
+  width: 25%;
+}
+.provider-table td > strong {
+  overflow-wrap: anywhere;
+}
+/* A row that a click chooses, and the chosen one when it has settings. */
+.provider-table tr:has(input:enabled:not(:checked)),
+.provider-table tr:has(.row-action):has(input:checked) {
+  cursor: pointer;
+}
+/* A row that names the group of rows under it. */
+.data-table .table-group th {
+  color: var(--foreground);
+  font-size: inherit;
+  font-weight: 600;
+  background: color-mix(in oklch, var(--secondary) 50%, transparent);
+}
+.data-table td > strong,
+.data-table td > small {
+  display: block;
+}
+.data-table td > strong {
+  font-weight: 500;
+}
+.data-table td > small {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+.data-table tbody tr[data-selected="true"] {
+  background: color-mix(in oklch, var(--ring) 8%, transparent);
+}
+.data-table tbody tr:hover {
+  background: color-mix(in oklch, var(--secondary) 50%, transparent);
+}
+/* A record's title that opens it reads as text, not as a button. */
+.data-table td > .button.ghost {
+  justify-content: flex-start;
+  min-height: var(--compact-height);
+  margin-left: -0.375rem;
+  padding: 0.125rem 0.375rem;
+  line-height: 1.5;
+  text-align: left;
+}
+.disclosure > summary {
+  padding: 0.625rem var(--panel-pad);
+  cursor: pointer;
+  font-weight: 600;
+  list-style: none;
+}
+.disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.disclosure > summary::before {
+  content: "";
+  display: inline-block;
+  width: 0.375rem;
+  height: 0.375rem;
+  margin-right: 0.625rem;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-0.125rem) rotate(-45deg);
+}
+.disclosure[open] > summary::before {
+  transform: translateY(-0.1875rem) rotate(45deg);
+}
+.disclosure > summary .muted {
+  margin-left: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+.disclosure[open] > summary {
+  border-bottom: 1px solid var(--border);
+}
+/* A warning: when and for which work, then its code and message. */
+.warning-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.warning-list > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 16px;
+  gap: 0.25rem;
+  padding: 0.625rem 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.warning-list li > :last-child {
+  grid-column: 1 / -1;
+  color: var(--muted-foreground);
+}
+.warning-list > li > .muted {
+  font-size: 0.75rem;
+}
+.overview-view {
+  display: grid;
+  gap: 40px;
+  min-width: 0;
+}
+.overview-view section {
+  min-width: 0;
+}
+.overview-view .panel-heading {
+  padding: 0 0 8px;
+  border: 0;
+}
+.work-count {
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.checks {
+  border-top: 1px solid var(--border);
+}
+.checks th,
+.checks td:nth-child(2) {
+  width: 132px;
+}
+.checks tbody th {
+  color: inherit;
+  font-size: inherit;
+}
+.check-note {
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+/* The gap follows an item, so one that wraps starts at the left edge. */
+.check-note > :not(:last-child) {
+  margin-right: 12px;
+}
+.check-note > .nowrap {
+  white-space: nowrap;
+}
+.check-note > code {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
+.checks .bad .check-note {
+  color: var(--foreground);
+}
+.work-table tbody {
+  cursor: pointer;
+}
+.work-table th:first-child {
+  width: 132px;
+}
+.work-table :is(.nowrap, .numeric),
+.work-table .work-reason td {
+  font-variant-numeric: tabular-nums;
+}
+.work-table td.nowrap {
+  color: var(--muted-foreground);
+}
+.work-table tbody[data-selected="true"] {
+  background: var(--secondary);
+}
+/* The text keeps the page's left edge; the open row's highlight reaches
+   past it on both sides. */
+@media (min-width: 681px) {
+  .table-wrap:has(> .work-table) {
+    margin-inline: -10px;
+    padding-inline: 10px;
+  }
+  .work-table tbody[data-selected="true"] td:first-child {
+    box-shadow: -10px 0 0 var(--secondary);
+  }
+  .work-table tbody[data-selected="true"] td:last-child {
+    box-shadow: 10px 0 0 var(--secondary);
+  }
+}
+.work-table tbody:has(.work-reason) tr:first-child td {
+  border-bottom: 0;
+}
+.work-table .work-reason td {
+  height: auto;
+  padding-top: 0;
+  color: var(--muted-foreground);
+  font-size: var(--text-small);
+}
+.warnings {
+  position: fixed;
+  inset: 0 0 var(--bottom-tabs-clearance, 0px) auto;
+  z-index: 24;
+  width: min(540px, 92vw);
+  overflow: auto;
+  padding: 28px 24px;
+  border-left: 1px solid var(--border);
+  background: var(--card);
+  box-shadow: -24px 0 48px rgb(0 0 0 / 35%);
+}
+.warnings .panel-heading {
+  justify-content: flex-start;
+}
+.warnings .panel-heading button {
+  margin-left: auto;
+}
+/* A Work row's state opens that row's warnings. */
+.state-button {
+  display: grid;
+  justify-items: start;
+  gap: 0.125rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.state-button:hover .status-badge,
+.state-button:focus-visible .status-badge {
+  text-decoration: underline;
+}
+.knowledge-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem var(--panel-pad);
+}
+
+/* Feedback: states, notices and empty lists */
+
+.error-text {
+  color: var(--destructive);
+}
+.scope-chip {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  min-height: var(--compact-height);
+  padding: 0 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+/* A state is a colored dot and its name. */
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  width: fit-content;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  font-weight: 500;
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+.status-badge::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+.status-ready,
+.status-pass,
+.status-available,
+.status-connected,
+.status-on {
+  color: var(--signal);
+}
+.status-error,
+.status-degraded,
+.status-blocked,
+.status-unavailable,
+.status-unreachable,
+.status-rejected,
+.status-incompatible {
+  color: var(--destructive);
+}
+.status-warning {
+  color: var(--accent);
+}
+.status-running,
+.status-pending {
+  color: var(--ring);
+}
+.notice-card,
+.toast {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid color-mix(in oklch, var(--ring) 28%, var(--border));
+  border-radius: var(--radius-control);
+  background: color-mix(in oklch, var(--ring) 8%, var(--card));
+}
+.notice-card.error-text {
+  border-color: color-mix(in oklch, var(--destructive) 36%, var(--border));
+  background: color-mix(in oklch, var(--destructive) 8%, var(--card));
+}
+.notice-card > .button {
+  justify-self: start;
+}
+.panel > .notice-card {
+  margin: 0.75rem var(--panel-pad);
+  padding: 0.5rem 0.75rem;
+}
+.notice-card span {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+.toast {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 40;
+  max-width: min(26rem, calc(100vw - 2rem));
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 8px 24px color-mix(in oklch, black 30%, transparent);
+}
+.empty-state {
+  margin: 0;
+  padding: 12px 0;
+  color: var(--muted-foreground);
+}
+/* Modal dialogs */
+.model-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: color-mix(in oklch, black 50%, transparent);
+}
+.model-dialog {
+  position: relative;
+  overflow: auto;
+  width: min(38rem, 100%);
+  max-height: calc(100dvh - 2rem);
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) * 1.5);
+  background: var(--popover);
+  box-shadow: 0 16px 48px color-mix(in oklch, black 36%, transparent);
+}
+.model-dialog:focus {
+  outline: 0;
+}
+/* The settings grow downwards when a test ends or the folded fields open:
+   the top stays where it is. */
+.model-dialog-backdrop:has(.provider-form) {
+  --dialog-top: min(12dvh, 6rem);
+  align-items: flex-start;
+  padding-top: var(--dialog-top);
+}
+.model-dialog:has(.provider-form) {
+  max-height: calc(100dvh - var(--dialog-top) - 1rem);
+}
+.model-dialog-close {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+}
+.model-dialog-body {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.75rem 1.25rem 1.25rem;
+}
+/* Folded fields line up with the ones above them. */
+.model-dialog-body .disclosure > summary {
+  padding: 0.25rem 0;
+  border: 0;
+  color: var(--muted-foreground);
+}
+.model-dialog-body .disclosure > .form-grid {
+  padding-top: 0.375rem;
+}
+/* The heading leaves room for the close button beside it. */
+.model-dialog-body .panel-heading {
+  min-height: var(--control-height);
+  padding: 0 2.5rem 0 0;
+  border-bottom: 0;
+}
+
+/* The sidebar and its narrow-window toolbar share one selector. */
+.scope-toolbar,
+.scope-choice {
+  display: grid;
+  min-width: 0;
+}
+.scope-toolbar {
+  gap: 6px;
+}
+.scope-choice {
+  position: relative;
+}
+.scope-choice select {
+  width: 100%;
+  /* WebKit keeps a select at its native height unless the height is set. */
+  height: var(--control-height);
+  text-overflow: ellipsis;
+  border-color: var(--border);
+  background: var(--card);
+  font-weight: 600;
+}
+.scope-list small,
+.scope-title ul {
+  color: var(--muted-foreground);
+  font-size: var(--text-min);
+}
+.scope-list small code,
+.scope-title code {
+  font-size: inherit;
+}
+.seg {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  padding: 2px;
+  border-radius: var(--radius-control);
+  background: var(--secondary);
+}
+.seg > .button {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: var(--text-small);
+}
+.seg > .button[aria-pressed="true"] {
+  color: var(--foreground);
+  background: var(--background);
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.settings-sections {
+  display: grid;
+  gap: 28px;
+}
+.settings-sections .panel-heading {
+  padding: 0 0 8px;
+  border: 0;
+}
+.settings-sections .panel-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+.list {
+  --compact-height: var(--control-height);
+}
+.list :is(td, th) {
+  padding: 8px 12px 8px 0;
+}
+.list td,
+.list tbody th {
+  height: var(--list-row);
+}
+.list thead th {
+  font-size: var(--text-small);
+}
+.list :is(td, th):last-child {
+  padding-right: 0;
+}
+.list tbody tr:last-child td {
+  border-bottom: 1px solid var(--border);
+}
+.list td.row-action > .button.ghost {
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+}
+.scope-list {
+  table-layout: fixed;
+}
+.scope-list .vector-column {
+  width: 104px;
+}
+.scope-list .capture-column {
+  width: 112px;
+}
+.scope-list .capture-column + .vector-column {
+  width: 64px;
+}
+.scope-list .ai-column {
+  width: 56px;
+}
+.scope-list .outdated-column {
+  width: 88px;
+}
+.scope-list .arrow-column {
+  width: 36px;
+}
+/* Beside the sidebar the names need the room more than the marks do. */
+@media (max-width: 1100px) {
+  .scope-list .vector-column {
+    width: 76px;
+  }
+  .scope-list .capture-column {
+    width: 88px;
+  }
+  .scope-list .capture-column + .vector-column {
+    width: 56px;
+  }
+  .scope-list .ai-column {
+    width: 36px;
+  }
+  .scope-list .outdated-column {
+    width: 80px;
+  }
+}
+.scope-list th[colspan] {
+  color: var(--foreground);
+  border: 0;
+  padding-bottom: 0;
+}
+.scope-list small {
+  overflow-wrap: anywhere;
+}
+/* A row that opens: its name is the button, and the whole row takes the
+   click. */
+.data-table tr:has(.row-link) {
+  cursor: pointer;
+}
+.row-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: 500;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.permission-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--input);
+  border-radius: 50%;
+}
+.permission-dot[data-on="true"] {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+@media (forced-colors: active) {
+  .permission-dot[data-on="true"] {
+    background: CanvasText;
+    border-color: CanvasText;
+    forced-color-adjust: none;
+  }
+}
+.zero {
+  opacity: 0.6;
+  color: var(--muted-foreground);
+}
+.scope-title {
+  display: grid;
+  justify-content: stretch;
+}
+.scope-title h2 {
+  overflow-wrap: anywhere;
+  font-size: 20px;
+}
+.scope-title section {
+  display: grid;
+  gap: 4px;
+}
+/* This device's paths stand apart from those of the others. */
+.scope-title section:not(:has(h3)) + section {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.scope-title ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.matrix {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.matrix > :is(thead, tbody) > tr > :is(th, td) {
+  height: 52px;
+  padding: 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+.matrix > thead th {
+  height: 32px;
+  color: var(--muted-foreground);
+  font-size: var(--text-small);
+}
+.matrix > :is(thead, tbody) > tr > th {
+  font-weight: 500;
+}
+.matrix > thead th:not(:first-child) {
+  text-align: center;
+}
+/* Each control fills its column, so a column reads as one centered stack. */
+.matrix > :is(thead, tbody) > tr > :is(th, td):not(:first-child) {
+  width: 168px;
+  padding-left: 16px;
+}
+.matrix > tbody > tr > td > .button {
+  width: 100%;
+}
+.matrix > tbody > tr > td > .switch {
+  margin-inline: auto;
+}
+.matrix > tbody + tbody::before {
+  display: table-row;
+  content: "";
+  height: 36px;
+}
+.matrix > tbody + tbody tr:first-child {
+  border-top: 1px solid var(--border);
+}
+.count-button {
+  font-variant-numeric: tabular-nums;
+}
+/* Deleting sits apart from the other rows, folded until it is asked for. */
+.scope-delete {
+  margin-top: 36px;
+  border-top: 1px solid var(--border);
+}
+.scope-delete > summary {
+  display: flex;
+  align-items: center;
+  height: 52px;
+  padding: 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--destructive);
+  font-weight: 500;
+}
+.scope-delete > summary::before {
+  order: 1;
+  margin: 0 0.5rem 0 auto;
+}
+.model-dialog:has(.import-panel) {
+  width: min(880px, 100%);
+}
+.import-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 12px;
+}
+.import-title small {
+  color: var(--muted-foreground);
+  font-size: var(--text-small);
+  font-weight: 400;
+}
+.model-dialog-body > p {
+  font-size: var(--text-reading);
+}
+.scope-list tbody td:nth-child(2),
+.scope-list tbody td:nth-child(5) {
+  padding-left: min(2.5vw, 40px);
+}
+.scope-list th[scope="colgroup"],
+.scope-list thead tr:nth-child(2) th:is(:nth-child(1), :nth-child(4)) {
+  padding-left: min(2.5vw, 40px);
+}
+.list th[scope="row"] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.page[data-view="backups"] .row-action {
+  width: 44px;
+}
+.import-panel {
+  display: grid;
+  gap: 12px;
+}
+.loading-state,
+.error-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+}
+.error-state p {
+  margin: 0;
+}
+/* Search fields shared by Graph and Records. */
+.search-form {
+  position: relative;
+  min-width: 0;
+}
+.search-query-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: calc(var(--control-height) + 6px);
+}
+.search-query-row .field {
+  flex: 1;
+  min-width: 0;
+}
+.search-filters > summary {
+  padding: 0;
+  position: absolute;
+  right: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+.search-filters.disclosure > summary::before {
+  display: none;
+}
+.search-filters[open] > summary {
+  background: var(--secondary);
+}
+/* The groups start at the left edge of the query field above them. */
+.search-filter-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  align-items: start;
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+}
+.search-filter-group {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0.375rem 0.75rem 0.75rem;
+  border-radius: var(--radius-control);
+  background: transparent;
+}
+.search-filter-group > legend {
+  padding: 0 0.25rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.search-time {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.search-time-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.375rem 0.75rem;
+}
+.search-time-row + .search-time-row {
+  border-top: 1px solid var(--border);
+  padding-top: 0.625rem;
+}
+.search-time-row > .field {
+  max-width: 100%;
+}
+.search-time-row > :first-child {
+  width: 8rem;
+}
+.search-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 0.625rem;
+}
+.knowledge-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.875rem;
+}
+.knowledge-search-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.5rem var(--panel-pad);
+  border-top: 1px solid var(--border);
+}
+.knowledge-search-chips .scope-chip {
+  max-width: 100%;
+  color: var(--ring);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.knowledge-result-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+/* How many of the hits are in the profile, marked as their rows are. */
+.profile-hit-count {
+  padding-left: 0.375rem;
+  border-left: 2px solid var(--primary);
+}
+.knowledge-notice {
+  margin: 0 var(--panel-pad) 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid color-mix(in oklch, var(--accent) 36%, var(--border));
+  border-radius: var(--radius-control);
+  background: color-mix(in oklch, var(--accent) 6%, var(--card));
+  font-size: 0.75rem;
+  list-style: none;
+}
+/* Records list and selected record. */
+.page[data-view="sessions"],
+.page[data-view="records"] {
+  padding: 0;
+}
+.records-panes {
+  display: grid;
+  grid-template-columns: min(var(--pane-size), calc(100% - 280px)) minmax(
+      0,
+      1fr
+    );
+}
+.records-list-pane,
+.knowledge-detail {
+  min-width: 0;
+}
+.records-list-pane {
+  border-right: 1px solid var(--border);
+}
+.records-list-pane .page-header {
+  justify-content: flex-start;
+  margin: 0;
+  padding: 28px var(--pane-gutter, 24px) 14px;
+}
+.records-list-pane .search-form {
+  margin: 0 var(--pane-gutter, 24px) 14px;
+}
+.records-list-pane
+  :is(.loading-state, .error-state, .empty-state, .button-row) {
+  margin-inline: var(--pane-gutter, 24px);
+}
+.records-list-pane .button-row {
+  padding-block: 12px;
+}
+.knowledge-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.knowledge-detail {
+  position: relative;
+  align-content: start;
+  padding: 28px var(--pane-gutter, 32px);
+}
+.knowledge-detail > .details-fold {
+  right: var(--pane-gutter, 32px);
+}
+/* A session's memories scroll under the row that loads earlier ones, out to
+   the pane's edges. */
+.session-detail {
+  display: flex;
+  flex-direction: column;
+  max-height: 100dvh;
+  padding-right: 0;
+  padding-bottom: 0;
+}
+.session-detail > :is(.hit-nav, .error-state) {
+  flex: none;
+  margin-right: var(--pane-gutter, 32px);
+}
+.session-entries {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overflow-anchor: none;
+  padding: 0 var(--pane-gutter, 32px) 28px 0;
+}
+.session-entries > .persona-entry:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.knowledge-result.session-result small {
+  grid-column: 1 / -1;
+  text-align: left;
+}
+.knowledge-result {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 12px var(--pane-gutter, 24px);
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.knowledge-result small {
+  text-align: right;
+  font-size: var(--text-min);
+}
+.knowledge-result[data-selected="true"] {
+  box-shadow: inset 2px 0 0 var(--ring);
+  background: var(--secondary);
+}
+.knowledge-result:hover {
+  background: var(--secondary);
+}
+.knowledge-result-title {
+  grid-column: 1 / -1;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+/* The text is cut on a span: a button does not take the clamp in WebKit. */
+.knowledge-result-title > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.knowledge-result-title::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+@media (min-width: 901px) {
+  .records-list-pane,
+  .knowledge-detail {
+    height: 100dvh;
+    overflow: auto;
+  }
+}
+@media (max-width: 900px) {
+  .records-panes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pane-resizer {
+    display: none;
+  }
+  .records-list-pane {
+    border-right: 0;
+  }
+  .records-panes:has(.knowledge-detail[data-folded="false"])
+    .knowledge-results {
+    max-height: 40dvh;
+    overflow: auto;
+  }
+  .knowledge-detail {
+    border-top: 1px solid var(--border);
+  }
+  /* The whole session pane stays above the tabs at the bottom. */
+  .session-detail {
+    max-height: calc(100dvh - var(--bottom-tabs-clearance, 0px));
+  }
+}
+/* Each kind of record has one color, in its details and in the diagram. */
+:is(.knowledge-kind, .profile-node) {
+  --node-color: var(--chart-1);
+}
+:is(.knowledge-kind, .profile-node):is(.claim, .summary),
+.record-claims {
+  --node-color: var(--chart-2);
+}
+:is(.knowledge-kind, .profile-node).entity {
+  --node-color: var(--chart-4);
+}
+.knowledge-kind.memory {
+  --node-color: var(--chart-3);
+}
+.knowledge-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--foreground);
+  font-size: 0.6875rem;
+  font-weight: 500;
+}
+.knowledge-kind::before,
+.profile-node:is(.entity, .topic) > strong::before,
+.profile-node.claim > .profile-text::before,
+.profile-node.summary::before,
+.record-claims li::before {
+  content: "";
+  display: inline-block;
+  flex: none;
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: var(--node-color);
+}
+/* Labels for Claims and evidence in the record details. */
+.record-details h3:where(:not(.memory-body *)) {
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.record-heading {
+  display: grid;
+  gap: 0.25rem;
+}
+.record-heading-kind {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.375rem;
+  font-size: 0.6875rem;
+}
+.record-heading-kind > :is(.button, .button-row) {
+  margin-left: auto;
+}
+.record-heading-kind:empty {
+  display: none;
+}
+/* The record's Scope, after its kind. */
+.record-scope {
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+.record-scope::before {
+  content: "·";
+  margin-inline-end: 0.375rem;
+}
+.record-heading h2 {
+  font-size: 20px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.record-heading p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--muted-foreground);
+  font-size: var(--text-reading);
+}
+/* A record's facts, one per row: the name on the left, the value beside it. */
+/* Facts sit on shared columns, so a second row lines up under the first. */
+.record-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(152px, 1fr));
+  gap: 10px 24px;
+  margin: 0;
+  padding: 0 0 20px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.8125rem;
+}
+.record-facts > div {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+}
+.record-facts > .wide {
+  grid-column: 1 / -1;
+}
+.record-facts dt {
+  color: var(--muted-foreground);
+}
+.record-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.record-facts dd > small {
+  display: block;
+  color: var(--muted-foreground);
+}
+/* Claims are the body of a Topic or an Entity: each is read in full. */
+.record-claims ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.875rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+  line-height: 1.7;
+}
+.record-claims li {
+  position: relative;
+  padding-left: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.record-claims li::before {
+  position: absolute;
+  top: 0.5rem;
+  left: 0;
+}
+.record-claims li > .disclosure > summary,
+.record-claims li > .disclosure > summary > .knowledge-kind {
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+}
+/* Each Entity is a line that opens its profile, which is named under it. */
+.record-entities ul {
+  margin: 0 -0.5rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+}
+.record-entities button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  column-gap: 0.5rem;
+  width: 100%;
+  min-height: var(--compact-height);
+  padding: 0.375rem 0.5rem;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.record-entities button:hover {
+  background: var(--secondary);
+}
+.record-entities :is(small, [aria-hidden]) {
+  color: var(--muted-foreground);
+}
+/* Inside a record's details a disclosure is a line of text that opens in
+   place, not the bar of a panel. */
+.record-details .disclosure > summary {
+  display: flex;
+  align-items: baseline;
+  padding: 0;
+  border-bottom: 0;
+  font-weight: inherit;
+  overflow-wrap: anywhere;
+}
+.record-details .disclosure > summary::before {
+  flex: 0 0 auto;
+}
+.record-details .disclosure[open] > summary {
+  margin-bottom: 0.375rem;
+}
+.record-sources,
+.record-source-text {
+  display: grid;
+  gap: 0.375rem;
+  min-width: 0;
+}
+.record-source-text {
+  margin: 0;
+}
+.record-source-text figcaption {
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+}
+.record-source-text figcaption strong {
+  color: var(--foreground);
+  font-weight: 500;
+}
+/* A Memory's body, laid out from its Markdown. */
+.memory-body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.memory-body :is(p, ul, ol, blockquote, pre, hr),
+.memory-table,
+.memory-literal {
+  margin: 0.625em 0;
+}
+.memory-body :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1.125em 0 0.375em;
+  color: var(--foreground);
+  font-size: 1em;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.memory-body h1 {
+  font-size: 1.25em;
+}
+.memory-body h2 {
+  font-size: 1.125em;
+}
+.memory-body > :first-child {
+  margin-top: 0;
+}
+.memory-body > :last-child {
+  margin-bottom: 0;
+}
+.memory-body :is(ul, ol) {
+  padding-left: 1.5em;
+}
+.memory-body li > :is(ul, ol, p) {
+  margin: 0.125em 0;
+}
+.memory-body li + li {
+  margin-top: 0.125em;
+}
+.memory-body .memory-task {
+  list-style: none;
+  margin-left: -1.25em;
+}
+.memory-body blockquote {
+  padding-left: 0.75em;
+  border-left: 2px solid var(--border);
+  color: var(--muted-foreground);
+}
+.memory-body hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.memory-body code {
+  padding: 0.0625em 0.3125em;
+  border-radius: 4px;
+  background: var(--secondary);
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+}
+.memory-body pre {
+  padding: 0.5rem 0.625rem;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  font-size: 0.875em;
+  line-height: 1.6;
+}
+.memory-body pre code {
+  padding: 0;
+  background: none;
+  font-size: 1em;
+  overflow-wrap: normal;
+}
+.memory-table {
+  overflow-x: auto;
+}
+.memory-body table {
+  border-collapse: collapse;
+  font-size: 0.9375em;
+  line-height: 1.5;
+}
+/* Columns share the pane by how much they hold, down to a short number's
+   width, and the table scrolls when that is still too wide. */
+.memory-body :is(th, td) {
+  min-width: 7ch;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.memory-body th {
+  font-weight: 600;
+}
+.memory-body .memory-center {
+  text-align: center;
+}
+.memory-body .memory-end {
+  text-align: right;
+}
+.memory-literal {
+  white-space: pre-wrap;
+}
+.record-source-text > :is(pre, .memory-body) {
+  max-height: 20rem;
+  margin: 0;
+  padding: 0.5rem 0.625rem;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+}
+.record-source-text > pre {
+  font-family: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.knowledge-detail .record-source-text > .memory-body {
+  max-height: none;
+  max-width: 78ch;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  font-size: var(--text-reading);
+  line-height: 1.8;
+}
+/* A Claim is a sentence to read, not a name: it takes the reading size. */
+.record-heading h2.record-statement {
+  max-width: 78ch;
+  font-size: var(--text-reading);
+  font-weight: 400;
+  line-height: 1.8;
+}
+/* Profile diagram and its results or record details. */
+.page[data-view="graph"] {
+  padding: 0;
+}
+.graph-view {
+  gap: 0;
+}
+.graph-view[data-pane="true"] {
+  grid-template-columns: minmax(0, 1fr) min(
+      var(--pane-size),
+      calc(100% - 320px)
+    );
+}
+.profile-main {
+  min-width: 0;
+}
+.profile-main > .page-header {
+  padding: 24px var(--pane-gutter, 24px) 0;
+  margin: 0;
+  justify-content: flex-start;
+  align-items: baseline;
+}
+.profile-main .search-form {
+  flex: 1;
+  max-width: 640px;
+}
+/* The profile picker, then the time slider under it. */
+.graph-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 24px;
+  padding: 24px var(--pane-gutter, 24px) 14px;
+  border-bottom: 1px solid var(--border);
+}
+.profile-picker {
+  display: grid;
+  min-width: 0;
+  max-width: 100%;
+  gap: 8px;
+}
+.profile-time {
+  justify-self: stretch;
+}
+.profile-diagram {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  padding: 20px var(--pane-gutter, 24px);
+}
+/* A state shown in place of the diagram takes the diagram's margins. */
+.profile-main
+  > :is(.loading-state, .error-state, .empty-state, .profile-blank) {
+  padding: 20px var(--pane-gutter, 24px);
+}
+.profile-blank > .empty-state {
+  padding-top: 0;
+}
+.profile-inspector,
+.profile-hits {
+  min-width: 0;
+  border-left: 1px solid var(--border);
+  overflow: auto;
+}
+.profile-inspector {
+  position: relative;
+  padding: 28px var(--pane-gutter, 24px);
+}
+/* A details pane folds to a strip at the edge. Its fold button sits at the
+   pane's top right, and the first row leaves it room. */
+.details-fold {
+  position: absolute;
+  top: 28px;
+  right: var(--pane-gutter, 24px);
+}
+.details-fold + .hit-nav,
+.details-fold + .record-details > .record-heading-kind {
+  min-height: var(--control-height);
+  padding-right: calc(var(--control-height) + 8px);
+}
+:is(.graph-view, .records-panes)[data-pane="folded"] {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+:is(.profile-inspector, .knowledge-detail)[data-folded="true"] {
+  padding-inline: 8px;
+}
+[data-folded="true"] > .details-fold {
+  position: static;
+}
+[data-folded="true"] > :not(.details-fold) {
+  display: none;
+}
+/* The divider between two panes: dragging it, or an arrow key, sets the width. */
+:is(.graph-view, .records-panes) {
+  position: relative;
+}
+.pane-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.graph-view > .pane-resizer {
+  right: calc(min(var(--pane-size), 100% - 320px) - 5px);
+}
+.records-panes > .pane-resizer {
+  left: calc(min(var(--pane-size), 100% - 280px) - 5px);
+}
+.pane-resizer::after {
+  content: "";
+  position: absolute;
+  inset: 0 3px;
+  transition: background-color 120ms;
+}
+.pane-resizer:is(:hover, :focus-visible, [data-dragging="true"])::after {
+  background: var(--ring);
+}
+.pane-resizer:focus-visible {
+  outline: none;
+}
+.hit-nav {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+.hit-nav span {
+  margin-right: auto;
+  font-size: var(--text-small);
+  color: var(--muted-foreground);
+}
+@media (min-width: 901px) {
+  .profile-main,
+  .profile-inspector,
+  .profile-hits {
+    height: 100dvh;
+    overflow: auto;
+  }
+}
+@media (max-width: 900px) {
+  .graph-view[data-pane="true"],
+  :is(.graph-view, .records-panes)[data-pane="folded"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .profile-inspector,
+  .profile-hits {
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+  /* Under the diagram the folded strip is a low row, its button at the right. */
+  :is(.profile-inspector, .knowledge-detail)[data-folded="true"] {
+    display: flex;
+    justify-content: flex-end;
+    padding: 8px var(--pane-gutter, 24px);
+  }
+}
+.profile-picker {
+  justify-items: start;
+}
+/* Open, it takes the row's full width, so that its size does not follow the
+   names it lists. */
+.profile-picker:has(> [aria-expanded="true"]) {
+  justify-self: stretch;
+}
+.profile-picker :where(.field, .profile-list) {
+  justify-self: stretch;
+}
+/* The height ends halfway through a line of tags, which shows that more follow. */
+.profile-list {
+  --tag-gap: 0.375rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+  max-height: calc(7.5 * (var(--control-height) + var(--tag-gap)));
+  margin-top: 8px;
+  overflow-y: auto;
+}
+.profile-picker ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tag-gap);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+/* A profile is a tag: its name, cut when long, then how many Entities it has. */
+.profile-list li {
+  min-width: 0;
+  max-width: min(22rem, 100%);
+}
+.profile-list li > .button {
+  max-width: 100%;
+  gap: 0.25rem;
+}
+.profile-list li > .button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.profile-list li > .button > small {
+  flex: none;
+  font-size: inherit;
+  color: var(--muted-foreground);
+}
+.profile-list li > .button[aria-current] {
+  border-color: var(--ring);
+}
+/* A Scope in the profile list is a line that opens in place. */
+.profile-list .disclosure > summary {
+  padding: 0.125rem 0;
+  border-bottom: 0;
+}
+.profile-list .disclosure > ul {
+  margin: 0.25rem 0 0.375rem 1rem;
+}
+.profile-time-controls,
+.profile-legend {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+/* The legend at the left of the diagram's top row, its display controls at the right. */
+.profile-diagram-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.profile-slider {
+  min-width: 7rem;
+  flex: 1;
+  font-size: 0.6875rem;
+}
+.profile-slider input {
+  display: block;
+  width: 100%;
+  margin: 0;
+  accent-color: var(--primary);
+}
+.profile-ticks {
+  position: relative;
+  display: block;
+  height: 1.2rem;
+  margin: 0 0.5rem;
+}
+.profile-ticks span {
+  position: absolute;
+  padding-top: 0.25rem;
+  transform: translateX(-50%);
+  color: var(--muted-foreground);
+}
+.profile-ticks span::before {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  content: "";
+  height: 0.2rem;
+  border-left: 1px solid var(--border);
+}
+.profile-time p {
+  margin: 0.375rem 0 0;
+  font-size: 0.8125rem;
+}
+.profile-frame {
+  min-width: 0;
+  overflow-x: auto;
+}
+.profile-columns,
+.profile-stage {
+  position: relative;
+}
+/* The column names stand clear of the first nodes under them. */
+.profile-columns {
+  height: 1.25rem;
+  margin-bottom: 10px;
+  text-transform: uppercase;
+}
+.profile-columns span,
+.profile-lines {
+  position: absolute;
+  top: 0;
+}
+.profile-legend,
+.profile-columns,
+.profile-meta,
+.profile-node small {
+  font-size: 0.6875rem;
+  color: var(--muted-foreground);
+}
+.profile-legend .new {
+  border-bottom: 2px solid var(--ring);
+}
+.profile-legend .outside {
+  border-bottom: 1px dashed var(--muted-foreground);
+}
+.profile-edge {
+  transition: d 0.22s ease;
+  fill: none;
+  stroke: color-mix(in oklch, var(--muted-foreground) 55%, transparent);
+}
+.profile-edge.related {
+  stroke-dasharray: 3 3;
+}
+.profile-edge.selected {
+  stroke: var(--ring);
+  stroke-width: 2;
+}
+.profile-node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.125rem;
+  padding: 0 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  color: var(--foreground);
+  font-size: var(--text-small);
+  line-height: 1.3;
+  text-align: left;
+  scroll-margin: 10rem 0 2rem;
+  transition:
+    top 0.22s ease,
+    height 0.22s ease;
+}
+.comfortable .profile-node {
+  font-size: 14px;
+  line-height: 1.4;
+}
+.comfortable .profile-node :is(small, .profile-meta, .profile-rank) {
+  font-size: var(--text-min);
+}
+.comfortable .profile-text {
+  overflow-wrap: anywhere;
+}
+.comfortable .entity.folded small {
+  white-space: nowrap;
+}
+.profile-node.claim,
+.profile-node.topic,
+.profile-node.summary,
+.profile-edge {
+  animation: profile-appear 0.22s ease;
+}
+@keyframes profile-appear {
+  from {
+    opacity: 0;
+  }
+}
+.profile-node.profile {
+  background: var(--secondary);
+}
+/* The dot of its kind stands before a record's text. */
+.profile-node:is(.entity, .topic) > strong::before,
+.profile-node.claim > .profile-text::before {
+  margin-right: 0.375rem;
+  vertical-align: 0.125rem;
+}
+.profile-node.entity {
+  padding-left: 1.5rem;
+}
+.profile-node.entity.folded,
+.profile-node.summary,
+.compact .profile-node.claim {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.375rem;
+}
+.profile-node.summary,
+.profile-node.outside {
+  border-style: dashed;
+}
+.profile-node.new {
+  border-color: var(--ring);
+  background: color-mix(in oklch, var(--ring) 16%, var(--secondary));
+}
+.profile-node.selected {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 1px var(--ring);
+}
+.profile-hit,
+.profile-toggle {
+  position: absolute;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+}
+.profile-hit {
+  inset: 0;
+}
+.profile-node > :not(button) {
+  pointer-events: none;
+}
+.profile-toggle {
+  inset: 0 auto 0 0;
+  width: 1.375rem;
+  color: var(--muted-foreground);
+}
+.profile-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.compact .profile-text,
+.profile-node strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.compact .profile-meta {
+  margin-left: auto;
+  flex-shrink: 0;
+  max-width: 55%;
+}
+.profile-node.outside .profile-text {
+  color: var(--muted-foreground);
+}
+.profile-meta {
+  display: flex;
+  gap: 0.375rem;
+  align-items: center;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: thin;
+  pointer-events: auto;
+}
+.profile-meta em {
+  font-style: normal;
+}
+/* How many Entities of other profiles the Claim also relates to. */
+.profile-others {
+  margin-left: auto;
+  color: var(--foreground);
+}
+@media (prefers-reduced-motion: reduce) {
+  .profile-stage .profile-edge,
+  .profile-stage .profile-node {
+    animation: none;
+    transition: none;
+  }
+}
+
+@media (max-width: 900px) {
+  /* Fingers need the larger target, and iOS zooms into smaller text. */
+  :root {
+    --control-height: 2.5rem;
+    --compact-height: 2.25rem;
+  }
+  body {
+    font-size: 0.875rem;
+  }
+  select,
+  .field :where(input, select, textarea) {
+    font-size: 1rem;
+  }
+  .dashboard-shell {
+    --bottom-tabs-clearance: calc(4.5rem + env(safe-area-inset-bottom));
+    display: block;
+  }
+  /* Shared controls above the page, navigation on the bottom edge. */
+  .brand {
+    display: none;
+  }
+  .scope-toolbar {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .scope-choice {
+    flex: 1 1 9rem;
+  }
+  /* The connection sits on the selector's row, also when the row below holds
+     the Knowledge and Log choice. */
+  .connection-bar {
+    align-self: flex-start;
+    min-height: var(--control-height);
+    margin: 0;
+    padding: 0;
+  }
+  .nav-button[data-view="persona"] {
+    margin: 0;
+  }
+  .nav-button[data-view="persona"]::before {
+    display: none;
+  }
+  .page {
+    padding: 16px;
+  }
+  .page:is([data-view="graph"], [data-view="sessions"], [data-view="records"]) {
+    --pane-gutter: 16px;
+  }
+  .dashboard-sidebar {
+    position: static;
+    flex-direction: row;
+    height: auto;
+    padding: 0.375rem 0.5rem;
+    border-right: 0;
+    border-bottom: 1px solid var(--sidebar-border);
+  }
+  .nav-list {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 25;
+    display: grid;
+    /* Each tab is as wide as its name, and they share what is left over. */
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, auto);
+    gap: 0;
+    padding: 0.25rem 0 calc(0.25rem + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--sidebar-border);
+    background: var(--sidebar);
+  }
+  button.nav-button.icon-button {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.1875rem;
+    min-width: 0;
+    min-height: 3rem;
+    padding: 0.25rem 0;
+    font-size: clamp(10px, 2.7vw, 12px);
+    line-height: 1.2;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .nav-button > span {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .page.dashboard-main {
+    padding-bottom: var(--bottom-tabs-clearance);
+  }
+  .toast {
+    bottom: calc(var(--bottom-tabs-clearance) - 0.75rem);
+  }
+}
+@media (max-width: 680px) {
+  /* Too narrow for columns: a row keeps its name and its actions on one
+     line and lists the other cells under it, each after its column's name. */
+  .stack-table colgroup {
+    display: none;
+  }
+  .stack-table,
+  .stack-table tbody {
+    display: block;
+  }
+  /* Out of sight, and still read with the cells. */
+  .stack-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .stack-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 1rem;
+    padding: 0.5rem var(--panel-pad);
+    border-bottom: 1px solid var(--border);
+  }
+  .table-wrap:last-child > .stack-table tbody:last-child tr:last-child {
+    border-bottom: 0;
+  }
+  .data-table.stack-table td {
+    flex: 0 1 auto;
+    width: auto;
+    min-width: 0;
+    height: auto;
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  /* The name takes what the narrow cells of its line leave. */
+  .data-table.stack-table td:not([data-label], .fit) {
+    flex: 1 1 0;
+  }
+  .data-table.stack-table td.row-action {
+    flex: none;
+    margin-left: auto;
+  }
+  .data-table.stack-table td:has(> .state-button) {
+    flex: 0 1 auto;
+  }
+  .stack-table td[data-label]:empty {
+    display: none;
+  }
+  /* Ends the line of the name and the actions. */
+  .stack-table tr::after {
+    content: "";
+    flex-basis: 100%;
+  }
+  .stack-table td[data-label] {
+    order: 1;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    text-align: left;
+    white-space: normal;
+  }
+  .stack-table td[data-label]::before {
+    content: attr(data-label);
+    flex: none;
+    color: var(--muted-foreground);
+    font-size: 0.75rem;
+  }
+  .work-table tbody + tbody {
+    border-top: 1px solid var(--border);
+  }
+  .work-table tbody tr,
+  .work-table tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  .work-table .work-reason {
+    padding-top: 0;
+  }
+  .work-table .work-reason::after {
+    content: none;
+  }
+  .work-table .work-reason td:first-child {
+    display: none;
+  }
+  .checks th[scope="row"],
+  .checks td:nth-child(2) {
+    width: 1%;
+    white-space: nowrap;
+  }
+  .matrix > :is(thead, tbody) > tr > :is(th, td):not(:first-child) {
+    width: 30%;
+  }
+  .scope-list tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    gap: 6px 12px;
+    padding-inline: 0;
+  }
+  .scope-list tbody tr::after {
+    content: none;
+  }
+  .scope-list td:first-child {
+    grid-column: 1 / 4;
+  }
+  .scope-list td.row-action {
+    grid-area: 1 / 4;
+  }
+  .scope-list td[data-label] {
+    order: 0;
+  }
+  .scope-list td[data-part] {
+    grid-column: 1 / 3;
+  }
+  .scope-list td[data-label="Capture"] {
+    grid-column: 1;
+  }
+  .scope-list td[data-label]::before {
+    content: none;
+  }
+  .scope-list td[data-part]::before {
+    content: attr(data-part);
+    order: -2;
+    margin-right: auto;
+  }
+  .scope-list td[data-label]::after {
+    content: attr(data-label) / "";
+    order: -1;
+    color: var(--muted-foreground);
+    font-size: 0.75rem;
+  }
+  .profile-ticks span:not(:first-child):not(:last-child) {
+    font-size: 0;
+  }
+  .disclosure > summary .muted {
+    display: block;
+    margin: 0.25rem 0 0;
+  }
+  .search-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.profile-hit-row:hover {
+  background: var(--secondary);
+}
+
+.profile-hits > p {
+  margin: 0;
+  padding: 28px var(--pane-gutter, 20px) 6px;
+}
+.profile-hits > .knowledge-notice {
+  margin: 0.5rem var(--panel-pad) 0;
+}
+.profile-hits ol {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+}
+.profile-hits li:last-child > .profile-hit-row {
+  border-bottom: 0;
+}
+.profile-hit-row {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  width: 100%;
+  padding: 12px var(--pane-gutter, 20px);
+  gap: 8px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--foreground);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.profile-hit-row[data-in-profile="true"] .profile-hit-order {
+  color: var(--ring);
+  font-weight: 600;
+}
+.profile-hit-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.profile-hit-meta,
+.profile-hit-order {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+/* The rank sits in the corner: the text beside it stops short of it. */
+.profile-node:has(> .profile-rank) > :is(strong, .profile-text) {
+  padding-right: 1.75rem;
+}
+.compact .profile-node:has(> .profile-rank) > .profile-text {
+  padding-right: 0;
+}
+.compact .profile-node:has(> .profile-rank) > .profile-meta {
+  margin-right: 1.75rem;
+}
+.profile-node .profile-rank {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  min-width: 20px;
+  height: 18px;
+  text-align: center;
+  padding: 0 5px;
+  border-radius: 0 var(--radius-control) 0 6px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 0.7rem;
+}
+
+/* Tokens per day.
+   The series colors are a fixed order checked for color-blind readers on
+   both card colors; a series keeps its place in that order. */
+.usage-view {
+  gap: 36px;
+  --series-2: #1baf7a;
+  --series-3: #eda100;
+  --series-4: #e87ba4;
+  --series-5: #008300;
+  --series-6: #6250d6;
+  --series-7: #e34948;
+  transition: opacity 0.15s;
+}
+[data-theme="dark"] .usage-view {
+  --series-2: #199e70;
+  --series-3: #c98500;
+  --series-4: #d55181;
+  --series-5: #0ca30c;
+  --series-6: #9085e9;
+  --series-7: #e66767;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .usage-view {
+    --series-2: #199e70;
+    --series-3: #c98500;
+    --series-4: #d55181;
+    --series-5: #0ca30c;
+    --series-6: #9085e9;
+    --series-7: #e66767;
+  }
+}
+/* A reload keeps the last numbers in place, dimmed. */
+.usage-view[aria-busy="true"] > :not(.page-header) {
+  opacity: 0.55;
+}
+.usage-view .page-header {
+  flex-wrap: wrap;
+  margin: 0 0 -16px;
+}
+/* What the numbers are about: which sources, then which days. */
+.usage-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+/* In a narrow window the two choices share the width under the title. */
+@media (max-width: 680px) {
+  .usage-controls {
+    flex: 1 1 100%;
+  }
+  .usage-controls > .seg {
+    flex: 1 1 auto;
+  }
+}
+.usage-view .notice-card strong {
+  font-weight: 600;
+}
+.usage-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px clamp(16px, 5vw, 56px);
+  margin: 0;
+}
+.usage-stats dt {
+  color: var(--muted-foreground);
+  font-size: var(--text-small);
+}
+.usage-stats dd {
+  margin: 2px 0 0;
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.usage-view .panel-heading {
+  border: 0;
+  padding: 0 0 8px;
+}
+.usage-chart {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+}
+.chart-key {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+/* The usage table. A row is named by its stage. A source's own row names
+   the rows under it and holds what they add up to; the last row adds up
+   all of them. */
+.usage-breakdown {
+  container: usage-breakdown / inline-size;
+}
+.table-wrap:has(> .usage-table) {
+  --group-band: color-mix(in oklch, var(--secondary) 60%, transparent);
+  margin-inline: -10px;
+  padding-inline: 10px;
+}
+/* Numbers end at their column's edge and never touch the column before. */
+.usage-table .numeric {
+  width: 10%;
+  padding-inline: 12px 0;
+}
+/* The four token columns stand apart from the two before them. */
+.usage-table td[data-label="Input"],
+.usage-table thead tr:nth-child(2) th:first-child {
+  padding-left: 24px;
+}
+.usage-table thead th {
+  vertical-align: bottom;
+}
+.usage-table th[scope="colgroup"] {
+  padding: 0 0 6px 24px;
+  border-bottom: 0;
+  color: var(--foreground);
+  text-align: left;
+}
+.usage-table th[scope="colgroup"] span {
+  display: block;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+/* A stage breaks between its words only; a long model name gives way first. */
+.usage-table :is(tbody, tfoot) th {
+  color: var(--foreground);
+  font-size: inherit;
+  font-weight: 400;
+  overflow-wrap: normal;
+}
+/* A zero steps back and still reads at full contrast. */
+.usage-table .zero {
+  opacity: 1;
+}
+.usage-table .table-group :is(th, td),
+.usage-table tfoot :is(th, td) {
+  font-weight: 600;
+}
+.usage-table .table-group :is(th, td) {
+  background: var(--group-band);
+}
+.usage-table tbody tr.table-group:hover {
+  background: none;
+}
+/* The band of a source reaches past the text on both sides, so the text
+   keeps the page's left edge. */
+.usage-table .table-group th {
+  box-shadow: -10px 0 0 var(--group-band);
+}
+.usage-table .table-group td:last-child {
+  box-shadow: 10px 0 0 var(--group-band);
+}
+.usage-source {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* Scope or Persona, in words: the color only repeats it. */
+.usage-kind {
+  flex: none;
+  padding: 0 0.4375rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-size: var(--text-min);
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.usage-kind[data-kind="persona"] {
+  border-color: color-mix(in oklch, var(--ring) 45%, var(--border));
+  background: color-mix(in oklch, var(--ring) 14%, var(--card));
+  color: var(--foreground);
+}
+/* Wraps under its stage as one word, at the stage's own edge. */
+.usage-table .incomplete {
+  color: var(--accent);
+  font-size: var(--text-min);
+  font-weight: 500;
+  white-space: nowrap;
+}
+/* The total stands under a stronger rule and ends the table. */
+.usage-table:has(tfoot) tbody:last-of-type tr:last-child > * {
+  border-bottom-color: var(--muted-foreground);
+}
+.usage-table tfoot :is(th, td),
+.table-wrap > .usage-table tbody:last-child tr:last-child th {
+  border-bottom: 0;
+}
+/* Too narrow for eight columns, whatever the window leaves beside the
+   sidebar: a row keeps its stage and its model on one line and lists its
+   numbers under them, each after its column's name, three to a line. */
+@container usage-breakdown (max-width: 780px) {
+  .usage-table,
+  .usage-table :is(tbody, tfoot) {
+    display: block;
+  }
+  /* Out of sight, and still read with the cells. */
+  .usage-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .usage-table :is(tbody, tfoot) tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 1rem;
+    padding: 0.625rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .list.data-table.usage-table :is(tbody, tfoot) tr > :is(th, td) {
+    width: auto;
+    min-width: 0;
+    height: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    text-align: left;
+  }
+  .usage-table tbody th[scope="row"] {
+    flex: 0 1 auto;
+  }
+  /* The model takes what the stage leaves and ends the line. */
+  .list.data-table.usage-table tbody td:not([data-label]) {
+    flex: 1 1 0;
+    text-align: right;
+    white-space: normal;
+  }
+  .usage-table tbody tr:not(.table-group)::after {
+    content: "";
+    flex-basis: 100%;
+  }
+  .usage-table :is(.table-group, tfoot) th {
+    flex: 1 1 100%;
+  }
+  .usage-table :is(tbody, tfoot) td[data-label] {
+    order: 1;
+    display: flex;
+    flex: 0 0 calc((100% - 2rem) / 3);
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .usage-table td[data-label]::before {
+    content: attr(data-label);
+    color: var(--muted-foreground);
+    font-size: var(--text-min);
+    font-weight: 400;
+  }
+  .usage-table tbody tr.table-group {
+    margin-inline: -10px;
+    padding-inline: 10px;
+    background: var(--group-band);
+  }
+  .usage-table:has(tfoot) tbody:last-of-type tr:last-child {
+    border-bottom-color: var(--muted-foreground);
+  }
+  .usage-table tfoot tr,
+  .table-wrap > .usage-table tbody:last-child tr:last-child {
+    border-bottom: 0;
+  }
+}
+@container usage-breakdown (max-width: 440px) {
+  .usage-table :is(tbody, tfoot) td[data-label] {
+    flex-basis: calc((100% - 1rem) / 2);
+  }
+}
+@container usage-breakdown (max-width: 340px) {
+  .usage-table :is(tbody, tfoot) td[data-label] {
+    flex-basis: 100%;
+  }
+}
+.usage-chart [data-series="0"] {
+  background: var(--ring);
+}
+.usage-chart [data-series="1"] {
+  background: var(--accent);
+}
+.usage-chart [data-series="2"] {
+  background: var(--series-2);
+}
+.usage-chart [data-series="3"] {
+  background: var(--series-3);
+}
+.usage-chart [data-series="4"] {
+  background: var(--series-4);
+}
+.usage-chart [data-series="5"] {
+  background: var(--series-5);
+}
+.usage-chart [data-series="6"] {
+  background: var(--series-6);
+}
+.usage-chart [data-series="7"] {
+  background: var(--series-7);
+}
+.usage-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+.usage-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.usage-swatch {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 2px;
+}
+.usage-plot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.375rem 0.5rem;
+}
+.usage-axis,
+.usage-days {
+  position: relative;
+  height: 13rem;
+}
+.usage-axis {
+  min-width: 2.25rem;
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+}
+/* Sized by its widest label, which the positioned labels cannot do. */
+.usage-axis::before {
+  content: "0000.0";
+  visibility: hidden;
+}
+.usage-axis span {
+  position: absolute;
+  right: 0;
+  transform: translateY(50%);
+  line-height: 1;
+}
+.usage-days {
+  display: grid;
+}
+.usage-grid {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1px solid var(--border);
+}
+.usage-day {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.usage-day[data-active="true"] {
+  background: color-mix(in oklch, var(--foreground) 6%, transparent);
+}
+.usage-stack {
+  display: flex;
+  flex-direction: column-reverse;
+  width: calc(100% - clamp(1px, 0.4vw, 6px));
+  height: 100%;
+}
+.usage-stack span {
+  flex: 0 0 auto;
+}
+/* Card-colored gaps part the segments of a stack. */
+.usage-stack span + span {
+  border-bottom: 2px solid var(--card);
+}
+.usage-stack span[data-end="true"] {
+  border-radius: 4px 4px 0 0;
+}
+.usage-tooltip {
+  position: absolute;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  gap: 0.375rem;
+  min-width: 11rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+  font-size: 0.75rem;
+  pointer-events: none;
+  transform: translateX(0.75rem);
+}
+.usage-tooltip[data-side="left"] {
+  transform: translateX(calc(-100% - 0.75rem));
+}
+.usage-tooltip dl {
+  display: grid;
+  gap: 0.125rem;
+  margin: 0;
+}
+.usage-tooltip dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.usage-tooltip dt {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--muted-foreground);
+}
+.usage-tooltip dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.usage-total {
+  margin-top: 0.125rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--border);
+}
+.usage-key {
+  width: 0.75rem;
+  height: 2px;
+}
+.usage-dates {
+  display: grid;
+  grid-column: 2;
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+}
+.usage-dates span {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.persona-panes {
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+.persona-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: 75dvh;
+  overflow: auto;
+}
+.persona-list button {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.75rem 1rem;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.persona-list button:disabled {
+  color: var(--muted-foreground);
+  cursor: default;
+}
+.persona-list button:enabled:hover,
+.persona-list button[aria-pressed="true"] {
+  background: var(--secondary);
+}
+.persona-list button[aria-pressed="true"] {
+  box-shadow: inset 2px 0 var(--ring);
+}
+.persona-detail {
+  align-self: stretch;
+  align-content: start;
+  padding-left: 1.5rem;
+  border-left: 1px solid var(--border);
+}
+.persona-heading,
+.persona-query {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+}
+.persona-heading {
+  flex-wrap: wrap;
+}
+.persona-heading > .button-row {
+  gap: 0.5rem 1.25rem;
+}
+.persona-query textarea {
+  flex: 1;
+  min-width: 0;
+}
+.persona-detail .seg {
+  justify-self: start;
+  max-width: 100%;
+  grid-auto-columns: auto;
+}
+.persona-detail .seg .button {
+  padding-inline: clamp(4px, 1vw, 12px);
+}
+.persona-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.persona-entry {
+  border-top: 1px solid var(--border);
+  padding-block: 0.625rem;
+}
+.persona-entry > .memory-body {
+  margin: 0.25rem 0 0.625rem;
+}
+.persona-entry > .memory-body:last-child {
+  margin-bottom: 0;
+}
+.persona-meta {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--muted-foreground);
+  font-size: var(--text-small);
+  font-weight: 400;
+}
+.persona-meta:empty {
+  display: none;
+}
+/* Labels for the parts of a persona, as in the record details. */
+.persona-detail h3:where(:not(.memory-body *)) {
+  margin-top: 0.75rem;
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+/* A belief opens in place: its marker takes a column of its own, and its
+   lines and its evidence start where its statement does. */
+.persona-entry.disclosure > summary {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr);
+  align-items: baseline;
+  padding: 0;
+  border-bottom: 0;
+  font-weight: inherit;
+}
+.persona-entry.disclosure > summary::before {
+  margin: 0;
+}
+.persona-entry.disclosure > summary > * {
+  grid-column: 2;
+}
+.persona-entry.disclosure > :not(summary) {
+  margin-left: 1rem;
+}
+.persona-entry.disclosure > .persona-entry:first-of-type {
+  margin-top: 0.625rem;
+}
+.persona-entry.disclosure > .persona-entry:last-child {
+  padding-bottom: 0;
+}
+.persona-context {
+  max-height: 28rem;
+  margin: 0;
+  padding: 0.5rem 0.625rem;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--background);
+  line-height: 1.6;
+}
+@media (max-width: 900px) {
+  .persona-list {
+    max-height: 30dvh;
+  }
+  .persona-detail {
+    border-left: none;
+    border-top: 1px solid var(--border);
+    padding: 1rem 0 0;
+  }
+}

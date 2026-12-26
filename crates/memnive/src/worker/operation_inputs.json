@@ -1,0 +1,271 @@
+{
+  "admin.backup.create": {
+    "kind": "manual"
+  },
+  "admin.backup.delete": {
+    "backupId": "01900000-0000-7000-8000-000000000001"
+  },
+  "admin.backup.list": {},
+  "admin.backup.restore": {
+    "backupId": "01900000-0000-7000-8000-000000000001",
+    "confirmedBackupId": "01900000-0000-7000-8000-000000000001"
+  },
+  "admin.backup.show": {
+    "backupId": "01900000-0000-7000-8000-000000000001"
+  },
+  "admin.config.get": {
+    "key": "schemaVersion"
+  },
+  "admin.config.init": {},
+  "admin.config.list": {},
+  "admin.config.reset": {},
+  "admin.data.export": {
+    "destination": "fixture",
+    "scopeId": "01900000-0000-4000-8000-000000000001"
+  },
+  "admin.data.import": {
+    "scopeMappings": {},
+    "source": "fixture"
+  },
+  "admin.data.purge": {
+    "confirmedScopeId": "01900000-0000-4000-8000-000000000001",
+    "scopeId": "01900000-0000-4000-8000-000000000001"
+  },
+  "admin.database.status": {},
+  "admin.history.import": {
+    "mappings": {},
+    "expectedConfigRevision": 0,
+    "version": 3
+  },
+  "admin.history.scan": {
+    "version": 3
+  },
+  "admin.integration.add": {
+    "adapterId": "claude-code",
+    "components": ["mcp", "permissions"]
+  },
+  "admin.integration.list": {},
+  "admin.integration.remove": {
+    "integrationId": "01900000-0000-7000-8000-000000000001"
+  },
+  "admin.integration.test": {
+    "integrationId": "01900000-0000-7000-8000-000000000001"
+  },
+  "admin.integration.update": {
+    "action": "add",
+    "component": "permissions",
+    "integrationId": "01900000-0000-7000-8000-000000000001"
+  },
+  "admin.knowledge.delete": {
+    "scopeId": "01900000-0000-4000-8000-000000000001"
+  },
+  "admin.knowledge.outdated": {},
+  "admin.knowledge.rebuild": {
+    "scopeId": "01900000-0000-4000-8000-000000000001",
+    "mode": "preview",
+    "sessions": { "all": true }
+  },
+  "admin.knowledge.rejudge": {
+    "scopeId": "01900000-0000-4000-8000-000000000001",
+    "mode": "preview"
+  },
+  "admin.knowledge.sessions": {
+    "scopeId": "01900000-0000-4000-8000-000000000001"
+  },
+  "admin.persona.conversations": { "personaId": "a" },
+  "admin.persona.evidence": { "personaId": "a", "beliefId": 1 },
+  "admin.persona.history": { "personaId": "a" },
+  "admin.persona.memories": { "personaId": "a", "kind": "notes" },
+  "admin.persona.memory": {
+    "personaId": "a",
+    "inputId": "01234567-89ab-4def-8abc-0123456789ab"
+  },
+  "admin.persona.seed": { "personaId": "a" },
+  "admin.persona.state": { "personaId": "a" },
+  "admin.persona.create": {
+    "personaId": "a",
+    "seedJson": "{\"name\":\"a\",\"profile\":\"\",\"beliefs\":[]}",
+    "dryRun": true
+  },
+  "admin.persona.discard": {
+    "backupId": "01900000-0000-7000-8000-000000000001",
+    "dryRun": true
+  },
+  "admin.persona.embedding": {
+    "personaId": "a",
+    "action": "status",
+    "dryRun": false
+  },
+  "admin.persona.export": { "personaId": "a" },
+  "admin.persona.inspect": { "personaId": "a" },
+  "admin.persona.inventory": {},
+  "admin.persona.usage.intervals": {
+    "bounds": ["1970-01-01T00:00:00Z", "1970-01-01T00:00:01Z"]
+  },
+  "admin.persona.usage.show": { "personaId": "a" },
+  "admin.persona.recover": { "dryRun": true },
+  "admin.persona.select": {
+    "personaId": "a",
+    "dryRun": false,
+    "expectedConfigRevision": 0
+  },
+  "admin.persona.learning": {
+    "personaId": "a",
+    "action": "status",
+    "dryRun": false
+  },
+  "admin.provider.add": {
+    "kind": "generation",
+    "model": "gpt-6-luna",
+    "providerId": "fixture"
+  },
+  "admin.provider.credential.check": {
+    "kind": "environment",
+    "variableName": "fixture"
+  },
+  "admin.provider.credentials": {},
+  "admin.provider.list": {},
+  "admin.provider.remove": {
+    "providerId": "fixture"
+  },
+  "admin.provider.select": {
+    "expectedConfigRevision": 0,
+    "generation": null,
+    "mode": "preview",
+    "vector": null
+  },
+  "admin.provider.test": {
+    "providerId": "fixture"
+  },
+  "admin.provider.update": {
+    "kind": "generation",
+    "model": "gpt-6-luna",
+    "providerId": "fixture"
+  },
+  "admin.remote.code": {},
+  "admin.remote.devices": {},
+  "admin.remote.revoke": {
+    "registrationId": "01900000-0000-7000-8000-000000000001"
+  },
+  "admin.scope.create": {
+    "name": "fixture"
+  },
+  "admin.scope.delete": {
+    "confirmedName": "fixture",
+    "scopeId": "01900000-0000-4000-8000-000000000001"
+  },
+  "admin.scope.delete.preview": {
+    "scopeId": "01900000-0000-4000-8000-000000000001"
+  },
+  "admin.scope.list": {},
+  "admin.scope.show": {
+    "scopeId": "01900000-0000-4000-8000-000000000001"
+  },
+  "admin.scope.update": {
+    "scopeId": "01900000-0000-4000-8000-000000000001"
+  },
+  "admin.search.cache.clear": {},
+  "admin.usage.intervals": {
+    "bounds": ["1970-01-01T00:00:00Z", "1970-01-01T00:00:01Z"]
+  },
+  "admin.usage.show": {
+    "scopeId": "01900000-0000-4000-8000-000000000001"
+  },
+  "admin.work.retry": {
+    "kind": "llm",
+    "scopeId": "01900000-0000-4000-8000-000000000001",
+    "stage": "plan"
+  },
+  "admin.worker.logs": {},
+  "admin.worker.start": {},
+  "admin.worker.status": {},
+  "admin.worker.stop": {},
+  "dashboard.admin.execute.v1": {
+    "input": {},
+    "operation": "admin.backup.list",
+    "schemaVersion": 1
+  },
+  "memory.export": {
+    "ids": ["01900000-0000-4000-8000-000000000001"]
+  },
+  "memory.find": {
+    "words": "fixture"
+  },
+  "memory.forget": {
+    "mode": "preview",
+    "targets": [
+      {
+        "id": "01900000-0000-4000-8000-000000000001",
+        "kind": "memory"
+      }
+    ]
+  },
+  "memory.get": {
+    "target": {
+      "id": "01900000-0000-4000-8000-000000000001",
+      "kind": "memory"
+    }
+  },
+  "profile.history": {},
+  "profile.list": {},
+  "memory.capture": {
+    "session": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "event": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "speaker": "user",
+    "body": "fixture"
+  },
+  "memory.context": {
+    "target": { "kind": "memory", "id": "01900000-0000-4000-8000-000000000001" }
+  },
+  "memory.conversations": {},
+  "memory.recent": {},
+  "memory.remembered": {},
+  "memory.related": {
+    "target": {
+      "id": "01900000-0000-4000-8000-000000000001",
+      "kind": "memory"
+    }
+  },
+  "memory.remember": {
+    "body": "fixture"
+  },
+  "memory.search": {
+    "query": "fixture"
+  },
+  "memory.sources": {
+    "target": {
+      "id": "01900000-0000-4000-8000-000000000001",
+      "kind": "claim"
+    }
+  },
+  "persona.context": {
+    "turnKey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "persona.http-context": {
+    "session": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "turn": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "query": "fixture"
+  },
+  "persona.http-turn": {
+    "session": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "turn": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "fingerprint": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "prompt": "fixture",
+    "reply": "reply"
+  },
+  "session.get": {},
+  "system.diagnose": {},
+  "system.hello": {
+    "client": {
+      "kind": "cli"
+    },
+    "connectionKind": "system-read",
+    "protocolVersion": 1
+  },
+  "system.status": {},
+  "system.work": {},
+  "topic.list": {},
+  "topic.rebuild": {
+    "id": "01900000-0000-4000-8000-000000000001"
+  }
+}

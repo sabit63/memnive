@@ -1,0 +1,19 @@
+{
+  "exposure": "mcp",
+  "recallSha256": "7ba12eaa46ddf0b6719729489409b853b045d5f13b720ec52df26d2d678816d7",
+  "model": "gpt-6-sol",
+  "effort": "low",
+  "codex": "codex-cli 0.177.3",
+  "binarySha256": "6524ee7ef2133fd30eeb0c6406515e2aa8829ac527384c115808ea8a9854b1b9",
+  "fixtureSha256": "eb4cf99223027b94b9c584019b2157a18f1b3fe517cb2a7cfe933cf24875a778",
+  "casesSha256": "94e7232e8e16f34b073e43d73446bcbc75d83040f30b745b337f0f40a09ee632",
+  "guidanceCasesSha256": "df0d1ad33611e7fd210a57928a3737fcdcffdf7c84dc5a7da75036d0409bd839",
+  "revision": "3ead4d4f98c6d4495d8dba9cb805211733d039b3",
+  "definitions": {
+    "projectBytes": 1076,
+    "readBytes": 15896,
+    "instructionsBytes": 1829
+  },
+  "started": "2026-12-14T08:35:37.943Z",
+  "pilot": false
+}

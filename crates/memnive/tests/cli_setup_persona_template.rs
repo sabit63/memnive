@@ -1,0 +1,297 @@
+use crate::cli_invoke::invoke;
+use memnive::platform::PlatformPaths;
+use memnive_core::{Cancel, Core};
+use psynive_core::{ContextDelivery, SharedPersona, TurnMessage};
+use serde_json::{Value, json};
+use std::{fs, path::Path, sync::Arc};
+
+async fn run(home: &Path, args: &[&str], ok: bool) -> Value {
+    let output = invoke(home, &[&["persona"], args, &["--json"]].concat(), None).await;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.success(), ok, "{args:?} {stdout} {stderr}");
+    for secret in ["private", "灯台", "templateJson"] {
+        assert!(
+            !stdout.contains(secret) && !stderr.contains(secret),
+            "{args:?}"
+        );
+    }
+    serde_json::from_str(&stdout).unwrap()
+}
+
+fn add_experience(home: &Path, id: &str) {
+    let paths = PlatformPaths::for_home(home).unwrap();
+    let dir = paths.root.join("personas").join(id);
+    let core = Arc::new(Core::open(&paths.database).unwrap());
+    let persona = SharedPersona::open(&dir, core).unwrap();
+    let cancel = Cancel::new();
+    let message = |key| TurnMessage {
+        text: "private conversation",
+        occurred_at: 123,
+        dedupe_key: Some(key),
+    };
+    persona
+        .commit_turn(
+            "memnive-user",
+            "session",
+            message("question"),
+            message("answer"),
+            ContextDelivery::Supplied,
+            &cancel,
+        )
+        .unwrap();
+    persona
+        .record_note("memnive-user", "private note", 123, &cancel)
+        .unwrap();
+    drop(persona);
+    // Model a learned belief supported by a real turn without a model call.
+    rusqlite::Connection::open(dir.join("persona.db"))
+        .unwrap()
+        .execute_batch(
+            "
+        INSERT INTO belief(statement,is_seed) VALUES ('private belief',0);
+        INSERT INTO belief_trace(belief_id,trace_id,origin,stance)
+        SELECT last_insert_rowid(),trace_id,1,'support' FROM experience_trace;
+    ",
+        )
+        .unwrap();
+}
+
+fn learned(home: &Path, id: &str) -> i64 {
+    rusqlite::Connection::open(home.join(".memnive/personas").join(id).join("persona.db"))
+        .unwrap()
+        .query_row(
+            "SELECT count(*) FROM belief WHERE is_seed=0 AND statement='private belief'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap()
+}
+
+#[tokio::test]
+async fn persona_export_round_trips_only_seed_and_shared_backgrounds() {
+    let source = tempfile::tempdir().unwrap();
+    let target = tempfile::tempdir().unwrap();
+    let (home, other) = (source.path(), target.path());
+    let seed = json!({"name":"Mira","profile":"灯台守","beliefs":["fixed"],"revisable_beliefs":["initial"],"voice":{"style":"quiet"}});
+    let docs = json!([
+        {"text":"灯台"},
+        {"text":"private background","partner_id":"memnive-user"},
+        {"text":"epoch","occurred_at":"1970-01-01T00:00:00Z"},
+        {"text":"later","occurred_at":"2025-01-01T09:00:00.123+09:00"}
+    ]);
+    fs::write(home.join("seed"), seed.to_string()).unwrap();
+    fs::write(home.join("docs"), docs.to_string()).unwrap();
+    run(
+        home,
+        &[
+            "create",
+            "original",
+            "--seed",
+            "seed",
+            "--backgrounds",
+            "docs",
+            "--yes",
+        ],
+        true,
+    )
+    .await;
+    add_experience(home, "original");
+    assert_eq!(learned(home, "original"), 1);
+
+    let file = home.join("backup.json");
+    let export = |flag| ["export", "original", "--output", "backup.json", flag];
+    let plan = run(home, &export("--dry-run"), true).await;
+    assert!(!file.exists());
+    let saved = run(home, &export("--yes"), true).await;
+    let bytes = fs::read(&file).unwrap();
+    assert_eq!(plan["data"], saved["data"]);
+    assert_eq!(
+        saved["data"],
+        json!({"output":"backup.json","backgroundCount":3,"totalBytes":bytes.len()})
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+    }
+    let seed: psynive_core::Seed = serde_json::from_value(seed).unwrap();
+    let template: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(
+        template,
+        json!({"formatVersion":1,"kind":"seed","seed":seed,"backgrounds":[
+            {"text":"epoch","occurred_at":"1970-01-01T00:00:00.000Z"},
+            {"text":"later","occurred_at":"2025-01-01T00:00:00.123Z"},
+            {"text":"灯台"}
+        ]})
+    );
+    run(home, &export("--yes"), false).await;
+    assert_eq!(fs::read(&file).unwrap(), bytes);
+    #[cfg(unix)]
+    {
+        fs::remove_file(&file).unwrap();
+        std::os::unix::fs::symlink("missing", &file).unwrap();
+        run(home, &export("--yes"), false).await;
+        assert!(file.is_symlink());
+        assert!(!home.join("missing").exists());
+    }
+
+    fs::write(other.join("copy.json"), bytes).unwrap();
+    let create = |flag| ["create", "copy", "--from-template", "copy.json", flag];
+    for flag in ["--dry-run", "--yes"] {
+        let result = run(other, &create(flag), true).await;
+        assert_eq!(result["data"]["creationState"], "new");
+        assert_eq!(result["data"]["backgroundCount"], 3);
+    }
+    assert_eq!(learned(other, "copy"), 0);
+    run(
+        other,
+        &["export", "copy", "--output", "again", "--yes"],
+        true,
+    )
+    .await;
+    assert_eq!(
+        serde_json::from_slice::<Value>(&fs::read(other.join("again")).unwrap()).unwrap(),
+        template
+    );
+    add_experience(other, "copy");
+    let preview = create("--dry-run");
+    for args in [&preview[..], &preview[..4], &create("--yes")[..]] {
+        let result = run(other, args, true).await;
+        assert_eq!(result["data"]["creationState"], "alreadyComplete");
+        assert_eq!(result["data"]["outcome"], "unchanged");
+    }
+    assert_eq!(learned(other, "copy"), 1);
+}
+
+#[tokio::test]
+async fn persona_export_round_trips_seed_without_voice() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let seed = json!({"name":"Mira","profile":"灯台守","beliefs":[]});
+    fs::write(home.join("seed"), seed.to_string()).unwrap();
+    run(
+        home,
+        &["create", "original", "--seed", "seed", "--yes"],
+        true,
+    )
+    .await;
+    run(
+        home,
+        &["export", "original", "--output", "template", "--yes"],
+        true,
+    )
+    .await;
+    let read =
+        |name: &str| serde_json::from_slice::<Value>(&fs::read(home.join(name)).unwrap()).unwrap();
+    let template = read("template");
+    assert_eq!(template["seed"].get("voice"), Some(&Value::Null));
+    run(
+        home,
+        &["create", "copy", "--from-template", "template", "--yes"],
+        true,
+    )
+    .await;
+    run(
+        home,
+        &["export", "copy", "--output", "again", "--yes"],
+        true,
+    )
+    .await;
+    assert_eq!(read("again"), template);
+}
+
+#[tokio::test]
+async fn persona_export_checks_output_directory_before_worker_start() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    for flag in ["--dry-run", "--yes"] {
+        let result = run(
+            home,
+            &["export", "original", "--output", "missing/file", flag],
+            false,
+        )
+        .await;
+        assert!(
+            result.to_string().contains("existing output directory"),
+            "{result}"
+        );
+    }
+    assert!(!home.join(".memnive").exists());
+}
+
+#[tokio::test]
+async fn persona_template_rejects_invalid_or_ambiguous_material_before_bootstrap() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let file = home.join("template");
+    let create = ["create", "copy", "--from-template", "template", "--yes"];
+    let valid = r#"{"formatVersion":1,"kind":"seed","seed":{"name":"Mira","profile":"private","beliefs":[]},"backgrounds":[]}"#;
+    for invalid in [
+        valid.replace("Version\":1", "Version\":2"),
+        valid.replace("\"kind\":\"seed\"", "\"kind\":\"other\""),
+        valid.replace("\"kind\":", "\"kind\":\"seed\",\"kind\":"),
+        valid.replace("\"name\":", "\"name\":\"other\",\"name\":"),
+        valid.replace("\"name\":", "\"voice\":{\"a\":1,\"a\":2},\"name\":"),
+        valid.replace("\"name\":", "\"extra\":1,\"name\":"),
+        valid.replace(",\"backgrounds\":[]", ""),
+        valid.replace("\"backgrounds\":[]", "\"extra\":1,\"backgrounds\":[]"),
+        valid.replace("\"backgrounds\":[]", "\"backgrounds\":null"),
+    ] {
+        fs::write(&file, invalid).unwrap();
+        run(home, &create, false).await;
+    }
+    for field in [
+        r#""partner_id":"memnive-user""#,
+        r#""partner_id":null"#,
+        r#""text":"second""#,
+        r#""occurred_at":null"#,
+        r#""extra":1"#,
+        r#""occurred_at":"2025-01-01T00:00:00.0001Z""#,
+        r#""occurred_at":"9999-12-31T23:59:59-01:00""#,
+        r#""occurred_at":"2016-12-31T23:59:60Z""#,
+    ] {
+        let invalid = valid.replace(
+            r#""backgrounds":[]"#,
+            &format!(r#""backgrounds":[{{"text":"private",{field}}}]"#),
+        );
+        fs::write(&file, invalid).unwrap();
+        run(home, &create, false).await;
+    }
+    // The source fits on disk, but its escaped create envelope exceeds 8 MiB.
+    let padding = memnive_protocol::frame::MAX_JSON_PAYLOAD_BYTES - valid.len();
+    fs::write(
+        &file,
+        valid.replace(r#""name""#, &format!(r#"{}"name""#, " ".repeat(padding))),
+    )
+    .unwrap();
+    let rejected = run(home, &create, false).await;
+    assert!(rejected.to_string().contains("8 MiB"));
+
+    fs::write(&file, valid).unwrap();
+    run(
+        home,
+        &["create", "copy", "--from-template", "template", "--dry-run"],
+        true,
+    )
+    .await;
+    for extra in ["--seed", "--backgrounds"] {
+        assert!(
+            !invoke(
+                home,
+                &[&["persona"], &create[..], &[extra, "template"]].concat(),
+                None
+            )
+            .await
+            .status
+            .success()
+        );
+    }
+    assert!(
+        !invoke(home, &["persona", "create", "copy", "--yes"], None)
+            .await
+            .status
+            .success()
+    );
+    assert!(!home.join(".memnive").exists());
+}

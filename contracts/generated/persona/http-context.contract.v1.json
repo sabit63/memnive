@@ -1,0 +1,57 @@
+{
+  "$id": "urn:memnive:contract:persona:http-context:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "query": {
+        "allOf": [
+          {
+            "pattern": "^[^\\uD800-\\uDFFF]*$"
+          },
+          {
+            "pattern": "^[^\\x00]+$"
+          }
+        ],
+        "maxLength": 1048576,
+        "type": "string"
+      },
+      "session": {
+        "pattern": "^[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "turn": {
+        "pattern": "^[0-9a-f]{64}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "session",
+      "turn",
+      "query"
+    ],
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "persona.http-context",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "context": {
+        "type": "string"
+      },
+      "contextTicket": {
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "context",
+      "contextTicket"
+    ],
+    "type": "object"
+  }
+}

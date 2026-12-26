@@ -1,0 +1,45 @@
+{
+  "$id": "urn:memnive:contract:admin-persona:export:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "personaId": {
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "personaId"
+    ],
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "admin.persona.export",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "backgroundCount": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "templateJson": {
+        "type": "string"
+      },
+      "totalBytes": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "templateJson",
+      "backgroundCount",
+      "totalBytes"
+    ],
+    "type": "object"
+  }
+}

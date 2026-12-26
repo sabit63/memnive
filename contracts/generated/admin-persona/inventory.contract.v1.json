@@ -1,0 +1,75 @@
+{
+  "$id": "urn:memnive:contract:admin-persona:inventory:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "admin.persona.inventory",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "configRevision": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "personaId": {
+        "anyOf": [
+          {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "personas": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "embeddingEnabled": {
+              "type": "boolean"
+            },
+            "learningEnabled": {
+              "type": "boolean"
+            },
+            "personaId": {
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+              "type": "string"
+            },
+            "seedName": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "personaId",
+            "seedName",
+            "learningEnabled",
+            "embeddingEnabled",
+            "available"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "personaId",
+      "configRevision",
+      "personas"
+    ],
+    "type": "object"
+  }
+}

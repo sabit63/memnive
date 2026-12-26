@@ -1,0 +1,172 @@
+{
+  "$id": "urn:memnive:contract:admin-scope:create:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "additionalProperties": false,
+        "properties": {
+          "aliases": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "gitRemote",
+                    "displayName",
+                    "importLabel"
+                  ],
+                  "type": "string"
+                },
+                "value": {
+                  "allOf": [
+                    {
+                      "pattern": "^[^\\uD800-\\uDFFF]*$"
+                    },
+                    {
+                      "pattern": "^[^\\x00]+$"
+                    }
+                  ],
+                  "maxLength": 4096,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "allowEmbedding": {
+            "type": "boolean"
+          },
+          "allowGeneration": {
+            "type": "boolean"
+          },
+          "name": {
+            "allOf": [
+              {
+                "pattern": "^[^\\uD800-\\uDFFF]*$"
+              },
+              {
+                "pattern": "^[^\\x00]+$"
+              },
+              {
+                "pattern": "^[\\s\\S]{1,64}$"
+              }
+            ],
+            "type": "string"
+          },
+          "paths": {
+            "items": {
+              "allOf": [
+                {
+                  "pattern": "^[^\\uD800-\\uDFFF]*$"
+                },
+                {
+                  "pattern": "^[^\\x00]+$"
+                }
+              ],
+              "maxLength": 4096,
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "aliases": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "gitRemote",
+                    "displayName",
+                    "importLabel"
+                  ],
+                  "type": "string"
+                },
+                "value": {
+                  "allOf": [
+                    {
+                      "pattern": "^[^\\uD800-\\uDFFF]*$"
+                    },
+                    {
+                      "pattern": "^[^\\x00]+$"
+                    }
+                  ],
+                  "maxLength": 4096,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "allowCapture": {
+            "type": "boolean"
+          },
+          "allowEmbedding": {
+            "type": "boolean"
+          },
+          "allowGeneration": {
+            "type": "boolean"
+          },
+          "logOf": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "paths": {
+            "items": {
+              "allOf": [
+                {
+                  "pattern": "^[^\\uD800-\\uDFFF]*$"
+                },
+                {
+                  "pattern": "^[^\\x00]+$"
+                }
+              ],
+              "maxLength": 4096,
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "logOf"
+        ],
+        "type": "object"
+      }
+    ]
+  },
+  "kind": "operation",
+  "operationId": "admin.scope.create",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "scopeId": {
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "scopeId"
+    ],
+    "type": "object"
+  }
+}

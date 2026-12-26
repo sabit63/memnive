@@ -1,0 +1,395 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "args": ["admin", "backup", "create", "--yes"],
+      "operation": "admin.backup.create",
+      "input": {
+        "kind": "manual"
+      },
+      "confirmed": true
+    },
+    {
+      "args": [
+        "admin",
+        "backup",
+        "restore",
+        "01900000-0000-7000-8000-000000000001",
+        "--dry-run"
+      ],
+      "operation": "admin.backup.restore",
+      "input": {
+        "backupId": "01900000-0000-7000-8000-000000000001",
+        "dryRun": true
+      },
+      "confirmed": false
+    },
+    {
+      "args": [
+        "admin",
+        "backup",
+        "restore",
+        "01900000-0000-7000-8000-000000000001",
+        "--confirm",
+        "01900000-0000-7000-8000-000000000001"
+      ],
+      "operation": "admin.backup.restore",
+      "input": {
+        "backupId": "01900000-0000-7000-8000-000000000001",
+        "confirmedBackupId": "01900000-0000-7000-8000-000000000001"
+      },
+      "confirmed": true
+    },
+    {
+      "args": ["admin", "backup", "restore", "--abandon", "--yes"],
+      "operation": "admin.backup.restore",
+      "input": {
+        "abandon": true
+      },
+      "confirmed": true
+    },
+    {
+      "args": ["status", "--diagnose"],
+      "operation": "system.diagnose",
+      "input": {},
+      "confirmed": false
+    },
+    {
+      "args": ["config", "ls"],
+      "operation": "admin.config.list",
+      "input": {},
+      "confirmed": false
+    },
+    {
+      "args": ["config", "get", "waitHours"],
+      "operation": "admin.config.get",
+      "input": {
+        "key": "waitHours"
+      },
+      "confirmed": false
+    },
+    {
+      "args": ["connect", "test", "codex"],
+      "operation": "admin.integration.test",
+      "input": { "integrationId": "01900000-0000-7000-8000-000000000001" },
+      "confirmed": false
+    },
+    {
+      "args": [
+        "connect",
+        "update",
+        "codex",
+        "--add-component",
+        "instructions",
+        "--yes"
+      ],
+      "operation": "admin.integration.update",
+      "input": {
+        "integrationId": "01900000-0000-7000-8000-000000000001",
+        "component": "instructions",
+        "action": "add"
+      },
+      "confirmed": true
+    },
+    {
+      "args": [
+        "connect",
+        "update",
+        "codex",
+        "--remove-component",
+        "skills",
+        "--yes"
+      ],
+      "operation": "admin.integration.update",
+      "input": {
+        "integrationId": "01900000-0000-7000-8000-000000000001",
+        "component": "skills",
+        "action": "remove"
+      },
+      "confirmed": true
+    },
+    {
+      "args": [
+        "provider",
+        "add",
+        "--generation",
+        "--provider-id",
+        "luna",
+        "--model",
+        "gpt-6-luna",
+        "--yes"
+      ],
+      "operation": "admin.provider.add",
+      "input": {
+        "providerId": "luna",
+        "kind": "generation",
+        "model": "gpt-6-luna"
+      },
+      "confirmed": true
+    },
+    {
+      "args": [
+        "provider",
+        "add",
+        "--vector",
+        "--provider-id",
+        "embed",
+        "--endpoint",
+        "https://embedding.example/v1",
+        "--model-id",
+        "vector",
+        "--dimensions",
+        "32",
+        "--max-chars",
+        "1000",
+        "--timeout-seconds",
+        "5",
+        "--texts-per-call",
+        "2",
+        "--entity-min-similarity",
+        "0.85",
+        "--min-similarity",
+        "0.7",
+        "--credential-env",
+        "EMBEDDING_KEY",
+        "--yes"
+      ],
+      "operation": "admin.provider.add",
+      "input": {
+        "providerId": "embed",
+        "kind": "http_embedding",
+        "endpoint": "https://embedding.example/v1",
+        "modelId": "vector",
+        "dimensions": 32,
+        "maxChars": 1000,
+        "timeoutSeconds": 5,
+        "textsPerCall": 2,
+        "minSimilarity": 0.7,
+        "entityMinSimilarity": 0.85,
+        "credential": {
+          "kind": "environment",
+          "variableName": "EMBEDDING_KEY"
+        }
+      },
+      "confirmed": true
+    },
+    {
+      "args": [
+        "admin",
+        "scope",
+        "create",
+        "--name",
+        "repo",
+        "--paths",
+        "[\"/project\"]",
+        "--aliases",
+        "[{\"kind\":\"importLabel\",\"value\":\"legacy\"}]",
+        "--yes"
+      ],
+      "operation": "admin.scope.create",
+      "input": {
+        "name": "repo",
+        "paths": ["/project"],
+        "aliases": [
+          {
+            "kind": "importLabel",
+            "value": "legacy"
+          }
+        ]
+      },
+      "confirmed": true
+    },
+    {
+      "args": [
+        "admin",
+        "scope",
+        "update",
+        "01900000-0000-4000-8000-000000000001",
+        "--name",
+        "renamed",
+        "--paths",
+        "[]",
+        "--allow-generation",
+        "true",
+        "--allow-embedding",
+        "false",
+        "--yes"
+      ],
+      "operation": "admin.scope.update",
+      "input": {
+        "scopeId": "01900000-0000-4000-8000-000000000001",
+        "name": "renamed",
+        "paths": [],
+        "allowGeneration": true,
+        "allowEmbedding": false
+      },
+      "confirmed": true
+    },
+    {
+      "args": ["admin", "scope", "ls", "--limit", "7", "--cursor", "cursor_1"],
+      "operation": "admin.scope.list",
+      "input": {
+        "limit": 7,
+        "cursor": "cursor_1"
+      },
+      "confirmed": false
+    },
+    {
+      "args": [
+        "admin",
+        "scope",
+        "delete",
+        "01900000-0000-4000-8000-000000000001",
+        "--dry-run"
+      ],
+      "operation": "admin.scope.delete.preview",
+      "input": {
+        "scopeId": "01900000-0000-4000-8000-000000000001"
+      },
+      "confirmed": false
+    },
+    {
+      "args": [
+        "admin",
+        "usage",
+        "--scope",
+        "01900000-0000-4000-8000-000000000001",
+        "--from",
+        "2026-11-01T00:00:00Z"
+      ],
+      "operation": "admin.usage.show",
+      "input": {
+        "scopeId": "01900000-0000-4000-8000-000000000001",
+        "period": {
+          "from": "2026-11-01T00:00:00Z"
+        }
+      },
+      "confirmed": false
+    },
+    {
+      "args": [
+        "admin",
+        "work",
+        "status",
+        "--scope",
+        "01900000-0000-4000-8000-000000000001"
+      ],
+      "operation": "system.work",
+      "input": {
+        "scopeId": "01900000-0000-4000-8000-000000000001"
+      },
+      "confirmed": false
+    },
+    {
+      "args": [
+        "admin",
+        "work",
+        "retry",
+        "--kind",
+        "vector",
+        "--target-id",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "--yes"
+      ],
+      "operation": "admin.work.retry",
+      "input": {
+        "kind": "vector",
+        "targetId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "confirmAllScopes": true
+      },
+      "confirmed": true
+    },
+    {
+      "args": [
+        "admin",
+        "work",
+        "retry",
+        "--kind",
+        "llm",
+        "--scope",
+        "01900000-0000-4000-8000-000000000001",
+        "--stage",
+        "plan",
+        "--yes"
+      ],
+      "operation": "admin.work.retry",
+      "input": {
+        "kind": "llm",
+        "scopeId": "01900000-0000-4000-8000-000000000001",
+        "stage": "plan"
+      },
+      "confirmed": true
+    },
+    {
+      "args": [
+        "history",
+        "import",
+        "--input",
+        "{\"version\":3,\"expectedConfigRevision\":7,\"mappings\":{\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\":\"01900000-0000-4000-8000-000000000001\"}}",
+        "--yes"
+      ],
+      "operation": "admin.history.import",
+      "input": {
+        "expectedConfigRevision": 7,
+        "version": 3,
+        "mappings": {
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "01900000-0000-4000-8000-000000000001"
+        }
+      },
+      "confirmed": true
+    },
+    {
+      "args": ["config", "set", "waitHours", "6", "--dry-run", "--json"],
+      "operation": "admin.config.init",
+      "input": {
+        "configPatch": {
+          "waitHours": 6
+        },
+        "dryRun": true
+      },
+      "confirmed": false
+    },
+    {
+      "args": [
+        "config",
+        "set",
+        "queryVectorCache",
+        "false",
+        "--dry-run",
+        "--json"
+      ],
+      "operation": "admin.config.init",
+      "input": { "configPatch": { "queryVectorCache": false }, "dryRun": true },
+      "confirmed": false
+    },
+    {
+      "args": ["config", "set", "queryVectorCache", "true", "--yes"],
+      "operation": "admin.config.init",
+      "input": { "configPatch": { "queryVectorCache": true } },
+      "confirmed": true
+    },
+    {
+      "args": ["worker", "clear-cache", "--json"],
+      "operation": "admin.search.cache.clear",
+      "input": {},
+      "confirmed": false
+    },
+    {
+      "args": ["config", "reset", "--yes"],
+      "operation": "admin.config.reset",
+      "input": {
+        "dryRun": false
+      },
+      "confirmed": true
+    },
+    {
+      "args": ["connect", "remove", "codex", "--dry-run"],
+      "operation": "admin.integration.remove",
+      "input": {
+        "integrationId": "01900000-0000-7000-8000-000000000001",
+        "dryRun": true
+      },
+      "confirmed": false
+    }
+  ]
+}

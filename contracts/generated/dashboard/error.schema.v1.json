@@ -1,0 +1,104 @@
+{
+  "$id": "urn:memnive:contract:dashboard:error:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "error": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "maximum": 599,
+          "minimum": 100,
+          "type": "integer"
+        },
+        "message": {
+          "type": "string"
+        },
+        "workerCode": {
+          "pattern": "^[A-Z0-9_]+$(?![\\s\\S])",
+          "type": "string"
+        },
+        "workerReason": {
+          "enum": [
+            "INVALID_CURSOR",
+            "CURSOR_EXPIRED",
+            "KNOWN_AT_MISMATCH",
+            "AGENT_HOST_VERSION_UNSUPPORTED",
+            "CAPABILITY_UNAVAILABLE",
+            "CAPTURE_DELIVERY_FAILED",
+            "CAPTURE_UNAVAILABLE",
+            "CONFIRMATION_REQUIRED",
+            "CREDENTIAL_MISSING",
+            "DATABASE_NOT_INITIALIZED",
+            "DATABASE_USAGE_UNAVAILABLE",
+            "GENERATION_NOT_SELECTED",
+            "SCOPE_ROLE_MISMATCH",
+            "FORGET_MULTIPLE_SCOPES",
+            "JSONL_HEADER_INVALID",
+            "JSONL_FOOTER_MISMATCH",
+            "JSONL_MEMORY_ROW_INVALID",
+            "JSONL_SCOPE_MAPPING_MISSING",
+            "JSONL_LINE_INVALID",
+            "JSONL_MALFORMED",
+            "JSONL_FILE_UNREADABLE",
+            "MANAGED_CONTENT_MODIFIED",
+            "PROCESS_ENVIRONMENT_INVALID",
+            "PROJECT_AMBIGUOUS",
+            "PROVIDER_CHECK_FAILED",
+            "PROVIDER_EXISTS",
+            "PROVIDER_IN_USE",
+            "PROVIDER_REMOVED",
+            "PROVIDER_UNAVAILABLE",
+            "REDACTION_KEY_UNAVAILABLE",
+            "RESTORE_NOT_PENDING",
+            "RESTORE_PENDING",
+            "SCOPE_PERMISSION_REQUIRED",
+            "SYSTEM_READ_ONLY",
+            "WORKING_DIRECTORY_UNVERIFIED",
+            "WORKER_STOPPED",
+            "WORKER_STOPPING",
+            "WORKER_TRANSITION_IN_PROGRESS"
+          ],
+          "type": "string"
+        },
+        "workerValues": {
+          "additionalProperties": false,
+          "properties": {
+            "failureCode": {
+              "enum": [
+                "CREDENTIAL_MISSING",
+                "AUTHENTICATION_FAILED",
+                "CONNECTION_FAILED",
+                "TIMEOUT",
+                "MODEL_UNAVAILABLE",
+                "INVALID_RESPONSE",
+                "DIMENSION_MISMATCH",
+                "HTTP_ERROR",
+                "UNKNOWN"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "failureCode"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "type": "object"
+    },
+    "schemaVersion": {
+      "const": 1,
+      "type": "number"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "error"
+  ],
+  "type": "object"
+}

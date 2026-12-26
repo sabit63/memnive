@@ -1,0 +1,136 @@
+{
+  "schema": "morphous.theme.v1",
+  "source": "Memnive console: neutral graphite ground and one quiet indigo accent, with the density of Linear. CSS variables are shadcn/tweakcn-compatible.",
+  "identity": {
+    "slug": "memnive-console",
+    "name": "Memnive Console"
+  },
+  "palette": [
+    {
+      "role": "Background",
+      "name": "Graphite",
+      "hex": "#0E0E10",
+      "oklch": "oklch(0.165 0.004 270)"
+    },
+    {
+      "role": "Ink",
+      "name": "Soft White",
+      "hex": "#EDEEF1",
+      "oklch": "oklch(0.95 0.004 270)"
+    },
+    {
+      "role": "Primary",
+      "name": "Quiet Indigo",
+      "hex": "#5763C4",
+      "oklch": "oklch(0.54 0.15 275)"
+    },
+    {
+      "role": "Secondary",
+      "name": "Indigo Light",
+      "hex": "#96A5F0",
+      "oklch": "oklch(0.74 0.11 275)"
+    },
+    {
+      "role": "Accent",
+      "name": "Caution Amber",
+      "hex": "#EBB25F",
+      "oklch": "oklch(0.8 0.12 75)"
+    },
+    {
+      "role": "Signal",
+      "name": "Signal Green",
+      "hex": "#65C98C",
+      "oklch": "oklch(0.76 0.13 155)"
+    },
+    {
+      "role": "Surface",
+      "name": "Panel",
+      "hex": "#141517",
+      "oklch": "oklch(0.195 0.005 270)"
+    },
+    {
+      "role": "Muted",
+      "name": "Slate",
+      "hex": "#9B9EA6",
+      "oklch": "oklch(0.7 0.012 270)"
+    },
+    {
+      "role": "Depth",
+      "name": "Depth Black",
+      "hex": "#090A0C",
+      "oklch": "oklch(0.145 0.004 270)"
+    }
+  ],
+  "light": {
+    "background": "oklch(0.985 0.002 270)",
+    "foreground": "oklch(0.24 0.008 270)",
+    "card": "oklch(1 0 0)",
+    "card-foreground": "oklch(0.24 0.008 270)",
+    "popover": "oklch(1 0 0)",
+    "popover-foreground": "oklch(0.24 0.008 270)",
+    "primary": "oklch(0.5 0.17 275)",
+    "primary-foreground": "oklch(1 0 0)",
+    "secondary": "oklch(0.955 0.003 270)",
+    "secondary-foreground": "oklch(0.26 0.008 270)",
+    "muted": "oklch(0.965 0.003 270)",
+    "muted-foreground": "oklch(0.46 0.012 270)",
+    "accent": "oklch(0.5 0.11 70)",
+    "accent-foreground": "oklch(1 0 0)",
+    "signal": "oklch(0.47 0.12 155)",
+    "destructive": "oklch(0.53 0.19 25)",
+    "border": "oklch(0.905 0.004 270)",
+    "input": "oklch(0.86 0.005 270)",
+    "ring": "oklch(0.5 0.17 275)",
+    "chart-1": "oklch(0.55 0.15 265)",
+    "chart-2": "oklch(0.55 0.12 165)",
+    "chart-3": "oklch(0.6 0.13 65)",
+    "chart-4": "oklch(0.57 0.15 320)",
+    "chart-5": "oklch(0.58 0.1 210)",
+    "sidebar": "oklch(0.97 0.003 270)",
+    "sidebar-foreground": "oklch(0.24 0.008 270)",
+    "sidebar-primary": "oklch(0.5 0.17 275)",
+    "sidebar-primary-foreground": "oklch(1 0 0)",
+    "sidebar-accent": "oklch(0.925 0.005 270)",
+    "sidebar-accent-foreground": "oklch(0.24 0.008 270)",
+    "sidebar-border": "oklch(0.905 0.004 270)",
+    "sidebar-ring": "oklch(0.5 0.17 275)",
+    "radius": "0.5rem"
+  },
+  "dark": {
+    "background": "oklch(0.165 0.004 270)",
+    "foreground": "oklch(0.95 0.004 270)",
+    "card": "oklch(0.195 0.005 270)",
+    "card-foreground": "oklch(0.95 0.004 270)",
+    "popover": "oklch(0.215 0.006 270)",
+    "popover-foreground": "oklch(0.95 0.004 270)",
+    "primary": "oklch(0.54 0.15 275)",
+    "primary-foreground": "oklch(1 0 0)",
+    "secondary": "oklch(0.235 0.006 270)",
+    "secondary-foreground": "oklch(0.95 0.004 270)",
+    "muted": "oklch(0.235 0.006 270)",
+    "muted-foreground": "oklch(0.7 0.012 270)",
+    "accent": "oklch(0.8 0.12 75)",
+    "accent-foreground": "oklch(0.165 0.004 270)",
+    "signal": "oklch(0.76 0.13 155)",
+    "destructive": "oklch(0.72 0.15 22)",
+    "border": "oklch(0.265 0.006 270)",
+    "input": "oklch(0.31 0.008 270)",
+    "ring": "oklch(0.74 0.11 275)",
+    "chart-1": "oklch(0.74 0.11 265)",
+    "chart-2": "oklch(0.77 0.11 165)",
+    "chart-3": "oklch(0.8 0.12 75)",
+    "chart-4": "oklch(0.74 0.13 320)",
+    "chart-5": "oklch(0.78 0.09 210)",
+    "sidebar": "oklch(0.145 0.004 270)",
+    "sidebar-foreground": "oklch(0.95 0.004 270)",
+    "sidebar-primary": "oklch(0.54 0.15 275)",
+    "sidebar-primary-foreground": "oklch(1 0 0)",
+    "sidebar-accent": "oklch(0.235 0.006 270)",
+    "sidebar-accent-foreground": "oklch(0.95 0.004 270)",
+    "sidebar-border": "oklch(0.265 0.006 270)",
+    "sidebar-ring": "oklch(0.74 0.11 275)",
+    "radius": "0.5rem"
+  },
+  "typography": "Geist for dashboard UI with Noto Sans JP fallback for multilingual labels.",
+  "layout": "8px grid, left sidebar with seven screens and a shared Scope selector (bottom tabs on narrow windows), compact controls, hairline borders, and a single indigo accent."
+}

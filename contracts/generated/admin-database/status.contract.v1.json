@@ -1,0 +1,82 @@
+{
+  "$id": "urn:memnive:contract:admin-database:status:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "admin.database.status",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "pathDisplay": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "pendingScopeDeletions": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "sizeBytes": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "storage": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "state": {
+                "const": "available",
+                "type": "string"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "reason": {
+                "enum": [
+                  "IN_USE",
+                  "SCHEMA_MISMATCH",
+                  "NEWER_DATABASE",
+                  "NOT_CORE_DATABASE",
+                  "STALE_WAL",
+                  "CORRUPT",
+                  "RESTORE_PENDING",
+                  "CAPABILITY_UNAVAILABLE",
+                  "INTERNAL"
+                ],
+                "type": "string"
+              },
+              "state": {
+                "const": "unavailable",
+                "type": "string"
+              }
+            },
+            "required": [
+              "state",
+              "reason"
+            ],
+            "type": "object"
+          }
+        ]
+      }
+    },
+    "required": [
+      "storage",
+      "pathDisplay"
+    ],
+    "type": "object"
+  }
+}

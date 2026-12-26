@@ -1,0 +1,552 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "name": "multiple groups and destinations",
+      "answers": ["", "2,1,2", "2", "1", "y"],
+      "calls": ["scan", "scopes"],
+      "result": {
+        "2222222222222222222222222222222222222222222222222222222222222222": "01900000-0000-4000-8000-000000000002",
+        "1111111111111111111111111111111111111111111111111111111111111111": "01900000-0000-4000-8000-000000000001"
+      },
+      "scan": {
+        "version": 3,
+        "configRevision": 7,
+        "scopes": [
+          {
+            "scopeId": "01900000-0000-4000-8000-000000000001",
+            "generation": false,
+            "embedding": false
+          },
+          {
+            "scopeId": "01900000-0000-4000-8000-000000000002",
+            "generation": false,
+            "embedding": false
+          }
+        ],
+        "sources": [
+          {
+            "source": "codex",
+            "found": true,
+            "issues": {
+              "RECORD_INVALID": 1
+            }
+          }
+        ],
+        "rows": [
+          {
+            "directory": "/synthetic/project-1",
+            "suggestion": {
+              "scopeId": "01900000-0000-4000-8000-000000000001",
+              "reason": "init"
+            },
+            "groups": [
+              {
+                "key": "1111111111111111111111111111111111111111111111111111111111111111",
+                "source": "codex",
+                "firstAt": "2000-01-01T00:00:00Z",
+                "lastAt": "2000-01-01T00:00:00Z",
+                "sessions": 1
+              }
+            ]
+          },
+          {
+            "directory": "/synthetic/project-2",
+            "suggestion": {
+              "scopeId": "01900000-0000-4000-8000-000000000001",
+              "reason": "init"
+            },
+            "groups": [
+              {
+                "key": "2222222222222222222222222222222222222222222222222222222222222222",
+                "source": "codex",
+                "firstAt": "2000-01-01T00:00:00Z",
+                "lastAt": "2000-01-01T00:00:00Z",
+                "sessions": 1
+              }
+            ]
+          }
+        ]
+      },
+      "scopes": [
+        {
+          "scopeId": "01900000-0000-4000-8000-000000000001",
+          "name": "common"
+        },
+        {
+          "scopeId": "01900000-0000-4000-8000-000000000002",
+          "name": "private"
+        }
+      ]
+    },
+    {
+      "name": "invalid selection retries",
+      "answers": ["2", "0", "-1", "3", ",1", "1,", "1,2", "1,2", "2", "1", "y"],
+      "calls": ["scan", "scopes"],
+      "result": {
+        "1111111111111111111111111111111111111111111111111111111111111111": "01900000-0000-4000-8000-000000000002",
+        "2222222222222222222222222222222222222222222222222222222222222222": "01900000-0000-4000-8000-000000000001"
+      },
+      "scan": {
+        "version": 3,
+        "configRevision": 7,
+        "scopes": [
+          {
+            "scopeId": "01900000-0000-4000-8000-000000000001",
+            "generation": false,
+            "embedding": false
+          },
+          {
+            "scopeId": "01900000-0000-4000-8000-000000000002",
+            "generation": false,
+            "embedding": false
+          }
+        ],
+        "sources": [
+          {
+            "source": "codex",
+            "found": true,
+            "issues": {
+              "RECORD_INVALID": 1
+            }
+          }
+        ],
+        "rows": [
+          {
+            "directory": "/synthetic/project-1",
+            "suggestion": {
+              "scopeId": "01900000-0000-4000-8000-000000000001",
+              "reason": "init"
+            },
+            "groups": [
+              {
+                "key": "1111111111111111111111111111111111111111111111111111111111111111",
+                "source": "codex",
+                "firstAt": "2000-01-01T00:00:00Z",
+                "lastAt": "2000-01-01T00:00:00Z",
+                "sessions": 1
+              }
+            ]
+          },
+          {
+            "directory": "/synthetic/project-2",
+            "suggestion": {
+              "scopeId": "01900000-0000-4000-8000-000000000001",
+              "reason": "init"
+            },
+            "groups": [
+              {
+                "key": "2222222222222222222222222222222222222222222222222222222222222222",
+                "source": "codex",
+                "firstAt": "2000-01-01T00:00:00Z",
+                "lastAt": "2000-01-01T00:00:00Z",
+                "sessions": 1
+              }
+            ]
+          }
+        ]
+      },
+      "scopes": [
+        {
+          "scopeId": "01900000-0000-4000-8000-000000000001",
+          "name": "common"
+        },
+        {
+          "scopeId": "01900000-0000-4000-8000-000000000002",
+          "name": "private"
+        }
+      ]
+    },
+    {
+      "name": "all with one scope",
+      "answers": ["1", "y"],
+      "calls": ["scan", "scopes"],
+      "result": {
+        "1111111111111111111111111111111111111111111111111111111111111111": "01900000-0000-4000-8000-000000000001",
+        "2222222222222222222222222222222222222222222222222222222222222222": "01900000-0000-4000-8000-000000000001"
+      },
+      "scan": {
+        "version": 3,
+        "configRevision": 7,
+        "scopes": [
+          {
+            "scopeId": "01900000-0000-4000-8000-000000000001",
+            "generation": false,
+            "embedding": false
+          }
+        ],
+        "sources": [
+          {
+            "source": "codex",
+            "found": true,
+            "issues": {
+              "RECORD_INVALID": 1
+            }
+          }
+        ],
+        "rows": [
+          {
+            "directory": "/synthetic/project-1",
+            "suggestion": {
+              "scopeId": "01900000-0000-4000-8000-000000000001",
+              "reason": "init"
+            },
+            "groups": [
+              {
+                "key": "1111111111111111111111111111111111111111111111111111111111111111",
+                "source": "codex",
+                "firstAt": "2000-01-01T00:00:00Z",
+                "lastAt": "2000-01-01T00:00:00Z",
+                "sessions": 1
+              }
+            ]
+          },
+          {
+            "directory": "/synthetic/project-2",
+            "suggestion": {
+              "scopeId": "01900000-0000-4000-8000-000000000001",
+              "reason": "init"
+            },
+            "groups": [
+              {
+                "key": "2222222222222222222222222222222222222222222222222222222222222222",
+                "source": "codex",
+                "firstAt": "2000-01-01T00:00:00Z",
+                "lastAt": "2000-01-01T00:00:00Z",
+                "sessions": 1
+              }
+            ]
+          }
+        ]
+      },
+      "scopes": [
+        {
+          "scopeId": "01900000-0000-4000-8000-000000000001",
+          "name": "common"
+        }
+      ]
+    },
+    {
+      "name": "cancel group selection",
+      "answers": ["q"],
+      "calls": ["scan", "scopes"],
+      "result": null,
+      "scan": {
+        "version": 3,
+        "configRevision": 7,
+        "scopes": [
+          {
+            "scopeId": "01900000-0000-4000-8000-000000000001",
+            "generation": false,
+            "embedding": false
+          },
+          {
+            "scopeId": "01900000-0000-4000-8000-000000000002",
+            "generation": false,
+            "embedding": false
+          }
+        ],
+        "sources": [
+          {
+            "source": "codex",
+            "found": true,
+            "issues": {
+              "RECORD_INVALID": 1
+            }
+          }
+        ],
+        "rows": [
+          {
+            "directory": "/synthetic/project-1",
+            "suggestion": {
+              "scopeId": "01900000-0000-4000-8000-000000000001",
+              "reason": "init"
+            },
+            "groups": [
+              {
+                "key": "1111111111111111111111111111111111111111111111111111111111111111",
+                "source": "codex",
+                "firstAt": "2000-01-01T00:00:00Z",
+                "lastAt": "2000-01-01T00:00:00Z",
+                "sessions": 1
+              }
+            ]
+          },
+          {
+            "directory": "/synthetic/project-2",
+            "suggestion": {
+              "scopeId": "01900000-0000-4000-8000-000000000001",
+              "reason": "init"
+            },
+            "groups": [
+              {
+                "key": "2222222222222222222222222222222222222222222222222222222222222222",
+                "source": "codex",
+                "firstAt": "2000-01-01T00:00:00Z",
+                "lastAt": "2000-01-01T00:00:00Z",
+                "sessions": 1
+              }
+            ]
+          }
+        ]
+      },
+      "scopes": [
+        {
+          "scopeId": "01900000-0000-4000-8000-000000000001",
+          "name": "common"
+        },
+        {
+          "scopeId": "01900000-0000-4000-8000-000000000002",
+          "name": "private"
+        }
+      ]
+    },
+    {
+      "name": "empty selection cancels",
+      "answers": ["", "none"],
+      "calls": ["scan", "scopes"],
+      "result": null,
+      "scan": {
+        "version": 3,
+        "configRevision": 7,
+        "scopes": [
+          {
+            "scopeId": "01900000-0000-4000-8000-000000000001",
+            "generation": false,
+            "embedding": false
+          },
+          {
+            "scopeId": "01900000-0000-4000-8000-000000000002",
+            "generation": false,
+            "embedding": false
+          }
+        ],
+        "sources": [
+          {
+            "source": "codex",
+            "found": true,
+            "issues": {
+              "RECORD_INVALID": 1
+            }
+          }
+        ],
+        "rows": [
+          {
+            "directory": "/synthetic/project-1",
+            "suggestion": {
+              "scopeId": "01900000-0000-4000-8000-000000000001",
+              "reason": "init"
+            },
+            "groups": [
+              {
+                "key": "1111111111111111111111111111111111111111111111111111111111111111",
+                "source": "codex",
+                "firstAt": "2000-01-01T00:00:00Z",
+                "lastAt": "2000-01-01T00:00:00Z",
+                "sessions": 1
+              }
+            ]
+          },
+          {
+            "directory": "/synthetic/project-2",
+            "suggestion": {
+              "scopeId": "01900000-0000-4000-8000-000000000001",
+              "reason": "init"
+            },
+            "groups": [
+              {
+                "key": "2222222222222222222222222222222222222222222222222222222222222222",
+                "source": "codex",
+                "firstAt": "2000-01-01T00:00:00Z",
+                "lastAt": "2000-01-01T00:00:00Z",
+                "sessions": 1
+              }
+            ]
+          }
+        ]
+      },
+      "scopes": [
+        {
+          "scopeId": "01900000-0000-4000-8000-000000000001",
+          "name": "common"
+        },
+        {
+          "scopeId": "01900000-0000-4000-8000-000000000002",
+          "name": "private"
+        }
+      ]
+    },
+    {
+      "name": "cancel destination",
+      "answers": ["2", "1", "q"],
+      "calls": ["scan", "scopes"],
+      "result": null,
+      "scan": {
+        "version": 3,
+        "configRevision": 7,
+        "scopes": [
+          {
+            "scopeId": "01900000-0000-4000-8000-000000000001",
+            "generation": false,
+            "embedding": false
+          },
+          {
+            "scopeId": "01900000-0000-4000-8000-000000000002",
+            "generation": false,
+            "embedding": false
+          }
+        ],
+        "sources": [
+          {
+            "source": "codex",
+            "found": true,
+            "issues": {
+              "RECORD_INVALID": 1
+            }
+          }
+        ],
+        "rows": [
+          {
+            "directory": "/synthetic/project-1",
+            "suggestion": {
+              "scopeId": "01900000-0000-4000-8000-000000000001",
+              "reason": "init"
+            },
+            "groups": [
+              {
+                "key": "1111111111111111111111111111111111111111111111111111111111111111",
+                "source": "codex",
+                "firstAt": "2000-01-01T00:00:00Z",
+                "lastAt": "2000-01-01T00:00:00Z",
+                "sessions": 1
+              }
+            ]
+          },
+          {
+            "directory": "/synthetic/project-2",
+            "suggestion": {
+              "scopeId": "01900000-0000-4000-8000-000000000001",
+              "reason": "init"
+            },
+            "groups": [
+              {
+                "key": "2222222222222222222222222222222222222222222222222222222222222222",
+                "source": "codex",
+                "firstAt": "2000-01-01T00:00:00Z",
+                "lastAt": "2000-01-01T00:00:00Z",
+                "sessions": 1
+              }
+            ]
+          }
+        ]
+      },
+      "scopes": [
+        {
+          "scopeId": "01900000-0000-4000-8000-000000000001",
+          "name": "common"
+        },
+        {
+          "scopeId": "01900000-0000-4000-8000-000000000002",
+          "name": "private"
+        }
+      ]
+    },
+    {
+      "name": "review without suggested scopes",
+      "answers": ["1", "2"],
+      "calls": ["scan", "scopes"],
+      "result": null,
+      "scan": {
+        "version": 3,
+        "configRevision": 7,
+        "scopes": [],
+        "sources": [
+          {
+            "source": "codex",
+            "found": true,
+            "issues": {
+              "RECORD_INVALID": 1
+            }
+          }
+        ],
+        "rows": [
+          {
+            "directory": "/synthetic/project-1",
+            "suggestion": {
+              "scopeId": null,
+              "reason": "none"
+            },
+            "groups": [
+              {
+                "key": "1111111111111111111111111111111111111111111111111111111111111111",
+                "source": "codex",
+                "firstAt": "2000-01-01T00:00:00Z",
+                "lastAt": "2000-01-01T00:00:00Z",
+                "sessions": 1
+              }
+            ]
+          },
+          {
+            "directory": "/synthetic/project-2",
+            "suggestion": {
+              "scopeId": null,
+              "reason": "none"
+            },
+            "groups": [
+              {
+                "key": "2222222222222222222222222222222222222222222222222222222222222222",
+                "source": "codex",
+                "firstAt": "2000-01-01T00:00:00Z",
+                "lastAt": "2000-01-01T00:00:00Z",
+                "sessions": 1
+              }
+            ]
+          }
+        ]
+      },
+      "scopes": []
+    },
+    {
+      "name": "no importable events",
+      "answers": [],
+      "calls": ["scan"],
+      "result": null,
+      "scan": {
+        "version": 3,
+        "configRevision": 7,
+        "scopes": [
+          {
+            "scopeId": "01900000-0000-4000-8000-000000000001",
+            "generation": false,
+            "embedding": false
+          },
+          {
+            "scopeId": "01900000-0000-4000-8000-000000000002",
+            "generation": false,
+            "embedding": false
+          }
+        ],
+        "sources": [
+          {
+            "source": "codex",
+            "found": true,
+            "issues": {
+              "RECORD_INVALID": 1
+            }
+          }
+        ],
+        "rows": []
+      },
+      "scopes": [
+        {
+          "scopeId": "01900000-0000-4000-8000-000000000001",
+          "name": "common"
+        },
+        {
+          "scopeId": "01900000-0000-4000-8000-000000000002",
+          "name": "private"
+        }
+      ]
+    }
+  ]
+}

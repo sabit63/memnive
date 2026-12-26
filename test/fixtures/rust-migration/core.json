@@ -1,0 +1,744 @@
+{
+  "schemaVersion": 1,
+  "access": [
+    {
+      "input": {
+        "readScopes": ["common"],
+        "writeScopes": ["common"],
+        "writeScope": "common"
+      },
+      "output": {
+        "readScopes": ["common"],
+        "writeScopes": ["common"],
+        "writeScope": "common"
+      }
+    },
+    {
+      "input": {
+        "readScopes": [],
+        "writeScopes": []
+      },
+      "output": {
+        "readScopes": [],
+        "writeScopes": []
+      }
+    },
+    {
+      "input": {
+        "readScopes": ["common"],
+        "writeScopes": []
+      },
+      "output": {
+        "readScopes": ["common"],
+        "writeScopes": []
+      }
+    },
+    {
+      "input": {
+        "readScopes": ["common", "log"],
+        "captureScope": "log",
+        "writeScopes": ["common"],
+        "writeScope": "common"
+      },
+      "output": {
+        "readScopes": ["common", "log"],
+        "captureScope": "log",
+        "writeScopes": ["common"],
+        "writeScope": "common"
+      }
+    },
+    {
+      "input": {
+        "readScopes": ["common"],
+        "writeScopes": [],
+        "writeScope": "common"
+      },
+      "invalid": true
+    },
+    {
+      "input": {
+        "readScopes": [],
+        "writeScopes": ["common"],
+        "writeScope": "common"
+      },
+      "invalid": true
+    },
+    {
+      "input": {
+        "readScopes": ["common", "common"],
+        "writeScopes": ["common"],
+        "writeScope": "common"
+      },
+      "invalid": true
+    },
+    {
+      "input": {
+        "readScopes": ["common"],
+        "writeScopes": ["common", "common"],
+        "writeScope": "common"
+      },
+      "invalid": true
+    },
+    {
+      "input": {
+        "readScopes": ["common"],
+        "writeScopes": ["common"],
+        "writeScope": "private"
+      },
+      "invalid": true
+    },
+    {
+      "input": {
+        "readScopes": ["common"],
+        "writeScopes": ["common"]
+      },
+      "invalid": true
+    },
+    {
+      "input": {
+        "readScopes": ["common"],
+        "writeScopes": ["common"],
+        "writeScope": null
+      },
+      "invalid": true
+    },
+    {
+      "input": {
+        "readScopes": ["common"],
+        "writeScopes": ["common"],
+        "writeScope": ""
+      },
+      "invalid": true
+    },
+    {
+      "input": {
+        "readScopes": ["common"],
+        "writeScopes": ["common"],
+        "writeScope": "common",
+        "extra": true
+      },
+      "invalid": true
+    },
+    {
+      "input": {},
+      "invalid": true
+    },
+    {
+      "input": null,
+      "output": {
+        "readScopes": [],
+        "writeScopes": []
+      }
+    },
+    {
+      "input": {
+        "readScopes": [" common"],
+        "writeScopes": []
+      },
+      "invalid": true
+    },
+    {
+      "input": {
+        "readScopes": ["common "],
+        "writeScopes": []
+      },
+      "invalid": true
+    },
+    {
+      "input": {
+        "readScopes": ["common,other"],
+        "writeScopes": []
+      },
+      "invalid": true
+    },
+    {
+      "input": {
+        "readScopes": ["﻿common"],
+        "writeScopes": []
+      },
+      "invalid": true
+    },
+    {
+      "input": {
+        "readScopes": ["common"],
+        "writeScopes": []
+      },
+      "output": {
+        "readScopes": ["common"],
+        "writeScopes": []
+      }
+    },
+    {
+      "input": {
+        "readScopes": [""],
+        "writeScopes": []
+      },
+      "invalid": true
+    },
+    {
+      "input": {
+        "readScopes": [
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        "writeScopes": []
+      },
+      "invalid": true
+    },
+    {
+      "input": {
+        "readScopes": [
+          "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂"
+        ],
+        "writeScopes": []
+      },
+      "output": {
+        "readScopes": [
+          "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂"
+        ],
+        "writeScopes": []
+      }
+    },
+    {
+      "input": {
+        "readScopes": [
+          "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂"
+        ],
+        "writeScopes": []
+      },
+      "invalid": true
+    },
+    {
+      "input": {
+        "readScopes": [
+          "scope0",
+          "scope1",
+          "scope2",
+          "scope3",
+          "scope4",
+          "scope5",
+          "scope6",
+          "scope7",
+          "scope8",
+          "scope9",
+          "scope10",
+          "scope11",
+          "scope12",
+          "scope13",
+          "scope14",
+          "scope15",
+          "scope16",
+          "scope17",
+          "scope18",
+          "scope19",
+          "scope20",
+          "scope21",
+          "scope22",
+          "scope23",
+          "scope24",
+          "scope25",
+          "scope26",
+          "scope27",
+          "scope28",
+          "scope29",
+          "scope30",
+          "scope31",
+          "scope32"
+        ],
+        "writeScopes": []
+      },
+      "invalid": true
+    }
+  ],
+  "redaction": [
+    {
+      "value": "ordinary 日本語 🙂 content",
+      "output": {
+        "value": "ordinary 日本語 🙂 content",
+        "ranges": [],
+        "counts": {}
+      }
+    },
+    {
+      "value": "token=hello",
+      "output": {
+        "value": "token=[REDACTED:structured:cdf20b56b5c51176cf0bc98cf19d0166]",
+        "ranges": [
+          {
+            "start": 6,
+            "end": 11,
+            "type": "structured"
+          }
+        ],
+        "counts": {
+          "structured": 1
+        }
+      }
+    },
+    {
+      "value": "Authorization: Bearer abcdefghijklmnop",
+      "output": {
+        "value": "Authorization: Bearer [REDACTED:bearer_token:3bf8d1ac6c295a3ff01f56bacf7d9c1f]",
+        "ranges": [
+          {
+            "start": 22,
+            "end": 38,
+            "type": "bearer_token"
+          }
+        ],
+        "counts": {
+          "bearer_token": 1
+        }
+      }
+    },
+    {
+      "value": "🙂 Authorization: Bearer テストabcdefghi𠮷",
+      "output": {
+        "value": "🙂 Authorization: Bearer [REDACTED:bearer_token:601383f94bbb327b948549bc1bb97cca]",
+        "ranges": [
+          {
+            "start": 25,
+            "end": 39,
+            "type": "bearer_token"
+          }
+        ],
+        "counts": {
+          "bearer_token": 1
+        }
+      }
+    },
+    {
+      "value": "Authorization: Bearer Bearer",
+      "output": {
+        "value": "Authorization: Bearer [REDACTED:bearer_token:c17672c1b9d2c626c3bb4c7986eb2bf7]",
+        "ranges": [
+          {
+            "start": 22,
+            "end": 28,
+            "type": "bearer_token"
+          }
+        ],
+        "counts": {
+          "bearer_token": 1
+        }
+      }
+    },
+    {
+      "value": "xAuthorization: Bearer abcdefghijklmnop",
+      "output": {
+        "value": "xAuthorization: Bearer abcdefghijklmnop",
+        "ranges": [],
+        "counts": {}
+      }
+    },
+    {
+      "value": "KAuthorization: Bearer abcdefghijklmnop",
+      "output": {
+        "value": "KAuthorization: Bearer abcdefghijklmnop",
+        "ranges": [],
+        "counts": {}
+      }
+    },
+    {
+      "value": "Authorization:Bearer abcdefghijklmnop",
+      "output": {
+        "value": "Authorization:Bearer abcdefghijklmnop",
+        "ranges": [],
+        "counts": {}
+      }
+    },
+    {
+      "value": "Authorization:﻿Bearer abcdefghijklmnop",
+      "output": {
+        "value": "Authorization:﻿Bearer [REDACTED:bearer_token:3bf8d1ac6c295a3ff01f56bacf7d9c1f]",
+        "ranges": [
+          {
+            "start": 22,
+            "end": 38,
+            "type": "bearer_token"
+          }
+        ],
+        "counts": {
+          "bearer_token": 1
+        }
+      }
+    },
+    {
+      "value": "sk-abcdefghijklmnop ghp_abcdefghijklmnop github_pat_abcdefghijklmnop xoxb-abcdefghijklmnop",
+      "output": {
+        "value": "[REDACTED:api_token:fce53d1ea65a76556177e13ac9fd8fd7] [REDACTED:api_token:f3ce54da22c73691c7939baec72189c9] [REDACTED:api_token:a446712f9330cc297d5e766fd00b0ec8] [REDACTED:api_token:726c63d30c1f3aa9ed2043fc2c9a15da]",
+        "ranges": [
+          {
+            "start": 0,
+            "end": 19,
+            "type": "api_token"
+          },
+          {
+            "start": 20,
+            "end": 40,
+            "type": "api_token"
+          },
+          {
+            "start": 41,
+            "end": 68,
+            "type": "api_token"
+          },
+          {
+            "start": 69,
+            "end": 90,
+            "type": "api_token"
+          }
+        ],
+        "counts": {
+          "api_token": 4
+        }
+      }
+    },
+    {
+      "value": "ask-abcdefghijklmn-sk-abcdefghijklm",
+      "output": {
+        "value": "ask-abcdefghijklmn-[REDACTED:api_token:30a4043f6c66218182af1f311790bf3c]",
+        "ranges": [
+          {
+            "start": 19,
+            "end": 35,
+            "type": "api_token"
+          }
+        ],
+        "counts": {
+          "api_token": 1
+        }
+      }
+    },
+    {
+      "value": "ask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnopask-abcdefghijklmnop sk-abcdefghijklmnop",
+      "output": {
+        "value": "[REDACTED:high_entropy:636457869f395bb2d23fbb895ca2cbf9] [REDACTED:api_token:fce53d1ea65a76556177e13ac9fd8fd7]",
+        "ranges": [
+          {
+            "start": 0,
+            "end": 2000,
+            "type": "high_entropy"
+          },
+          {
+            "start": 2001,
+            "end": 2020,
+            "type": "api_token"
+          }
+        ],
+        "counts": {
+          "high_entropy": 1,
+          "api_token": 1
+        }
+      }
+    },
+    {
+      "value": "AKIAABCDEFGHIJKLMNOP,AKIAABCDEFGHIJKLMNOP AKIAABCDEFGHIJKLMNOP",
+      "output": {
+        "value": "[REDACTED:aws_access_key:e4971ecfa85221e863110cff50a1f37d],[REDACTED:aws_access_key:e4971ecfa85221e863110cff50a1f37d] [REDACTED:aws_access_key:e4971ecfa85221e863110cff50a1f37d]",
+        "ranges": [
+          {
+            "start": 0,
+            "end": 20,
+            "type": "aws_access_key"
+          },
+          {
+            "start": 21,
+            "end": 41,
+            "type": "aws_access_key"
+          },
+          {
+            "start": 42,
+            "end": 62,
+            "type": "aws_access_key"
+          }
+        ],
+        "counts": {
+          "aws_access_key": 3
+        }
+      }
+    },
+    {
+      "value": "secret sk-abcdefghijklmnop repeated sk-abcdefghijklmnop",
+      "output": {
+        "value": "secret [REDACTED:api_token:fce53d1ea65a76556177e13ac9fd8fd7] repeated [REDACTED:api_token:fce53d1ea65a76556177e13ac9fd8fd7]",
+        "ranges": [
+          {
+            "start": 7,
+            "end": 26,
+            "type": "api_token"
+          },
+          {
+            "start": 36,
+            "end": 55,
+            "type": "api_token"
+          }
+        ],
+        "counts": {
+          "api_token": 2
+        }
+      }
+    },
+    {
+      "value": "AKIAABCDEFGHIJKLMNOP xAKIAABCDEFGHIJKLMNOP AKIAABCDEFGHIJKLMNOPx",
+      "output": {
+        "value": "[REDACTED:aws_access_key:e4971ecfa85221e863110cff50a1f37d] xAKIAABCDEFGHIJKLMNOP AKIAABCDEFGHIJKLMNOPx",
+        "ranges": [
+          {
+            "start": 0,
+            "end": 20,
+            "type": "aws_access_key"
+          }
+        ],
+        "counts": {
+          "aws_access_key": 1
+        }
+      }
+    },
+    {
+      "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "output": {
+        "value": "[REDACTED:high_entropy:7216f6fd4cbe82d620edc137412207a6]",
+        "ranges": [
+          {
+            "start": 0,
+            "end": 32,
+            "type": "high_entropy"
+          }
+        ],
+        "counts": {
+          "high_entropy": 1
+        }
+      }
+    },
+    {
+      "value": "0123456789abcdef0123456789abcdef0123456789abcdef",
+      "output": {
+        "value": "[REDACTED:high_entropy:e77ef6a75a3e3faca87ce90165882415]",
+        "ranges": [
+          {
+            "start": 0,
+            "end": 48,
+            "type": "high_entropy"
+          }
+        ],
+        "counts": {
+          "high_entropy": 1
+        }
+      }
+    },
+    {
+      "value": "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/=_-",
+      "output": {
+        "value": "[REDACTED:high_entropy:f7ebad4bf29139c8e7b060c57de1abe6]",
+        "ranges": [
+          {
+            "start": 0,
+            "end": 41,
+            "type": "high_entropy"
+          }
+        ],
+        "counts": {
+          "high_entropy": 1
+        }
+      }
+    },
+    {
+      "value": "Authorization: Bearer 0123456789abcdef0123456789abcdef0123456789abcdef",
+      "output": {
+        "value": "Authorization: Bearer [REDACTED:bearer_token:816e9f2839b3fead9c334873490b0be1]",
+        "ranges": [
+          {
+            "start": 22,
+            "end": 70,
+            "type": "bearer_token"
+          }
+        ],
+        "counts": {
+          "bearer_token": 1
+        }
+      }
+    },
+    {
+      "value": "-----BEGIN RSA PRIVATE KEY-----\nsecret sk-abcdefghijklmnop\n-----END RSA PRIVATE KEY-----",
+      "output": {
+        "value": "[REDACTED:pem_private_key:21dd028008bfca982e9b42603b03d68a]",
+        "ranges": [
+          {
+            "start": 0,
+            "end": 88,
+            "type": "pem_private_key"
+          }
+        ],
+        "counts": {
+          "pem_private_key": 1
+        }
+      }
+    },
+    {
+      "value": "-----BEGIN PRIVATE KEY-----\nprivate\n-----END PRIVATE KEY-----",
+      "output": {
+        "value": "[REDACTED:pem_private_key:92a5d7d35c9fe4a323c0112d26c80411]",
+        "ranges": [
+          {
+            "start": 0,
+            "end": 61,
+            "type": "pem_private_key"
+          }
+        ],
+        "counts": {
+          "pem_private_key": 1
+        }
+      }
+    },
+    {
+      "value": "-----BEGIN EC PRIVATE KEY-----\nprivate\n-----END EC PRIVATE KEY-----",
+      "output": {
+        "value": "[REDACTED:pem_private_key:9ea566bf0b1b41875c1a944fc41f49b7]",
+        "ranges": [
+          {
+            "start": 0,
+            "end": 67,
+            "type": "pem_private_key"
+          }
+        ],
+        "counts": {
+          "pem_private_key": 1
+        }
+      }
+    },
+    {
+      "value": "-----BEGIN OPENSSH PRIVATE KEY-----\nprivate\n-----END OPENSSH PRIVATE KEY-----",
+      "output": {
+        "value": "[REDACTED:pem_private_key:50cf8fc36ea77c2cb1d37f712bd9efa8]",
+        "ranges": [
+          {
+            "start": 0,
+            "end": 77,
+            "type": "pem_private_key"
+          }
+        ],
+        "counts": {
+          "pem_private_key": 1
+        }
+      }
+    },
+    {
+      "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "output": {
+        "value": "[REDACTED:high_entropy:ba3bfb3658e62042b939632ddc766ba8]aaaa",
+        "ranges": [
+          {
+            "start": 0,
+            "end": 4096,
+            "type": "high_entropy"
+          }
+        ],
+        "counts": {
+          "high_entropy": 1
+        }
+      }
+    },
+    {
+      "value": "api_key=\"日本語 test 🙂\"",
+      "output": {
+        "value": "api_key=\"[REDACTED:structured:29a1fc187a94ab80894bd5da7940f9d0]\"",
+        "ranges": [
+          {
+            "start": 9,
+            "end": 20,
+            "type": "structured"
+          }
+        ],
+        "counts": {
+          "structured": 1
+        }
+      }
+    },
+    {
+      "value": "PASSWORD=\"日本語 test 🙂\"",
+      "output": {
+        "value": "PASSWORD=\"[REDACTED:structured:29a1fc187a94ab80894bd5da7940f9d0]\"",
+        "ranges": [
+          {
+            "start": 10,
+            "end": 21,
+            "type": "structured"
+          }
+        ],
+        "counts": {
+          "structured": 1
+        }
+      }
+    },
+    {
+      "value": "client.secret=\"日本語 test 🙂\"",
+      "output": {
+        "value": "client.secret=\"[REDACTED:structured:29a1fc187a94ab80894bd5da7940f9d0]\"",
+        "ranges": [
+          {
+            "start": 15,
+            "end": 26,
+            "type": "structured"
+          }
+        ],
+        "counts": {
+          "structured": 1
+        }
+      }
+    },
+    {
+      "value": "private-key=\"日本語 test 🙂\"",
+      "output": {
+        "value": "private-key=\"[REDACTED:structured:29a1fc187a94ab80894bd5da7940f9d0]\"",
+        "ranges": [
+          {
+            "start": 13,
+            "end": 24,
+            "type": "structured"
+          }
+        ],
+        "counts": {
+          "structured": 1
+        }
+      }
+    },
+    {
+      "value": "displayName=\"日本語 test 🙂\"",
+      "output": {
+        "value": "displayName=\"日本語 test 🙂\"",
+        "ranges": [],
+        "counts": {}
+      }
+    },
+    {
+      "value": "token=\"\"",
+      "output": {
+        "value": "token=\"\"",
+        "ranges": [],
+        "counts": {}
+      }
+    },
+    {
+      "value": "sk-abcdefghijklm sk-nopqrstuvwxyz",
+      "collision": true,
+      "output": {
+        "value": "[REDACTED:api_token:00000000000000000000000000000000bb2b317803cc0003c36ce2dfaeb16bc9] [REDACTED:api_token:00000000000000000000000000000000b1792a0335fa9594b0fa2edc57073d4c]",
+        "ranges": [
+          {
+            "start": 0,
+            "end": 16,
+            "type": "api_token"
+          },
+          {
+            "start": 17,
+            "end": 33,
+            "type": "api_token"
+          }
+        ],
+        "counts": {
+          "api_token": 2
+        }
+      }
+    }
+  ]
+}

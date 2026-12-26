@@ -1,0 +1,19 @@
+.omx/
+dist/
+docs/draft/contracts/
+docs/draft/memo/retrieval-patterns.md
+docs/draft/memo/source-index.md
+docs/draft/memory-core-api.md
+docs/draft/memory-distillation-spec.md
+docs/draft/memory-mcp-layer.md
+docs/draft/memory-runtime-config.md
+docs/draft/memoryd-loopback-api.md
+node_modules/
+package-lock.json
+contracts/generated/
+test/fixtures/legacy-contracts/
+
+# Generated reports are immutable experiment evidence.
+/reports/
+/docs/reviews/*-knowledge-*.json
+/target/

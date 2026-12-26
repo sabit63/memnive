@@ -1,0 +1,83 @@
+{
+  "$id": "urn:memnive:contract:admin-backup:create:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "format": {
+        "enum": [
+          "database",
+          "local-bundle"
+        ],
+        "type": "string"
+      },
+      "kind": {
+        "const": "manual",
+        "type": "string"
+      }
+    },
+    "required": [
+      "kind"
+    ],
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "admin.backup.create",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "applicationVersion": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "backupId": {
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+        "type": "string"
+      },
+      "bytes": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "createdAt": {
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+        "type": "string"
+      },
+      "format": {
+        "enum": [
+          "database",
+          "local-bundle"
+        ],
+        "type": "string"
+      },
+      "kind": {
+        "enum": [
+          "manual",
+          "pre-restore"
+        ],
+        "type": "string"
+      },
+      "mayContainOriginals": {
+        "type": "boolean"
+      },
+      "personaCount": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "format",
+      "mayContainOriginals",
+      "personaCount",
+      "backupId",
+      "kind",
+      "applicationVersion",
+      "bytes",
+      "createdAt"
+    ],
+    "type": "object"
+  }
+}

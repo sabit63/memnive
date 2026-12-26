@@ -1,0 +1,2882 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "name": "hello scoped",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "scoped",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "result": {
+                "protocolVersion": 1,
+                "connectionId": "01900000-0000-7000-8000-000000000001",
+                "capabilities": {
+                  "fts": "ready",
+                  "vector": "disabled"
+                },
+                "connectionKind": "scoped",
+                "generation": "00000000000000000000000000000000"
+              }
+            },
+            "closed": false
+          }
+        ],
+        "dispatched": [],
+        "released": ["01900000-0000-7000-8000-000000000001"]
+      }
+    },
+    {
+      "name": "hello system-read",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "result": {
+                "protocolVersion": 1,
+                "connectionId": "01900000-0000-7000-8000-000000000001",
+                "capabilities": {
+                  "fts": "ready",
+                  "vector": "disabled"
+                },
+                "connectionKind": "system-read",
+                "generation": "00000000000000000000000000000000"
+              }
+            },
+            "closed": false
+          }
+        ],
+        "dispatched": [],
+        "released": ["01900000-0000-7000-8000-000000000001"]
+      }
+    },
+    {
+      "name": "hello global-admin",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "global-admin",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "result": {
+                "protocolVersion": 1,
+                "connectionId": "01900000-0000-7000-8000-000000000001",
+                "capabilities": {
+                  "fts": "ready",
+                  "vector": "disabled"
+                },
+                "connectionKind": "global-admin",
+                "generation": "00000000000000000000000000000000"
+              }
+            },
+            "closed": false
+          }
+        ],
+        "dispatched": [],
+        "released": ["01900000-0000-7000-8000-000000000001"]
+      }
+    },
+    {
+      "name": "scoped client mcp",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "scoped",
+            "client": {
+              "kind": "mcp"
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "result": {
+                "protocolVersion": 1,
+                "connectionId": "01900000-0000-7000-8000-000000000001",
+                "capabilities": {
+                  "fts": "ready",
+                  "vector": "disabled"
+                },
+                "connectionKind": "scoped",
+                "generation": "00000000000000000000000000000000"
+              }
+            },
+            "closed": false
+          }
+        ],
+        "dispatched": [],
+        "released": ["01900000-0000-7000-8000-000000000001"]
+      }
+    },
+    {
+      "name": "scoped client hook",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "scoped",
+            "client": {
+              "kind": "hook"
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "result": {
+                "protocolVersion": 1,
+                "connectionId": "01900000-0000-7000-8000-000000000001",
+                "capabilities": {
+                  "fts": "ready",
+                  "vector": "disabled"
+                },
+                "connectionKind": "scoped",
+                "generation": "00000000000000000000000000000000"
+              }
+            },
+            "closed": false
+          }
+        ],
+        "dispatched": [],
+        "released": ["01900000-0000-7000-8000-000000000001"]
+      }
+    },
+    {
+      "name": "scoped client dashboard",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "scoped",
+            "client": {
+              "kind": "dashboard"
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "result": {
+                "protocolVersion": 1,
+                "connectionId": "01900000-0000-7000-8000-000000000001",
+                "capabilities": {
+                  "fts": "ready",
+                  "vector": "disabled"
+                },
+                "connectionKind": "scoped",
+                "generation": "00000000000000000000000000000000"
+              }
+            },
+            "closed": false
+          }
+        ],
+        "dispatched": [],
+        "released": ["01900000-0000-7000-8000-000000000001"]
+      }
+    },
+    {
+      "name": "handshake required",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.work",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {}
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "error": {
+                "code": -32002,
+                "message": "system.hello must be the first request",
+                "data": {
+                  "requestId": "01900000-0000-7000-8000-000000000001",
+                  "code": "FAILED_PRECONDITION",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "hello repeated",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "result": {
+                "protocolVersion": 1,
+                "connectionId": "01900000-0000-7000-8000-000000000001",
+                "capabilities": {
+                  "fts": "ready",
+                  "vector": "disabled"
+                },
+                "connectionKind": "system-read",
+                "generation": "00000000000000000000000000000000"
+              }
+            },
+            "closed": false
+          },
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "error": {
+                "code": -32600,
+                "message": "system.hello was already completed",
+                "data": {
+                  "requestId": "01900000-0000-7000-8000-000000000001",
+                  "code": "FAILED_PRECONDITION",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": false
+          }
+        ],
+        "dispatched": [],
+        "released": ["01900000-0000-7000-8000-000000000001"]
+      }
+    },
+    {
+      "name": "unknown method",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "not.registered",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {}
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "result": {
+                "protocolVersion": 1,
+                "connectionId": "01900000-0000-7000-8000-000000000001",
+                "capabilities": {
+                  "fts": "ready",
+                  "vector": "disabled"
+                },
+                "connectionKind": "system-read",
+                "generation": "00000000000000000000000000000000"
+              }
+            },
+            "closed": false
+          },
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "error": {
+                "code": -32601,
+                "message": "Method not found",
+                "data": {
+                  "requestId": "01900000-0000-7000-8000-000000000001",
+                  "code": "NOT_FOUND",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": false
+          }
+        ],
+        "dispatched": [],
+        "released": ["01900000-0000-7000-8000-000000000001"]
+      }
+    },
+    {
+      "name": "read grant denies write",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "memory.remember",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {}
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "result": {
+                "protocolVersion": 1,
+                "connectionId": "01900000-0000-7000-8000-000000000001",
+                "capabilities": {
+                  "fts": "ready",
+                  "vector": "disabled"
+                },
+                "connectionKind": "system-read",
+                "generation": "00000000000000000000000000000000"
+              }
+            },
+            "closed": false
+          },
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "error": {
+                "code": -32001,
+                "message": "Method is not authorized",
+                "data": {
+                  "requestId": "01900000-0000-7000-8000-000000000001",
+                  "code": "SCOPE_DENIED",
+                  "reason": "SYSTEM_READ_ONLY",
+                  "retryable": false,
+                  "values": {}
+                }
+              }
+            },
+            "closed": false
+          }
+        ],
+        "dispatched": [],
+        "released": ["01900000-0000-7000-8000-000000000001"]
+      }
+    },
+    {
+      "name": "admin cannot call system query",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "global-admin",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.work",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {}
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "result": {
+                "protocolVersion": 1,
+                "connectionId": "01900000-0000-7000-8000-000000000001",
+                "capabilities": {
+                  "fts": "ready",
+                  "vector": "disabled"
+                },
+                "connectionKind": "global-admin",
+                "generation": "00000000000000000000000000000000"
+              }
+            },
+            "closed": false
+          },
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "error": {
+                "code": -32001,
+                "message": "Method is not authorized",
+                "data": {
+                  "requestId": "01900000-0000-7000-8000-000000000001",
+                  "code": "SCOPE_DENIED",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": false
+          }
+        ],
+        "dispatched": [],
+        "released": ["01900000-0000-7000-8000-000000000001"]
+      }
+    },
+    {
+      "name": "read allowlist overrides dispatcher",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "fixture.write",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {}
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "result": {
+                "protocolVersion": 1,
+                "connectionId": "01900000-0000-7000-8000-000000000001",
+                "capabilities": {
+                  "fts": "ready",
+                  "vector": "disabled"
+                },
+                "connectionKind": "system-read",
+                "generation": "00000000000000000000000000000000"
+              }
+            },
+            "closed": false
+          },
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "error": {
+                "code": -32001,
+                "message": "Method is not authorized",
+                "data": {
+                  "requestId": "01900000-0000-7000-8000-000000000001",
+                  "code": "SCOPE_DENIED",
+                  "reason": "SYSTEM_READ_ONLY",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": false
+          }
+        ],
+        "dispatched": [],
+        "released": ["01900000-0000-7000-8000-000000000001"]
+      }
+    },
+    {
+      "name": "dispatch context",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.work",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {}
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "result": {
+                "protocolVersion": 1,
+                "connectionId": "01900000-0000-7000-8000-000000000001",
+                "capabilities": {
+                  "fts": "ready",
+                  "vector": "disabled"
+                },
+                "connectionKind": "system-read",
+                "generation": "00000000000000000000000000000000"
+              }
+            },
+            "closed": false
+          },
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "result": {
+                "accepted": true
+              }
+            },
+            "closed": false
+          }
+        ],
+        "dispatched": [
+          {
+            "method": "system.work",
+            "params": {},
+            "context": {
+              "hello": {
+                "protocolVersion": 1,
+                "connectionId": "01900000-0000-7000-8000-000000000001",
+                "capabilities": {
+                  "fts": "ready",
+                  "vector": "disabled"
+                },
+                "connectionKind": "system-read",
+                "generation": "00000000000000000000000000000000"
+              },
+              "requestId": "01900000-0000-7000-8000-000000000001",
+              "clientKind": "cli"
+            }
+          }
+        ],
+        "released": ["01900000-0000-7000-8000-000000000001"]
+      }
+    },
+    {
+      "name": "dispatch safe error",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.work",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {}
+        }
+      ],
+      "behavior": {
+        "dispatch": "safe"
+      },
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "result": {
+                "protocolVersion": 1,
+                "connectionId": "01900000-0000-7000-8000-000000000001",
+                "capabilities": {
+                  "fts": "ready",
+                  "vector": "disabled"
+                },
+                "connectionKind": "system-read",
+                "generation": "00000000000000000000000000000000"
+              }
+            },
+            "closed": false
+          },
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "error": {
+                "code": -32004,
+                "message": "Try again",
+                "data": {
+                  "requestId": "01900000-0000-7000-8000-000000000001",
+                  "code": "DB_BUSY",
+                  "reason": "WORKER_TRANSITION_IN_PROGRESS",
+                  "retryable": true
+                }
+              }
+            },
+            "closed": false
+          }
+        ],
+        "dispatched": [
+          {
+            "method": "system.work",
+            "params": {},
+            "context": {
+              "hello": {
+                "protocolVersion": 1,
+                "connectionId": "01900000-0000-7000-8000-000000000001",
+                "capabilities": {
+                  "fts": "ready",
+                  "vector": "disabled"
+                },
+                "connectionKind": "system-read",
+                "generation": "00000000000000000000000000000000"
+              },
+              "requestId": "01900000-0000-7000-8000-000000000001",
+              "clientKind": "cli"
+            }
+          }
+        ],
+        "released": ["01900000-0000-7000-8000-000000000001"]
+      }
+    },
+    {
+      "name": "dispatch internal error",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.work",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {}
+        }
+      ],
+      "behavior": {
+        "dispatch": "internal"
+      },
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "result": {
+                "protocolVersion": 1,
+                "connectionId": "01900000-0000-7000-8000-000000000001",
+                "capabilities": {
+                  "fts": "ready",
+                  "vector": "disabled"
+                },
+                "connectionKind": "system-read",
+                "generation": "00000000000000000000000000000000"
+              }
+            },
+            "closed": false
+          },
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "error": {
+                "code": -32603,
+                "message": "Internal error",
+                "data": {
+                  "requestId": "01900000-0000-7000-8000-000000000001",
+                  "code": "INTERNAL",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": false
+          }
+        ],
+        "dispatched": [
+          {
+            "method": "system.work",
+            "params": {},
+            "context": {
+              "hello": {
+                "protocolVersion": 1,
+                "connectionId": "01900000-0000-7000-8000-000000000001",
+                "capabilities": {
+                  "fts": "ready",
+                  "vector": "disabled"
+                },
+                "connectionKind": "system-read",
+                "generation": "00000000000000000000000000000000"
+              },
+              "requestId": "01900000-0000-7000-8000-000000000001",
+              "clientKind": "cli"
+            }
+          }
+        ],
+        "released": ["01900000-0000-7000-8000-000000000001"]
+      }
+    },
+    {
+      "name": "dispatch requests close",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.work",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {}
+        }
+      ],
+      "behavior": {
+        "close": true
+      },
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "result": {
+                "protocolVersion": 1,
+                "connectionId": "01900000-0000-7000-8000-000000000001",
+                "capabilities": {
+                  "fts": "ready",
+                  "vector": "disabled"
+                },
+                "connectionKind": "system-read",
+                "generation": "00000000000000000000000000000000"
+              }
+            },
+            "closed": false
+          },
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "result": {
+                "accepted": true
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [
+          {
+            "method": "system.work",
+            "params": {},
+            "context": {
+              "hello": {
+                "protocolVersion": 1,
+                "connectionId": "01900000-0000-7000-8000-000000000001",
+                "capabilities": {
+                  "fts": "ready",
+                  "vector": "disabled"
+                },
+                "connectionKind": "system-read",
+                "generation": "00000000000000000000000000000000"
+              },
+              "requestId": "01900000-0000-7000-8000-000000000001",
+              "clientKind": "cli"
+            }
+          }
+        ],
+        "released": ["01900000-0000-7000-8000-000000000001"]
+      }
+    },
+    {
+      "name": "hello safe error",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        }
+      ],
+      "behavior": {
+        "hello": "safe"
+      },
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "error": {
+                "code": -32004,
+                "message": "Missing test scope",
+                "data": {
+                  "requestId": "01900000-0000-7000-8000-000000000001",
+                  "code": "NOT_FOUND",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "hello internal error",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        }
+      ],
+      "behavior": {
+        "hello": "internal"
+      },
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "error": {
+                "code": -32603,
+                "message": "Internal error",
+                "data": {
+                  "requestId": "01900000-0000-7000-8000-000000000001",
+                  "code": "INTERNAL",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "hello changes kind",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        }
+      ],
+      "behavior": {
+        "hello": "wrong-kind"
+      },
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "error": {
+                "code": -32603,
+                "message": "Internal error",
+                "data": {
+                  "requestId": "01900000-0000-7000-8000-000000000001",
+                  "code": "INTERNAL",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "hello invalid output",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        }
+      ],
+      "behavior": {
+        "hello": "invalid"
+      },
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "error": {
+                "code": -32603,
+                "message": "Internal error",
+                "data": {
+                  "requestId": "01900000-0000-7000-8000-000000000001",
+                  "code": "INTERNAL",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "credentials before hello",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          },
+          "credential": {
+            "variableName": "TEST_KEY",
+            "value": "synthetic-only"
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "error": {
+                "code": -32602,
+                "message": "Credentials are only accepted for CLI provider configuration",
+                "data": {
+                  "requestId": "01900000-0000-7000-8000-000000000001",
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": false
+          },
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "result": {
+                "protocolVersion": 1,
+                "connectionId": "01900000-0000-7000-8000-000000000001",
+                "capabilities": {
+                  "fts": "ready",
+                  "vector": "disabled"
+                },
+                "connectionKind": "system-read",
+                "generation": "00000000000000000000000000000000"
+              }
+            },
+            "closed": false
+          }
+        ],
+        "dispatched": [],
+        "released": ["01900000-0000-7000-8000-000000000001"]
+      }
+    },
+    {
+      "name": "credentials wrong method",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.work",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {},
+          "credential": {
+            "variableName": "TEST_KEY",
+            "value": "synthetic-only"
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "result": {
+                "protocolVersion": 1,
+                "connectionId": "01900000-0000-7000-8000-000000000001",
+                "capabilities": {
+                  "fts": "ready",
+                  "vector": "disabled"
+                },
+                "connectionKind": "system-read",
+                "generation": "00000000000000000000000000000000"
+              }
+            },
+            "closed": false
+          },
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "error": {
+                "code": -32602,
+                "message": "Credentials are only accepted for CLI provider configuration",
+                "data": {
+                  "requestId": "01900000-0000-7000-8000-000000000001",
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": false
+          }
+        ],
+        "dispatched": [],
+        "released": ["01900000-0000-7000-8000-000000000001"]
+      }
+    },
+    {
+      "name": "credentials CLI provider",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "global-admin",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "admin.provider.add",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {},
+          "credential": {
+            "variableName": "TEST_KEY",
+            "value": "synthetic-only"
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "result": {
+                "protocolVersion": 1,
+                "connectionId": "01900000-0000-7000-8000-000000000001",
+                "capabilities": {
+                  "fts": "ready",
+                  "vector": "disabled"
+                },
+                "connectionKind": "global-admin",
+                "generation": "00000000000000000000000000000000"
+              }
+            },
+            "closed": false
+          },
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "result": {
+                "accepted": true
+              }
+            },
+            "closed": false
+          }
+        ],
+        "dispatched": [
+          {
+            "method": "admin.provider.add",
+            "params": {},
+            "context": {
+              "hello": {
+                "protocolVersion": 1,
+                "connectionId": "01900000-0000-7000-8000-000000000001",
+                "capabilities": {
+                  "fts": "ready",
+                  "vector": "disabled"
+                },
+                "connectionKind": "global-admin",
+                "generation": "00000000000000000000000000000000"
+              },
+              "credential": {
+                "variableName": "TEST_KEY",
+                "value": "synthetic-only"
+              },
+              "requestId": "01900000-0000-7000-8000-000000000001",
+              "clientKind": "cli"
+            }
+          }
+        ],
+        "released": ["01900000-0000-7000-8000-000000000001"]
+      }
+    },
+    {
+      "name": "credentials dashboard provider",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "global-admin",
+            "client": {
+              "kind": "dashboard"
+            }
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "admin.provider.add",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {},
+          "credential": {
+            "variableName": "TEST_KEY",
+            "value": "synthetic-only"
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "result": {
+                "protocolVersion": 1,
+                "connectionId": "01900000-0000-7000-8000-000000000001",
+                "capabilities": {
+                  "fts": "ready",
+                  "vector": "disabled"
+                },
+                "connectionKind": "global-admin",
+                "generation": "00000000000000000000000000000000"
+              }
+            },
+            "closed": false
+          },
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "error": {
+                "code": -32602,
+                "message": "Credentials are only accepted for CLI provider configuration",
+                "data": {
+                  "requestId": "01900000-0000-7000-8000-000000000001",
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": false
+          }
+        ],
+        "dispatched": [],
+        "released": ["01900000-0000-7000-8000-000000000001"]
+      }
+    },
+    {
+      "name": "envelope extra",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          },
+          "extra": true
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": null,
+              "error": {
+                "code": -32600,
+                "message": "Invalid Request",
+                "data": {
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "envelope version",
+      "requests": [
+        {
+          "jsonrpc": "1.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": null,
+              "error": {
+                "code": -32600,
+                "message": "Invalid Request",
+                "data": {
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "envelope idNull",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": null,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": null,
+              "error": {
+                "code": -32600,
+                "message": "Invalid Request",
+                "data": {
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "envelope idFraction",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1.2,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": null,
+              "error": {
+                "code": -32600,
+                "message": "Invalid Request",
+                "data": {
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "envelope idUnsafe",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 9007199254740992,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": null,
+              "error": {
+                "code": -32600,
+                "message": "Invalid Request",
+                "data": {
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "envelope idString",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": "",
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": "",
+              "result": {
+                "protocolVersion": 1,
+                "connectionId": "01900000-0000-7000-8000-000000000001",
+                "capabilities": {
+                  "fts": "ready",
+                  "vector": "disabled"
+                },
+                "connectionKind": "system-read",
+                "generation": "00000000000000000000000000000000"
+              }
+            },
+            "closed": false
+          }
+        ],
+        "dispatched": [],
+        "released": ["01900000-0000-7000-8000-000000000001"]
+      }
+    },
+    {
+      "name": "envelope methodEmpty",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": null,
+              "error": {
+                "code": -32600,
+                "message": "Invalid Request",
+                "data": {
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "envelope methodUTF16",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": null,
+              "error": {
+                "code": -32600,
+                "message": "Invalid Request",
+                "data": {
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "envelope uuid4",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-4000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": null,
+              "error": {
+                "code": -32600,
+                "message": "Invalid Request",
+                "data": {
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "envelope uuidUpper",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-00000000000A",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": null,
+              "error": {
+                "code": -32600,
+                "message": "Invalid Request",
+                "data": {
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "envelope credentialNull",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          },
+          "credential": null
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": null,
+              "error": {
+                "code": -32600,
+                "message": "Invalid Request",
+                "data": {
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "envelope credentialExtra",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          },
+          "credential": {
+            "variableName": "TEST_KEY",
+            "value": "synthetic-only",
+            "extra": true
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": null,
+              "error": {
+                "code": -32600,
+                "message": "Invalid Request",
+                "data": {
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "envelope credentialName",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          },
+          "credential": {
+            "variableName": "1bad",
+            "value": "synthetic-only"
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": null,
+              "error": {
+                "code": -32600,
+                "message": "Invalid Request",
+                "data": {
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "envelope credentialNul",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          },
+          "credential": {
+            "variableName": "TEST_KEY",
+            "value": "a\u0000b"
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": null,
+              "error": {
+                "code": -32600,
+                "message": "Invalid Request",
+                "data": {
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "envelope credentialLength",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          },
+          "credential": {
+            "variableName": "TEST_KEY",
+            "value": "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂"
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": null,
+              "error": {
+                "code": -32600,
+                "message": "Invalid Request",
+                "data": {
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "missing jsonrpc",
+      "requests": [
+        {
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": null,
+              "error": {
+                "code": -32600,
+                "message": "Invalid Request",
+                "data": {
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "missing id",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": null,
+              "error": {
+                "code": -32600,
+                "message": "Invalid Request",
+                "data": {
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "missing method",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": null,
+              "error": {
+                "code": -32600,
+                "message": "Invalid Request",
+                "data": {
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "missing requestId",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": null,
+              "error": {
+                "code": -32600,
+                "message": "Invalid Request",
+                "data": {
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "missing params",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001"
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": null,
+              "error": {
+                "code": -32600,
+                "message": "Invalid Request",
+                "data": {
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "hello params extra",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            },
+            "extra": 1
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "error": {
+                "code": -32602,
+                "message": "Invalid system.hello params",
+                "data": {
+                  "requestId": "01900000-0000-7000-8000-000000000001",
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "hello params version",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 2,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "error": {
+                "code": -32602,
+                "message": "Invalid system.hello params",
+                "data": {
+                  "requestId": "01900000-0000-7000-8000-000000000001",
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "hello params clientExtra",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "cli",
+              "adapterId": "x"
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "error": {
+                "code": -32602,
+                "message": "Invalid system.hello params",
+                "data": {
+                  "requestId": "01900000-0000-7000-8000-000000000001",
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "hello params adminMcp",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": {
+              "kind": "mcp"
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "error": {
+                "code": -32602,
+                "message": "Invalid system.hello params",
+                "data": {
+                  "requestId": "01900000-0000-7000-8000-000000000001",
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "hello params kind",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "other",
+            "client": {
+              "kind": "cli"
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "error": {
+                "code": -32602,
+                "message": "Invalid system.hello params",
+                "data": {
+                  "requestId": "01900000-0000-7000-8000-000000000001",
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "hello params null",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "system-read",
+            "client": null
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "error": {
+                "code": -32602,
+                "message": "Invalid system.hello params",
+                "data": {
+                  "requestId": "01900000-0000-7000-8000-000000000001",
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "scoped params pathEmpty",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "scoped",
+            "client": {
+              "kind": "cli"
+            },
+            "projectPath": ""
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "error": {
+                "code": -32602,
+                "message": "Invalid system.hello params",
+                "data": {
+                  "requestId": "01900000-0000-7000-8000-000000000001",
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "scoped params sessionNull",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "scoped",
+            "client": {
+              "kind": "cli"
+            },
+            "externalSessionId": null
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "error": {
+                "code": -32602,
+                "message": "Invalid system.hello params",
+                "data": {
+                  "requestId": "01900000-0000-7000-8000-000000000001",
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "scoped params writeScope",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "scoped",
+            "client": {
+              "kind": "cli"
+            },
+            "writeScope": "global"
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "error": {
+                "code": -32602,
+                "message": "Invalid system.hello params",
+                "data": {
+                  "requestId": "01900000-0000-7000-8000-000000000001",
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "scoped params adapterNull",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "scoped",
+            "client": {
+              "kind": "mcp",
+              "adapterId": null
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "error": {
+                "code": -32602,
+                "message": "Invalid system.hello params",
+                "data": {
+                  "requestId": "01900000-0000-7000-8000-000000000001",
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "scoped params accessNull",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "scoped",
+            "client": {
+              "kind": "cli"
+            },
+            "memoryAccess": null
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "error": {
+                "code": -32602,
+                "message": "Invalid system.hello params",
+                "data": {
+                  "requestId": "01900000-0000-7000-8000-000000000001",
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "scoped params accessExtra",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "scoped",
+            "client": {
+              "kind": "cli"
+            },
+            "memoryAccess": {
+              "readScopes": [],
+              "writeScopes": [],
+              "extra": 1
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "error": {
+                "code": -32602,
+                "message": "Invalid system.hello params",
+                "data": {
+                  "requestId": "01900000-0000-7000-8000-000000000001",
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "scoped params accessUnicode",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "scoped",
+            "client": {
+              "kind": "cli"
+            },
+            "memoryAccess": {
+              "readScopes": [
+                "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂"
+              ],
+              "writeScopes": []
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "result": {
+                "protocolVersion": 1,
+                "connectionId": "01900000-0000-7000-8000-000000000001",
+                "capabilities": {
+                  "fts": "ready",
+                  "vector": "disabled"
+                },
+                "connectionKind": "scoped",
+                "generation": "00000000000000000000000000000000"
+              }
+            },
+            "closed": false
+          }
+        ],
+        "dispatched": [],
+        "released": ["01900000-0000-7000-8000-000000000001"]
+      }
+    },
+    {
+      "name": "scoped params accessLong",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "scoped",
+            "client": {
+              "kind": "cli"
+            },
+            "memoryAccess": {
+              "readScopes": [
+                "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂"
+              ],
+              "writeScopes": []
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "error": {
+                "code": -32602,
+                "message": "Invalid system.hello params",
+                "data": {
+                  "requestId": "01900000-0000-7000-8000-000000000001",
+                  "code": "INVALID_ARGUMENT",
+                  "retryable": false
+                }
+              }
+            },
+            "closed": true
+          }
+        ],
+        "dispatched": [],
+        "released": []
+      }
+    },
+    {
+      "name": "scoped params accessSemantic",
+      "requests": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "system.hello",
+          "requestId": "01900000-0000-7000-8000-000000000001",
+          "params": {
+            "protocolVersion": 1,
+            "connectionKind": "scoped",
+            "client": {
+              "kind": "cli"
+            },
+            "memoryAccess": {
+              "readScopes": [],
+              "writeScopes": ["other"],
+              "captureScope": "missing"
+            }
+          }
+        }
+      ],
+      "behavior": {},
+      "expected": {
+        "responses": [
+          {
+            "value": {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "result": {
+                "protocolVersion": 1,
+                "connectionId": "01900000-0000-7000-8000-000000000001",
+                "capabilities": {
+                  "fts": "ready",
+                  "vector": "disabled"
+                },
+                "connectionKind": "scoped",
+                "generation": "00000000000000000000000000000000"
+              }
+            },
+            "closed": false
+          }
+        ],
+        "dispatched": [],
+        "released": ["01900000-0000-7000-8000-000000000001"]
+      }
+    }
+  ]
+}

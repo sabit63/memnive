@@ -1,0 +1,605 @@
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  asRecord,
+  invokeAllPages,
+  invokeValue,
+  stringValue,
+  type DashboardApi,
+  type JsonRecord,
+} from "./api.js";
+import { EntityRejudge } from "./entity-rejudge.js";
+import { HistoryImport } from "./history-import.js";
+import { IconButton } from "./icon-button.js";
+import { KnowledgeRebuild } from "./knowledge-rebuild.js";
+import { ModelDialog } from "./model-dialog.js";
+import { PanelHeading } from "./panel-heading.js";
+import { dashboardErrorMessage } from "./read-messages.js";
+import { ScopeDeletionPanel } from "./scope-deletion-panel.js";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  itemsValue,
+  numberValue,
+  scopeName,
+  scopeOptionValue,
+  scopePairs,
+  scopePaths,
+  type DataWrite,
+  type ScopePath,
+} from "./view-shared.js";
+
+type Pair = ReturnType<typeof scopePairs>[number];
+const parts = ["Knowledge", "Log"] as const;
+const permissions = [
+  ["allowEmbedding", "Vector"],
+  ["allowGeneration", "AI"],
+] as const;
+/** Only a log receives conversations, so only it can save them. */
+const partPermissions = {
+  Knowledge: permissions,
+  Log: [["allowCapture", "Capture"], ...permissions],
+} as const;
+type Actions = {
+  busyAction?: string;
+  onExport: (id: string) => Promise<void>;
+  onWrite: DataWrite;
+  onRead: (
+    method: string,
+    params: JsonRecord,
+    message: string,
+    signal?: AbortSignal,
+  ) => Promise<unknown>;
+};
+type Props = Actions & {
+  api: DashboardApi;
+  scopes: readonly JsonRecord[];
+  scopesLoading: boolean;
+  scopeError?: string;
+  refresh: number;
+  selected: string;
+  onSelect: (id: string) => void;
+  onRetry: () => void;
+  onMutation: (message: string) => void;
+};
+
+export function ScopeView({
+  api,
+  scopes,
+  scopesLoading,
+  scopeError,
+  refresh,
+  selected,
+  onSelect,
+  onRetry,
+  onMutation,
+  ...actions
+}: Props) {
+  const [reads, setReads] = useState(0);
+  const [settings, setSettings] = useState<{
+    api: DashboardApi;
+    refresh: number;
+    reads: number;
+    revision: number;
+    model: string | null;
+  }>();
+  const [outdated, setOutdated] = useState<JsonRecord[] | null>();
+  const [readError, setReadError] = useState<string>();
+  const [writeError, setWriteError] = useState<string>();
+  const [saving, setSaving] = useState(false);
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      const config = asRecord(
+        await invokeValue(api, "admin.config.get", { key: "revision" }),
+      );
+      const revision = config?.value;
+      if (typeof revision !== "number" || !Number.isSafeInteger(revision))
+        throw new Error("Current configuration revision is unavailable.");
+      const providers = await invokeAllPages(api, "admin.provider.list", {});
+      const current = asRecord(providers.selection)?.generation;
+      const model =
+        stringValue(
+          itemsValue(providers).find(
+            (item) => item.kind === "generation" && item.providerId === current,
+          )?.model,
+          "",
+        ) || null;
+      if (cancelled) return;
+      setSettings({ api, refresh, reads, revision, model });
+      setReadError(undefined);
+      setOutdated(undefined);
+      const counts = await invokeValue(
+        api,
+        "admin.knowledge.outdated",
+        {},
+      ).then(itemsValue, () => null);
+      if (!cancelled) setOutdated(counts);
+    };
+    void load().catch((failure: unknown) => {
+      if (!cancelled) setReadError(dashboardErrorMessage(failure));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, refresh, reads]);
+
+  const revision =
+    settings?.api === api &&
+    settings.refresh === refresh &&
+    settings.reads === reads &&
+    !scopesLoading &&
+    !scopeError &&
+    !saving &&
+    !actions.busyAction
+      ? settings.revision
+      : undefined;
+  const counts = new Map(outdated?.map((item) => [item.scopeId, item]));
+  function conversations(scope: JsonRecord) {
+    if (!outdated) return "—";
+    const count = asRecord(counts.get(scope.scopeId)?.conversations);
+    return `${numberValue(count?.count, 0).toLocaleString()}${count?.more === true ? "+" : ""}`;
+  }
+  function entities(scope: JsonRecord) {
+    if (!outdated) return "—";
+    return numberValue(counts.get(scope.scopeId)?.entities, 0).toLocaleString();
+  }
+  async function updateScope(id: string, change: JsonRecord) {
+    if (revision === undefined) return;
+    setSaving(true);
+    setWriteError(undefined);
+    try {
+      await api.invokeWrite(
+        "admin.scope.update",
+        { scopeId: id, ...change },
+        { expectedConfigRevision: revision },
+      );
+      onMutation("Scope permissions saved.");
+    } catch (error) {
+      setWriteError(dashboardErrorMessage(error));
+      onRetry();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const pairs = scopePairs(scopes);
+  const pair = pairs.find(
+    ({ main, log }) => main.scopeId === selected || log?.scopeId === selected,
+  );
+  const report = (error: unknown) => {
+    setWriteError(dashboardErrorMessage(error));
+    return undefined;
+  };
+  const reloadSettings = () => setReads((n) => n + 1);
+  const busy = saving || !!actions.busyAction;
+  const knowledge = (scope: JsonRecord, part: string) => ({
+    api,
+    scopeId: stringValue(scope.scopeId),
+    name: pair?.log ? `${scopeName(pair.main)} · ${part}` : scopeName(scope),
+    model: settings?.model ?? null,
+    revision,
+    onRefreshSettings: reloadSettings,
+    onMutation,
+  });
+  function row(
+    label: string,
+    cell: (scope: JsonRecord, part: string) => ReactNode,
+  ) {
+    if (!pair) return null;
+    return (
+      <tr key={label}>
+        <th scope="row">{label}</th>
+        {[pair.main, pair.log].map(
+          (scope, index) =>
+            scope && (
+              <td key={stringValue(scope.scopeId)}>
+                {cell(scope, parts[index]!)}
+              </td>
+            ),
+        )}
+      </tr>
+    );
+  }
+  function permission(
+    field: string,
+    name: string,
+    scope: JsonRecord,
+    part: string,
+  ) {
+    if (!pair) return null;
+    return (
+      <input
+        type="checkbox"
+        role="switch"
+        className="switch"
+        checked={scope[field] === true}
+        disabled={revision === undefined}
+        aria-label={`Allow ${name} for ${scopeOptionValue(pair.main, pair.log)}${pair.log ? ` · ${part}` : ""}`}
+        onChange={(event) =>
+          void updateScope(stringValue(scope.scopeId), {
+            [field]: event.target.checked,
+          })
+        }
+      />
+    );
+  }
+  return (
+    <section aria-label="Scopes" ref={panel} tabIndex={-1}>
+      {scopeError && <ErrorState message={scopeError} onRetry={onRetry} />}
+      {readError && <ErrorState message={readError} onRetry={reloadSettings} />}
+      {writeError && <ErrorState message={writeError} />}
+      {outdated === null && (
+        <ErrorState
+          message="The knowledge made with another model could not be counted."
+          onRetry={reloadSettings}
+        />
+      )}
+      {pair ? (
+        <Fragment key={stringValue(pair.main.scopeId)}>
+          <header className="page-header scope-title">
+            <h2>{scopeName(pair.main)}</h2>
+            <ScopePaths paths={scopePaths(pair.main, pair.log)} />
+          </header>
+          <table className="matrix">
+            <thead>
+              <tr>
+                <th />
+                <th scope="col">Knowledge</th>
+                {pair.log && <th scope="col">Log</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {(pair.log ? partPermissions.Log : permissions).map(
+                ([field, name]) =>
+                  row(
+                    name,
+                    (scope, part) =>
+                      (field !== "allowCapture" || scope === pair.log) &&
+                      permission(field, name, scope, part),
+                  ),
+              )}
+            </tbody>
+            <tbody>
+              {row("Outdated", (scope, part) => (
+                <KnowledgeRebuild
+                  {...knowledge(scope, part)}
+                  count={conversations(scope)}
+                />
+              ))}
+              {row("Entities", (scope, part) => (
+                <EntityRejudge
+                  {...knowledge(scope, part)}
+                  count={entities(scope)}
+                  scopesPanel={panel}
+                />
+              ))}
+              {row("Export", (scope) => (
+                <IconButton
+                  className="button secondary"
+                  icon="download"
+                  label="Download export"
+                  disabled={busy}
+                  onClick={() =>
+                    void actions.onExport(stringValue(scope.scopeId))
+                  }
+                />
+              ))}
+              {pair.log &&
+                row(
+                  "Import",
+                  (scope) =>
+                    scope === pair.log && (
+                      <HistoryImport
+                        scopeId={stringValue(scope.scopeId)}
+                        busyAction={
+                          saving ? "admin.scope.update" : actions.busyAction
+                        }
+                        onScan={(signal) =>
+                          actions.onRead(
+                            "admin.history.scan",
+                            { version: 3 },
+                            "History scan complete.",
+                            signal,
+                          )
+                        }
+                        onImport={async (mappings, revision) =>
+                          (
+                            await actions.onWrite(
+                              "admin.history.import",
+                              {
+                                version: 3,
+                                mappings,
+                                expectedConfigRevision: revision,
+                              },
+                              "History import complete.",
+                              revision,
+                            )
+                          )?.value
+                        }
+                      />
+                    ),
+                )}
+            </tbody>
+          </table>
+          <details className="disclosure scope-delete">
+            <summary>Delete</summary>
+            <table className="matrix">
+              <tbody>
+                {row("Delete data", (scope) => (
+                  <DeleteData
+                    id={stringValue(scope.scopeId)}
+                    name={deletionName(pair, scope)}
+                    revision={revision}
+                    busy={busy}
+                    onWrite={(...args) =>
+                      actions.onWrite(...args).catch((error: unknown) => {
+                        // The Worker may have switched AI off before it failed.
+                        onRetry();
+                        return report(error);
+                      })
+                    }
+                  />
+                ))}
+                <tr>
+                  <th scope="row">Delete scope</th>
+                  <td colSpan={pair.log ? 2 : 1}>
+                    <ScopeDeletionPanel
+                      scopeId={stringValue(pair.main.scopeId)}
+                      name={scopeName(pair.main)}
+                      busy={busy}
+                      onRead={(...args) =>
+                        actions.onRead(...args).catch(report)
+                      }
+                      onDelete={actions.onWrite}
+                    />
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </details>
+        </Fragment>
+      ) : pairs.length ? (
+        <ScopeList
+          pairs={pairs}
+          conversations={conversations}
+          onSelect={onSelect}
+        />
+      ) : scopesLoading ? (
+        <LoadingState message="Loading scope…" />
+      ) : (
+        !scopeError && <EmptyState title="No Scopes listed" />
+      )}
+    </section>
+  );
+}
+
+function ScopeList({
+  pairs,
+  conversations,
+  onSelect,
+}: {
+  pairs: Pair[];
+  conversations: (scope: JsonRecord) => string;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <div className="table-wrap">
+      <table className="list data-table stack-table scope-list">
+        <colgroup>
+          <col />
+        </colgroup>
+        {parts.map((part) => (
+          <colgroup key={part}>
+            {part === "Log" && <col className="capture-column" />}
+            <col className="vector-column" />
+            <col className="ai-column" />
+            <col className="outdated-column" />
+          </colgroup>
+        ))}
+        <colgroup>
+          <col className="arrow-column" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th rowSpan={2}>Scope</th>
+            {parts.map((part) => (
+              <th
+                colSpan={partPermissions[part].length + 1}
+                scope="colgroup"
+                key={part}
+              >
+                {part}
+              </th>
+            ))}
+            <th rowSpan={2} />
+          </tr>
+          <tr>
+            {parts.map((part) => (
+              <Fragment key={part}>
+                {partPermissions[part].map(([field, label]) => (
+                  <th key={field}>{label}</th>
+                ))}
+                <th className="numeric">Outdated</th>
+              </Fragment>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {pairs.map(({ main, log }) => {
+            const id = stringValue(main.scopeId);
+            const path = scopePaths(main, log)[0];
+            return (
+              <tr key={id} onClick={() => onSelect(id)}>
+                <td>
+                  <button className="row-link" type="button">
+                    {scopeName(main)}
+                  </button>
+                  <small>
+                    {path?.device && `${path.device} · `}
+                    <code>{path?.path}</code>
+                  </small>
+                </td>
+                {parts.map((part, index) => {
+                  const scope = index === 0 ? main : log;
+                  const count = scope ? conversations(scope) : "—";
+                  return (
+                    <Fragment key={part}>
+                      {partPermissions[part].map(([field, label], column) => (
+                        <td
+                          key={field}
+                          data-part={column === 0 ? part : undefined}
+                          data-label={label}
+                        >
+                          {scope ? (
+                            <span
+                              className="permission-dot"
+                              data-on={scope[field] === true}
+                            >
+                              <span className="visually-hidden">
+                                {scope[field] === true ? "On" : "Off"}
+                              </span>
+                            </span>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                      ))}
+                      <td
+                        data-label="Outdated"
+                        className={count === "0" ? "numeric zero" : "numeric"}
+                      >
+                        {count}
+                      </td>
+                    </Fragment>
+                  );
+                })}
+                <td className="row-action" aria-hidden="true">
+                  ›
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** The paths on this device, then those on each other device under its name. */
+function ScopePaths({ paths }: { paths: readonly ScopePath[] }) {
+  return [...new Set(paths.map(({ device }) => device))].map((device) => (
+    <section key={device ?? ""} aria-label={device ?? "This device"}>
+      {device && <h3>{device}</h3>}
+      <ul>
+        {paths
+          .filter((item) => item.device === device)
+          .map(({ path }, index) => (
+            <li key={index}>
+              <code>{path}</code>
+            </li>
+          ))}
+      </ul>
+    </section>
+  ));
+}
+
+/** How a deletion names the column it empties. */
+function deletionName(pair: Pair, scope: JsonRecord) {
+  return scope === pair.log
+    ? `${scopeName(pair.main)} · Log`
+    : scopeOptionValue(pair.main, pair.log);
+}
+
+/** Empties the Scope, or deletes only its knowledge and keeps its sessions.
+ *  The Worker then turns AI off for the Scope, so nothing is made again until
+ *  it is allowed. */
+function DeleteData({
+  id,
+  name,
+  revision,
+  busy,
+  onWrite,
+}: {
+  id: string;
+  name: string;
+  revision?: number;
+  busy: boolean;
+  onWrite: DataWrite;
+}) {
+  const [asked, setAsked] = useState<number>();
+  // Nothing is chosen at first: neither can be taken back.
+  const [target, setTarget] = useState<"knowledge" | "records">();
+  async function remove() {
+    if (target === "records")
+      await onWrite(
+        "admin.data.purge",
+        { scopeId: id, confirmedScopeId: id },
+        `Data in ${name} deleted.`,
+        asked,
+      );
+    else
+      await onWrite(
+        "admin.knowledge.delete",
+        { scopeId: id },
+        `Knowledge in ${name} deleted. AI is off.`,
+        asked,
+      );
+    setAsked(undefined);
+  }
+  return (
+    <>
+      <IconButton
+        className="button danger"
+        icon="trash"
+        label="Delete selected Scope data"
+        disabled={busy || revision === undefined}
+        onClick={() => {
+          setTarget(undefined);
+          setAsked(revision);
+        }}
+      />
+      {asked !== undefined && (
+        <ModelDialog
+          label="Delete selected Scope data?"
+          busy={busy}
+          onClose={() => setAsked(undefined)}
+        >
+          <PanelHeading title="Delete selected Scope data?" />
+          <p>Deletes from {name}. The Scope and its backups are kept.</p>
+          <p>Conversations saved in persona memory are kept.</p>
+          <div className="knowledge-legend">
+            {(
+              [
+                ["knowledge", "Knowledge only"],
+                ["records", "All records"],
+              ] as const
+            ).map(([value, label]) => (
+              <label className="knowledge-checkbox" key={value}>
+                <input
+                  type="radio"
+                  name="delete-target"
+                  checked={target === value}
+                  disabled={busy}
+                  onChange={() => setTarget(value)}
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+          <div className="button-row dialog-actions">
+            <IconButton
+              className="button danger"
+              withLabel
+              icon="trash"
+              label="Delete"
+              disabled={busy || !target}
+              onClick={() => void remove()}
+            />
+          </div>
+        </ModelDialog>
+      )}
+    </>
+  );
+}

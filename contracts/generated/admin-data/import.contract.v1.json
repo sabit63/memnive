@@ -1,0 +1,78 @@
+{
+  "$id": "urn:memnive:contract:admin-data:import:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "dryRun": {
+        "default": false,
+        "type": "boolean"
+      },
+      "scopeMappings": {
+        "additionalProperties": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "type": "string"
+        },
+        "propertyNames": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "type": "string"
+        },
+        "type": "object"
+      },
+      "source": {
+        "description": "Absolute path to the JSONL import file.",
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "source",
+      "scopeMappings"
+    ],
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "admin.data.import",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "conflicts": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "duplicates": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "invalid": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "saved": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "status": {
+        "enum": [
+          "planned",
+          "imported"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "status",
+      "saved",
+      "duplicates",
+      "conflicts",
+      "invalid"
+    ],
+    "type": "object"
+  }
+}

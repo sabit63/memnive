@@ -1,0 +1,124 @@
+[
+  {
+    "id": "jashort",
+    "pages": [
+      {
+        "action": "find",
+        "chars": 308,
+        "argumentTokens": 23,
+        "responseTokens": 127
+      },
+      {
+        "action": "get",
+        "chars": 259,
+        "argumentTokens": 34,
+        "responseTokens": 120
+      }
+    ]
+  },
+  {
+    "id": "jalong",
+    "pages": [
+      {
+        "action": "find",
+        "chars": 664,
+        "argumentTokens": 22,
+        "responseTokens": 410
+      },
+      {
+        "action": "get",
+        "chars": 1400,
+        "argumentTokens": 31,
+        "responseTokens": 1019
+      },
+      {
+        "action": "get",
+        "chars": 1400,
+        "argumentTokens": 157,
+        "responseTokens": 1013
+      },
+      {
+        "action": "get",
+        "chars": 1241,
+        "argumentTokens": 160,
+        "responseTokens": 940
+      }
+    ]
+  },
+  {
+    "id": "enshort",
+    "pages": [
+      {
+        "action": "find",
+        "chars": 321,
+        "argumentTokens": 22,
+        "responseTokens": 124
+      },
+      {
+        "action": "get",
+        "chars": 272,
+        "argumentTokens": 35,
+        "responseTokens": 117
+      }
+    ]
+  },
+  {
+    "id": "enlong",
+    "pages": [
+      {
+        "action": "find",
+        "chars": 677,
+        "argumentTokens": 22,
+        "responseTokens": 207
+      },
+      {
+        "action": "get",
+        "chars": 1400,
+        "argumentTokens": 32,
+        "responseTokens": 465
+      },
+      {
+        "action": "get",
+        "chars": 1400,
+        "argumentTokens": 159,
+        "responseTokens": 462
+      },
+      {
+        "action": "get",
+        "chars": 1400,
+        "argumentTokens": 155,
+        "responseTokens": 462
+      },
+      {
+        "action": "get",
+        "chars": 1400,
+        "argumentTokens": 155,
+        "responseTokens": 461
+      },
+      {
+        "action": "get",
+        "chars": 1400,
+        "argumentTokens": 154,
+        "responseTokens": 462
+      },
+      {
+        "action": "get",
+        "chars": 1400,
+        "argumentTokens": 155,
+        "responseTokens": 465
+      },
+      {
+        "action": "get",
+        "chars": 1400,
+        "argumentTokens": 155,
+        "responseTokens": 461
+      },
+      {
+        "action": "get",
+        "chars": 879,
+        "argumentTokens": 154,
+        "responseTokens": 247
+      }
+    ]
+  }
+]

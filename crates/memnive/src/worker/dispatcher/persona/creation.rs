@@ -1,0 +1,324 @@
+use super::{
+    CoreDispatcher, DispatchError, DispatchResult, Home, PARTNER_ID, Store, check_seed_name,
+    config, conflict, context, ensure_private_directory, invalid, validate_private_directory,
+};
+use crate::platform::PlatformPaths;
+use crate::platform::persona::{CREATION_FILE, Creation, read_creation};
+use psynive_core::{BackgroundsJson, Psynive, Seed};
+use serde_json::{Value, json};
+#[cfg(test)]
+use std::fs;
+use std::{
+    fs::File,
+    io,
+    path::{Path, PathBuf},
+};
+
+pub(super) fn pending(dir: &Path) -> io::Result<bool> {
+    Ok(read_creation(dir)?.is_none_or(|state| !state.complete))
+}
+
+pub(super) fn count(dir: &Path) -> DispatchResult<usize> {
+    read_creation(dir)
+        .map_err(DispatchError::internal_with_cause)?
+        .filter(|state| state.complete)
+        .map(|state| state.background_count)
+        .ok_or_else(super::missing)
+}
+
+fn background_error(index: Option<usize>, partner: bool) -> DispatchError {
+    let mut error = invalid("Invalid backgrounds JSON");
+    error.values = Some(Box::new(json!({
+        "kind": if partner { "BackgroundPartner" } else { "InvalidBackground" },
+        "index": index,
+    })));
+    error
+}
+
+fn check_previous_persona(store: &Store, id: &str) -> DispatchResult<config::Config> {
+    let config = config::read_optional(&store.paths().root.join("config.json"))
+        .map_err(super::super::admin::config_error)?
+        .unwrap_or_default();
+    let (kind, message) = if config.embeds(id) {
+        (
+            "ExistingEmbeddingPermission",
+            "Revoke the previous persona's embedding permission first",
+        )
+    } else if config.learns(id) {
+        (
+            "ExistingLearningPermission",
+            "Revoke the previous persona's learning permission first",
+        )
+    } else if config.persona_id.as_deref() == Some(id) {
+        (
+            "ExistingPersonaSelection",
+            "Clear the previous persona selection first",
+        )
+    } else if store
+        .has_pending_persona_turn(id)
+        .map_err(DispatchError::internal_with_cause)?
+    {
+        (
+            "PendingPersonaTurns",
+            "The previous persona has pending turns",
+        )
+    } else {
+        return Ok(config);
+    };
+    let mut error = conflict(message);
+    error.values = Some(Box::new(json!({"kind":kind,"personaId":id})));
+    Err(error)
+}
+
+struct Import {
+    dir: PathBuf,
+    new: bool,
+    seed: Seed,
+    documents: BackgroundsJson,
+    state: Creation,
+    total_bytes: usize,
+}
+
+impl Import {
+    fn plan(paths: &PlatformPaths, input: &Value) -> DispatchResult<Self> {
+        let id = input["personaId"]
+            .as_str()
+            .ok_or_else(|| invalid("Missing persona ID"))?;
+        let dir = Home::resolve(Some(&paths.root))?.persona_dir(id)?;
+        let seed_json = input["seedJson"]
+            .as_str()
+            .ok_or_else(|| invalid("Missing seed"))?;
+        let seed: Seed =
+            serde_json::from_str(seed_json).map_err(|_| invalid("Invalid seed JSON"))?;
+        check_seed_name(&seed.name)?;
+        Psynive::seed_fit(&seed)?;
+        if !context::seed_fits(&seed) {
+            let mut error = invalid("The fixed persona context is too long. Shorten the seed.");
+            error.values = Some(Box::new(json!({"kind":"SeedContextTooLong"})));
+            return Err(error);
+        }
+        let source = input["backgroundsJson"].as_str();
+        let documents = BackgroundsJson::parse(source.unwrap_or("[]").as_bytes())
+            .map_err(|error| background_error(super::compat::background_index(&error), false))?;
+        // Preserve the original order and duplicates for identity and diagnostics.
+        // The SDK has already validated the array and removed duplicate documents.
+        let original = source.map(serde_json::from_str::<Vec<Value>>).transpose()?;
+        if let Some(index) = original.as_ref().and_then(|a| {
+            a.iter()
+                .position(|b| b["partner_id"].as_str().is_some_and(|p| p != PARTNER_ID))
+        }) {
+            return Err(background_error(Some(index), true));
+        }
+        let mut identity = Value::Array(vec![
+            serde_json::to_value(&seed)?,
+            original.map_or(Value::Null, Value::Array),
+        ]);
+        identity.sort_all_objects();
+        let hash = crate::encoding::sha256_hex(serde_json::to_vec(&identity)?);
+        let mut state = Creation {
+            input_hash: hash,
+            background_count: documents.backgrounds.len(),
+            complete: false,
+        };
+        if paths.archival_pending().unwrap_or(true) {
+            return Err(conflict("Persona archival is pending"));
+        }
+        let existing = validate_private_directory(&paths.root.join("personas"))
+            .and_then(|()| validate_private_directory(&dir));
+        let new = match existing {
+            Ok(()) => {
+                let db = dir
+                    .join("persona.db")
+                    .try_exists()
+                    .map_err(DispatchError::internal_with_cause)?;
+                match read_creation(&dir).map_err(DispatchError::internal_with_cause)? {
+                    Some(saved)
+                        if saved.input_hash == state.input_hash
+                            && saved.background_count == state.background_count =>
+                    {
+                        if saved.complete && !db {
+                            return Err(super::missing());
+                        }
+                        state.complete = saved.complete;
+                        false
+                    }
+                    None if !db => true,
+                    _ => return Err(conflict("Different persona creation inputs")),
+                }
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => true,
+            Err(e) => return Err(DispatchError::internal_with_cause(e)),
+        };
+        if new {
+            let store = Store::local(paths).map_err(DispatchError::internal_with_cause)?;
+            check_previous_persona(&store, id)?;
+        }
+        Ok(Self {
+            dir,
+            new,
+            seed,
+            documents,
+            state,
+            total_bytes: seed_json.len() + source.map_or(0, str::len),
+        })
+    }
+
+    fn summary(&self, id: &Value) -> Value {
+        let state = if self.new {
+            "new"
+        } else if self.state.complete {
+            "alreadyComplete"
+        } else {
+            "resume"
+        };
+        json!({"personaId": id, "creationState":state, "backgroundInputCount": self.documents.input_count,
+            "backgroundCount": self.state.background_count, "totalBytes": self.total_bytes})
+    }
+
+    // Both receipt writes take queue.lock, so a matching file cannot be live.
+    fn cleanup_temps(&self, _queue: &File) -> io::Result<()> {
+        crate::platform::persona::cleanup_temps(&self.dir)
+    }
+
+    fn publish(&self, _queue: &File) -> DispatchResult<()> {
+        config::write_secure(
+            &self.dir.join(CREATION_FILE),
+            &serde_json::to_vec(&self.state)?,
+        )
+        .map_err(DispatchError::internal_with_cause)
+    }
+}
+
+#[cfg(feature = "cli")]
+impl crate::Worker {
+    /// Validate before bootstrapping a home or starting any recovery jobs.
+    pub fn preview_persona(
+        paths: &PlatformPaths,
+        input: &Value,
+    ) -> Result<Value, memnive_protocol::error::RpcError> {
+        if crate::platform::persona::remote(paths).unwrap_or(true) {
+            return Err(super::super::denied().into());
+        }
+        Ok(Import::plan(paths, input)?.summary(&input["personaId"]))
+    }
+}
+
+impl CoreDispatcher<'_> {
+    fn begin_persona_creation(&self, id: &str, import: &Import) -> DispatchResult<()> {
+        // A Hook may have staged a turn since the read-only preview.
+        let store = Store::local(self.paths).map_err(DispatchError::internal_with_cause)?;
+        let queue = store.lock().map_err(DispatchError::internal_with_cause)?;
+        if !import.new {
+            self.cancel.check()?;
+            return import
+                .cleanup_temps(&queue)
+                .map_err(DispatchError::internal_with_cause);
+        }
+        let mut config = check_previous_persona(&store, id)?;
+        let prepared = self.prepare_config(&mut config)?;
+        self.cancel.check()?;
+        ensure_private_directory(&self.paths.root.join("personas"))
+            .and_then(|()| ensure_private_directory(&import.dir))
+            .and_then(|()| import.cleanup_temps(&queue))
+            .map_err(DispatchError::internal_with_cause)?;
+        let _publish = self.work.publish_config();
+        // Invalidate reviews before a crash can turn this into a resume.
+        prepared
+            .commit()
+            .map_err(super::super::admin::config_error)?;
+        import.publish(&queue)
+    }
+
+    pub(in crate::worker::dispatcher) fn create_persona(&self, input: &Value) -> DispatchResult {
+        let mut import = Import::plan(self.paths, input)?;
+        let summary = import.summary(&input["personaId"]);
+        if input["dryRun"] == false {
+            let id = input["personaId"].as_str().expect("validated persona");
+            if import.state.complete {
+                return Ok(summary);
+            }
+            self.shared_core()?;
+            self.begin_persona_creation(id, &import)?;
+            // The intent is already on disk on resume. Both SDK imports can
+            // be repeated after any interruption.
+            self.with_persona(id, true, |persona| {
+                persona.import_seed(&import.seed)?;
+                if !import.documents.backgrounds.is_empty() {
+                    persona.record_backgrounds(&import.documents.backgrounds, &self.cancel)?;
+                }
+                Ok(())
+            })?;
+            import.state.complete = true;
+            let store = Store::local(self.paths).map_err(DispatchError::internal_with_cause)?;
+            let queue = store.lock().map_err(DispatchError::internal_with_cause)?;
+            import.publish(&queue)?;
+        }
+        Ok(summary)
+    }
+}
+
+#[test]
+fn creation_rechecks_turns_published_after_planning() {
+    use crate::{
+        capture::persona::Action,
+        hook::{Host, capture_event},
+        keys::MemoryKeyStore,
+        worker::storage::Storage,
+    };
+    let home = tempfile::tempdir().unwrap();
+    let paths = PlatformPaths::for_home(home.path()).unwrap();
+    MemoryKeyStore::for_home(home.path())
+        .unwrap()
+        .ensure_base_keys()
+        .unwrap();
+    let d = CoreDispatcher::new(&paths, Storage::open(&paths));
+    let store = Store::local(&paths).unwrap();
+    config::select_persona(&paths, Some("mira"));
+    let prompt = json!({"cwd":paths.home,"session_id":"session","turn_id":"turn",
+        "hook_event_name":"UserPromptSubmit","prompt":"private question"});
+    let event = capture_event(Host::ClaudeCode, &prompt).unwrap().unwrap();
+    let Action::Context(request) = store.stage_persona(&event).unwrap() else {
+        panic!("missing prompt")
+    };
+    config::select_persona(&paths, None);
+    let pending = paths
+        .root
+        .join(format!("capture/persona/pending/{}.json", request.key));
+    let staged = pending.with_extension("tmp");
+    fs::rename(&pending, &staged).unwrap();
+    let config = paths.root.join("config.json");
+    let settings = fs::read(&config).unwrap();
+    let turn = fs::read(&staged).unwrap();
+    let seed = json!({"name":"new","profile":"New persona","beliefs":[]});
+    let input = json!({"personaId":"mira","seedJson":seed.to_string(),"dryRun":false});
+    let import = Import::plan(&paths, &input).unwrap();
+    assert!(import.new);
+    fs::rename(staged, &pending).unwrap();
+    let error = d.begin_persona_creation("mira", &import).unwrap_err();
+    assert_eq!(error.code, "CONFLICT");
+    assert_eq!(error.values.unwrap()["kind"], "PendingPersonaTurns");
+    assert!(!import.dir.exists());
+    assert_eq!(fs::read(config).unwrap(), settings);
+    assert_eq!(fs::read(pending).unwrap(), turn);
+}
+
+#[test]
+fn cancelled_persona_creation_does_not_publish_a_directory() {
+    use crate::{keys::MemoryKeyStore, worker::storage::Storage};
+    let home = tempfile::tempdir().unwrap();
+    let paths = PlatformPaths::for_home(home.path()).unwrap();
+    MemoryKeyStore::for_home(home.path())
+        .unwrap()
+        .ensure_base_keys()
+        .unwrap();
+    let d = CoreDispatcher::new(&paths, Storage::open(&paths));
+    let seed = json!({"name":"mira","profile":"Local","beliefs":[]});
+    let input = json!({"personaId":"mira","seedJson":seed.to_string(),"dryRun":false});
+    let import = Import::plan(&paths, &input).unwrap();
+    d.cancel.cancel();
+    assert_eq!(
+        d.begin_persona_creation("mira", &import).unwrap_err().code,
+        "CANCELLED"
+    );
+    assert!(!import.dir.exists());
+}

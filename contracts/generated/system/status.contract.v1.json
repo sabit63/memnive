@@ -1,0 +1,372 @@
+{
+  "$id": "urn:memnive:contract:system:status:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "scopeId": {
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "system.status",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "capabilities": {
+        "additionalProperties": false,
+        "properties": {
+          "fts": {
+            "enum": [
+              "ready",
+              "degraded",
+              "unavailable"
+            ],
+            "type": "string"
+          },
+          "vector": {
+            "enum": [
+              "disabled",
+              "initializing",
+              "ready",
+              "degraded",
+              "unavailable"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "fts",
+          "vector"
+        ],
+        "type": "object"
+      },
+      "ingestion": {
+        "additionalProperties": false,
+        "properties": {
+          "discarded": {
+            "additionalProperties": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "pendingBytes": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pendingCount": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pendingForgetCount": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pendingCount",
+          "pendingBytes"
+        ],
+        "type": "object"
+      },
+      "local": {
+        "additionalProperties": false,
+        "properties": {
+          "ingestion": {
+            "additionalProperties": false,
+            "properties": {
+              "discarded": {
+                "additionalProperties": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "propertyNames": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "pendingBytes": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "pendingCount": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "pendingForgetCount": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "pendingCount",
+              "pendingBytes"
+            ],
+            "type": "object"
+          },
+          "workerState": {
+            "enum": [
+              "ready",
+              "stopped"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "workerState",
+          "ingestion"
+        ],
+        "type": "object"
+      },
+      "pendingScopeDeletions": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "providerHealth": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "capability": {
+              "enum": [
+                "vector",
+                "generation"
+              ],
+              "type": "string"
+            },
+            "observation": {
+              "additionalProperties": false,
+              "properties": {
+                "failureCode": {
+                  "enum": [
+                    "CREDENTIAL_MISSING",
+                    "AUTHENTICATION_FAILED",
+                    "CONNECTION_FAILED",
+                    "TIMEOUT",
+                    "MODEL_UNAVAILABLE",
+                    "INVALID_RESPONSE",
+                    "DIMENSION_MISMATCH",
+                    "HTTP_ERROR",
+                    "UNKNOWN"
+                  ],
+                  "type": "string"
+                },
+                "lastCallAt": {
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+                  "type": "string"
+                },
+                "lastFailureAt": {
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+                  "type": "string"
+                },
+                "lastSuccessAt": {
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+                  "type": "string"
+                },
+                "state": {
+                  "enum": [
+                    "unknown",
+                    "ok",
+                    "error",
+                    "disabled"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "type": "object"
+            },
+            "providerId": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "providerId",
+            "capability",
+            "observation"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "reasons": {
+        "items": {
+          "enum": [
+            "INVALID_CURSOR",
+            "CURSOR_EXPIRED",
+            "KNOWN_AT_MISMATCH",
+            "AGENT_HOST_VERSION_UNSUPPORTED",
+            "CAPABILITY_UNAVAILABLE",
+            "CAPTURE_DELIVERY_FAILED",
+            "CAPTURE_UNAVAILABLE",
+            "CONFIRMATION_REQUIRED",
+            "CREDENTIAL_MISSING",
+            "DATABASE_NOT_INITIALIZED",
+            "DATABASE_USAGE_UNAVAILABLE",
+            "GENERATION_NOT_SELECTED",
+            "SCOPE_ROLE_MISMATCH",
+            "FORGET_MULTIPLE_SCOPES",
+            "JSONL_HEADER_INVALID",
+            "JSONL_FOOTER_MISMATCH",
+            "JSONL_MEMORY_ROW_INVALID",
+            "JSONL_SCOPE_MAPPING_MISSING",
+            "JSONL_LINE_INVALID",
+            "JSONL_MALFORMED",
+            "JSONL_FILE_UNREADABLE",
+            "MANAGED_CONTENT_MODIFIED",
+            "PROCESS_ENVIRONMENT_INVALID",
+            "PROJECT_AMBIGUOUS",
+            "PROVIDER_CHECK_FAILED",
+            "PROVIDER_EXISTS",
+            "PROVIDER_IN_USE",
+            "PROVIDER_REMOVED",
+            "PROVIDER_UNAVAILABLE",
+            "REDACTION_KEY_UNAVAILABLE",
+            "RESTORE_NOT_PENDING",
+            "RESTORE_PENDING",
+            "SCOPE_PERMISSION_REQUIRED",
+            "SYSTEM_READ_ONLY",
+            "WORKING_DIRECTORY_UNVERIFIED",
+            "WORKER_STOPPED",
+            "WORKER_STOPPING",
+            "WORKER_TRANSITION_IN_PROGRESS"
+          ],
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "storage": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "state": {
+                "const": "available",
+                "type": "string"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "reason": {
+                "enum": [
+                  "IN_USE",
+                  "SCHEMA_MISMATCH",
+                  "NEWER_DATABASE",
+                  "NOT_CORE_DATABASE",
+                  "STALE_WAL",
+                  "CORRUPT",
+                  "RESTORE_PENDING",
+                  "CAPABILITY_UNAVAILABLE",
+                  "INTERNAL"
+                ],
+                "type": "string"
+              },
+              "state": {
+                "const": "unavailable",
+                "type": "string"
+              }
+            },
+            "required": [
+              "state",
+              "reason"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "upstream": {
+        "additionalProperties": false,
+        "properties": {
+          "clientVersion": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "serverVersion": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "unchecked",
+              "unreachable",
+              "rejected",
+              "incompatible",
+              "connected"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "clientVersion"
+        ],
+        "type": "object"
+      },
+      "work": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked": {
+            "type": "boolean"
+          },
+          "pending": {
+            "type": "boolean"
+          },
+          "running": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pending",
+          "running",
+          "blocked"
+        ],
+        "type": "object"
+      },
+      "workerState": {
+        "enum": [
+          "stopped",
+          "starting",
+          "ready",
+          "stopping"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "workerState",
+      "storage",
+      "capabilities",
+      "providerHealth",
+      "work",
+      "ingestion",
+      "reasons"
+    ],
+    "type": "object"
+  }
+}

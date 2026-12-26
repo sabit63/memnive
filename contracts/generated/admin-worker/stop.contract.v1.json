@@ -1,0 +1,57 @@
+{
+  "$id": "urn:memnive:contract:admin-worker:stop:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "force": {
+        "default": false,
+        "type": "boolean"
+      },
+      "timeoutMilliseconds": {
+        "default": 30000,
+        "maximum": 600000,
+        "minimum": 1000,
+        "type": "integer"
+      }
+    },
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "admin.worker.stop",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "activeRequestCount": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "processId": {
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991,
+        "type": "integer"
+      },
+      "startedAt": {
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+        "type": "string"
+      },
+      "state": {
+        "enum": [
+          "stopped",
+          "starting",
+          "ready",
+          "stopping"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "state",
+      "activeRequestCount"
+    ],
+    "type": "object"
+  }
+}

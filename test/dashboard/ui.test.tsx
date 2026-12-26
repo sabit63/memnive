@@ -1,0 +1,1249 @@
+import assert from "node:assert/strict";
+import test, { afterEach } from "node:test";
+import React from "react";
+import { adminOperationSchemas } from "@memnive/contracts";
+import { App } from "../../packages/dashboard/src/app.js";
+import { knownAt, otherScope, scopeId } from "./knowledge-fixtures.js";
+import {
+  act,
+  cleanup,
+  dom,
+  failure,
+  fireEvent,
+  firstScope,
+  globalScope,
+  render,
+  screen,
+  stub,
+  waitFor,
+  within,
+} from "./ui-fixture.js";
+
+afterEach(cleanup);
+const backupId = "01700000-0000-7000-8000-000000000001";
+const backup = {
+  backupId,
+  format: "database",
+  personaCount: 0,
+  mayContainOriginals: true,
+  kind: "manual",
+  applicationVersion: "0.1.0",
+  bytes: 42,
+  createdAt: knownAt,
+};
+
+function launch(view: string, worker: ReturnType<typeof stub>) {
+  window.localStorage.clear();
+  window.location.hash = `#/${view}`;
+  return render(<App dashboardApi={worker.api} />);
+}
+
+void test("Overview shows the database size and diagnostic checks", async () => {
+  const worker = stub(({ operation }) => {
+    if (operation === "system.diagnose")
+      return {
+        storage: { state: "available" },
+        pathDisplay: "~/core.db",
+        sizeBytes: 2048,
+        checks: [
+          { id: "database", state: "pass" },
+          {
+            id: "generation",
+            state: "warning",
+            reason: "CREDENTIAL_MISSING",
+            remediationCommand: "memnive provider test",
+          },
+          { id: "vector", state: "skipped" },
+          {
+            id: "capture",
+            state: "warning",
+            reason: "CAPTURE_DELIVERY_FAILED",
+            remediationCommand: "memnive status --diagnose",
+          },
+        ],
+      };
+    return undefined;
+  });
+  launch("overview", worker);
+  await screen.findByText("2.0 KiB");
+  await screen.findByRole("option", { name: "Sample" });
+  assert.ok(
+    !worker.calls.some(({ operation }) =>
+      ["system.status", "admin.provider.list"].includes(operation),
+    ),
+  );
+  assert.equal(
+    screen.queryByRole("button", { name: "Run full diagnostics" }),
+    null,
+  );
+  assert.deepEqual(
+    worker.calls.find(({ operation }) => operation === "system.diagnose")
+      ?.input,
+    {},
+  );
+  await screen.findByText("memnive provider test");
+  await screen.findByText("memnive status --diagnose");
+  screen.getByText(
+    "Captured conversations could not be saved and are being retried (CAPTURE_DELIVERY_FAILED)",
+  );
+  assert.ok(worker.calls.every(({ scopeId: scope }) => scope === undefined));
+});
+
+void test("The sidebar shows the runtime's version", async () => {
+  launch(
+    "overview",
+    stub(() => undefined),
+  );
+  await screen.findByText("v0.1.0");
+});
+
+void test("A periodic check connects after the first requests were refused as busy", async (t) => {
+  let busy = true;
+  const worker = stub(() =>
+    busy ? new Response("dashboard is busy", { status: 429 }) : undefined,
+  );
+  const checks: (() => void)[] = [];
+  const setTimer = window.setInterval.bind(window);
+  t.mock.method(window, "setInterval", ((
+    handler: () => void,
+    timeout?: number,
+  ) => {
+    if (timeout === 30_000) checks.push(handler);
+    return setTimer(handler, timeout);
+  }) as typeof window.setInterval);
+  const state = () =>
+    document.querySelector("#connection")?.getAttribute("data-state");
+  const statusCalls = () =>
+    worker.calls.filter(({ operation }) => operation === "system.status")
+      .length;
+  // Settings, unlike Overview, reads nothing by itself every 30 seconds.
+  launch("settings", worker);
+  await screen.findAllByRole("alert");
+  await screen.findByText("v0.1.0");
+  assert.equal(worker.api.connection, undefined);
+  assert.equal(state(), "pending");
+  // The page's own reads are the first to ask.
+  assert.equal(statusCalls(), 0);
+
+  const check = checks.at(-1)!;
+  check();
+  await waitFor(() => assert.equal(statusCalls(), 1));
+  assert.equal(state(), "pending");
+
+  busy = false;
+  check();
+  await waitFor(() => assert.equal(state(), "ready"));
+  assert.equal(statusCalls(), 2);
+
+  // Once connected, the check is the heartbeat alone.
+  check();
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  assert.equal(statusCalls(), 2);
+});
+
+void test("Overview recovers from a partial failure without hiding the Scopes", async () => {
+  let unavailable = true;
+  const worker = stub(({ operation }) =>
+    operation === "system.diagnose" && unavailable
+      ? failure(
+          "WORKER_UNAVAILABLE",
+          503,
+          "Worker connection unavailable. Refresh to reconnect.",
+        )
+      : undefined,
+  );
+  launch("overview", worker);
+  assert.equal(
+    (await screen.findByRole("alert")).textContent,
+    "The Worker is restarting or stopped. Try again shortly.",
+  );
+  await screen.findByRole("option", { name: "global" });
+  unavailable = false;
+  const connection = screen.getByRole("button", { name: "Refresh" });
+  assert.equal(
+    screen.getByText("Standalone", { ignore: "h2" }).getAttribute("aria-live"),
+    "polite",
+  );
+  assert.equal(
+    document.getElementById("view")!.hasAttribute("aria-live"),
+    false,
+  );
+  fireEvent.click(connection);
+  await screen.findByText("pass");
+  await screen.findByText("2.0 KiB");
+  assert.equal(screen.queryByRole("alert"), null);
+});
+
+void test("Overview explains why the database is unavailable", async () => {
+  const storage = { state: "unavailable", reason: "SCHEMA_MISMATCH" };
+  const worker = stub(({ operation }) => {
+    if (operation === "admin.database.status") return { storage };
+    if (operation === "system.diagnose")
+      return {
+        storage,
+        checks: [
+          {
+            id: "database",
+            state: "error",
+            reason: "DATABASE_USAGE_UNAVAILABLE",
+          },
+        ],
+      };
+    return undefined;
+  });
+  launch("overview", worker);
+  await screen.findByText(
+    "The database schema is incompatible (SCHEMA_MISMATCH)",
+  );
+  assert.equal(
+    screen.queryByText(
+      "Database usage is unavailable (DATABASE_USAGE_UNAVAILABLE)",
+    ),
+    null,
+  );
+});
+
+void test("Overview shows what the diagnostics report about the database when its status cannot be read", async () => {
+  const worker = stub(({ operation }) => {
+    if (operation === "admin.database.status") return failure("INTERNAL", 500);
+    if (operation === "system.diagnose")
+      return {
+        storage: { state: "available" },
+        pathDisplay: "~/diagnosed.db",
+        sizeBytes: 2048,
+        checks: [],
+      };
+    return undefined;
+  });
+  launch("overview", worker);
+  await screen.findByText("~/diagnosed.db");
+  await screen.findByText("2.0 KiB");
+});
+
+void test("Overview filters work, opens its warnings and reads usage for the chosen Scope", async () => {
+  const worker = stub(({ operation, input }) => {
+    if (operation === "admin.worker.logs")
+      return {
+        nextCursor: input.cursor ? undefined : "logs-follow",
+        items: [
+          {
+            createdAt: knownAt,
+            level: "warning",
+            code: input.subject
+              ? "VECTOR_EVENT"
+              : input.cursor
+                ? "FOLLOWED"
+                : "PLAN_EVENT",
+            message: input.cursor ? "Plan failed again" : "secret API_KEY",
+            work: { kind: "llm", scopeId, stage: "plan" },
+          },
+        ],
+      };
+    if (operation === "system.work" && input.scopeId)
+      return {
+        items: [
+          {
+            kind: "llm",
+            scopeId,
+            stage: "plan",
+            pending: { count: 2, more: false },
+            running: false,
+            stateSince: "2026-11-13T00:00:00.000Z",
+          },
+          {
+            kind: "vector",
+            scopeId,
+            subject: "memory",
+            pending: { count: 3, more: false },
+            running: true,
+            stateSince: knownAt,
+          },
+          {
+            kind: "llm",
+            scopeId,
+            stage: "contents",
+            pending: { count: 1, more: false },
+            running: false,
+            blocked: { code: "PROVIDER_UNAVAILABLE", values: {} },
+            stateSince: "2026-11-12T00:00:00.000Z",
+          },
+          {
+            kind: "llm",
+            scopeId,
+            stage: "entity",
+            pending: { count: 0, more: false },
+            running: false,
+            blocked: { code: "SCOPE_PERMISSION_REQUIRED", values: {} },
+            stateSince: "2026-11-11T00:00:00.000Z",
+          },
+          {
+            kind: "vector",
+            scopeId,
+            subject: "claim",
+            pending: { count: 0, more: false },
+            running: false,
+            stateSince: "2026-11-10T00:00:00.000Z",
+          },
+        ],
+      };
+    if (operation === "admin.persona.inventory") return { personas: [] };
+    if (operation === "admin.persona.usage.intervals")
+      return { items: [], unavailablePersonaIds: [] };
+    if (operation === "admin.usage.intervals")
+      return {
+        items: [
+          {
+            scopeId,
+            interval: (input.bounds as unknown[]).length - 2,
+            batch: false,
+            stage: "contents",
+            modelId: "gpt-6-luna",
+            completed: true,
+            calls: 3,
+            durationMs: 120,
+            inputTokens: 20,
+            outputTokens: 10,
+            cachedInputTokens: 4,
+            reasoningOutputTokens: 6,
+          },
+        ],
+      };
+    return undefined;
+  });
+  launch("overview", worker);
+  fireEvent.change(
+    await screen.findByRole("combobox", { name: "Scope", exact: true }),
+    { target: { value: scopeId } },
+  );
+  await screen.findByText("running");
+  const summary = screen.getByRole("region", { name: "Work" });
+  const works = () =>
+    within(summary)
+      .queryAllByText(/^(?:Vector|AI) · /u)
+      .map((work) => work.textContent);
+  // Work that is switched off or idle stays away until it is asked for.
+  assert.deepEqual(works().sort(), [
+    "AI · contents",
+    "AI · plan",
+    "Vector · memory",
+  ]);
+  const idle = within(summary).getByRole("button", { name: "All 5" });
+  fireEvent.click(idle);
+  assert.equal(idle.getAttribute("aria-pressed"), "true");
+  // The most recently changed work comes first.
+  assert.deepEqual(works(), [
+    "Vector · memory",
+    "AI · plan",
+    "AI · contents",
+    "AI · entity",
+    "Vector · claim",
+  ]);
+  const workRow = (name: RegExp) => within(screen.getByRole("row", { name }));
+  for (const [work, at] of [
+    [/Vector · memory/u, knownAt],
+    [/AI · plan/u, "2026-11-13T00:00:00.000Z"],
+    [/AI · contents/u, "2026-11-12T00:00:00.000Z"],
+    [/AI · entity/u, "2026-11-11T00:00:00.000Z"],
+  ] as const) {
+    workRow(work).getByText(new Date(at).toLocaleString());
+  }
+  workRow(/AI · entity/u).getByText("off");
+  workRow(/AI · contents/u).getByText("blocked");
+  within(summary).getByText(/PROVIDER_UNAVAILABLE/u);
+  const kinds = within(within(summary).getByRole("group", { name: "Work" }));
+  for (const name of ["Vector", "AI"])
+    kinds.getByRole("button", { name, pressed: false });
+  fireEvent.click(kinds.getByRole("button", { name: "AI" }));
+  assert.deepEqual(works(), ["AI · plan", "AI · contents", "AI · entity"]);
+  fireEvent.click(kinds.getByRole("button", { name: "Vector" }));
+  assert.deepEqual(works(), ["Vector · memory", "Vector · claim"]);
+  for (const name of ["Blocked 0", "Active 1", "All 2"])
+    within(summary).getByRole("button", { name });
+  assert.equal(
+    kinds.getByRole("button", { name: "AI" }).getAttribute("aria-pressed"),
+    "false",
+  );
+  // Choosing the chosen kind again lists every kind.
+  fireEvent.click(kinds.getByRole("button", { name: "Vector" }));
+  assert.equal(works().length, 5);
+  // Problems leaves the blocked rows and drops the off ones.
+  const problems = within(summary).getByRole("button", {
+    name: "Blocked 1",
+  });
+  fireEvent.click(problems);
+  assert.equal(problems.getAttribute("aria-pressed"), "true");
+  assert.deepEqual(works(), ["AI · contents"]);
+  fireEvent.click(idle);
+  assert.equal(works().length, 5);
+  // Without the idle work, what waits, runs or is stuck is left.
+  fireEvent.click(within(summary).getByRole("button", { name: "Active 3" }));
+  assert.deepEqual(works(), ["Vector · memory", "AI · plan", "AI · contents"]);
+  fireEvent.click(idle);
+
+  // A row's state opens the warnings of that row's Scope and work alone.
+  fireEvent.click(workRow(/AI · plan/u).getByRole("button"));
+  await screen.findByText("PLAN_EVENT");
+  const panel = screen.getByRole("complementary", { name: "Warnings" });
+  within(panel).getByText("AI · plan");
+  within(panel).getByText(new Date(knownAt).toLocaleString());
+  assert.ok(within(panel).getByText("[redacted]"));
+  const reads = () =>
+    worker.calls.filter(({ operation }) => operation === "admin.worker.logs");
+  assert.deepEqual(reads().at(-1)?.input, {
+    work: "llm",
+    stage: "plan",
+    limit: 100,
+  });
+  assert.equal(reads().at(-1)?.scopeId, scopeId);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Read newer warnings" }),
+  );
+  await screen.findByText("FOLLOWED");
+  assert.deepEqual(reads().at(-1)?.input, {
+    work: "llm",
+    stage: "plan",
+    limit: 100,
+    cursor: "logs-follow",
+  });
+  const vector = workRow(/Vector · memory/u);
+  fireEvent.click(vector.getByText("Vector · memory"));
+  await within(panel).findByText("VECTOR_EVENT");
+  assert.equal(reads().at(-1)?.input.subject, "memory");
+  assert.equal(within(panel).queryByText("PLAN_EVENT"), null);
+  within(panel).getByText("Vector · memory");
+  assert.equal(within(panel).queryByText("FOLLOWED"), null);
+  assert.equal(reads().at(-1)?.input.cursor, undefined);
+  fireEvent.keyDown(document, { key: "Escape" });
+  assert.equal(screen.queryByRole("complementary", { name: "Warnings" }), null);
+  assert.equal(
+    document.activeElement,
+    vector.getByRole("button", { name: "Warnings" }),
+  );
+  fireEvent.click(document.activeElement!);
+  fireEvent.click(screen.getByRole("button", { name: "Close details" }));
+  fireEvent.click(screen.getByRole("button", { name: "Usage" }));
+  await screen.findByRole("button", {
+    name: "Usage",
+    current: "page",
+  });
+  fireEvent.change(
+    await screen.findByRole("combobox", { name: "Scope", exact: true }),
+    { target: { value: scopeId } },
+  );
+  await screen.findByText("gpt-6-luna");
+  assert.equal(
+    worker.calls.findLast(
+      ({ operation }) => operation === "admin.usage.intervals",
+    )?.input.scopeId,
+    scopeId,
+  );
+});
+
+void test("The selector starts on All scopes and distinguishes Scopes with the same name", async () => {
+  launch(
+    "scope",
+    stub(({ operation }) =>
+      operation === "admin.scope.list"
+        ? {
+            items: [
+              firstScope,
+              { ...firstScope, scopeId: otherScope, paths: [] },
+            ],
+          }
+        : undefined,
+    ),
+  );
+  const selector = screen.getByRole<HTMLSelectElement>("combobox", {
+    name: "Scope",
+  });
+  // All scopes stays available before and after a selection.
+  await waitFor(() => assert.equal(selector.value, ""));
+  assert.deepEqual(
+    [...selector.options].map((option) => option.value),
+    ["", scopeId, otherScope],
+  );
+  assert.deepEqual(
+    [...selector.options].slice(1).map((option) => option.label),
+    [`Sample (${scopeId})`, `Sample (${otherScope})`],
+  );
+  fireEvent.change(selector, { target: { value: scopeId } });
+  assert.equal(selector.value, scopeId);
+  assert.deepEqual(
+    [...selector.options].map((option) => option.value),
+    ["", scopeId, otherScope],
+  );
+});
+
+void test("Changing the selected Scope drops the Scope from the URL", async () => {
+  launch(
+    `scope?scope=${otherScope}`,
+    stub(() => undefined),
+  );
+  const selector = screen.getByRole<HTMLSelectElement>("combobox", {
+    name: "Scope",
+  });
+  await within(selector).findByRole("option", { name: "Sample" });
+  assert.equal(selector.value, otherScope);
+  fireEvent.change(selector, { target: { value: scopeId } });
+  await waitFor(() => assert.equal(selector.value, scopeId));
+  assert.equal(window.location.hash, "#/scope");
+});
+
+void test("Backups explains why the backup list could not load", async () => {
+  const worker = stub(({ operation }) =>
+    operation === "admin.backup.list"
+      ? failure("STORAGE_UNAVAILABLE", 500)
+      : undefined,
+  );
+  launch("backups", worker);
+  assert.equal(
+    (await screen.findByRole("alert")).textContent,
+    "The database is unavailable. Check Worker diagnostics and try again.",
+  );
+});
+
+void test("Unreadable backups show their ID and can be deleted but not restored", async () => {
+  const worker = stub(({ operation }) =>
+    operation === "admin.backup.list"
+      ? { items: [{ backupId, status: "corrupt" }] }
+      : undefined,
+  );
+  launch("backups", worker);
+  await screen.findByText(`Unreadable (${backupId})`);
+  assert.equal(screen.getAllByRole("cell", { name: "—" }).length, 3);
+  assert.equal(screen.queryByRole("button", { name: "Restore backup" }), null);
+  fireEvent.click(screen.getByRole("button", { name: "Delete backup" }));
+  within(
+    await screen.findByRole("dialog", { name: "Delete backup?" }),
+  ).getByText(
+    `Deletes the backup Unreadable (${backupId}). It cannot be restored.`,
+  );
+});
+
+void test("A backup is deleted only after a yes, and the list is read again", async () => {
+  let removed = false;
+  const worker = stub(({ operation, input }) => {
+    if (operation === "admin.backup.list")
+      return { items: removed ? [] : [backup] };
+    if (operation === "admin.backup.delete") {
+      assert.ok(
+        adminOperationSchemas["admin.backup.delete"].input.safeParse(input)
+          .success,
+      );
+      removed = true;
+      return { id: backupId, status: "removed" };
+    }
+    return undefined;
+  });
+  const deletions = () =>
+    worker.calls.filter(({ operation }) => operation === "admin.backup.delete");
+  launch("backups", worker);
+  await screen.findByText("42 B");
+  fireEvent.click(screen.getByRole("button", { name: "Delete backup" }));
+  const asked = within(
+    await screen.findByRole("dialog", { name: "Delete backup?" }),
+  );
+  fireEvent.click(asked.getByRole("button", { name: "Close dialog" }));
+  assert.equal(screen.queryByRole("dialog"), null);
+  assert.equal(deletions().length, 0);
+  fireEvent.click(screen.getByRole("button", { name: "Delete backup" }));
+  fireEvent.click(
+    within(
+      await screen.findByRole("dialog", { name: "Delete backup?" }),
+    ).getByRole("button", { name: "Confirm delete" }),
+  );
+  await screen.findByText("Backup deleted.");
+  await screen.findByText("No backups");
+  assert.equal(screen.queryByRole("dialog"), null);
+  assert.deepEqual(
+    deletions().map(({ input }) => input),
+    [{ backupId }],
+  );
+});
+
+void test("Exporting the Log column downloads its verified stage under the full Log ID", async (t) => {
+  const path = `/api/dashboard/stage/${logId}`;
+  const sha256 = "a".repeat(64);
+  const worker = stub(
+    ({ operation }) =>
+      operation === "admin.scope.list"
+        ? { items: pairedScopes }
+        : operation === "admin.data.export"
+          ? {
+              result: {
+                status: "exported",
+                scopeId: logId,
+                recordCount: 0,
+                bytes: 0,
+              },
+              transfer: {
+                schemaVersion: 1,
+                kind: "download",
+                stageId: logId,
+                sizeBytes: 0,
+                sha256,
+              },
+            }
+          : undefined,
+    (url, method) =>
+      url === path && method === "HEAD"
+        ? new Response(null, {
+            headers: { "content-length": "0", etag: `"${sha256}"` },
+          })
+        : undefined,
+  );
+  let download: { href: string | null; filename: string } | undefined;
+  t.mock.method(
+    dom.window.HTMLAnchorElement.prototype,
+    "click",
+    function (this: HTMLAnchorElement) {
+      download = { href: this.getAttribute("href"), filename: this.download };
+    },
+  );
+  launch(`scope?scope=${scopeId}`, worker);
+  fireEvent.click(
+    (await screen.findAllByRole("button", { name: "Download export" }))[1]!,
+  );
+  await waitFor(() =>
+    assert.deepEqual(download, {
+      href: `${path}?sha256=${sha256}`,
+      filename: `memnive-${logId}.jsonl`,
+    }),
+  );
+  const call = worker.calls.find(
+    (call) => call.operation === "admin.data.export",
+  );
+  assert.equal(call?.scopeId, logId);
+  assert.deepEqual(call?.input, { scopeId: logId });
+});
+
+void test("Backups show their size and restore from a confirmation dialog", async () => {
+  const worker = stub(({ operation, input }) => {
+    if (operation === "admin.backup.list") return { items: [backup] };
+    if (operation === "admin.backup.create") return backup;
+    if (operation === "admin.backup.restore") {
+      assert.ok(
+        adminOperationSchemas["admin.backup.restore"].input.safeParse(input)
+          .success,
+      );
+      return input.dryRun
+        ? {
+            status: "planned",
+            backup,
+            notices: [{ code: "FORGOTTEN_MEMORIES_RETURN", values: {} }],
+          }
+        : { status: "restored", backup };
+    }
+    return undefined;
+  });
+  launch("backups", worker);
+  await screen.findByText("42 B");
+  fireEvent.click(screen.getByRole("button", { name: "Create manual backup" }));
+  await screen.findByText("Manual backup created.");
+  assert.deepEqual(
+    worker.calls.find(({ operation }) => operation === "admin.backup.create")
+      ?.input,
+    { kind: "manual" },
+  );
+  assert.ok(!screen.queryByText(/Restore replaces the database/u));
+  fireEvent.click(screen.getByRole("button", { name: "Restore backup" }));
+  const dialog = within(
+    await screen.findByRole("dialog", { name: "Restore backup?" }),
+  );
+  const restore = dialog.getByRole("button", { name: "Confirm restore" });
+  dialog.getByText(
+    "Restore replaces the database. Memories forgotten since the backup will return.",
+  );
+  assert.equal(
+    worker.calls.filter(({ operation }) => operation === "admin.backup.restore")
+      .length,
+    1,
+  );
+  fireEvent.click(restore);
+  await screen.findByText("Backup restored.");
+  const calls = worker.calls.filter(
+    ({ operation }) => operation === "admin.backup.restore",
+  );
+  assert.deepEqual(calls[0]?.input, { backupId, dryRun: true });
+  assert.deepEqual(calls[1]?.input, { backupId, confirmedBackupId: backupId });
+  assert.ok(
+    calls.every(
+      (call) => call.expectedConfigRevision === 2 && call.scopeId === undefined,
+    ),
+  );
+});
+
+for (const scenario of ["selected", "no", "pending"]) {
+  const selected = scenario === "selected";
+  const title =
+    scenario === "pending"
+      ? "Local bundle restore warns against repeating an uncertain restore"
+      : `Local bundle restore reviews permissions and manifest with ${scenario} providers`;
+  void test(title, async () => {
+    const bundle = { ...backup, format: "local-bundle", personaCount: 2 };
+    const manifestDigest = "a".repeat(64);
+    const worker = stub(({ operation, input }) => {
+      if (operation === "admin.backup.list") return { items: [bundle] };
+      if (operation === "admin.backup.restore") {
+        assert.ok(
+          adminOperationSchemas[operation].input.safeParse(input).success,
+        );
+        if (!input.dryRun && scenario === "pending") {
+          return failure(
+            "STORAGE_UNAVAILABLE",
+            500,
+            undefined,
+            "RESTORE_PENDING",
+          );
+        }
+        return input.dryRun
+          ? {
+              status: "planned",
+              backup: bundle,
+              configRevision: 2,
+              manifestDigest,
+              currentPersonas: ["later"],
+              currentPersonaId: "later",
+              restoredPersonas: ["mira", "yuki"],
+              restoredPersonaId: "mira",
+              restoredLearning: ["mira"],
+              restoredEmbedding: ["yuki"],
+              restoredScopeGeneration: ["docs", "work"],
+              restoredScopeEmbedding: ["log"],
+              generationModel: selected ? "gpt-6-luna" : null,
+              vectorProvider: selected
+                ? {
+                    providerId: "local",
+                    endpoint: "http://localhost:8080/v1",
+                    model: "embed",
+                  }
+                : null,
+              notices: [{ code: "FORGOTTEN_MEMORIES_RETURN", values: {} }],
+            }
+          : {
+              status: "restored",
+              backup: bundle,
+              notices: [
+                {
+                  code: "DAMAGED_DATABASE_PRESERVED",
+                  values: { path: "/archive" },
+                },
+                {
+                  code: "INCOMPLETE_PERSONAS_PRESERVED",
+                  values: { path: "/incomplete/123" },
+                },
+                { code: "BUNDLE_CLEANUP_PENDING", values: {} },
+              ],
+            };
+      }
+      return undefined;
+    });
+    launch("backups", worker);
+    await screen.findByText("Local bundle · 2 personas");
+    fireEvent.click(screen.getByRole("button", { name: "Restore backup" }));
+    const dialog = within(
+      await screen.findByRole("dialog", { name: "Restore backup?" }),
+    );
+    dialog.getByText(/Current personas: later/u);
+    dialog.getByText(/Restored personas: mira, yuki/u);
+    dialog.getByText(
+      /all local personas, queued conversations and Scope permissions/u,
+    );
+    const generation = selected
+      ? "the currently selected generation model gpt-6-luna."
+      : "the generation model you select later. No generation model is selected yet.";
+    const vector = selected
+      ? "the currently selected Vector provider local at http://localhost:8080/v1 (model embed)."
+      : "the Vector provider you select later. No Vector provider is selected yet.";
+    dialog.getByText(
+      `Learning will be enabled for mira. Learning will send conversations and thoughts to ${generation}`,
+    );
+    dialog.getByText(
+      `Embedding will be enabled for yuki. Embedding will send background texts and every message (including inspection queries) to ${vector}`,
+    );
+    dialog.getByText(
+      `Restoring Scope permissions for docs, work enables generation. Memories and related knowledge will be sent to ${generation}`,
+    );
+    dialog.getByText(
+      `Restoring Scope permissions for log enables embedding. Memories, related knowledge and search queries will be sent to ${vector}`,
+    );
+    dialog.getByText(/Memories forgotten/u);
+    fireEvent.click(dialog.getByRole("button", { name: "Confirm restore" }));
+    if (scenario === "pending") {
+      await screen.findByText(
+        /Restart the Worker and check whether the restore completed.*Do not repeat the restore unless it was rolled back/u,
+      );
+      return;
+    }
+    await screen.findByText(/preserved at \/archive/u);
+    screen.getByText(
+      /incomplete persona archive was preserved at \/incomplete\/123/u,
+    );
+    screen.getByText(/Cleanup is pending.*Do not repeat the restore/u);
+    const apply = worker.calls.filter(
+      ({ operation }) => operation === "admin.backup.restore",
+    )[1];
+    assert.equal(apply?.expectedConfigRevision, 2);
+    assert.deepEqual(apply?.input, {
+      backupId,
+      confirmedBackupId: backupId,
+      expectedConfigRevision: 2,
+      confirmedManifestDigest: manifestDigest,
+    });
+  });
+}
+
+const logId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const pairedScopes = [
+  { ...firstScope, logScopeId: logId },
+  {
+    ...firstScope,
+    scopeId: logId,
+    name: "Sample-log-7k2f9q",
+    logOf: scopeId,
+    allowCapture: true,
+    allowGeneration: true,
+    allowEmbedding: false,
+  },
+  globalScope,
+];
+
+void test("All scopes shows read-only permissions and opens the selected pair", async () => {
+  const worker = stub(({ operation }) =>
+    operation === "admin.scope.list" ? { items: pairedScopes } : undefined,
+  );
+  launch("scope", worker);
+  const row = await screen.findByRole("row", { name: /Sample/u });
+  assert.deepEqual(
+    within(row)
+      .getAllByText(/^(On|Off)$/u)
+      .map((cell) => cell.textContent),
+    ["On", "Off", "On", "Off", "On"],
+  );
+  assert.ok(!screen.queryByRole("switch"));
+  fireEvent.click(row);
+  assert.equal(window.localStorage.getItem("memnive-scope"), scopeId);
+  screen.getByRole("switch", { name: "Allow AI for Sample (/sample) · Log" });
+});
+
+const here = (path: string) => ({ path });
+const laptop = (path: string) => ({
+  path,
+  environment: { name: "Laptop", os: "Linux" },
+});
+/** Opens the list with these paths on the pair, and finds the pair's row. */
+async function launchPaths(main: object[], log: object[]) {
+  launch(
+    "scope",
+    stub(({ operation }) =>
+      operation === "admin.scope.list"
+        ? {
+            items: [
+              { ...pairedScopes[0], paths: main },
+              { ...pairedScopes[1], paths: log },
+              globalScope,
+            ],
+          }
+        : undefined,
+    ),
+  );
+  return screen.findByRole("row", { name: /Sample/u });
+}
+
+void test("The list shows one path of a pair, from this device if it has one", async () => {
+  for (const [main, log, device] of [
+    [[here("/shown")], [here("/other")], false],
+    [[laptop("/other")], [here("/shown")], false],
+    [[laptop("/shown")], [laptop("/other")], true],
+    [[], [laptop("/shown")], true],
+  ] as const) {
+    const row = within(await launchPaths([...main], [...log]));
+    row.getByText("/shown");
+    assert.ok(!row.queryByText("/other"));
+    assert.equal(!!row.queryByText(/Laptop/u), device);
+    cleanup();
+  }
+});
+
+void test("A Scope opens with its paths on every device", async () => {
+  fireEvent.click(
+    await launchPaths([laptop("/laptop"), here("/main")], [here("/log")]),
+  );
+  const other = within(screen.getByRole("region", { name: "Laptop" }));
+  other.getByText("/laptop");
+  for (const path of ["/main", "/log"]) {
+    screen.getByText(path);
+    assert.ok(!other.queryByText(path));
+  }
+  screen.getByRole("switch", { name: "Allow AI for Sample (/main) · Log" });
+});
+
+void test("A path on another device does not name the Scope to change or delete", async () => {
+  fireEvent.click(await launchPaths([], [laptop("/laptop")]));
+  screen.getByRole("switch", { name: "Allow AI for Sample · Log" });
+  fireEvent.click(screen.getByText("Delete", { selector: "summary" }));
+  const [purge] = screen.getAllByRole<HTMLButtonElement>("button", {
+    name: "Delete selected Scope data",
+  });
+  await waitFor(() => assert.equal(purge!.disabled, false));
+  fireEvent.click(purge!);
+  within(
+    await screen.findByRole("dialog", { name: "Delete selected Scope data?" }),
+  ).getByText(/from Sample\./u);
+});
+
+void test("Capture is switched on the log and only there", async () => {
+  let capture = true;
+  const worker = stub(({ operation, input }) => {
+    if (operation === "admin.scope.list")
+      return {
+        items: pairedScopes.map((scope) =>
+          scope.scopeId === logId ? { ...scope, allowCapture: capture } : scope,
+        ),
+      };
+    if (operation === "admin.scope.update") {
+      capture = input.allowCapture === true;
+      return { ...pairedScopes[1], allowCapture: capture };
+    }
+    return undefined;
+  });
+  launch("scope", worker);
+  const choice = await screen.findByRole<HTMLSelectElement>("combobox", {
+    name: "Scope",
+  });
+  await within(choice).findByRole("option", { name: "Sample" });
+  fireEvent.change(choice, { target: { value: scopeId } });
+  const captures = () =>
+    screen.queryAllByRole<HTMLInputElement>("switch", { name: /Capture/u });
+  await waitFor(() => assert.equal(captures()[0]?.disabled, false));
+  assert.equal(captures().length, 1);
+  assert.equal(captures()[0]!.checked, true);
+  fireEvent.click(captures()[0]!);
+  await waitFor(() => assert.equal(captures()[0]?.checked, false));
+  assert.deepEqual(
+    worker.calls
+      .filter(({ operation }) => operation === "admin.scope.update")
+      .map(({ input, expectedConfigRevision }) => ({
+        input,
+        expectedConfigRevision,
+      })),
+    [
+      {
+        input: { scopeId: logId, allowCapture: false },
+        expectedConfigRevision: 2,
+      },
+    ],
+  );
+  // A Scope without a log saves no conversations.
+  fireEvent.change(choice, { target: { value: otherScope } });
+  await screen.findByRole("switch", { name: /Allow AI for global/u });
+  assert.equal(captures().length, 0);
+});
+
+void test("Selecting a pair keeps its main name and sends the selected member ID", async () => {
+  const worker = stub(({ operation }) =>
+    operation === "admin.scope.list" ? { items: pairedScopes } : undefined,
+  );
+  launch(`records?scope=${logId}`, worker);
+  const picker = screen.getByRole<HTMLSelectElement>("combobox", {
+    name: "Scope",
+  });
+  await within(picker).findByRole("option", { name: "Sample" });
+  assert.deepEqual(
+    Array.from(picker.options, (option) => option.value),
+    ["", scopeId, otherScope],
+  );
+  assert.equal(picker.value, scopeId);
+  screen.getByRole("button", { name: "Log", pressed: true });
+  fireEvent.change(picker, { target: { value: otherScope } });
+  await waitFor(() =>
+    assert.ok(!screen.queryByRole("group", { name: "Scope contents" })),
+  );
+  fireEvent.change(picker, { target: { value: scopeId } });
+  screen.getByRole("button", { name: "Knowledge", pressed: true });
+  fireEvent.click(screen.getByRole("button", { name: "Log", pressed: false }));
+  screen.getByRole("button", { name: "Log", pressed: true });
+  assert.equal(picker.value, scopeId);
+  assert.equal(window.localStorage.getItem("memnive-scope"), logId);
+  // Returning to this Scope restores its cached results. Search it again.
+  fireEvent.click(screen.getByRole("button", { name: "Find records" }));
+  await waitFor(() =>
+    assert.equal(
+      worker.calls.filter((call) => call.operation === "memory.find").at(-1)
+        ?.scopeId,
+      logId,
+    ),
+  );
+});
+
+void test("Scope deletion and purge use distinct scopes and confirmations", async () => {
+  let removed = false;
+  const worker = stub(({ operation, input }) => {
+    // The list cannot be read again, yet the deleted Scope leaves it.
+    if (operation === "admin.scope.list" && removed)
+      return failure("STORAGE_UNAVAILABLE", 500);
+    if (operation === "admin.scope.list") return { items: pairedScopes };
+    if (operation === "admin.scope.delete.preview")
+      return {
+        scopeId,
+        name: "Sample",
+        logScope: { scopeId: logId, name: "Sample-log-7k2f9q" },
+        references: {
+          directoryPaths: ["/sample"],
+          pendingSessionIds: ["pending-1"],
+        },
+      };
+    if (operation === "admin.scope.delete") {
+      removed = true;
+      return { status: "completed" };
+    }
+    if (operation === "admin.data.purge")
+      return {
+        status: input.dryRun ? "planned" : "purged",
+        scopeId: input.scopeId,
+      };
+    return undefined;
+  });
+  launch("scope", worker);
+  const choice = await screen.findByRole<HTMLSelectElement>("combobox", {
+    name: "Scope",
+  });
+  await within(choice).findByRole("option", { name: "Sample" });
+  fireEvent.change(choice, { target: { value: scopeId } });
+  fireEvent.click(screen.getByRole("button", { name: "Log" }));
+  // Deleting stays folded until it is asked for.
+  const fold = screen.getByText("Delete", { selector: "summary" });
+  const folded = fold.parentElement as HTMLDetailsElement;
+  assert.equal(folded.open, false);
+  fireEvent.click(fold);
+  assert.equal(folded.open, true);
+  // From the Log selection, purge the Knowledge column.
+  const [purge] = screen.getAllByRole<HTMLButtonElement>("button", {
+    name: "Delete selected Scope data",
+  });
+  await waitFor(() => assert.equal(purge!.disabled, false));
+  fireEvent.click(purge!);
+  const dialog = within(
+    await screen.findByRole("dialog", { name: "Delete selected Scope data?" }),
+  );
+  dialog.getByText(/Sample \(\/sample\)/u);
+  dialog.getByText("Conversations saved in persona memory are kept.");
+  // Nothing is deleted until one of the two is chosen.
+  const confirm = dialog.getByRole<HTMLButtonElement>("button", {
+    name: "Delete",
+  });
+  assert.equal(confirm.disabled, true);
+  fireEvent.click(dialog.getByRole("radio", { name: "All records" }));
+  const deletions = () =>
+    worker.calls
+      .filter(({ operation }) =>
+        ["admin.data.purge", "admin.knowledge.delete"].includes(operation),
+      )
+      .map(({ operation, scopeId: scope, input, expectedConfigRevision }) => ({
+        operation,
+        scope,
+        input,
+        expectedConfigRevision,
+      }));
+  assert.deepEqual(deletions(), []);
+  fireEvent.click(confirm);
+  await screen.findByText("Data in Sample (/sample) deleted.");
+  assert.deepEqual(deletions(), [
+    {
+      operation: "admin.data.purge",
+      scope: scopeId,
+      input: { scopeId, confirmedScopeId: scopeId },
+      expectedConfigRevision: 2,
+    },
+  ]);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Preview scope deletion" }),
+  );
+  assert.equal(
+    worker.calls.filter((call) => call.operation === "admin.scope.delete")
+      .length,
+    0,
+  );
+  const confirmation = await screen.findByLabelText(
+    "Type Sample to confirm deletion",
+  );
+  screen.getByText(/also deletes its log/u);
+  screen.getByRole("dialog", { name: "Delete scope" });
+  screen.getByText("Conversations saved in persona memory are kept.");
+  fireEvent.change(confirmation, { target: { value: "Wrong" } });
+  const remove = screen.getByRole<HTMLButtonElement>("button", {
+    name: "Delete scope and memories",
+  });
+  assert.equal(remove.disabled, true);
+  fireEvent.change(confirmation, { target: { value: "Sample" } });
+  fireEvent.click(remove);
+  await screen.findByText("Scope and its memories deleted.");
+  assert.equal(window.location.hash, "#/scope");
+  await waitFor(() =>
+    assert.equal(window.localStorage.getItem("memnive-scope"), null),
+  );
+  assert.equal(choice.value, "");
+  assert.ok(!within(choice).queryByRole("option", { name: "Sample" }));
+  const deletion = worker.calls.find(
+    ({ operation }) => operation === "admin.scope.delete",
+  );
+  assert.deepEqual(deletion?.input, { scopeId, confirmedName: "Sample" });
+  assert.equal(deletion?.scopeId, undefined);
+  screen.getByRole("button", { name: "global" });
+});
+
+void test("Deleting knowledge asks for the column and comes back with AI off", async () => {
+  let deleted = false;
+  const worker = stub(({ operation, input }) => {
+    if (operation === "admin.scope.list")
+      return {
+        items: pairedScopes.map((scope) =>
+          deleted && scope.scopeId === logId
+            ? { ...scope, allowGeneration: false }
+            : scope,
+        ),
+      };
+    if (operation === "admin.knowledge.delete") {
+      deleted = true;
+      return { scopeId: input.scopeId, topics: 5 };
+    }
+    return undefined;
+  });
+  launch("scope", worker);
+  const choice = await screen.findByRole<HTMLSelectElement>("combobox", {
+    name: "Scope",
+  });
+  await within(choice).findByRole("option", { name: "Sample" });
+  fireEvent.change(choice, { target: { value: scopeId } });
+  const ai = () =>
+    screen.getByRole<HTMLInputElement>("switch", {
+      name: "Allow AI for Sample (/sample) · Log",
+    });
+  await waitFor(() => assert.equal(ai().disabled, false));
+  assert.equal(ai().checked, true);
+  fireEvent.click(screen.getByText("Delete", { selector: "summary" }));
+  // The second button belongs to the Log column.
+  const open = () => {
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Delete selected Scope data" })[1]!,
+    );
+    return within(
+      screen.getByRole("dialog", { name: "Delete selected Scope data?" }),
+    );
+  };
+  let dialog = open();
+  dialog.getByText(/Sample · Log/u);
+  // A choice that was cancelled is not there the next time.
+  fireEvent.click(dialog.getByRole("radio", { name: "All records" }));
+  fireEvent.click(dialog.getByRole("button", { name: "Close dialog" }));
+  dialog = open();
+  assert.equal(
+    dialog.getByRole<HTMLButtonElement>("button", { name: "Delete" }).disabled,
+    true,
+  );
+  fireEvent.click(dialog.getByRole("radio", { name: "Knowledge only" }));
+  const sent = () =>
+    worker.calls
+      .filter(({ operation }) =>
+        ["admin.data.purge", "admin.knowledge.delete"].includes(operation),
+      )
+      .map(({ operation, scopeId: scope, input, expectedConfigRevision }) => ({
+        operation,
+        scope,
+        input,
+        expectedConfigRevision,
+      }));
+  assert.deepEqual(sent(), []);
+  fireEvent.click(dialog.getByRole("button", { name: "Delete" }));
+  await screen.findByText("Knowledge in Sample · Log deleted. AI is off.");
+  assert.deepEqual(sent(), [
+    {
+      operation: "admin.knowledge.delete",
+      scope: logId,
+      input: { scopeId: logId },
+      expectedConfigRevision: 2,
+    },
+  ]);
+  await waitFor(() => assert.equal(ai().checked, false));
+  assert.ok(!screen.queryByRole("dialog"));
+});
+
+void test("A scope on a later list page is selectable and persists across navigation", async () => {
+  const worker = stub(({ operation, input }) =>
+    operation === "admin.scope.list"
+      ? input.cursor
+        ? { items: [firstScope] }
+        : { items: [globalScope], nextCursor: "more" }
+      : undefined,
+  );
+  launch("records", worker);
+  const scope = screen.getByRole<HTMLSelectElement>("combobox", {
+    name: "Scope",
+  });
+  await within(scope).findByRole("option", { name: "Sample" });
+  fireEvent.change(scope, { target: { value: scopeId } });
+  assert.equal(window.localStorage.getItem("memnive-scope"), scopeId);
+  await act(async () => {
+    window.location.hash = "#/overview";
+    window.dispatchEvent(new dom.window.HashChangeEvent("hashchange"));
+  });
+  await screen.findByRole("button", { name: "Overview", current: "page" });
+  assert.equal(scope.value, scopeId);
+  await act(async () => {
+    window.location.hash = "#/records";
+    window.dispatchEvent(new dom.window.HashChangeEvent("hashchange"));
+  });
+  assert.equal(
+    screen.getByRole<HTMLSelectElement>("combobox", { name: "Scope" }).value,
+    scopeId,
+  );
+});
+
+void test("A refreshed list clears a deleted Scope, including its saved choice and deep link", async () => {
+  let listed = true;
+  const worker = stub(({ operation }) =>
+    operation === "admin.scope.list"
+      ? { items: listed ? [firstScope, globalScope] : [globalScope] }
+      : undefined,
+  );
+  launch(`backups?scope=${scopeId}`, worker);
+  const choice = screen.getByRole<HTMLSelectElement>("combobox", {
+    name: "Scope",
+  });
+  await within(choice).findByRole("option", { name: "Sample" });
+  assert.equal(choice.value, scopeId);
+  listed = false;
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  // The saved choice goes last: the picker is empty a moment before it.
+  await waitFor(() =>
+    assert.equal(window.localStorage.getItem("memnive-scope"), null),
+  );
+  assert.equal(choice.value, "");
+  assert.equal(window.location.hash, "#/backups");
+});
+
+void test("A fresh Dashboard restores the shared Log selection and a scope link overrides it", async () => {
+  window.localStorage.setItem("memnive-scope", logId);
+  window.history.replaceState(null, "", "#/settings");
+  const worker = stub(({ operation }) =>
+    operation === "admin.scope.list" ? { items: pairedScopes } : undefined,
+  );
+  render(<App dashboardApi={worker.api} />);
+  await screen.findByRole("button", { name: "Log", pressed: true });
+  window.location.hash = `/records?scope=${otherScope}`;
+  await waitFor(() =>
+    assert.equal(
+      screen.getByRole<HTMLSelectElement>("combobox", { name: "Scope" }).value,
+      otherScope,
+    ),
+  );
+  assert.equal(window.localStorage.getItem("memnive-scope"), otherScope);
+  await waitFor(() =>
+    assert.ok(
+      worker.calls.some(
+        (call) =>
+          call.operation === "memory.find" && call.scopeId === otherScope,
+      ),
+    ),
+  );
+});

@@ -1,0 +1,354 @@
+{
+  "$id": "urn:memnive:contract:admin-persona:recover:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "additionalProperties": false,
+        "properties": {
+          "dryRun": {
+            "const": true,
+            "type": "boolean"
+          },
+          "personaId": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dryRun"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "discardIncompletePersonas": {
+            "const": false,
+            "type": "boolean"
+          },
+          "discardRemoteSave": {
+            "const": true,
+            "type": "boolean"
+          },
+          "discardUndeliverableTurns": {
+            "const": false,
+            "type": "boolean"
+          },
+          "dryRun": {
+            "const": false,
+            "type": "boolean"
+          },
+          "expectedRemoteSaveDigest": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "dryRun",
+          "discardRemoteSave",
+          "expectedRemoteSaveDigest"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "discardIncompletePersonas": {
+            "const": false,
+            "type": "boolean"
+          },
+          "discardRemoteSave": {
+            "const": false,
+            "type": "boolean"
+          },
+          "discardUndeliverableTurns": {
+            "const": true,
+            "type": "boolean"
+          },
+          "dryRun": {
+            "const": false,
+            "type": "boolean"
+          },
+          "expectedUndeliverableDigest": {
+            "type": "string"
+          },
+          "personaId": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dryRun",
+          "discardUndeliverableTurns",
+          "expectedUndeliverableDigest"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "discardIncompletePersonas": {
+            "const": true,
+            "type": "boolean"
+          },
+          "discardRemoteSave": {
+            "const": false,
+            "type": "boolean"
+          },
+          "discardUndeliverableTurns": {
+            "const": false,
+            "type": "boolean"
+          },
+          "dryRun": {
+            "const": false,
+            "type": "boolean"
+          },
+          "expectedIncompletePersonasDigest": {
+            "type": "string"
+          },
+          "personaId": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dryRun",
+          "discardIncompletePersonas",
+          "expectedIncompletePersonasDigest"
+        ],
+        "type": "object"
+      }
+    ]
+  },
+  "kind": "operation",
+  "operationId": "admin.persona.recover",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "additionalProperties": false,
+        "properties": {
+          "damagedPersonas": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "personaId": {
+                  "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "personaId",
+                "reason"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "incompletePersonas": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "personaId": {
+                  "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "personaId"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "incompletePersonasDigest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "remoteSavePending": {
+            "additionalProperties": false,
+            "properties": {
+              "damaged": {
+                "type": "boolean"
+              },
+              "digest": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "present": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "present",
+              "damaged",
+              "digest"
+            ],
+            "type": "object"
+          },
+          "totalUndeliverableTurns": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "undeliverableDigest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "undeliverableTurns": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "count": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "personaId": {
+                  "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "personaId",
+                "count"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "remoteSavePending",
+          "undeliverableTurns",
+          "totalUndeliverableTurns",
+          "undeliverableDigest",
+          "incompletePersonas",
+          "incompletePersonasDigest"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "remoteSavePending": {
+            "additionalProperties": false,
+            "properties": {
+              "damaged": {
+                "type": "boolean"
+              },
+              "digest": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "present": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "present",
+              "damaged",
+              "digest"
+            ],
+            "type": "object"
+          },
+          "totalUndeliverableTurns": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "undeliverableDigest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "undeliverableTurns": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "count": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "personaId": {
+                  "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "personaId",
+                "count"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "undeliverableTurns",
+          "totalUndeliverableTurns",
+          "undeliverableDigest"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "archivePath": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "archivePath"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "remoteSavePending": {
+            "additionalProperties": false,
+            "properties": {
+              "damaged": {
+                "type": "boolean"
+              },
+              "digest": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "present": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "present",
+              "damaged",
+              "digest"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "remoteSavePending"
+        ],
+        "type": "object"
+      }
+    ]
+  }
+}

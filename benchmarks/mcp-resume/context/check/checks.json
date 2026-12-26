@@ -1,0 +1,1838 @@
+{
+  "samples": [
+    {
+      "id": "tea",
+      "route": "recent",
+      "firstMs": null,
+      "worker": ["memory.recent"],
+      "calls": [
+        {
+          "action": "recent",
+          "ms": 2.877958000000035,
+          "found": [],
+          "argumentTokens": 10,
+          "responseTokens": 54
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "tea",
+      "route": "recentAll",
+      "firstMs": 3.749749999999949,
+      "worker": ["memory.recent"],
+      "calls": [
+        {
+          "action": "recent",
+          "ms": 3.749749999999949,
+          "found": [0, 1],
+          "argumentTokens": 15,
+          "responseTokens": 232
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "tea",
+      "route": "search",
+      "firstMs": 24.69162499999993,
+      "worker": ["memory.search"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 24.69162499999993,
+          "found": [0, 1],
+          "argumentTokens": 16,
+          "responseTokens": 230
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "tea",
+      "route": "promptSearch",
+      "firstMs": 3.0481249999998,
+      "worker": ["memory.search"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 3.0481249999998,
+          "found": [0, 1],
+          "argumentTokens": 41,
+          "responseTokens": 230
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "tea",
+      "route": "timeline",
+      "firstMs": 14.53820799999994,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 14.53820799999994,
+          "found": [0, 1],
+          "argumentTokens": 20,
+          "responseTokens": 281
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "tea",
+      "route": "context",
+      "firstMs": 2.1448749999999563,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.1448749999999563,
+          "found": [0, 1],
+          "argumentTokens": 16,
+          "responseTokens": 230
+        },
+        {
+          "action": "context",
+          "ms": 3.943667000000005,
+          "found": [],
+          "argumentTokens": 26,
+          "responseTokens": 216
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "tea",
+      "route": "get",
+      "firstMs": 2.2834579999998823,
+      "worker": ["memory.search", "memory.get"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.2834579999998823,
+          "found": [0, 1],
+          "argumentTokens": 16,
+          "responseTokens": 230
+        },
+        {
+          "action": "get",
+          "ms": 20.772624999999834,
+          "found": [],
+          "argumentTokens": 26,
+          "responseTokens": 128
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "tea",
+      "route": "conversationOf",
+      "firstMs": 2.261250000000018,
+      "worker": ["memory.search", "memory.search"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.261250000000018,
+          "found": [0, 1],
+          "argumentTokens": 16,
+          "responseTokens": 230
+        },
+        {
+          "action": "search",
+          "ms": 5.490125000000035,
+          "found": [],
+          "argumentTokens": 38,
+          "responseTokens": 230
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "hotel",
+      "route": "recent",
+      "firstMs": null,
+      "worker": ["memory.recent"],
+      "calls": [
+        {
+          "action": "recent",
+          "ms": 1.3164159999998901,
+          "found": [],
+          "argumentTokens": 10,
+          "responseTokens": 54
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "hotel",
+      "route": "recentAll",
+      "firstMs": 3.487333000000035,
+      "worker": ["memory.recent", "memory.context"],
+      "calls": [
+        {
+          "action": "recent",
+          "ms": 3.487333000000035,
+          "found": [0],
+          "argumentTokens": 15,
+          "responseTokens": 310
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "hotel",
+      "route": "search",
+      "firstMs": 3.0475000000001273,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 3.0475000000001273,
+          "found": [0],
+          "argumentTokens": 16,
+          "responseTokens": 308
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "hotel",
+      "route": "promptSearch",
+      "firstMs": 9.37479200000007,
+      "worker": ["memory.search"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 9.37479200000007,
+          "found": [0],
+          "argumentTokens": 49,
+          "responseTokens": 1038
+        }
+      ],
+      "unrelated": 9
+    },
+    {
+      "id": "hotel",
+      "route": "timeline",
+      "firstMs": 4.226333999999952,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 4.226333999999952,
+          "found": [0],
+          "argumentTokens": 20,
+          "responseTokens": 331
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "hotel",
+      "route": "context",
+      "firstMs": 3.0277910000002066,
+      "worker": ["memory.search", "memory.context", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 3.0277910000002066,
+          "found": [0],
+          "argumentTokens": 16,
+          "responseTokens": 308
+        },
+        {
+          "action": "context",
+          "ms": 4.8594580000001315,
+          "found": [],
+          "argumentTokens": 25,
+          "responseTokens": 265
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "hotel",
+      "route": "get",
+      "firstMs": 2.8880830000000515,
+      "worker": ["memory.search", "memory.context", "memory.get"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.8880830000000515,
+          "found": [0],
+          "argumentTokens": 16,
+          "responseTokens": 308
+        },
+        {
+          "action": "get",
+          "ms": 4.280124999999998,
+          "found": [],
+          "argumentTokens": 25,
+          "responseTokens": 122
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "hotel",
+      "route": "conversationOf",
+      "firstMs": 2.761207999999897,
+      "worker": [
+        "memory.search",
+        "memory.context",
+        "memory.search",
+        "memory.context"
+      ],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.761207999999897,
+          "found": [0],
+          "argumentTokens": 16,
+          "responseTokens": 308
+        },
+        {
+          "action": "search",
+          "ms": 6.564957999999933,
+          "found": [],
+          "argumentTokens": 37,
+          "responseTokens": 308
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "draft",
+      "route": "recent",
+      "firstMs": null,
+      "worker": ["memory.recent"],
+      "calls": [
+        {
+          "action": "recent",
+          "ms": 1.2301669999999376,
+          "found": [],
+          "argumentTokens": 10,
+          "responseTokens": 54
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "draft",
+      "route": "recentAll",
+      "firstMs": 3.4388340000000426,
+      "worker": ["memory.recent", "memory.context"],
+      "calls": [
+        {
+          "action": "recent",
+          "ms": 3.4388340000000426,
+          "found": [0, 1, 2],
+          "argumentTokens": 15,
+          "responseTokens": 318
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "draft",
+      "route": "search",
+      "firstMs": 3.058917000000065,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 3.058917000000065,
+          "found": [0, 1, 2],
+          "argumentTokens": 16,
+          "responseTokens": 316
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "draft",
+      "route": "promptSearch",
+      "firstMs": 9.445249999999987,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 9.445249999999987,
+          "found": [0, 1, 2],
+          "argumentTokens": 47,
+          "responseTokens": 1318
+        }
+      ],
+      "unrelated": 8
+    },
+    {
+      "id": "draft",
+      "route": "timeline",
+      "firstMs": 3.2645829999999023,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 3.2645829999999023,
+          "found": [0, 1, 2],
+          "argumentTokens": 20,
+          "responseTokens": 339
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "draft",
+      "route": "context",
+      "firstMs": 2.8373330000001715,
+      "worker": ["memory.search", "memory.context", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.8373330000001715,
+          "found": [0, 1, 2],
+          "argumentTokens": 16,
+          "responseTokens": 316
+        },
+        {
+          "action": "context",
+          "ms": 4.6153330000001915,
+          "found": [],
+          "argumentTokens": 28,
+          "responseTokens": 273
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "draft",
+      "route": "get",
+      "firstMs": 2.835459000000128,
+      "worker": ["memory.search", "memory.context", "memory.get"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.835459000000128,
+          "found": [0, 1, 2],
+          "argumentTokens": 16,
+          "responseTokens": 316
+        },
+        {
+          "action": "get",
+          "ms": 4.157791999999972,
+          "found": [],
+          "argumentTokens": 28,
+          "responseTokens": 128
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "draft",
+      "route": "conversationOf",
+      "firstMs": 2.758666999999832,
+      "worker": [
+        "memory.search",
+        "memory.context",
+        "memory.search",
+        "memory.context"
+      ],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.758666999999832,
+          "found": [0, 1, 2],
+          "argumentTokens": 16,
+          "responseTokens": 316
+        },
+        {
+          "action": "search",
+          "ms": 6.644791999999825,
+          "found": [],
+          "argumentTokens": 40,
+          "responseTokens": 316
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "study",
+      "route": "recent",
+      "firstMs": null,
+      "worker": ["memory.recent"],
+      "calls": [
+        {
+          "action": "recent",
+          "ms": 1.0871660000000247,
+          "found": [],
+          "argumentTokens": 10,
+          "responseTokens": 54
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "study",
+      "route": "recentAll",
+      "firstMs": 2.3093340000000353,
+      "worker": ["memory.recent"],
+      "calls": [
+        {
+          "action": "recent",
+          "ms": 2.3093340000000353,
+          "found": [0, 1],
+          "argumentTokens": 15,
+          "responseTokens": 241
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "study",
+      "route": "search",
+      "firstMs": 1.9031669999999394,
+      "worker": ["memory.search"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 1.9031669999999394,
+          "found": [0, 1],
+          "argumentTokens": 16,
+          "responseTokens": 239
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "study",
+      "route": "promptSearch",
+      "firstMs": 2.5671669999999267,
+      "worker": ["memory.search"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.5671669999999267,
+          "found": [0, 1],
+          "argumentTokens": 43,
+          "responseTokens": 239
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "study",
+      "route": "timeline",
+      "firstMs": 2.9010829999999714,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.9010829999999714,
+          "found": [0, 1],
+          "argumentTokens": 20,
+          "responseTokens": 291
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "study",
+      "route": "context",
+      "firstMs": 1.8177080000000387,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 1.8177080000000387,
+          "found": [0, 1],
+          "argumentTokens": 16,
+          "responseTokens": 239
+        },
+        {
+          "action": "context",
+          "ms": 3.278833000000077,
+          "found": [],
+          "argumentTokens": 29,
+          "responseTokens": 225
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "study",
+      "route": "get",
+      "firstMs": 1.94787499999984,
+      "worker": ["memory.search", "memory.get"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 1.94787499999984,
+          "found": [0, 1],
+          "argumentTokens": 16,
+          "responseTokens": 239
+        },
+        {
+          "action": "get",
+          "ms": 3.095832999999857,
+          "found": [],
+          "argumentTokens": 29,
+          "responseTokens": 130
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "study",
+      "route": "conversationOf",
+      "firstMs": 1.8115829999999278,
+      "worker": ["memory.search", "memory.search"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 1.8115829999999278,
+          "found": [0, 1],
+          "argumentTokens": 16,
+          "responseTokens": 239
+        },
+        {
+          "action": "search",
+          "ms": 4.552165999999943,
+          "found": [],
+          "argumentTokens": 41,
+          "responseTokens": 239
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "change",
+      "route": "recent",
+      "firstMs": 2.992375000000038,
+      "worker": ["memory.recent"],
+      "calls": [
+        {
+          "action": "recent",
+          "ms": 2.992375000000038,
+          "found": [0, 1],
+          "argumentTokens": 11,
+          "responseTokens": 377
+        }
+      ],
+      "unrelated": 1
+    },
+    {
+      "id": "change",
+      "route": "recentAll",
+      "firstMs": 2.8279580000000806,
+      "worker": ["memory.recent"],
+      "calls": [
+        {
+          "action": "recent",
+          "ms": 2.8279580000000806,
+          "found": [0, 1],
+          "argumentTokens": 16,
+          "responseTokens": 377
+        }
+      ],
+      "unrelated": 1
+    },
+    {
+      "id": "change",
+      "route": "search",
+      "firstMs": 2.4114170000000286,
+      "worker": ["memory.search"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.4114170000000286,
+          "found": [0, 1],
+          "argumentTokens": 17,
+          "responseTokens": 375
+        }
+      ],
+      "unrelated": 1
+    },
+    {
+      "id": "change",
+      "route": "promptSearch",
+      "firstMs": 5.737957999999935,
+      "worker": ["memory.search"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 5.737957999999935,
+          "found": [0, 1],
+          "argumentTokens": 46,
+          "responseTokens": 918
+        }
+      ],
+      "unrelated": 6
+    },
+    {
+      "id": "change",
+      "route": "timeline",
+      "firstMs": 4.258542000000034,
+      "worker": [
+        "memory.search",
+        "memory.context",
+        "memory.context",
+        "memory.context"
+      ],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 4.258542000000034,
+          "found": [0, 1],
+          "argumentTokens": 21,
+          "responseTokens": 428
+        }
+      ],
+      "unrelated": 1
+    },
+    {
+      "id": "change",
+      "route": "context",
+      "firstMs": 2.3713330000000497,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.3713330000000497,
+          "found": [0, 1],
+          "argumentTokens": 17,
+          "responseTokens": 375
+        },
+        {
+          "action": "context",
+          "ms": 3.9930409999999483,
+          "found": [],
+          "argumentTokens": 29,
+          "responseTokens": 142
+        }
+      ],
+      "unrelated": 1
+    },
+    {
+      "id": "change",
+      "route": "get",
+      "firstMs": 2.502375000000029,
+      "worker": ["memory.search", "memory.get"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.502375000000029,
+          "found": [0, 1],
+          "argumentTokens": 17,
+          "responseTokens": 375
+        },
+        {
+          "action": "get",
+          "ms": 4.112708999999995,
+          "found": [],
+          "argumentTokens": 29,
+          "responseTokens": 127
+        }
+      ],
+      "unrelated": 1
+    },
+    {
+      "id": "change",
+      "route": "conversationOf",
+      "firstMs": 2.5422500000001946,
+      "worker": ["memory.search", "memory.search"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.5422500000001946,
+          "found": [0, 1],
+          "argumentTokens": 17,
+          "responseTokens": 375
+        },
+        {
+          "action": "search",
+          "ms": 4.9258330000000115,
+          "found": [],
+          "argumentTokens": 42,
+          "responseTokens": 156
+        }
+      ],
+      "unrelated": 1
+    },
+    {
+      "id": "uncertain",
+      "route": "recent",
+      "firstMs": 2.8958329999998114,
+      "worker": ["memory.recent"],
+      "calls": [
+        {
+          "action": "recent",
+          "ms": 2.8958329999998114,
+          "found": [0, 1],
+          "argumentTokens": 11,
+          "responseTokens": 250
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "uncertain",
+      "route": "recentAll",
+      "firstMs": 2.7097909999999956,
+      "worker": ["memory.recent"],
+      "calls": [
+        {
+          "action": "recent",
+          "ms": 2.7097909999999956,
+          "found": [0, 1],
+          "argumentTokens": 16,
+          "responseTokens": 250
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "uncertain",
+      "route": "search",
+      "firstMs": 2.262333000000126,
+      "worker": ["memory.search"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.262333000000126,
+          "found": [0, 1],
+          "argumentTokens": 17,
+          "responseTokens": 248
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "uncertain",
+      "route": "promptSearch",
+      "firstMs": 3.303625000000011,
+      "worker": ["memory.search"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 3.303625000000011,
+          "found": [0, 1],
+          "argumentTokens": 38,
+          "responseTokens": 335
+        }
+      ],
+      "unrelated": 1
+    },
+    {
+      "id": "uncertain",
+      "route": "timeline",
+      "firstMs": 3.2583340000001044,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 3.2583340000001044,
+          "found": [0, 1],
+          "argumentTokens": 21,
+          "responseTokens": 301
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "uncertain",
+      "route": "context",
+      "firstMs": 2.4215829999998277,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.4215829999998277,
+          "found": [0, 1],
+          "argumentTokens": 17,
+          "responseTokens": 248
+        },
+        {
+          "action": "context",
+          "ms": 4.222749999999905,
+          "found": [],
+          "argumentTokens": 32,
+          "responseTokens": 234
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "uncertain",
+      "route": "get",
+      "firstMs": 2.324124999999867,
+      "worker": ["memory.search", "memory.get"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.324124999999867,
+          "found": [0, 1],
+          "argumentTokens": 17,
+          "responseTokens": 248
+        },
+        {
+          "action": "get",
+          "ms": 3.807207999999946,
+          "found": [],
+          "argumentTokens": 32,
+          "responseTokens": 137
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "uncertain",
+      "route": "conversationOf",
+      "firstMs": 2.28837499999986,
+      "worker": ["memory.search", "memory.search"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.28837499999986,
+          "found": [0, 1],
+          "argumentTokens": 17,
+          "responseTokens": 248
+        },
+        {
+          "action": "search",
+          "ms": 5.636207999999897,
+          "found": [],
+          "argumentTokens": 45,
+          "responseTokens": 248
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "resume",
+      "route": "recent",
+      "firstMs": 3.093667000000096,
+      "worker": ["memory.recent", "memory.context"],
+      "calls": [
+        {
+          "action": "recent",
+          "ms": 3.093667000000096,
+          "found": [0, 1],
+          "argumentTokens": 10,
+          "responseTokens": 251
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "resume",
+      "route": "recentAll",
+      "firstMs": 2.918250000000171,
+      "worker": ["memory.recent", "memory.context"],
+      "calls": [
+        {
+          "action": "recent",
+          "ms": 2.918250000000171,
+          "found": [0, 1],
+          "argumentTokens": 15,
+          "responseTokens": 251
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "resume",
+      "route": "search",
+      "firstMs": 2.4379169999999704,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.4379169999999704,
+          "found": [0, 1],
+          "argumentTokens": 16,
+          "responseTokens": 249
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "resume",
+      "route": "promptSearch",
+      "firstMs": 6.379458000000113,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 6.379458000000113,
+          "found": [0, 1],
+          "argumentTokens": 41,
+          "responseTokens": 828
+        }
+      ],
+      "unrelated": 5
+    },
+    {
+      "id": "resume",
+      "route": "timeline",
+      "firstMs": 2.880042000000003,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.880042000000003,
+          "found": [0, 1],
+          "argumentTokens": 20,
+          "responseTokens": 262
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "resume",
+      "route": "context",
+      "firstMs": 2.4078329999999823,
+      "worker": ["memory.search", "memory.context", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.4078329999999823,
+          "found": [0, 1],
+          "argumentTokens": 16,
+          "responseTokens": 249
+        },
+        {
+          "action": "context",
+          "ms": 3.780958000000055,
+          "found": [],
+          "argumentTokens": 26,
+          "responseTokens": 225
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "resume",
+      "route": "get",
+      "firstMs": 2.3932499999998527,
+      "worker": ["memory.search", "memory.context", "memory.get"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.3932499999998527,
+          "found": [0, 1],
+          "argumentTokens": 16,
+          "responseTokens": 249
+        },
+        {
+          "action": "get",
+          "ms": 3.551249999999982,
+          "found": [],
+          "argumentTokens": 26,
+          "responseTokens": 130
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "resume",
+      "route": "conversationOf",
+      "firstMs": 2.4798329999998714,
+      "worker": [
+        "memory.search",
+        "memory.context",
+        "memory.search",
+        "memory.context"
+      ],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.4798329999998714,
+          "found": [0, 1],
+          "argumentTokens": 16,
+          "responseTokens": 249
+        },
+        {
+          "action": "search",
+          "ms": 5.845249999999851,
+          "found": [],
+          "argumentTokens": 38,
+          "responseTokens": 249
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "rejection",
+      "route": "recent",
+      "firstMs": 3.702374999999847,
+      "worker": ["memory.recent", "memory.context"],
+      "calls": [
+        {
+          "action": "recent",
+          "ms": 3.702374999999847,
+          "found": [0, 1],
+          "argumentTokens": 11,
+          "responseTokens": 298
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "rejection",
+      "route": "recentAll",
+      "firstMs": 3.510292000000163,
+      "worker": ["memory.recent", "memory.context"],
+      "calls": [
+        {
+          "action": "recent",
+          "ms": 3.510292000000163,
+          "found": [0, 1],
+          "argumentTokens": 16,
+          "responseTokens": 298
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "rejection",
+      "route": "search",
+      "firstMs": 3.064292000000023,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 3.064292000000023,
+          "found": [0, 1],
+          "argumentTokens": 17,
+          "responseTokens": 296
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "rejection",
+      "route": "promptSearch",
+      "firstMs": 4.823082999999997,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 4.823082999999997,
+          "found": [0, 1],
+          "argumentTokens": 30,
+          "responseTokens": 472
+        }
+      ],
+      "unrelated": 2
+    },
+    {
+      "id": "rejection",
+      "route": "timeline",
+      "firstMs": 3.3453329999999823,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 3.3453329999999823,
+          "found": [0, 1],
+          "argumentTokens": 21,
+          "responseTokens": 319
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "rejection",
+      "route": "context",
+      "firstMs": 3.030666999999994,
+      "worker": ["memory.search", "memory.context", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 3.030666999999994,
+          "found": [0, 1],
+          "argumentTokens": 17,
+          "responseTokens": 296
+        },
+        {
+          "action": "context",
+          "ms": 4.818667000000005,
+          "found": [],
+          "argumentTokens": 28,
+          "responseTokens": 254
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "rejection",
+      "route": "get",
+      "firstMs": 3.1590830000000096,
+      "worker": ["memory.search", "memory.context", "memory.get"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 3.1590830000000096,
+          "found": [0, 1],
+          "argumentTokens": 17,
+          "responseTokens": 296
+        },
+        {
+          "action": "get",
+          "ms": 4.685958000000028,
+          "found": [],
+          "argumentTokens": 28,
+          "responseTokens": 132
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "rejection",
+      "route": "conversationOf",
+      "firstMs": 3.1452090000000226,
+      "worker": [
+        "memory.search",
+        "memory.context",
+        "memory.search",
+        "memory.context"
+      ],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 3.1452090000000226,
+          "found": [0, 1],
+          "argumentTokens": 17,
+          "responseTokens": 296
+        },
+        {
+          "action": "search",
+          "ms": 7.458458999999948,
+          "found": [],
+          "argumentTokens": 41,
+          "responseTokens": 296
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "correction",
+      "route": "recent",
+      "firstMs": 4.02533399999993,
+      "worker": ["memory.recent", "memory.context"],
+      "calls": [
+        {
+          "action": "recent",
+          "ms": 4.02533399999993,
+          "found": [0],
+          "argumentTokens": 9,
+          "responseTokens": 338
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "correction",
+      "route": "recentAll",
+      "firstMs": 3.7453749999999673,
+      "worker": ["memory.recent", "memory.context"],
+      "calls": [
+        {
+          "action": "recent",
+          "ms": 3.7453749999999673,
+          "found": [0],
+          "argumentTokens": 14,
+          "responseTokens": 338
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "correction",
+      "route": "search",
+      "firstMs": 3.288250000000062,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 3.288250000000062,
+          "found": [0],
+          "argumentTokens": 15,
+          "responseTokens": 336
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "correction",
+      "route": "promptSearch",
+      "firstMs": 7.589583000000175,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 7.589583000000175,
+          "found": [0],
+          "argumentTokens": 39,
+          "responseTokens": 1078
+        }
+      ],
+      "unrelated": 6
+    },
+    {
+      "id": "correction",
+      "route": "timeline",
+      "firstMs": 3.6663330000001224,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 3.6663330000001224,
+          "found": [0],
+          "argumentTokens": 19,
+          "responseTokens": 359
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "correction",
+      "route": "context",
+      "firstMs": 3.2869160000000193,
+      "worker": ["memory.search", "memory.context", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 3.2869160000000193,
+          "found": [0],
+          "argumentTokens": 15,
+          "responseTokens": 336
+        },
+        {
+          "action": "context",
+          "ms": 5.007333000000017,
+          "found": [],
+          "argumentTokens": 29,
+          "responseTokens": 294
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "correction",
+      "route": "get",
+      "firstMs": 3.3132089999999152,
+      "worker": ["memory.search", "memory.context", "memory.get"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 3.3132089999999152,
+          "found": [0],
+          "argumentTokens": 15,
+          "responseTokens": 336
+        },
+        {
+          "action": "get",
+          "ms": 4.623166999999967,
+          "found": [],
+          "argumentTokens": 29,
+          "responseTokens": 134
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "correction",
+      "route": "conversationOf",
+      "firstMs": 3.2386249999999563,
+      "worker": [
+        "memory.search",
+        "memory.context",
+        "memory.search",
+        "memory.context"
+      ],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 3.2386249999999563,
+          "found": [0],
+          "argumentTokens": 15,
+          "responseTokens": 336
+        },
+        {
+          "action": "search",
+          "ms": 7.608791999999994,
+          "found": [],
+          "argumentTokens": 40,
+          "responseTokens": 336
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "handoff",
+      "route": "recent",
+      "firstMs": 3.4204580000000533,
+      "worker": ["memory.recent", "memory.context"],
+      "calls": [
+        {
+          "action": "recent",
+          "ms": 3.4204580000000533,
+          "found": [0],
+          "argumentTokens": 14,
+          "responseTokens": 268
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "handoff",
+      "route": "recentAll",
+      "firstMs": 3.226667000000134,
+      "worker": ["memory.recent", "memory.context"],
+      "calls": [
+        {
+          "action": "recent",
+          "ms": 3.226667000000134,
+          "found": [0],
+          "argumentTokens": 19,
+          "responseTokens": 268
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "handoff",
+      "route": "search",
+      "firstMs": 2.8126669999999194,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.8126669999999194,
+          "found": [0],
+          "argumentTokens": 20,
+          "responseTokens": 266
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "handoff",
+      "route": "promptSearch",
+      "firstMs": 6.661749999999984,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 6.661749999999984,
+          "found": [0],
+          "argumentTokens": 43,
+          "responseTokens": 699
+        }
+      ],
+      "unrelated": 5
+    },
+    {
+      "id": "handoff",
+      "route": "timeline",
+      "firstMs": 3.0649170000001504,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 3.0649170000001504,
+          "found": [0],
+          "argumentTokens": 24,
+          "responseTokens": 289
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "handoff",
+      "route": "context",
+      "firstMs": 2.8017080000001897,
+      "worker": ["memory.search", "memory.context", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.8017080000001897,
+          "found": [0],
+          "argumentTokens": 20,
+          "responseTokens": 266
+        },
+        {
+          "action": "context",
+          "ms": 4.360125000000153,
+          "found": [],
+          "argumentTokens": 30,
+          "responseTokens": 225
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "handoff",
+      "route": "get",
+      "firstMs": 2.826041000000032,
+      "worker": ["memory.search", "memory.context", "memory.get"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.826041000000032,
+          "found": [0],
+          "argumentTokens": 20,
+          "responseTokens": 266
+        },
+        {
+          "action": "get",
+          "ms": 4.130500000000211,
+          "found": [],
+          "argumentTokens": 30,
+          "responseTokens": 134
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "handoff",
+      "route": "conversationOf",
+      "firstMs": 2.7786250000001473,
+      "worker": [
+        "memory.search",
+        "memory.context",
+        "memory.search",
+        "memory.context"
+      ],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.7786250000001473,
+          "found": [0],
+          "argumentTokens": 20,
+          "responseTokens": 266
+        },
+        {
+          "action": "search",
+          "ms": 6.596000000000004,
+          "found": [],
+          "argumentTokens": 46,
+          "responseTokens": 266
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "already",
+      "route": "recent",
+      "firstMs": 2.686999999999898,
+      "worker": ["memory.recent", "memory.context"],
+      "calls": [
+        {
+          "action": "recent",
+          "ms": 2.686999999999898,
+          "found": [0],
+          "argumentTokens": 11,
+          "responseTokens": 231
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "already",
+      "route": "recentAll",
+      "firstMs": 2.5440830000000005,
+      "worker": ["memory.recent", "memory.context"],
+      "calls": [
+        {
+          "action": "recent",
+          "ms": 2.5440830000000005,
+          "found": [0],
+          "argumentTokens": 16,
+          "responseTokens": 231
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "already",
+      "route": "search",
+      "firstMs": 2.100167000000056,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.100167000000056,
+          "found": [0],
+          "argumentTokens": 17,
+          "responseTokens": 229
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "already",
+      "route": "promptSearch",
+      "firstMs": 10.035417000000052,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 10.035417000000052,
+          "found": [0],
+          "argumentTokens": 43,
+          "responseTokens": 1418
+        }
+      ],
+      "unrelated": 10
+    },
+    {
+      "id": "already",
+      "route": "timeline",
+      "firstMs": 2.441874999999982,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.441874999999982,
+          "found": [0],
+          "argumentTokens": 21,
+          "responseTokens": 242
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "already",
+      "route": "context",
+      "firstMs": 2.0541670000000067,
+      "worker": ["memory.search", "memory.context", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.0541670000000067,
+          "found": [0],
+          "argumentTokens": 17,
+          "responseTokens": 229
+        },
+        {
+          "action": "context",
+          "ms": 3.2702499999998054,
+          "found": [],
+          "argumentTokens": 28,
+          "responseTokens": 205
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "already",
+      "route": "get",
+      "firstMs": 2.0917910000000575,
+      "worker": ["memory.search", "memory.context", "memory.get"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.0917910000000575,
+          "found": [0],
+          "argumentTokens": 17,
+          "responseTokens": 229
+        },
+        {
+          "action": "get",
+          "ms": 3.0721249999999145,
+          "found": [],
+          "argumentTokens": 28,
+          "responseTokens": 125
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "already",
+      "route": "conversationOf",
+      "firstMs": 2.056332999999995,
+      "worker": [
+        "memory.search",
+        "memory.context",
+        "memory.search",
+        "memory.context"
+      ],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.056332999999995,
+          "found": [0],
+          "argumentTokens": 17,
+          "responseTokens": 229
+        },
+        {
+          "action": "search",
+          "ms": 4.812165999999934,
+          "found": [],
+          "argumentTokens": 41,
+          "responseTokens": 229
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "stale",
+      "route": "recent",
+      "firstMs": 2.823374999999942,
+      "worker": ["memory.recent", "memory.context"],
+      "calls": [
+        {
+          "action": "recent",
+          "ms": 2.823374999999942,
+          "found": [0],
+          "argumentTokens": 10,
+          "responseTokens": 234
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "stale",
+      "route": "recentAll",
+      "firstMs": 2.744999999999891,
+      "worker": ["memory.recent", "memory.context"],
+      "calls": [
+        {
+          "action": "recent",
+          "ms": 2.744999999999891,
+          "found": [0],
+          "argumentTokens": 15,
+          "responseTokens": 234
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "stale",
+      "route": "search",
+      "firstMs": 2.2421670000001086,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.2421670000001086,
+          "found": [0],
+          "argumentTokens": 16,
+          "responseTokens": 232
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "stale",
+      "route": "promptSearch",
+      "firstMs": 3.099375000000009,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 3.099375000000009,
+          "found": [0],
+          "argumentTokens": 45,
+          "responseTokens": 232
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "stale",
+      "route": "timeline",
+      "firstMs": 2.5573749999998654,
+      "worker": ["memory.search", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.5573749999998654,
+          "found": [0],
+          "argumentTokens": 20,
+          "responseTokens": 245
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "stale",
+      "route": "context",
+      "firstMs": 2.259625000000142,
+      "worker": ["memory.search", "memory.context", "memory.context"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.259625000000142,
+          "found": [0],
+          "argumentTokens": 16,
+          "responseTokens": 232
+        },
+        {
+          "action": "context",
+          "ms": 3.44600000000014,
+          "found": [],
+          "argumentTokens": 27,
+          "responseTokens": 208
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "stale",
+      "route": "get",
+      "firstMs": 2.1887500000000273,
+      "worker": ["memory.search", "memory.context", "memory.get"],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.1887500000000273,
+          "found": [0],
+          "argumentTokens": 16,
+          "responseTokens": 232
+        },
+        {
+          "action": "get",
+          "ms": 3.1233330000000024,
+          "found": [],
+          "argumentTokens": 27,
+          "responseTokens": 127
+        }
+      ],
+      "unrelated": 0
+    },
+    {
+      "id": "stale",
+      "route": "conversationOf",
+      "firstMs": 2.1920420000001286,
+      "worker": [
+        "memory.search",
+        "memory.context",
+        "memory.search",
+        "memory.context"
+      ],
+      "calls": [
+        {
+          "action": "search",
+          "ms": 2.1920420000001286,
+          "found": [0],
+          "argumentTokens": 16,
+          "responseTokens": 232
+        },
+        {
+          "action": "search",
+          "ms": 5.0997500000000855,
+          "found": [],
+          "argumentTokens": 39,
+          "responseTokens": 232
+        }
+      ],
+      "unrelated": 0
+    }
+  ],
+  "pages": 3
+}

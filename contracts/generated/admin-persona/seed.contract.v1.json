@@ -1,0 +1,140 @@
+{
+  "$id": "urn:memnive:contract:admin-persona:seed:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "personaId": {
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "personaId"
+    ],
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "admin.persona.seed",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "backgroundCount": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "personaId": {
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+        "type": "string"
+      },
+      "seed": {
+        "additionalProperties": false,
+        "properties": {
+          "beliefs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "revisable_beliefs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "traits": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "baseline": {
+                  "type": "number"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "description",
+                "baseline"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "value_shift_steps": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "values": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "priority": {
+                  "type": "number"
+                },
+                "rigidity": {
+                  "enum": [
+                    "hard_boundary",
+                    "core_value",
+                    "preference"
+                  ],
+                  "type": "string"
+                },
+                "statement": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "statement",
+                "rigidity",
+                "priority"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "voice": {}
+        },
+        "required": [
+          "name",
+          "profile",
+          "beliefs",
+          "revisable_beliefs",
+          "traits",
+          "values",
+          "value_shift_steps",
+          "voice"
+        ],
+        "type": "object"
+      }
+    },
+    "required": [
+      "personaId",
+      "backgroundCount",
+      "seed"
+    ],
+    "type": "object"
+  }
+}

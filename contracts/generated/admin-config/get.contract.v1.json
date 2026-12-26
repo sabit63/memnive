@@ -1,0 +1,55 @@
+{
+  "$id": "urn:memnive:contract:admin-config:get:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "key": {
+        "enum": [
+          "schemaVersion",
+          "revision",
+          "waitHours",
+          "generationConcurrency",
+          "queryVectorCache"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "key"
+    ],
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "admin.config.get",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "key": {
+        "enum": [
+          "schemaVersion",
+          "revision",
+          "waitHours",
+          "generationConcurrency",
+          "queryVectorCache"
+        ],
+        "type": "string"
+      },
+      "value": {
+        "type": [
+          "string",
+          "number",
+          "boolean",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "key",
+      "value"
+    ],
+    "type": "object"
+  }
+}

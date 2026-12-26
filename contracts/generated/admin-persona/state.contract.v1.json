@@ -1,0 +1,214 @@
+{
+  "$id": "urn:memnive:contract:admin-persona:state:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "personaId": {
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "personaId"
+    ],
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "admin.persona.state",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "beliefs": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "beliefId": {
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "type": "integer"
+            },
+            "counter": {
+              "additionalProperties": false,
+              "properties": {
+                "sessions": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "traces": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "traces",
+                "sessions"
+              ],
+              "type": "object"
+            },
+            "createdAt": {
+              "allOf": [
+                {
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+                  "type": "string"
+                },
+                {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                  "type": "string"
+                }
+              ]
+            },
+            "replaces": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "revisable": {
+              "type": "boolean"
+            },
+            "scope": {
+              "enum": [
+                "global",
+                "partner"
+              ],
+              "type": "string"
+            },
+            "seed": {
+              "type": "boolean"
+            },
+            "statement": {
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "hypothesis",
+                "active",
+                "contested",
+                "archived"
+              ],
+              "type": "string"
+            },
+            "support": {
+              "additionalProperties": false,
+              "properties": {
+                "sessions": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "traces": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "traces",
+                "sessions"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "beliefId",
+            "statement",
+            "status",
+            "seed",
+            "revisable",
+            "scope",
+            "createdAt",
+            "replaces",
+            "support",
+            "counter"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "personaId": {
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+        "type": "string"
+      },
+      "values": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "downUnits": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "level": {
+              "enum": [
+                "very_low",
+                "low",
+                "neutral",
+                "high",
+                "very_high"
+              ],
+              "type": "string"
+            },
+            "rigidity": {
+              "enum": [
+                "hard_boundary",
+                "core_value",
+                "preference"
+              ],
+              "type": "string"
+            },
+            "seedLevel": {
+              "enum": [
+                "very_low",
+                "low",
+                "neutral",
+                "high",
+                "very_high"
+              ],
+              "type": "string"
+            },
+            "statement": {
+              "type": "string"
+            },
+            "upUnits": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "valueId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "valueId",
+            "statement",
+            "rigidity",
+            "seedLevel",
+            "level",
+            "upUnits",
+            "downUnits"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "personaId",
+      "beliefs",
+      "values"
+    ],
+    "type": "object"
+  }
+}

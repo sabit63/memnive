@@ -1,0 +1,37 @@
+{
+  "$id": "urn:memnive:contract:dashboard:read-request:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "input": {},
+    "operation": {
+      "enum": [
+        "memory.conversations",
+        "memory.context",
+        "memory.find",
+        "memory.related",
+        "memory.search",
+        "memory.get",
+        "memory.sources",
+        "profile.list",
+        "profile.history",
+        "topic.list"
+      ],
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 1,
+      "type": "number"
+    },
+    "scopeId": {
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "operation",
+    "input"
+  ],
+  "type": "object"
+}

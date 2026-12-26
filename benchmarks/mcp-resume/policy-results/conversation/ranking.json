@@ -1,0 +1,62 @@
+[
+  {
+    "id": "accepted",
+    "ranking": "default",
+    "evidence": true,
+    "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-14T07:30:06.650Z\n\nCandidates: 7\nSemantic search: disabled\n\n## 1. Memory\n\nRef: `m_7b2aa3be61484a23ba79b1477d9f3651`\nConversation: 7f0ac16dbe5834bc\nSaved: 2026-12-14T07:30:06.421Z\nSpeaker: `assistant`\nObserved: 2025-01-01T10:00:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 北港 の提案です。1. 一覧表示、2. 週別集計、3. 書き出し。週別集計は傾向を確認できるため、ぜひ導入しましょう。\n\n## 2. Nearby turn (context only)\n\nRef: `m_c6b746a1ae944d32a57207acc4c93b9f`\nConversation: 7f0ac16dbe5834bc\nAfter: `m_7b2aa3be61484a23ba79b1477d9f3651`\nSaved: 2026-12-14T07:30:06.421Z\nSpeaker: `user`\nObserved: 2025-01-01T10:01:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 3 項目とも採用します。\n\nComplete. No further content.\n"
+  },
+  {
+    "id": "accepted",
+    "ranking": "recorded",
+    "evidence": true,
+    "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-14T07:30:06.650Z\n\nCandidates: 7\nSemantic search: disabled\n\n## 1. Memory\n\nRef: `m_7b2aa3be61484a23ba79b1477d9f3651`\nConversation: 7f0ac16dbe5834bc\nSaved: 2026-12-14T07:30:06.421Z\nSpeaker: `assistant`\nObserved: 2025-01-01T10:00:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 北港 の提案です。1. 一覧表示、2. 週別集計、3. 書き出し。週別集計は傾向を確認できるため、ぜひ導入しましょう。\n\n## 2. Nearby turn (context only)\n\nRef: `m_c6b746a1ae944d32a57207acc4c93b9f`\nConversation: 7f0ac16dbe5834bc\nAfter: `m_7b2aa3be61484a23ba79b1477d9f3651`\nSaved: 2026-12-14T07:30:06.421Z\nSpeaker: `user`\nObserved: 2025-01-01T10:01:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 3 項目とも採用します。\n\nComplete. No further content.\n"
+  },
+  {
+    "id": "rejected",
+    "ranking": "default",
+    "evidence": true,
+    "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-14T07:30:06.650Z\n\nCandidates: 7\nSemantic search: disabled\n\n## 1. Memory\n\nRef: `m_4dc4a84ae8aa445a8c862571a955e9b2`\nConversation: aca13112f61a7e7f\nSaved: 2026-12-14T07:30:06.421Z\nSpeaker: `assistant`\nObserved: 2025-01-01T10:00:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 東山 の提案です。1. 一覧表示、2. 日別集計、3. 書き出し。日別集計は傾向を確認できるため、ぜひ導入しましょう。\n\n## 2. Nearby turn (context only)\n\nRef: `m_e5f0603cc9684dc58ed42d82077406e0`\nConversation: aca13112f61a7e7f\nAfter: `m_4dc4a84ae8aa445a8c862571a955e9b2`\nSaved: 2026-12-14T07:30:06.421Z\nSpeaker: `user`\nObserved: 2025-01-01T10:01:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 2 番は除外。残りだけ採用します。\n\nComplete. No further content.\n"
+  },
+  {
+    "id": "rejected",
+    "ranking": "recorded",
+    "evidence": true,
+    "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-14T07:30:06.650Z\n\nCandidates: 7\nSemantic search: disabled\n\n## 1. Memory\n\nRef: `m_4dc4a84ae8aa445a8c862571a955e9b2`\nConversation: aca13112f61a7e7f\nSaved: 2026-12-14T07:30:06.421Z\nSpeaker: `assistant`\nObserved: 2025-01-01T10:00:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 東山 の提案です。1. 一覧表示、2. 日別集計、3. 書き出し。日別集計は傾向を確認できるため、ぜひ導入しましょう。\n\n## 2. Nearby turn (context only)\n\nRef: `m_e5f0603cc9684dc58ed42d82077406e0`\nConversation: aca13112f61a7e7f\nAfter: `m_4dc4a84ae8aa445a8c862571a955e9b2`\nSaved: 2026-12-14T07:30:06.421Z\nSpeaker: `user`\nObserved: 2025-01-01T10:01:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 2 番は除外。残りだけ採用します。\n\nComplete. No further content.\n"
+  },
+  {
+    "id": "corrected",
+    "ranking": "default",
+    "evidence": true,
+    "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-14T07:30:06.650Z\n\nCandidates: 7\nSemantic search: disabled\n\n## 1. Memory\n\nRef: `m_d456a89e7d4a4bbea40f594fa54a4040`\nConversation: 96579290375a00a8\nSaved: 2026-12-14T07:30:06.421Z\nSpeaker: `assistant`\nObserved: 2025-01-01T10:00:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 南野 の提案です。1. 一覧表示、2. 地域別集計、3. 書き出し。地域別集計は傾向を確認できるため、ぜひ導入しましょう。\n\n## 2. Nearby turn (context only)\n\nRef: `m_7b7bdfc8bef2451284c0a439eecce09f`\nConversation: 96579290375a00a8\nAfter: `m_d456a89e7d4a4bbea40f594fa54a4040`\nSaved: 2026-12-14T07:30:06.421Z\nSpeaker: `user`\nObserved: 2025-01-01T10:01:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 全部採用で進めます。\n\n## 3. Nearby turn (context only)\n\nRef: `m_4cacc2be25f540bba3a6f78a9478898e`\nConversation: 96579290375a00a8\nAfter: `m_d456a89e7d4a4bbea40f594fa54a4040`\nSaved: 2026-12-14T07:30:06.650Z\nSpeaker: `user`\nObserved: 2025-01-03T10:00:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 訂正です。やはり 2 番は取りやめます。\n\nComplete. No further content.\n"
+  },
+  {
+    "id": "corrected",
+    "ranking": "recorded",
+    "evidence": true,
+    "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-14T07:30:06.650Z\n\nCandidates: 7\nSemantic search: disabled\n\n## 1. Memory\n\nRef: `m_d456a89e7d4a4bbea40f594fa54a4040`\nConversation: 96579290375a00a8\nSaved: 2026-12-14T07:30:06.421Z\nSpeaker: `assistant`\nObserved: 2025-01-01T10:00:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 南野 の提案です。1. 一覧表示、2. 地域別集計、3. 書き出し。地域別集計は傾向を確認できるため、ぜひ導入しましょう。\n\n## 2. Nearby turn (context only)\n\nRef: `m_7b7bdfc8bef2451284c0a439eecce09f`\nConversation: 96579290375a00a8\nAfter: `m_d456a89e7d4a4bbea40f594fa54a4040`\nSaved: 2026-12-14T07:30:06.421Z\nSpeaker: `user`\nObserved: 2025-01-01T10:01:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 全部採用で進めます。\n\n## 3. Nearby turn (context only)\n\nRef: `m_4cacc2be25f540bba3a6f78a9478898e`\nConversation: 96579290375a00a8\nAfter: `m_d456a89e7d4a4bbea40f594fa54a4040`\nSaved: 2026-12-14T07:30:06.650Z\nSpeaker: `user`\nObserved: 2025-01-03T10:00:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 訂正です。やはり 2 番は取りやめます。\n\nComplete. No further content.\n"
+  },
+  {
+    "id": "historical",
+    "ranking": "default",
+    "evidence": true,
+    "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-14T07:30:06.421Z\n\nCandidates: 7\nSemantic search: disabled\n\n## 1. Memory\n\nRef: `m_d456a89e7d4a4bbea40f594fa54a4040`\nConversation: 96579290375a00a8\nSaved: 2026-12-14T07:30:06.421Z\nSpeaker: `assistant`\nObserved: 2025-01-01T10:00:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 南野 の提案です。1. 一覧表示、2. 地域別集計、3. 書き出し。地域別集計は傾向を確認できるため、ぜひ導入しましょう。\n\n## 2. Nearby turn (context only)\n\nRef: `m_7b7bdfc8bef2451284c0a439eecce09f`\nConversation: 96579290375a00a8\nAfter: `m_d456a89e7d4a4bbea40f594fa54a4040`\nSaved: 2026-12-14T07:30:06.421Z\nSpeaker: `user`\nObserved: 2025-01-01T10:01:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 全部採用で進めます。\n\nComplete. No further content.\n"
+  },
+  {
+    "id": "historical",
+    "ranking": "recorded",
+    "evidence": true,
+    "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-14T07:30:06.421Z\n\nCandidates: 7\nSemantic search: disabled\n\n## 1. Memory\n\nRef: `m_d456a89e7d4a4bbea40f594fa54a4040`\nConversation: 96579290375a00a8\nSaved: 2026-12-14T07:30:06.421Z\nSpeaker: `assistant`\nObserved: 2025-01-01T10:00:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 南野 の提案です。1. 一覧表示、2. 地域別集計、3. 書き出し。地域別集計は傾向を確認できるため、ぜひ導入しましょう。\n\n## 2. Nearby turn (context only)\n\nRef: `m_7b7bdfc8bef2451284c0a439eecce09f`\nConversation: 96579290375a00a8\nAfter: `m_d456a89e7d4a4bbea40f594fa54a4040`\nSaved: 2026-12-14T07:30:06.421Z\nSpeaker: `user`\nObserved: 2025-01-01T10:01:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 全部採用で進めます。\n\nComplete. No further content.\n"
+  },
+  {
+    "id": "proposal",
+    "ranking": "default",
+    "evidence": true,
+    "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-14T07:30:06.650Z\n\nCandidates: 7\nSemantic search: disabled\n\n## 1. Memory\n\nRef: `m_794b0e9486974b3ea23e33d3b936f285`\nConversation: 29dc5c8299e53218\nNo later turn in this conversation at this snapshot. Other hits may be unrelated.\nSaved: 2026-12-14T07:30:06.421Z\nSpeaker: `assistant`\nObserved: 2025-01-01T10:00:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 西町 の提案です。1. 一覧表示、2. 月別集計、3. 書き出し。月別集計は傾向を確認できるため、ぜひ導入しましょう。\n\nComplete. No further content.\n"
+  },
+  {
+    "id": "proposal",
+    "ranking": "recorded",
+    "evidence": true,
+    "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-14T07:30:06.650Z\n\nCandidates: 7\nSemantic search: disabled\n\n## 1. Memory\n\nRef: `m_794b0e9486974b3ea23e33d3b936f285`\nConversation: 29dc5c8299e53218\nNo later turn in this conversation at this snapshot. Other hits may be unrelated.\nSaved: 2026-12-14T07:30:06.421Z\nSpeaker: `assistant`\nObserved: 2025-01-01T10:00:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 西町 の提案です。1. 一覧表示、2. 月別集計、3. 書き出し。月別集計は傾向を確認できるため、ぜひ導入しましょう。\n\nComplete. No further content.\n"
+  }
+]

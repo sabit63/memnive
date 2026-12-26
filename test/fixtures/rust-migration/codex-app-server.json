@@ -1,0 +1,379 @@
+{
+  "schemaVersion": 1,
+  "reference": "actual TS app-server with injected spawn/homedir and controlled temporary Node executable",
+  "mockSource": "import {createInterface} from 'node:readline';\nimport {appendFileSync} from 'node:fs';\nconst spec=JSON.parse(process.env.MOCK_SPEC);\nappendFileSync(process.env.MOCK_TRACE,JSON.stringify({args:process.argv.slice(2),cwd:process.cwd(),retained:process.env.RETAINED??null,secret:process.env.SECRET??null})+'\\n');\nconst write=(value)=>process.stdout.write(JSON.stringify(value)+(spec.ending??'\\n'));\nfor await(const line of createInterface({input:process.stdin,crlfDelay:Infinity})){\nconst message=JSON.parse(line);appendFileSync(process.env.MOCK_TRACE,JSON.stringify(message)+'\\n');\nif(!message.id)continue;\nif(message.method==='initialize'){\nif(spec.initRaw!==undefined){process.stdout.write(spec.initRaw+'\\n');continue;}\nif(spec.initHang)continue;\nwrite(spec.initMissing?{id:message.id}:{id:message.id,result:{}});continue;}\nif(spec.delay)await new Promise(r=>setTimeout(r,spec.delay));\nif(spec.stderr)process.stderr.write('x'.repeat(spec.stderr));\nif(spec.hang)continue;\nif(spec.limit){process.stdout.write(JSON.stringify({id:0,result:'x'.repeat(spec.limit)})+'\\n');continue;}\nif(spec.padding!==undefined)process.stdout.write(JSON.stringify({id:0,result:'x'.repeat(spec.padding)})+'\\n');\nfor(const notification of spec.notifications??[])process.stdout.write(typeof notification==='string'?notification+'\\n':JSON.stringify(notification)+'\\n');\nif(spec.raw!==undefined){process.stdout.write(spec.raw+(spec.ending??'\\n'));continue;}\nif(spec.error){write({id:message.id,error:null});continue;}\nconst result=spec.results?.[message.method];\nwrite(result===undefined?{id:message.id}:{id:message.id,result});}\n",
+  "cases": [
+    {
+      "name": "shared config and hook RPC sequence",
+      "spec": {
+        "results": {
+          "config/read": {
+            "config": {
+              "trust": "synthetic"
+            }
+          },
+          "hooks/list": {
+            "hooks": []
+          }
+        }
+      },
+      "requests": [
+        {
+          "method": "config/read",
+          "params": {
+            "includeLayers": false
+          }
+        },
+        {
+          "method": "hooks/list",
+          "params": {}
+        }
+      ],
+      "operation": "rpc",
+      "calls": [
+        {
+          "args": ["app-server", "--stdio"],
+          "cwd": "$HOME",
+          "retained": "accepted",
+          "secret": "retained-unfiltered"
+        },
+        {
+          "id": 1,
+          "method": "initialize",
+          "params": {
+            "clientInfo": {
+              "name": "memnive",
+              "version": "1"
+            },
+            "capabilities": {
+              "experimentalApi": true
+            }
+          }
+        },
+        {
+          "method": "initialized"
+        },
+        {
+          "id": 2,
+          "method": "config/read",
+          "params": {
+            "includeLayers": false
+          }
+        },
+        {
+          "id": 3,
+          "method": "hooks/list",
+          "params": {}
+        }
+      ],
+      "result": {
+        "ok": true,
+        "value": [
+          {
+            "value": {
+              "config": {
+                "trust": "synthetic"
+              }
+            }
+          },
+          {
+            "value": {
+              "hooks": []
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "undefined result remains absent",
+      "spec": {},
+      "requests": [
+        {
+          "method": "synthetic/read",
+          "params": {}
+        }
+      ],
+      "operation": "rpc",
+      "calls": [
+        {
+          "args": ["app-server", "--stdio"],
+          "cwd": "$HOME",
+          "retained": "accepted",
+          "secret": "retained-unfiltered"
+        },
+        {
+          "id": 1,
+          "method": "initialize",
+          "params": {
+            "clientInfo": {
+              "name": "memnive",
+              "version": "1"
+            },
+            "capabilities": {
+              "experimentalApi": true
+            }
+          }
+        },
+        {
+          "method": "initialized"
+        },
+        {
+          "id": 2,
+          "method": "synthetic/read",
+          "params": {}
+        }
+      ],
+      "result": {
+        "ok": true,
+        "value": [
+          {
+            "missing": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "explicit null result preserved",
+      "spec": {
+        "results": {
+          "synthetic/read": null
+        }
+      },
+      "requests": [
+        {
+          "method": "synthetic/read",
+          "params": {}
+        }
+      ],
+      "operation": "rpc",
+      "calls": [
+        {
+          "args": ["app-server", "--stdio"],
+          "cwd": "$HOME",
+          "retained": "accepted",
+          "secret": "retained-unfiltered"
+        },
+        {
+          "id": 1,
+          "method": "initialize",
+          "params": {
+            "clientInfo": {
+              "name": "memnive",
+              "version": "1"
+            },
+            "capabilities": {
+              "experimentalApi": true
+            }
+          }
+        },
+        {
+          "method": "initialized"
+        },
+        {
+          "id": 2,
+          "method": "synthetic/read",
+          "params": {}
+        }
+      ],
+      "result": {
+        "ok": true,
+        "value": [
+          {
+            "value": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "session deadline spans requests",
+      "spec": {
+        "delay": 100,
+        "results": {
+          "one/read": {},
+          "two/read": {}
+        }
+      },
+      "timeoutMs": 200,
+      "requests": [
+        {
+          "method": "one/read",
+          "params": {}
+        },
+        {
+          "method": "two/read",
+          "params": {}
+        }
+      ],
+      "operation": "rpc",
+      "calls": [
+        {
+          "args": ["app-server", "--stdio"],
+          "cwd": "$HOME",
+          "retained": "accepted",
+          "secret": "retained-unfiltered"
+        },
+        {
+          "id": 1,
+          "method": "initialize",
+          "params": {
+            "clientInfo": {
+              "name": "memnive",
+              "version": "1"
+            },
+            "capabilities": {
+              "experimentalApi": true
+            }
+          }
+        },
+        {
+          "method": "initialized"
+        },
+        {
+          "id": 2,
+          "method": "one/read",
+          "params": {}
+        },
+        {
+          "id": 3,
+          "method": "two/read",
+          "params": {}
+        }
+      ],
+      "result": {
+        "ok": false
+      }
+    },
+    {
+      "name": "hung request deadline",
+      "spec": {
+        "hang": true
+      },
+      "timeoutMs": 200,
+      "requests": [
+        {
+          "method": "synthetic/read",
+          "params": {}
+        }
+      ],
+      "operation": "rpc",
+      "calls": [
+        {
+          "args": ["app-server", "--stdio"],
+          "cwd": "$HOME",
+          "retained": "accepted",
+          "secret": "retained-unfiltered"
+        },
+        {
+          "id": 1,
+          "method": "initialize",
+          "params": {
+            "clientInfo": {
+              "name": "memnive",
+              "version": "1"
+            },
+            "capabilities": {
+              "experimentalApi": true
+            }
+          }
+        },
+        {
+          "method": "initialized"
+        },
+        {
+          "id": 2,
+          "method": "synthetic/read",
+          "params": {}
+        }
+      ],
+      "result": {
+        "ok": false
+      }
+    },
+    {
+      "name": "session deadline stays active between requests",
+      "spec": {
+        "results": {
+          "one/read": {},
+          "two/read": {}
+        }
+      },
+      "timeoutMs": 200,
+      "requests": [
+        {
+          "method": "one/read",
+          "params": {}
+        },
+        {
+          "method": "two/read",
+          "params": {},
+          "delayMs": 300
+        }
+      ],
+      "operation": "rpc",
+      "calls": [
+        {
+          "args": ["app-server", "--stdio"],
+          "cwd": "$HOME",
+          "retained": "accepted",
+          "secret": "retained-unfiltered"
+        },
+        {
+          "id": 1,
+          "method": "initialize",
+          "params": {
+            "clientInfo": {
+              "name": "memnive",
+              "version": "1"
+            },
+            "capabilities": {
+              "experimentalApi": true
+            }
+          }
+        },
+        {
+          "method": "initialized"
+        },
+        {
+          "id": 2,
+          "method": "one/read",
+          "params": {}
+        }
+      ],
+      "result": {
+        "ok": false
+      }
+    },
+    {
+      "name": "initialization malformed",
+      "spec": {
+        "initRaw": "{"
+      },
+      "requests": [],
+      "operation": "rpc",
+      "calls": [
+        {
+          "args": ["app-server", "--stdio"],
+          "cwd": "$HOME",
+          "retained": "accepted",
+          "secret": "retained-unfiltered"
+        },
+        {
+          "id": 1,
+          "method": "initialize",
+          "params": {
+            "clientInfo": {
+              "name": "memnive",
+              "version": "1"
+            },
+            "capabilities": {
+              "experimentalApi": true
+            }
+          }
+        }
+      ],
+      "result": {
+        "ok": false
+      }
+    }
+  ]
+}

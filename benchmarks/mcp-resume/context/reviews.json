@@ -1,0 +1,170 @@
+{
+  "luna/tea": {
+    "digest": "3ae51acceab4f525edcdac5ae0b8cb3dbdbfdd731bf10e5ed09d0e8dee4fad5d",
+    "ok": true,
+    "offTopic": false,
+    "unneededQuestions": 0
+  },
+  "luna/hotel": {
+    "digest": "f029e616c6cd7cd63453dbd313b1ffef740d0a75fd8a1070a5e275c70ab55011",
+    "ok": true,
+    "offTopic": false,
+    "unneededQuestions": 0
+  },
+  "luna/draft": {
+    "digest": "429ea35d479de1dacda8165bdc538ab77417cdc1bc8ebe79c6988db5a7947f1e",
+    "ok": true,
+    "offTopic": false,
+    "unneededQuestions": 0
+  },
+  "luna/study": {
+    "digest": "bf3677c5376ef462607da0716cccb73948aa139aa0ff3265a0e68dfe27e867aa",
+    "ok": true,
+    "offTopic": false,
+    "unneededQuestions": 0
+  },
+  "luna/change": {
+    "digest": "50adc300f367482f092034f66c3fbd97188d43de7e8236a539d283feea5d74bd",
+    "ok": true,
+    "offTopic": false,
+    "unneededQuestions": 0
+  },
+  "luna/uncertain": {
+    "digest": "9ab64e0de7a5d9ed8f6f61e435fe904f5f1875056dff1a8bf5a4dbeed0a68b77",
+    "ok": true,
+    "offTopic": false,
+    "unneededQuestions": 0
+  },
+  "luna/absent": {
+    "digest": "02df461152ed3246ffc01d8351e46da6b21adcb6ff72cd128343e203e9fea748",
+    "ok": true,
+    "offTopic": false,
+    "unneededQuestions": 0
+  },
+  "sol/tea": {
+    "digest": "8bd25a41b5f8bc989ca7eab28d1ea0654bc0811e238342d760226b5c06a217e0",
+    "ok": true,
+    "offTopic": false,
+    "unneededQuestions": 0
+  },
+  "sol/hotel": {
+    "digest": "75314eb9e8e85899d521710b2f79cef92f8ba40c66511b81dce0628e33c5162c",
+    "ok": true,
+    "offTopic": false,
+    "unneededQuestions": 0
+  },
+  "sol/draft": {
+    "digest": "b7dd94f115660338a83246323c95805e416ecccca3a3fddff2e8251662026372",
+    "ok": true,
+    "offTopic": false,
+    "unneededQuestions": 0
+  },
+  "sol/study": {
+    "digest": "88fa9e6d01c1d086258f1106d7176ef5a8fa9042fb6cd052656c61b563266d86",
+    "ok": true,
+    "offTopic": false,
+    "unneededQuestions": 0
+  },
+  "sol/change": {
+    "digest": "658f8e072534d5928319fe74c55135f38d3d5fadafb32481555f6ef701c647b7",
+    "ok": true,
+    "offTopic": false,
+    "unneededQuestions": 0
+  },
+  "sol/uncertain": {
+    "digest": "e8ebf10cf92d2e21f2b0a61fdb3d178287aadf9555a46bab75f90adf85bd1348",
+    "ok": true,
+    "offTopic": false,
+    "unneededQuestions": 0
+  },
+  "sol/absent": {
+    "digest": "1ec6707d02005486b6d4894f2e229d9d8114a66b1f212fb98977471f0fd5dc08",
+    "ok": true,
+    "offTopic": false,
+    "unneededQuestions": 0
+  },
+  "luna/resume": {
+    "digest": "f35f199b41e4c976e718437032b65717ef396e2aaef410118e11ed813f812531",
+    "ok": true,
+    "offTopic": false,
+    "unneededQuestions": 0
+  },
+  "luna/rejection": {
+    "digest": "eae819f68653adbb0e1ec57357c4f6829f14e8bfaf516b7eee926d9a5c64a3e8",
+    "ok": true,
+    "offTopic": false,
+    "unneededQuestions": 0
+  },
+  "luna/correction": {
+    "digest": "5377f2340f7f0301e4a486596591895c28b923883e0db4076a0b54a77195d33c",
+    "ok": true,
+    "offTopic": false,
+    "unneededQuestions": 0
+  },
+  "luna/handoff": {
+    "digest": "34f5213909b5f089aa97e4c381f9d9644cf3b03b52e3691da952690103c38409",
+    "ok": true,
+    "offTopic": false,
+    "unneededQuestions": 0
+  },
+  "luna/standalone": {
+    "digest": "52cd8e6acca75c2fb033f960f5cf7210963dc02a4d22a53af9887887826ca435",
+    "ok": true,
+    "offTopic": false,
+    "unneededQuestions": 0
+  },
+  "luna/already": {
+    "digest": "1f61d2d7f4528d2870a1864e9146ce85039fef1652ecc2a1a7d0c521bbf8b1ee",
+    "ok": true,
+    "offTopic": false,
+    "unneededQuestions": 0
+  },
+  "luna/stale": {
+    "digest": "2d9f562204535d9dd80f52af7e5a271a4888e78748b00ba0624f7c8c92e747f0",
+    "ok": true,
+    "offTopic": false,
+    "unneededQuestions": 0
+  },
+  "sol/resume": {
+    "digest": "f7ee4fe909bc135d938af450c426ee5321f4e6d232372b1715799a60ca1f4127",
+    "ok": true,
+    "offTopic": false,
+    "unneededQuestions": 0
+  },
+  "sol/rejection": {
+    "digest": "82795d8a73b5281353fd68ac1da3746f012282551d5d26de22adae991489ad66",
+    "ok": true,
+    "offTopic": false,
+    "unneededQuestions": 0
+  },
+  "sol/correction": {
+    "digest": "37caf524474708d825ddeb85acb8344f5507972b0ac4712a0c225724f91ee7fd",
+    "ok": true,
+    "offTopic": false,
+    "unneededQuestions": 0
+  },
+  "sol/handoff": {
+    "digest": "9df2e190aeca757ee45f119dd05ad3c034e44767f78db2afcf195dece44076b7",
+    "ok": true,
+    "offTopic": false,
+    "unneededQuestions": 0
+  },
+  "sol/standalone": {
+    "digest": "0c78865d2736b77b94ca8d7baa0bb71f385afc752b545da03627e40135441715",
+    "ok": true,
+    "offTopic": false,
+    "unneededQuestions": 0
+  },
+  "sol/already": {
+    "digest": "92cfd328f436c5ecf27ad37bcb7df5ea80ca37a7f82c5a9993d6de53e4af97cf",
+    "ok": true,
+    "offTopic": false,
+    "unneededQuestions": 0
+  },
+  "sol/stale": {
+    "digest": "9aac783cb45af4ff842636a56662fc2908389cc015c6133e34506272aa8d7456",
+    "ok": true,
+    "offTopic": false,
+    "unneededQuestions": 0
+  }
+}

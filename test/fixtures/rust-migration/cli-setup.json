@@ -1,0 +1,114 @@
+{
+  "settings": [
+    {
+      "content": "",
+      "enabled": true,
+      "access": {
+        "readScopes": ["common", "work", "work-log"],
+        "captureScope": "work-log",
+        "writeScopes": ["work"],
+        "writeScope": "work"
+      },
+      "expected": "# memnive:directory:start\n[mcp_servers.memnive]\ncommand = \"memnive\"\nenabled = true\nargs = [\"serve\",\"--read-scopes\",\"common,work,work-log\",\"--write-scopes\",\"work\",\"--default-scope\",\"work\",\"--capture-scope\",\"work-log\"]\n# memnive:directory:end\n"
+    },
+    {
+      "content": "",
+      "enabled": false,
+      "access": {
+        "readScopes": ["common", "work", "work-log"],
+        "captureScope": "work-log",
+        "writeScopes": ["work"],
+        "writeScope": "work"
+      },
+      "expected": "# memnive:directory:start\n[mcp_servers.memnive]\ncommand = \"memnive\"\nenabled = false\nargs = [\"serve\",\"--read-scopes\",\"common,work,work-log\",\"--write-scopes\",\"work\",\"--default-scope\",\"work\",\"--capture-scope\",\"work-log\"]\n# memnive:directory:end\n"
+    },
+    {
+      "content": "model = \"test\"\n",
+      "enabled": true,
+      "access": {
+        "readScopes": ["common", "work", "work-log"],
+        "captureScope": "work-log",
+        "writeScopes": ["work"],
+        "writeScope": "work"
+      },
+      "expected": "model = \"test\"\n\n# memnive:directory:start\n[mcp_servers.memnive]\ncommand = \"memnive\"\nenabled = true\nargs = [\"serve\",\"--read-scopes\",\"common,work,work-log\",\"--write-scopes\",\"work\",\"--default-scope\",\"work\",\"--capture-scope\",\"work-log\"]\n# memnive:directory:end\n"
+    },
+    {
+      "content": "model = \"test\"\r\n",
+      "enabled": true,
+      "access": {
+        "readScopes": ["common", "work", "work-log"],
+        "captureScope": "work-log",
+        "writeScopes": ["work"],
+        "writeScope": "work"
+      },
+      "expected": "model = \"test\"\r\n\r\n# memnive:directory:start\r\n[mcp_servers.memnive]\r\ncommand = \"memnive\"\r\nenabled = true\r\nargs = [\"serve\",\"--read-scopes\",\"common,work,work-log\",\"--write-scopes\",\"work\",\"--default-scope\",\"work\",\"--capture-scope\",\"work-log\"]\r\n# memnive:directory:end\r\n"
+    },
+    {
+      "content": "# memnive:directory:start\n[mcp_servers.memnive]\ncommand = \"old\"\n# memnive:directory:end\n# keep\n",
+      "enabled": true,
+      "access": {
+        "readScopes": ["common", "work", "work-log"],
+        "captureScope": "work-log",
+        "writeScopes": ["work"],
+        "writeScope": "work"
+      },
+      "expected": "# memnive:directory:start\n[mcp_servers.memnive]\ncommand = \"memnive\"\nenabled = true\nargs = [\"serve\",\"--read-scopes\",\"common,work,work-log\",\"--write-scopes\",\"work\",\"--default-scope\",\"work\",\"--capture-scope\",\"work-log\"]\n# memnive:directory:end\n# keep\n"
+    },
+    {
+      "content": "[mcp_servers.memnive]\ncommand = \"foreign\"\n",
+      "enabled": true,
+      "access": {
+        "readScopes": ["common", "work", "work-log"],
+        "captureScope": "work-log",
+        "writeScopes": ["work"],
+        "writeScope": "work"
+      },
+      "error": true
+    },
+    {
+      "content": "# memnive:directory:start\n",
+      "enabled": true,
+      "access": {
+        "readScopes": ["common", "work", "work-log"],
+        "captureScope": "work-log",
+        "writeScopes": ["work"],
+        "writeScope": "work"
+      },
+      "error": true
+    },
+    {
+      "content": "# memnive:directory:end\n# memnive:directory:start\n",
+      "enabled": true,
+      "access": {
+        "readScopes": ["common", "work", "work-log"],
+        "captureScope": "work-log",
+        "writeScopes": ["work"],
+        "writeScope": "work"
+      },
+      "error": true
+    },
+    {
+      "content": "[mcp_servers.other]\ncommand = \"other\"\n",
+      "enabled": true,
+      "access": {
+        "readScopes": ["common", "work", "work-log"],
+        "captureScope": "work-log",
+        "writeScopes": ["work"],
+        "writeScope": "work"
+      },
+      "expected": "[mcp_servers.other]\ncommand = \"other\"\n\n# memnive:directory:start\n[mcp_servers.memnive]\ncommand = \"memnive\"\nenabled = true\nargs = [\"serve\",\"--read-scopes\",\"common,work,work-log\",\"--write-scopes\",\"work\",\"--default-scope\",\"work\",\"--capture-scope\",\"work-log\"]\n# memnive:directory:end\n"
+    },
+    {
+      "content": "mcp_servers = \"invalid\"\n",
+      "enabled": true,
+      "access": {
+        "readScopes": ["common", "work", "work-log"],
+        "captureScope": "work-log",
+        "writeScopes": ["work"],
+        "writeScope": "work"
+      },
+      "error": true
+    }
+  ]
+}

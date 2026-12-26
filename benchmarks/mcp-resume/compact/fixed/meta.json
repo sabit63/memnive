@@ -1,0 +1,21 @@
+{
+  "readCasesSha256": "5f5ba4a628c1bab2277c92fc4333b8570a26baf1ca343b4a5eee9c513493cb73",
+  "baselineSha256": "7ba226d7c28d75cdd9821fe2e6fa72a5834931b4cc86d751df0e3f84fceedf46",
+  "binarySha256": "6524ee7ef2133fd30eeb0c6406515e2aa8829ac527384c115808ea8a9854b1b9",
+  "fixtureSha256": "eb4cf99223027b94b9c584019b2157a18f1b3fe517cb2a7cfe933cf24875a778",
+  "casesSha256": "94e7232e8e16f34b073e43d73446bcbc75d83040f30b745b337f0f40a09ee632",
+  "revision": "3ead4d4f98c6d4495d8dba9cb805211733d039b3",
+  "definitions": {
+    "projectBytes": 1076,
+    "readBytes": 15896,
+    "instructionsBytes": 1829,
+    "o200k": {
+      "instructions": 352,
+      "readDefinition": 5728,
+      "readDescription": 287,
+      "allDefinitions": 9955
+    }
+  },
+  "started": "2026-12-14T08:40:35.131Z",
+  "pilot": false
+}

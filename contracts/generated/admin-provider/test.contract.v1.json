@@ -1,0 +1,225 @@
+{
+  "$id": "urn:memnive:contract:admin-provider:test:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "configuration": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "apiKey": {
+                "anyOf": [
+                  {
+                    "pattern": "^[!-~]{1,16384}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "credential": {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "environment",
+                    "type": "string"
+                  },
+                  "variableName": {
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "variableName"
+                ],
+                "type": "object"
+              },
+              "kind": {
+                "const": "generation",
+                "type": "string"
+              },
+              "model": {
+                "enum": [
+                  "gpt-6-luna",
+                  "claude-haiku-5-5"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "model"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "apiKey": {
+                "anyOf": [
+                  {
+                    "pattern": "^[!-~]{1,16384}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "credential": {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "environment",
+                    "type": "string"
+                  },
+                  "variableName": {
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "variableName"
+                ],
+                "type": "object"
+              },
+              "dimensions": {
+                "exclusiveMinimum": 0,
+                "maximum": 8192,
+                "type": "integer"
+              },
+              "endpoint": {
+                "pattern": "^https?:\\/\\/[^/?#@\\s]+(?:\\/[^?#\\s]*)?$",
+                "type": "string"
+              },
+              "entityMinSimilarity": {
+                "default": 0.8,
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "kind": {
+                "const": "http_embedding",
+                "type": "string"
+              },
+              "maxChars": {
+                "exclusiveMinimum": 0,
+                "maximum": 4294967295,
+                "type": "integer"
+              },
+              "minSimilarity": {
+                "default": 0.78,
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "modelId": {
+                "allOf": [
+                  {
+                    "pattern": "^[^\\uD800-\\uDFFF]*$"
+                  },
+                  {
+                    "pattern": "^[^\\x00]+$"
+                  }
+                ],
+                "maxLength": 256,
+                "type": "string"
+              },
+              "textsPerCall": {
+                "default": 8,
+                "maximum": 64,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "timeoutSeconds": {
+                "maximum": 1800,
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "endpoint",
+              "modelId",
+              "maxChars"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "providerId": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "providerId"
+    ],
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "admin.provider.test",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "diagnostic": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              "CREDENTIAL_MISSING",
+              "AUTHENTICATION_FAILED",
+              "CONNECTION_FAILED",
+              "TIMEOUT",
+              "MODEL_UNAVAILABLE",
+              "INVALID_RESPONSE",
+              "DIMENSION_MISMATCH",
+              "HTTP_ERROR",
+              "UNKNOWN"
+            ],
+            "type": "string"
+          },
+          "providerKind": {
+            "enum": [
+              "generation",
+              "http_embedding"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "dimensions": {
+        "exclusiveMinimum": 0,
+        "maximum": 8192,
+        "type": "integer"
+      },
+      "providerId": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "status": {
+        "enum": [
+          "passed",
+          "failed"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "providerId",
+      "status"
+    ],
+    "type": "object"
+  }
+}

@@ -1,0 +1,329 @@
+//! Resolve a connection's persona against local settings.
+use super::{PlatformPaths, config, directories::DirectoryStore};
+pub use memnive_protocol::access::PersonaSelection;
+use serde::{Deserialize, Serialize};
+use std::{
+    fs,
+    io::{self, Read},
+    path::Path,
+};
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct PersonaBinding {
+    pub persona_id: String,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Reason {
+    Active,
+    Unselected,
+    Disabled,
+    Remote,
+}
+
+pub struct Status {
+    pub selected: Option<String>,
+    pub reason: Reason,
+    pub(crate) directory_enabled: bool,
+}
+
+impl Status {
+    /// Whether the directory permits personas, independent of connection overrides.
+    pub fn directory_enabled(&self) -> bool {
+        self.directory_enabled
+    }
+
+    pub fn effective(&self) -> Option<&str> {
+        self.selected
+            .as_deref()
+            .filter(|_| self.reason == Reason::Active)
+    }
+
+    pub(crate) fn binding(self) -> Option<PersonaBinding> {
+        self.selected
+            .filter(|_| self.reason == Reason::Active)
+            .map(|persona_id| PersonaBinding { persona_id })
+    }
+}
+
+pub(crate) const CREATION_FILE: &str = "creation.v1.json";
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct Creation {
+    pub(crate) input_hash: String,
+    pub(crate) background_count: usize,
+    pub(crate) complete: bool,
+}
+
+pub(crate) fn read_creation(dir: &Path) -> io::Result<Option<Creation>> {
+    let file = match super::read_private_file(&dir.join(CREATION_FILE)) {
+        Ok(file) => file,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    Ok(Some(serde_json::from_reader(file.take(1024))?))
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct UnexpectedEntry {
+    pub persona_id: Option<String>,
+    pub entry: String,
+}
+
+impl std::fmt::Display for UnexpectedEntry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if let Some(id) = &self.persona_id {
+            write!(f, "Persona {id}: ")?;
+        }
+        write!(f, "Unexpected entry {:?}", self.entry)
+    }
+}
+impl std::error::Error for UnexpectedEntry {}
+
+pub(crate) fn unexpected_entry(error: &io::Error) -> Option<&UnexpectedEntry> {
+    error.get_ref()?.downcast_ref()
+}
+
+pub(crate) fn unexpected(id: Option<&str>, name: &std::ffi::OsStr) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidData,
+        UnexpectedEntry {
+            persona_id: id.map(str::to_owned),
+            entry: name.to_string_lossy().into_owned(),
+        },
+    )
+}
+
+// Only call under queue.lock on the live tree. Published backups are immutable.
+pub(crate) fn cleanup_temps(dir: &Path) -> io::Result<()> {
+    super::validate_private_directory(dir)?;
+    let prefix = format!(".{CREATION_FILE}.");
+    let mut removed = false;
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let Some((pid, nonce)) = name
+            .to_str()
+            .and_then(|s| s.strip_prefix(&prefix))
+            .and_then(|s| s.strip_suffix(".tmp"))
+            .and_then(|s| s.split_once('.'))
+        else {
+            continue;
+        };
+        // Match only the decimal PID and lowercase hex emitted by write_secure.
+        if pid.parse::<u32>().is_ok_and(|n| n.to_string() == pid)
+            && nonce.len() == 16
+            && nonce
+                .bytes()
+                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+            && entry.file_type()?.is_file()
+        {
+            fs::remove_file(entry.path())?;
+            removed = true;
+        }
+    }
+    if removed {
+        super::sync_directory(dir)?;
+    }
+    Ok(())
+}
+
+/// Only a completely empty directory can lack a receipt. Validate sidecars
+/// before opening SQLite, including those left by an interrupted import.
+pub(crate) fn inspect_creation(dir: &Path, live_locked: bool) -> io::Result<Option<Creation>> {
+    let damaged = || io::Error::new(io::ErrorKind::InvalidData, "Invalid persona directory");
+    if live_locked {
+        cleanup_temps(dir)?;
+    } else {
+        super::validate_private_directory(dir)?;
+    }
+    let mut empty = true;
+    let mut database = false;
+    let mut sidecar = false;
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let unexpected_entry = || {
+            unexpected(
+                dir.file_name().and_then(|id| id.to_str()),
+                &entry.file_name(),
+            )
+        };
+        empty = false;
+        if !entry.file_type()?.is_file() {
+            return Err(unexpected_entry());
+        }
+        match entry.file_name().to_str() {
+            Some(CREATION_FILE) if entry.metadata()?.len() <= 1024 => continue,
+            Some("persona.db") => database = true,
+            Some("persona.db-wal" | "persona.db-shm" | "persona.db-journal") => sidecar = true,
+            _ => return Err(unexpected_entry()),
+        }
+        super::read_private_sqlite_file(&entry.path())?;
+    }
+    if empty {
+        return Ok(None);
+    }
+    let receipt = read_creation(dir)?.ok_or_else(damaged)?;
+    if !crate::capture::is_digest(&receipt.input_hash) || (sidecar && !database) {
+        return Err(damaged());
+    }
+    Ok(Some(receipt))
+}
+
+/// Check the same private creation receipt as the Worker without opening SQLite.
+pub(crate) fn check_created(paths: &PlatformPaths, id: &str) -> io::Result<()> {
+    let dir = psynive_core::Home::resolve(Some(&paths.root))
+        .and_then(|home| home.persona_dir(id))
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "Invalid persona ID"))?;
+    super::validate_private_directory(&paths.root.join("personas"))?;
+    super::validate_private_directory(&dir)?;
+    if read_creation(&dir)?.is_none_or(|state| !state.complete) {
+        return Err(io::ErrorKind::NotFound.into());
+    }
+    super::read_private_sqlite_file(&dir.join("persona.db"))?;
+    Ok(())
+}
+
+#[cfg(all(unix, feature = "cli"))]
+fn create_template_file(path: &Path) -> io::Result<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    // make_in only takes responsibility for cleanup after this callback succeeds.
+    if let Err(error) = file
+        .metadata()
+        .and_then(|meta| super::unix::validate(path, &meta, 0o600, false))
+    {
+        let message = format!("Cannot verify owner-only template permissions (0600): {error}");
+        if let Err(cleanup) = std::fs::remove_file(path) {
+            return Err(io::Error::new(
+                error.kind(),
+                format!("{message}. Failed to remove {}: {cleanup}", path.display()),
+            ));
+        }
+        return Err(io::Error::new(error.kind(), message));
+    }
+    Ok(file)
+}
+
+/// Publish a private template without replacing any existing directory entry.
+#[cfg(feature = "cli")]
+pub fn write_template(output: &Path, bytes: &[u8]) -> io::Result<()> {
+    use std::io::Write;
+
+    let output = super::long_path(output)?;
+    let parent = output
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    #[cfg(windows)]
+    let mut file = tempfile::Builder::new().make_in(parent, super::windows::create_private_file)?;
+    #[cfg(unix)]
+    let mut file = tempfile::Builder::new().make_in(parent, create_template_file)?;
+    file.write_all(bytes)?;
+    file.as_file().sync_all()?;
+    file.persist_noclobber(output).map_err(|e| e.error)?;
+    Ok(())
+}
+
+/// Persona IDs are also used as unquoted arguments in managed Hook commands.
+pub fn valid_id(id: &str) -> bool {
+    let mut bytes = id.bytes();
+    (1..=40).contains(&id.len())
+        && bytes
+            .next()
+            .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-'))
+}
+
+/// A server owns its database and personas. Only an online client suspends them.
+pub fn remote(paths: &PlatformPaths) -> io::Result<bool> {
+    Ok(crate::WorkerSettings::read(paths)?.is_some_and(|s| s.is_client()))
+}
+
+pub(crate) fn directory_enabled(home: &Path, directory: &Path) -> io::Result<bool> {
+    DirectoryStore::for_home(home)?
+        .inventory()?
+        .enabled(home, directory)
+}
+
+pub fn resolve(paths: &PlatformPaths, directory: &Path) -> io::Result<Status> {
+    resolve_with_selection(paths, directory, &PersonaSelection::Inherit)
+}
+
+#[derive(Debug)]
+pub(crate) struct ArchivalPending;
+
+impl std::fmt::Display for ArchivalPending {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Persona archival is pending")
+    }
+}
+
+impl std::error::Error for ArchivalPending {}
+
+/// Resolve a connection override against the home and directory settings.
+pub fn resolve_with_selection(
+    paths: &PlatformPaths,
+    directory: &Path,
+    selection: &PersonaSelection,
+) -> io::Result<Status> {
+    let directory_enabled = directory_enabled(&paths.home, directory)?;
+    let selected = match selection {
+        PersonaSelection::Disabled => None,
+        PersonaSelection::Explicit(id) => Some(id.clone()),
+        PersonaSelection::Inherit => config::read_optional(&paths.root.join("config.json"))
+            .map_err(|err| match err {
+                config::Error::Io(error) => error,
+                config::Error::Invalid { .. } => {
+                    io::Error::new(io::ErrorKind::InvalidData, "Invalid config.json")
+                }
+            })?
+            .and_then(|config| config.persona_id),
+    };
+    let reason = if remote(paths)? {
+        Reason::Remote
+    } else if !directory_enabled || *selection == PersonaSelection::Disabled {
+        Reason::Disabled
+    } else if selected.is_none() {
+        Reason::Unselected
+    } else if paths.discard_stage().try_exists()? {
+        return Err(io::Error::other(ArchivalPending));
+    } else {
+        Reason::Active
+    };
+    Ok(Status {
+        selected,
+        reason,
+        directory_enabled,
+    })
+}
+
+#[test]
+fn persona_creation_cleanup_preserves_published_temps_and_rejects_links() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join("mira");
+    super::ensure_private_directory(&dir).unwrap();
+    let name = ".creation.v1.json.12.0123456789abcdef.tmp";
+    let path = dir.join(name);
+    fs::write(&path, b"private").unwrap();
+    let error = inspect_creation(&dir, false).err().unwrap();
+    assert_eq!(unexpected_entry(&error).unwrap().entry, name);
+    assert!(path.exists());
+    assert!(inspect_creation(&dir, true).unwrap().is_none());
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("missing", &path).unwrap();
+        assert!(inspect_creation(&dir, true).is_err());
+        assert!(path.is_symlink());
+    }
+}

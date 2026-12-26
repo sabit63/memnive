@@ -1,0 +1,136 @@
+{
+  "$id": "urn:memnive:contract:admin-persona:usage-intervals:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "bounds": {
+        "description": "Strictly increasing interval edges in whole milliseconds.",
+        "items": {
+          "allOf": [
+            {
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+              "type": "string"
+            },
+            {
+              "pattern": "T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3}0*)?(?:Z|[+-]\\d{2}:\\d{2})$",
+              "type": "string"
+            }
+          ]
+        },
+        "maxItems": 367,
+        "minItems": 2,
+        "type": "array"
+      },
+      "personaId": {
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "bounds"
+    ],
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "admin.persona.usage.intervals",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "items": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "batch": {
+              "type": "boolean"
+            },
+            "cachedInputTokens": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "calls": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "completed": {
+              "type": "boolean"
+            },
+            "durationMs": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "inputTokens": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "interval": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "modelId": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "outputTokens": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "personaId": {
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+              "type": "string"
+            },
+            "reasoningOutputTokens": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "stage": {
+              "enum": [
+                "reflection",
+                "consolidation"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "stage",
+            "modelId",
+            "completed",
+            "calls",
+            "durationMs",
+            "inputTokens",
+            "outputTokens",
+            "cachedInputTokens",
+            "reasoningOutputTokens",
+            "personaId",
+            "interval",
+            "batch"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "unavailablePersonaIds": {
+        "items": {
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "items",
+      "unavailablePersonaIds"
+    ],
+    "type": "object"
+  }
+}

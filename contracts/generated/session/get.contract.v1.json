@@ -1,0 +1,234 @@
+{
+  "$id": "urn:memnive:contract:session:get:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "workOnly": {
+        "const": true,
+        "type": "boolean"
+      }
+    },
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "session.get",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "capture": {
+        "type": "boolean"
+      },
+      "captureScope": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "name": {
+            "allOf": [
+              {
+                "pattern": "^[^\\uD800-\\uDFFF]*$"
+              },
+              {
+                "pattern": "^[^\\x00]+$"
+              },
+              {
+                "pattern": "^[\\s\\S]{1,64}$"
+              }
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "diagnostics": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "pattern": "^[A-Z][A-Z0-9_]*$",
+              "type": "string"
+            },
+            "values": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "items": {
+                      "type": "number"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "propertyNames": {
+                "type": "string"
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "code",
+            "values"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "personaConversation": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "name": {
+            "allOf": [
+              {
+                "pattern": "^[^\\uD800-\\uDFFF]*$"
+              },
+              {
+                "pattern": "^[^\\x00]+$"
+              },
+              {
+                "pattern": "^[\\s\\S]{1,64}$"
+              }
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "readOnly": {
+        "type": "boolean"
+      },
+      "readScopes": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            "name": {
+              "allOf": [
+                {
+                  "pattern": "^[^\\uD800-\\uDFFF]*$"
+                },
+                {
+                  "pattern": "^[^\\x00]+$"
+                },
+                {
+                  "pattern": "^[\\s\\S]{1,64}$"
+                }
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "writeScope": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "name": {
+            "allOf": [
+              {
+                "pattern": "^[^\\uD800-\\uDFFF]*$"
+              },
+              {
+                "pattern": "^[^\\x00]+$"
+              },
+              {
+                "pattern": "^[\\s\\S]{1,64}$"
+              }
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "writeScopes": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            "name": {
+              "allOf": [
+                {
+                  "pattern": "^[^\\uD800-\\uDFFF]*$"
+                },
+                {
+                  "pattern": "^[^\\x00]+$"
+                },
+                {
+                  "pattern": "^[\\s\\S]{1,64}$"
+                }
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "readScopes",
+      "writeScopes",
+      "capture",
+      "readOnly",
+      "diagnostics"
+    ],
+    "type": "object"
+  }
+}

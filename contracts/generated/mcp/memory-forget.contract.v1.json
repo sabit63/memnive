@@ -1,0 +1,293 @@
+{
+  "$id": "urn:memnive:contract:mcp:memory-forget:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$defs": {
+      "d0": {
+        "items": {
+          "$ref": "#/$defs/d1"
+        },
+        "maxItems": 100,
+        "minItems": 1,
+        "type": "array"
+      },
+      "d1": {
+        "description": "Pass the returned ref unchanged, including its timestamp if present.",
+        "maxLength": 128,
+        "pattern": "^(?:m_[0-9a-fA-F]{32}|[ct]_[0-9a-fA-F]{32}_[0-9]+)$",
+        "type": "string"
+      },
+      "d2": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/d3"
+          },
+          {
+            "$ref": "#/$defs/d4"
+          }
+        ],
+        "description": "Choose one name from writeScopes, captureScope (work log) or personaConversation. Omit to locate the refs."
+      },
+      "d3": {
+        "pattern": "^[^\\uD800-\\uDFFF]*$",
+        "type": "string"
+      },
+      "d4": {
+        "pattern": "^[^\\x00]{1,64}$",
+        "type": "string"
+      },
+      "d5": {
+        "maximum": 32000,
+        "minimum": 1000,
+        "type": "integer"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "oneOf": [
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "preview",
+            "description": "Resolve Memory, Claim or Topic refs to the Memories that would be forgotten.",
+            "type": "string"
+          },
+          "charBudget": {
+            "$ref": "#/$defs/d5",
+            "description": "Complete Markdown budget in Unicode scalars. Default 6000."
+          },
+          "refs": {
+            "$ref": "#/$defs/d0"
+          },
+          "scope": {
+            "$ref": "#/$defs/d2"
+          }
+        },
+        "required": [
+          "action",
+          "refs"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "execute",
+            "description": "Use the call supplied by preview after reviewing its targets.",
+            "type": "string"
+          },
+          "confirmation": {
+            "maxLength": 85,
+            "pattern": "^[0-9]+\\.[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "refs": {
+            "$ref": "#/$defs/d0"
+          },
+          "scope": {
+            "$ref": "#/$defs/d2"
+          }
+        },
+        "required": [
+          "action",
+          "refs",
+          "confirmation"
+        ],
+        "type": "object"
+      }
+    ]
+  },
+  "kind": "operation",
+  "operationId": "mcp.memory-forget",
+  "outputSchema": {
+    "$defs": {
+      "d0": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/d1"
+          },
+          {
+            "$ref": "#/$defs/d2"
+          }
+        ]
+      },
+      "d1": {
+        "pattern": "^[^\\uD800-\\uDFFF]*$",
+        "type": "string"
+      },
+      "d2": {
+        "pattern": "^[^\\x00]{1,64}$",
+        "type": "string"
+      },
+      "d3": {
+        "description": "Pass the returned ref unchanged, including its timestamp if present.",
+        "maxLength": 128,
+        "pattern": "^m_[0-9a-fA-F]{32}$",
+        "type": "string"
+      },
+      "d4": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "d5": {
+        "additionalProperties": false,
+        "properties": {
+          "arguments": {
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "const": "execute",
+                "description": "Use the call supplied by preview after reviewing its targets.",
+                "type": "string"
+              },
+              "confirmation": {
+                "maxLength": 85,
+                "pattern": "^[0-9]+\\.[0-9a-f]{64}$",
+                "type": "string"
+              },
+              "refs": {
+                "items": {
+                  "$ref": "#/$defs/d6"
+                },
+                "maxItems": 100,
+                "minItems": 1,
+                "type": "array"
+              },
+              "scope": {
+                "$ref": "#/$defs/d0",
+                "allOf": [
+                  {
+                    "$ref": "#/$defs/d1"
+                  },
+                  {
+                    "$ref": "#/$defs/d2"
+                  }
+                ],
+                "description": "Choose one name from writeScopes, captureScope (work log) or personaConversation. Omit to locate the refs."
+              }
+            },
+            "required": [
+              "action",
+              "refs",
+              "scope",
+              "confirmation"
+            ],
+            "type": "object"
+          },
+          "name": {
+            "const": "memory_forget",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "arguments"
+        ],
+        "type": "object"
+      },
+      "d6": {
+        "description": "Pass the returned ref unchanged, including its timestamp if present.",
+        "maxLength": 128,
+        "pattern": "^(?:m_[0-9a-fA-F]{32}|[ct]_[0-9a-fA-F]{32}_[0-9]+)$",
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "excerpt": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "end": {
+                      "$ref": "#/$defs/d4"
+                    },
+                    "omittedAfter": {
+                      "type": "boolean"
+                    },
+                    "omittedBefore": {
+                      "type": "boolean"
+                    },
+                    "start": {
+                      "$ref": "#/$defs/d4"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "total": {
+                      "$ref": "#/$defs/d4"
+                    }
+                  },
+                  "required": [
+                    "text",
+                    "start",
+                    "end",
+                    "total",
+                    "omittedBefore",
+                    "omittedAfter"
+                  ],
+                  "type": "object"
+                },
+                "ref": {
+                  "$ref": "#/$defs/d3"
+                }
+              },
+              "required": [
+                "ref",
+                "excerpt"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "nextCalls": {
+            "items": {
+              "$ref": "#/$defs/d5"
+            },
+            "maxItems": 1,
+            "minItems": 1,
+            "type": "array"
+          },
+          "notices": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scope": {
+            "$ref": "#/$defs/d0"
+          }
+        },
+        "required": [
+          "scope",
+          "items",
+          "notices",
+          "nextCalls"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "forgotten": {
+            "items": {
+              "$ref": "#/$defs/d3"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "forgotten"
+        ],
+        "type": "object"
+      }
+    ]
+  }
+}

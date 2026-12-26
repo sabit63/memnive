@@ -1,0 +1,171 @@
+# Memnive
+
+> Local-first long-term memory and persona runtime for coding agents.
+
+AI エージェントとの会話をローカルに保存し、MCP・CLI・Dashboard から横断して検索・活用できるローカルファーストなメモリ基盤です。
+
+Codex・Claude Code・Gemini CLI・Antigravity CLI などの AI エージェントが、過去の決定・好み・引き継ぎ事項をプロジェクト単位の権限（Scope）に沿って安全に思い出せるようにします。
+
+## 主な特徴
+
+- **ローカルファーストな保存**: 会話と知識を `~/.memnive/data/memory.sqlite3` にローカル保存。既定では記憶を外部 Provider に送信しません。
+- **主要 AI エージェントと簡単連携**: `memnive install` と `memnive init` だけで MCP 接続・会話自動保存 Hook と、エージェントに応じて利用指示・SKILL を設定できます。
+- **Scope 単位の権限管理**: プロジェクトごとに読み書きの範囲を、Scope ごとに自動保存や外部 Provider への送信許可を細かく制御できます。
+- **知識の構造化と意味検索（任意）**: 生成モデル（`gpt-6-luna` / `claude-haiku-5-5`）と HTTP Embedding Provider を設定すると、会話を Topic・Claim・Entity に自動整理し、意味の近さで検索できます。
+- **[人格](docs/user-guide.md#人格と話すmemnive-persona)（任意）**: 同じ人格を選んだエージェント間で会話と覚え書きを共有できます。作業用 Scope の自動保存が Off でも人格には会話が残ります。学びと背景の埋め込みは人格ごとに許可します。
+- **複数端末からの利用（任意）**: [`memnive remote`](docs/user-guide.md#複数のマシンで-1-つの記憶を共有するmemnive-remote) で Worker を共有するか、[`memnive serve --http`](docs/user-guide.md#別のマシンのエージェントから-mcp-で使うmemnive-serve---http) で MCP を提供できます。リレー通信は平文です。信頼できるネットワーク内で使ってください。
+- **Desktop アプリ & Web Dashboard**: 記憶の検索・知識グラフの閲覧・過去の会話履歴の取込み・バックアップ・設定管理を GUI で行えます。
+
+## 対応環境
+
+| 項目                               | 対応内容                                                                                               |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| **対応 OS**                        | macOS（Apple Silicon）、Linux（x64 / arm64）、Windows（x64）                                           |
+| **Codex**（0.154.0 以降）          | MCP 接続・利用指示・会話の自動保存（Hook）・過去履歴の取込み                                           |
+| **Claude Code**（2.1.163 以降）    | MCP 接続・利用指示・会話の自動保存（Hook）・過去履歴の取込み・読み取り自動許可（任意）                 |
+| **Gemini CLI**                     | MCP 接続・利用指示・[会話の自動保存](docs/user-guide.md#gemini-cli-での違いと制限)（Hook、実機未確認） |
+| **Antigravity CLI**（1.5.22 以降） | MCP 接続・会話の自動保存（Hook）・過去履歴の取込み                                                     |
+
+## クイックスタート
+
+### 1. インストール
+
+GitHub CLI（`gh`）をインストールし、`gh auth login` で `sabit63/memnive` を読めるアカウントにログインしてください。配布版では Node.js・pnpm・Rust は不要です（SHA-256 を自動照合します）。
+
+**macOS（Apple Silicon のみ）/ Linux**（`install.sh` には `awk`、`tar` と、`sha256sum` または `shasum` が必要）
+
+```sh
+gh release download -R github.com/sabit63/memnive -p install.sh -O- | sh -s -- --yes
+```
+
+**Windows（PowerShell 7 を優先、未導入の場合は Windows PowerShell 5.1）**（`install.ps1` には `%SystemRoot%\System32\tar.exe` が必要）
+
+```powershell
+gh release download -R github.com/sabit63/memnive -p install.ps1 -O $env:TEMP\memnive.ps1 --clobber
+if ($LASTEXITCODE -eq 0) {
+  $shell = "$env:ProgramFiles\PowerShell\7\pwsh.exe"
+  $modules = $env:PSModulePath
+  try {
+    if (!(Test-Path -LiteralPath $shell -PathType Leaf)) {
+      $shell = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+      $env:PSModulePath = $null
+    }
+    $global:LASTEXITCODE = 1
+    & $shell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\memnive.ps1" -Yes
+  } finally { $env:PSModulePath = $modules }
+  if ($LASTEXITCODE -eq 0) { $env:Path = "$env:LOCALAPPDATA\Memnive\bin;$env:Path" }
+}
+```
+
+インストーラーがユーザーの PATH に `%LOCALAPPDATA%\Memnive\bin` を追加します。上のコマンドはインストールに成功すると、実行中のターミナルの PATH も更新します。
+
+<details>
+<summary>ローカルのリポジトリから開発版をビルドして導入する場合</summary>
+
+Node.js・pnpm・Rust・C/C++ コンパイラーと、非公開の `memnive-core` と `psynive-core` を取得できる Git 認証が必要です。Linux では [Tauri の開発パッケージ](docs/development.md#必要な環境)も必要です。
+
+```sh
+# macOS / Linux
+sh ./install.sh --local --yes
+
+# Windows (PowerShell 7 / Windows PowerShell 5.1)
+./install.ps1 -Local -Yes
+```
+
+配布版と同じ場所に導入し、PATH の扱いも同じです。
+
+</details>
+
+### 2. エージェント連携とプロジェクト初期化
+
+使用する AI エージェントを登録し、記憶を使いたいプロジェクトのディレクトリで `memnive init` を実行します。
+
+```sh
+# 1. 保存先を初期化し、エージェントへ MCP 接続などを登録
+memnive install
+
+# 2. 記憶を使うプロジェクトで記憶グループ（Scope）と権限を設定
+cd /path/to/project
+memnive init
+```
+
+`init` の対話では最初に設定案が表示されます。そのまま使うには `Apply`（Enter）、保存先の Scope・新規の原文用 Scope の自動保存・ほかに読む Scope・新規 Scope の Provider への送信許可を変えるには `Customize`、取りやめるには `Cancel` を選びます。その後、エージェントで新しいセッションを開始（または `/mcp` で再接続）してください。Codex の場合はプロジェクトの信頼も必要です。
+
+## 基本的な使い方
+
+### エージェントから記憶を使う
+
+連携済みのプロジェクトでは、エージェントが MCP ツールを通じて記憶を利用します。
+
+- **自動保存**: Codex・Claude Code・Gemini CLI・Antigravity CLI では、保存先の原文用 Scope が On なら発言と応答が入ります。Gemini CLI の応答には、道具の呼出しの合間の発言も含まれます。`memnive admin scope update <原文用の名前> --allow-capture false` で Off に、`true` で On にできます。再接続は不要で、次の発言から切り替わります（1 回だけ止める場合は `MEMNIVE_NO_CAPTURE=1`）。
+- **検索・参照（`memory_read`）**: 過去の決定や文脈が必要なときにエージェントが記憶を検索し、自然な会話として思い出します。
+- **知識の保存（`memory_write`）**: エージェントは、このセッションを超えて役立つ決定とその理由・教訓・好みなどを知識用の Scope に保存します。「これを覚えておいて」と頼むこともできます。
+- **忘却（`memory_forget`）**: 削除対象をプレビューで確認してから安全に削除できます。
+
+人格を選ぶと `init` していない場所でも会話と覚え書きを使えます。`memnive uninit` で止めた場所では明示した人格も働きません。`memnive persona status --json` の `data` には、`MEMNIVE_PERSONA` を反映した選択（`selected`）、現在地で有効な手元の人格（`effective`）、理由（`reason`）、ディレクトリの有効状態（`directoryEnabled`）、人格 ID を明示した連携（`explicitIntegrations`）が出ます。
+
+[人格作成 Skill](docs/user-guide.md#ai-と話しながら人格を作る) は `directoryEnabled` が `true` で、かつ（`effective` が `null` 以外、または `explicitIntegrations` が空でない）ときに停止します。確認に失敗した場合、必要な項目が欠けた場合、`reason` が `remote` の場合も停止します。ホームの既定は `memnive persona off` で外し、環境変数は解除し、連携別の指定は `memnive install --agent <agent> --inherit-persona` で外します。状態を再確認し、新しい会話で呼び直してください。
+
+### Dashboard で閲覧・管理する
+
+```sh
+memnive dashboard             # Tauri デスクトップアプリを開く
+memnive dashboard --http      # ローカル HTTP サーバーを起動し、表示された URL をブラウザで開く
+```
+
+表示された URL は最初に開いたブラウザでだけ使えます。別のブラウザで開くときやブラウザを閉じた後は、コマンドを起動し直してください。
+
+**Overview** で状態診断・バックグラウンド処理・端末の接続管理、**Sessions** で会話ごとのやり取り、**Records** で記録の一覧と詳細、**Graph** で知識グラフと検索結果、**Usage** で Scope と人格の AI 使用量を確認できます。**Scope** では送信許可・JSONL 書き出し・過去履歴の取込み・削除、**Persona** では人格の記憶の閲覧・学びと背景の埋め込みの切替え、**Settings** では Provider と既定の人格の設定、**Backups** ではローカル DB と全人格の一体バックアップの作成・復元を行います。
+
+サイドバーの Scope 選択は全画面で共通ですが、**Persona**・**Settings**・**Backups** は絞り込みの対象外です。接続表示の横の **Refresh** で現在の画面を再読み込みできます。
+
+### CLI から直接操作する
+
+```sh
+# 状態の確認と診断
+memnive status
+memnive status --diagnose
+
+# Scope の一覧と詳細を表示（詳細は名前または ID で指定）
+memnive admin scope ls
+memnive admin scope show global
+
+# 記憶の保存・検索（memnive init を実行したディレクトリで使用）
+memnive call memory.remember --input '{"body":"引き継ぎの記録です"}'
+memnive call memory.search --input '{"query":"引き継ぎ"}'
+```
+
+すべてのコマンドは `memnive --help`、管理コマンドは `memnive admin --help` で確認できます。
+
+### AI モデル・Embedding を使う（任意）
+
+既定では記憶はローカルにのみ保存され、外部へ送信されません。意味検索や Topic・Claim・Entity への自動整理を使う場合は、Dashboard の **Settings** または `memnive provider add` から Provider を登録・選択し、**Scope** 画面で対象 Scope の送信を許可してください。詳しくは [ユーザーガイド「AI モデル・Embedding の設定」](docs/user-guide.md#ai-モデルembedding-の設定) を参照してください。
+
+### 更新・アンインストール
+
+```sh
+memnive update --check        # 配布版への更新・切替えを確認
+memnive update                # 最新安定版へ更新（設定・記憶は保持）
+memnive update --local        # 記録済みのチェックアウトから再ビルド
+memnive uninstall --dry-run   # アンインストール対象を確認
+memnive uninstall             # アンインストール（データも消す場合は --purge）
+```
+
+`memnive update --local [DIR]` は `git pull` を行わず、指定したチェックアウトの現在の内容をビルドします。`DIR` を省くと現在の導入版に記録されたチェックアウトを使います。未記録なら信頼できるチェックアウトのパスを指定してください。
+
+ローカル導入の記録があり、最新の GitHub Release が導入済みと同じ版でも、`memnive update --check` は切替可能と表示し、`memnive update` でその配布版に切り替えられます。
+
+v0.1.1 から更新すると、登録済みの連携も自動で更新されます（Gemini CLI に Hook を追加する場合は更新後に `memnive install --agent gemini`）。旧版へ戻す前の注意は[ロールバックと中断からの復旧](docs/user-guide.md#ロールバックと中断からの復旧)を参照してください。
+
+## ドキュメント
+
+| ドキュメント                                                       | 内容                                                                                                                    |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| [ユーザーガイド](docs/user-guide.md)                               | 導入、日常の使い方、Dashboard、モデル設定、過去履歴の取込み、バックアップ、更新・復旧、トラブルシューティング           |
+| [MCP インターフェースと検索仕様](docs/mcp-interface-and-search.md) | MCP 公開ツール（`memory_read` / `memory_write` / `memory_forget` / `memory_admin`）、検索条件、忘却フロー、エラーコード |
+| [開発ガイド](docs/development.md)                                  | 開発環境、ビルド、コード構成、共有契約（`contracts/`）、テスト・CI                                                      |
+| [リリースの手順](docs/release.md)                                  | 版を上げてから、4 つの対象の実行ファイルを作り、GitHub Release で公開するまで                                           |
+
+## ライセンス
+
+[MIT License](LICENSE-MIT) または [Apache License, Version 2.0](LICENSE-APACHE) のいずれかを選択できます。

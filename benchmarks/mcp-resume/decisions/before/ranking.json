@@ -1,0 +1,62 @@
+[
+  {
+    "id": "accepted",
+    "ranking": "default",
+    "evidence": false,
+    "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-14T06:12:32.260Z\n\nCandidates: 7\nSemantic search: disabled\n\n## 1. Memory\n\nRef: `m_63a610fd907447caa45cb30c6f312811`\nSaved: 2026-12-14T06:12:32.062Z\nObserved: 2025-01-01T10:00:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 北港 の提案です。1. 一覧表示、2. 週別集計、3. 書き出し。週別集計は傾向を確認できるため、ぜひ導入しましょう。\n\nComplete. No further content.\n"
+  },
+  {
+    "id": "accepted",
+    "ranking": "recorded",
+    "evidence": false,
+    "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-14T06:12:32.260Z\n\nCandidates: 7\nSemantic search: disabled\n\n## 1. Memory\n\nRef: `m_63a610fd907447caa45cb30c6f312811`\nSaved: 2026-12-14T06:12:32.062Z\nObserved: 2025-01-01T10:00:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 北港 の提案です。1. 一覧表示、2. 週別集計、3. 書き出し。週別集計は傾向を確認できるため、ぜひ導入しましょう。\n\nComplete. No further content.\n"
+  },
+  {
+    "id": "rejected",
+    "ranking": "default",
+    "evidence": false,
+    "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-14T06:12:32.260Z\n\nCandidates: 7\nSemantic search: disabled\n\n## 1. Memory\n\nRef: `m_2ce45e5010bf4b6894c6d20fcecfb249`\nSaved: 2026-12-14T06:12:32.062Z\nObserved: 2025-01-01T10:00:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 東山 の提案です。1. 一覧表示、2. 日別集計、3. 書き出し。日別集計は傾向を確認できるため、ぜひ導入しましょう。\n\nComplete. No further content.\n"
+  },
+  {
+    "id": "rejected",
+    "ranking": "recorded",
+    "evidence": false,
+    "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-14T06:12:32.260Z\n\nCandidates: 7\nSemantic search: disabled\n\n## 1. Memory\n\nRef: `m_2ce45e5010bf4b6894c6d20fcecfb249`\nSaved: 2026-12-14T06:12:32.062Z\nObserved: 2025-01-01T10:00:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 東山 の提案です。1. 一覧表示、2. 日別集計、3. 書き出し。日別集計は傾向を確認できるため、ぜひ導入しましょう。\n\nComplete. No further content.\n"
+  },
+  {
+    "id": "corrected",
+    "ranking": "default",
+    "evidence": false,
+    "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-14T06:12:32.260Z\n\nCandidates: 7\nSemantic search: disabled\n\n## 1. Memory\n\nRef: `m_ca6ce12adf6944d39d6d6366cc2117c5`\nSaved: 2026-12-14T06:12:32.062Z\nObserved: 2025-01-01T10:00:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 南野 の提案です。1. 一覧表示、2. 地域別集計、3. 書き出し。地域別集計は傾向を確認できるため、ぜひ導入しましょう。\n\nComplete. No further content.\n"
+  },
+  {
+    "id": "corrected",
+    "ranking": "recorded",
+    "evidence": false,
+    "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-14T06:12:32.260Z\n\nCandidates: 7\nSemantic search: disabled\n\n## 1. Memory\n\nRef: `m_ca6ce12adf6944d39d6d6366cc2117c5`\nSaved: 2026-12-14T06:12:32.062Z\nObserved: 2025-01-01T10:00:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 南野 の提案です。1. 一覧表示、2. 地域別集計、3. 書き出し。地域別集計は傾向を確認できるため、ぜひ導入しましょう。\n\nComplete. No further content.\n"
+  },
+  {
+    "id": "historical",
+    "ranking": "default",
+    "evidence": false,
+    "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-14T06:12:32.062Z\n\nCandidates: 7\nSemantic search: disabled\n\n## 1. Memory\n\nRef: `m_ca6ce12adf6944d39d6d6366cc2117c5`\nSaved: 2026-12-14T06:12:32.062Z\nObserved: 2025-01-01T10:00:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 南野 の提案です。1. 一覧表示、2. 地域別集計、3. 書き出し。地域別集計は傾向を確認できるため、ぜひ導入しましょう。\n\nComplete. No further content.\n"
+  },
+  {
+    "id": "historical",
+    "ranking": "recorded",
+    "evidence": false,
+    "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-14T06:12:32.062Z\n\nCandidates: 7\nSemantic search: disabled\n\n## 1. Memory\n\nRef: `m_ca6ce12adf6944d39d6d6366cc2117c5`\nSaved: 2026-12-14T06:12:32.062Z\nObserved: 2025-01-01T10:00:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 南野 の提案です。1. 一覧表示、2. 地域別集計、3. 書き出し。地域別集計は傾向を確認できるため、ぜひ導入しましょう。\n\nComplete. No further content.\n"
+  },
+  {
+    "id": "proposal",
+    "ranking": "default",
+    "evidence": true,
+    "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-14T06:12:32.260Z\n\nCandidates: 7\nSemantic search: disabled\n\n## 1. Memory\n\nRef: `m_d3724d4a8f874520ad395a5ddbb87e37`\nSaved: 2026-12-14T06:12:32.062Z\nObserved: 2025-01-01T10:00:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 西町 の提案です。1. 一覧表示、2. 月別集計、3. 書き出し。月別集計は傾向を確認できるため、ぜひ導入しましょう。\n\nComplete. No further content.\n"
+  },
+  {
+    "id": "proposal",
+    "ranking": "recorded",
+    "evidence": true,
+    "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-14T06:12:32.260Z\n\nCandidates: 7\nSemantic search: disabled\n\n## 1. Memory\n\nRef: `m_d3724d4a8f874520ad395a5ddbb87e37`\nSaved: 2026-12-14T06:12:32.062Z\nObserved: 2025-01-01T10:00:00.000Z\nEnvironment: `fixture` (`Linux`)\n\n> 西町 の提案です。1. 一覧表示、2. 月別集計、3. 書き出し。月別集計は傾向を確認できるため、ぜひ導入しましょう。\n\nComplete. No further content.\n"
+  }
+]

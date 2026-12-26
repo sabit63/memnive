@@ -1,0 +1,71 @@
+{
+  "$id": "urn:memnive:contract:admin-persona:create:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "backgroundsJson": {
+        "type": "string"
+      },
+      "dryRun": {
+        "type": "boolean"
+      },
+      "personaId": {
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+        "type": "string"
+      },
+      "seedJson": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "personaId",
+      "seedJson",
+      "dryRun"
+    ],
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "admin.persona.create",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "backgroundCount": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "backgroundInputCount": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "creationState": {
+        "enum": [
+          "new",
+          "resume",
+          "alreadyComplete"
+        ],
+        "type": "string"
+      },
+      "personaId": {
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+        "type": "string"
+      },
+      "totalBytes": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "personaId",
+      "backgroundInputCount",
+      "backgroundCount",
+      "totalBytes"
+    ],
+    "type": "object"
+  }
+}

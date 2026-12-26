@@ -1,0 +1,95 @@
+[package]
+name = "memnive"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+autotests = false
+
+[features]
+default = []
+cli = ["mcp", "serde_json/raw_value", "tokio/signal", "tokio/io-std", "dep:cliclack", "dep:clap", "dep:clap_complete", "dep:unicode-width", "dep:windows", "dep:plist"]
+mcp = ["dep:rmcp"]
+mcp-http = ["mcp", "dep:hyper", "dep:hyper-util", "dep:http-body-util"]
+dashboard-assets = []
+dashboard-client = []
+dashboard-http = ["dashboard-assets", "dashboard-client", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:futures-util", "dep:tokio-util", "tokio/fs"]
+
+[[bin]]
+name = "memnive"
+path = "src/main.rs"
+required-features = ["cli"]
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
+
+[[test]]
+name = "release"
+path = "tests/release.rs"
+
+[[example]]
+name = "embedded_assets"
+required-features = ["dashboard-assets"]
+
+[build-dependencies]
+embed-resource = "3.0.12"
+serde_json.workspace = true
+sha2 = "0.11.3"
+
+[dependencies]
+flate2 = "1.1.11"
+memnive-protocol = { path = "../memnive-protocol" }
+memnive-core.workspace = true
+psynive-core.workspace = true
+rusqlite = { version = "=0.44.0", default-features = false, features = ["serialize", "limits", "backup"] }
+cliclack = { version = "=0.5.8", optional = true }
+unicode-width = { version = "0.2.3", optional = true }
+ryu-js = "=1.0.4"
+serde.workspace = true
+serde_json.workspace = true
+chrono-tz = "0.10"
+iana-time-zone = "0.1"
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
+sha2 = "0.11.3"
+hmac = "0.13.0"
+regex = "1.13.2"
+getrandom = "0.4.4"
+socket2 = "0.6.7"
+tokio = { version = "1.55.0", features = ["rt", "net", "sync", "time", "io-util", "macros", "process"] }
+uuid = { version = "1.30.0", features = ["v4", "v7", "serde"] }
+tempfile = "3.27.0"
+toml_edit = { version = "0.25.22", default-features = false, features = ["parse"] }
+rmcp = { version = "=3.17.0", default-features = false, optional = true }
+jsonschema.workspace = true
+jsonc-parser = { version = "0.34.2", features = ["cst", "serde_json"] }
+hyper = { version = "=1.13.1", default-features = false, features = ["server", "http1"], optional = true }
+hyper-util = { version = "0.1.22", default-features = false, features = ["tokio"], optional = true }
+http-body-util = { version = "0.1.5", optional = true }
+futures-util = { version = "0.3.34", default-features = false, optional = true }
+tokio-util = { version = "0.7.20", features = ["io"], optional = true }
+url = "2.5.9"
+base64 = "0.23.1"
+wasmi = { version = "=2.0.6", default-features = false, features = ["std", "validate", "portable-dispatch"] }
+ruzstd = "=0.9.1"
+clap = { version = "4.6.10", features = ["derive", "env"], optional = true }
+clap_complete = { version = "4.6.12", optional = true }
+
+[dev-dependencies]
+plist = { version = "1.11.0", default-features = false }
+wat = "1.264.0"
+memnive-core = { workspace = true, features = ["testing"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.192"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+plist = { version = "1.11.0", optional = true, default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.101.0", optional = true, features = ["Win32_Storage_FileSystem", "Win32_System_Com", "Win32_UI_Shell"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_Registry", "Win32_System_SystemInformation", "Wdk_System_SystemServices", "Win32_System_Pipes", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+
+[lints]
+workspace = true

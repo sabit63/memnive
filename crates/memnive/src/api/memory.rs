@@ -1,0 +1,135 @@
+//! Worker read and write input validation.
+use crate::error::{DispatchError, DispatchResult};
+use memnive_protocol::{contract, methods::uses_memory_command_or_session_validation};
+use serde_json::Value;
+
+pub(crate) fn validate_command_or_session(operation: &str, input: &Value) -> DispatchResult<()> {
+    if !uses_memory_command_or_session_validation(operation)
+        || !contract::operation_input(operation, input)
+        || !nonnegative_timestamp(input.get("occurredAt"))
+        || !nonnegative_timestamp(input["confirmation"].get("issuedAt"))
+        || input["targets"].as_array().is_some_and(|targets| {
+            targets
+                .iter()
+                .any(|target| !nonnegative_timestamp(target["ref"].get("knownAt")))
+        })
+    {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+pub(crate) fn validate(operation: &str, input: &Value) -> DispatchResult<()> {
+    if !contract::operation_input(operation, input) {
+        return Err(invalid());
+    }
+    let conditions = &input["conditions"];
+    let validity = &conditions["validity"];
+    if !nonnegative_timestamp(input.get("knownAt"))
+        || !nonnegative_timestamp(input["entity"]["ref"].get("knownAt"))
+        || !nonnegative_timestamp(input["target"]["ref"].get("knownAt"))
+        || !nonnegative_timestamp(conditions["relatedTo"]["ref"].get("knownAt"))
+        || !super::valid_period(&input["period"])
+        || !super::valid_period(&conditions["occurredPeriod"])
+        || !super::valid_period(&validity["range"])
+        || validity
+            .get("at")
+            .is_some_and(|at| super::timestamp(at).is_none())
+    {
+        return Err(invalid());
+    }
+    if operation == "memory.get"
+        && input.get("cursor").is_some()
+        && input["target"].get("ref").unwrap_or(&input["target"])["kind"] != "memory"
+    {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+fn nonnegative_timestamp(value: Option<&Value>) -> bool {
+    value.is_none_or(|value| super::timestamp(value).is_some_and(|at| at >= 0))
+}
+
+fn invalid() -> DispatchError {
+    DispatchError::new(
+        "INVALID_ARGUMENT",
+        -32602,
+        "Invalid Worker memory parameters",
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const ID: &str = "01900000-0000-4000-8000-000000000001";
+
+    #[test]
+    fn reads_check_core_input_semantics() {
+        let future = "2099-01-01T00:00:00Z";
+        assert!(validate("memory.search", &json!({"query":"x","knownAt":future})).is_ok());
+        assert!(validate("memory.find", &json!({"period":{}})).is_ok());
+        assert!(validate("memory.find", &json!({"sourceTag":"diary"})).is_ok());
+        assert!(validate("memory.find", &json!({"cursor":"find:{}"})).is_err());
+        let negative = "1969-12-31T23:59:59Z";
+        for (method, input) in [
+            ("profile.list", json!({"knownAt":negative})),
+            ("profile.history", json!({"knownAt":negative})),
+            (
+                "profile.history",
+                json!({"entity":{"ref":{"kind":"entity","id":ID,"knownAt":negative}}}),
+            ),
+            (
+                "memory.search",
+                json!({"query":"x","conditions":{"occurredPeriod":{"from":"2000-01-01T00:00:00Z","to":"2000-01-01T09:00:00+09:00"}}}),
+            ),
+            (
+                "memory.find",
+                json!({"period":{"from":future,"to":"2000-01-01T00:00:00Z"}}),
+            ),
+            (
+                "memory.search",
+                json!({"query":"x","knownAt":"1969-12-31T23:59:59Z"}),
+            ),
+            (
+                "memory.get",
+                json!({"target":{"kind":"topic","id":ID},"cursor":"next"}),
+            ),
+        ] {
+            assert_eq!(
+                validate(method, &input).unwrap_err().code,
+                "INVALID_ARGUMENT",
+                "{method}: {input}"
+            );
+        }
+    }
+
+    #[test]
+    fn writes_check_dates_and_text() {
+        for input in [
+            json!({"body":"input","occurredAt":"1969-12-31T23:59:59Z"}),
+            json!({"body":"x\u{0}y"}),
+        ] {
+            assert_eq!(
+                validate_command_or_session("memory.remember", &input)
+                    .unwrap_err()
+                    .code,
+                "INVALID_ARGUMENT",
+                "{input}"
+            );
+        }
+        assert!(
+            validate_command_or_session("memory.remember", &json!({"body":"input","scope":ID}))
+                .is_ok()
+        );
+        assert!(
+            validate_command_or_session(
+                "memory.forget",
+                &json!({"mode":"preview","targets":[{"kind":"memory","id":ID}]})
+            )
+            .is_ok()
+        );
+    }
+}

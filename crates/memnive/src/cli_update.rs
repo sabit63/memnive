@@ -1,0 +1,697 @@
+use super::{
+    cli_admin,
+    cli_args::{Change, Update},
+    cli_release::{self, Runtime, require_recovered, runtime_error},
+    cli_setup::{self, Error, Result},
+};
+use memnive::{
+    encoding::sha256_hex,
+    release::{
+        self, Paths, Receipt, ReleaseSource, compare_versions, normalize_version, update_check,
+    },
+};
+use serde_json::{Value, json};
+use std::{
+    cmp::Ordering,
+    env, fs, io,
+    path::Path,
+    process::{ExitStatus, Stdio},
+};
+use tokio::process::{Child, Command};
+use uuid::Uuid;
+
+const INSTALLER: &str = if cfg!(windows) {
+    "install.ps1"
+} else {
+    "install.sh"
+};
+const CHECKSUMS: &str = "SHA256SUMS";
+
+pub(super) fn require_standalone(home: &Path, target: Option<&str>) -> Result<()> {
+    let paths = memnive::platform::PlatformPaths::for_home(home)?;
+    let _remote_lock = if paths.root.join("remote.lock").try_exists()? {
+        Some(
+            memnive::WorkerSettings::lock_remote(&paths)
+                .map_err(|e| cli_release::lock_runtime_error(e, Error::from))?,
+        )
+    } else {
+        None
+    };
+    memnive::capture::Store::recover_switch(&paths)?;
+    if let Some(settings) = memnive::WorkerSettings::read(&paths)? {
+        if settings.is_server() {
+            return Err(Error::state(
+                "Before downgrading, run memnive remote serve --off.",
+            ));
+        }
+        if settings.is_client() {
+            return Err(Error::state(
+                "Before downgrading, run memnive remote offline or memnive remote leave.",
+            ));
+        }
+    }
+    if target.is_some_and(|version| compare_versions(version, "0.2.0").is_lt())
+        && let Some(remedy) = memnive::host_setup::downgrade_blocker(&paths)?
+    {
+        return Err(Error::state(format!(
+            "Downgrade blocked because v0.1.1 cannot read these settings. {remedy}"
+        )));
+    }
+    Ok(())
+}
+
+pub(super) async fn run(home: &Path, args: Update) -> u8 {
+    if args.rollback {
+        return cli_release::run(home, Runtime::Rollback(args.change)).await;
+    }
+    if args.recover {
+        return cli_release::run(home, Runtime::Recover(args.change)).await;
+    }
+    let mode = args.change.confirm;
+    let report = match execute(home, &args).await {
+        Ok(report) => report,
+        Err(error) => return cli_setup::finish("update", mode, Err(error)),
+    };
+    if mode.json {
+        cli_admin::output(
+            "update",
+            &Uuid::now_v7().to_string(),
+            &report.data,
+            &report.issues,
+            true,
+            if report.status == 0 { "ok" } else { "error" },
+        );
+    } else {
+        if args.check || report.data["outcome"] == "unchanged" && !report.ran_installer {
+            println!(
+                "Memnive update: {}\nInstalled version: {}\nRequested version: {}\nUpdate available: {}",
+                report.data["outcome"].as_str().unwrap_or_default(),
+                report.data["currentVersion"].as_str().unwrap_or_default(),
+                report.data["targetVersion"].as_str().unwrap_or_default(),
+                report.data["updateAvailable"]
+            );
+        }
+        for issue in &report.issues {
+            if let Some(message) = issue["message"].as_str() {
+                eprintln!("memnive update: {}", cli_admin::text(message));
+            }
+        }
+    }
+    report.status
+}
+
+struct Report {
+    data: Value,
+    issues: Vec<Value>,
+    status: u8,
+    ran_installer: bool,
+}
+
+async fn execute(home: &Path, args: &Update) -> Result<Report> {
+    let paths = Paths::new(home, &release::installer_environment()?)
+        .map_err(|e| runtime_error(&e, None))?;
+    let runtime_error = |error| runtime_error(&error, Some(&paths));
+    require_recovered(&paths)?;
+    let before = paths
+        .load()
+        .map_err(runtime_error)?
+        .ok_or_else(|| {
+            Error::state("This command was not installed by a release installer. Reinstall from your checkout with install.sh --local (Windows: install.ps1 -Local).")
+        })?;
+    let current = &before.current;
+    if !release::valid_version(&current.version) {
+        return Err(integrity_error("The installed release version is invalid."));
+    }
+    let mut report = Report {
+        data: json!({
+            "outcome": "checked",
+            "currentVersion": current.version,
+            "targetVersion": null,
+            "updateAvailable": true,
+            "installedVersion": null,
+            "installer": null,
+            "refresh": null,
+        }),
+        issues: vec![],
+        status: 0,
+        ran_installer: false,
+    };
+    if let Some(directory) = &args.local {
+        let checkout = match directory {
+            Some(path) => std::path::absolute(path)?,
+            None => paths
+                .local_checkout(current)
+                .map_err(runtime_error)?
+                .ok_or_else(|| {
+                    Error::state(
+                        "No checkout recorded for this runtime. Run memnive update --local <DIR>.",
+                    )
+                })?,
+        };
+        if ![INSTALLER, "package.json", "crates/memnive/Cargo.toml"]
+            .iter()
+            .all(|name| checkout.join(name).is_file())
+        {
+            return Err(Error::state(format!(
+                "No Memnive checkout at {}. Run memnive update --local <DIR>.",
+                checkout.display()
+            )));
+        }
+        return apply_installer(&paths, &before, args.change, &checkout, None, report).await;
+    }
+
+    let source = ReleaseSource::new(&before.repository).map_err(Error::state)?;
+    let version = if let Some(version) = &args.version {
+        normalize_version(version)
+            .ok_or_else(|| Error::usage("Invalid release version; use X.Y.Z or vX.Y.Z."))?
+            .to_owned()
+    } else {
+        update_check::latest(home, &source).await.ok_or_else(|| {
+            Error::from(io::Error::other(
+                format!("Could not resolve the latest release. Install gh and run gh auth login with an account that can read {}. Specify a version with memnive update <version> to skip this lookup.", before.repository),
+            ))
+        })?
+    };
+    let order = compare_versions(&version, &current.version);
+    let unchanged = order == Ordering::Equal
+        && paths
+            .local_checkout(current)
+            .map_err(runtime_error)?
+            .is_none();
+    report.data["targetVersion"] = json!(version);
+    report.data["updateAvailable"] = json!(!unchanged && order != Ordering::Less);
+    if unchanged {
+        report.data["outcome"] = json!("unchanged");
+    }
+    if args.check {
+        return Ok(report);
+    }
+    if unchanged {
+        if !args.change.dry_run
+            && env::var_os("MEMNIVE_NO_INSTALL_REFRESH").is_none_or(|value| value != "1")
+        {
+            refresh(
+                &paths,
+                &current.release_id,
+                args.change.confirm.json,
+                &mut report,
+            )
+            .await;
+        }
+        return Ok(report);
+    }
+    if order == Ordering::Less {
+        require_standalone(home, Some(&version))?;
+    }
+    if automatic_downgrade(order, args.version.as_deref()) {
+        return Err(integrity_error(&format!(
+            "The latest release ({version}) is older than the installed release ({}). Specify a version with memnive update <version> to downgrade.",
+            current.version
+        )));
+    }
+
+    let stage = download_installer(&source, &version).await?;
+    apply_installer(
+        &paths,
+        &before,
+        args.change,
+        stage.path(),
+        Some((&source, &version)),
+        report,
+    )
+    .await
+}
+
+async fn apply_installer(
+    paths: &Paths,
+    before: &Receipt,
+    change: Change,
+    directory: &Path,
+    release: Option<(&ReleaseSource<'_>, &str)>,
+    mut report: Report,
+) -> Result<Report> {
+    let current = &before.current;
+    let json_mode = change.confirm.json;
+    let target = release.map(|(_, version)| version);
+    let (status, installer) = run_installer(paths, before, change, directory, release).await?;
+    report.ran_installer = true;
+    if !status.success() {
+        report.status = status
+            .code()
+            .and_then(|code| u8::try_from(code).ok())
+            .unwrap_or(70);
+        report.data["outcome"] = json!("error");
+        if json_mode {
+            report.issues = child_issues(&installer);
+            if report.issues.is_empty() {
+                report.issues.push(json!({"severity":"error","code":"INSTALLER_FAILED","category":"FAILED_PRECONDITION","message":format!("The release installer failed ({status}).")}));
+            }
+        }
+        report.data["installer"] = installer;
+        return Ok(report);
+    }
+
+    report.issues.extend(child_issues(&installer));
+    let outcome = installer["data"]["outcome"].as_str();
+    if json_mode
+        && !matches!(
+            outcome,
+            Some("applied" | "planned" | "unchanged" | "cancelled")
+        )
+    {
+        return Err(runtime_error(
+            &io::Error::other("The release installer returned an invalid result."),
+            Some(paths),
+        ));
+    }
+    report.data["outcome"] = json!(outcome);
+    if target.is_none() {
+        report.data["targetVersion"] = installer["data"]["receipt"]["current"]["version"].clone();
+        report.data["updateAvailable"] = json!(outcome != Some("unchanged"));
+    }
+    if !change.dry_run && (!json_mode || outcome == Some("applied")) {
+        let applied_id = installer["data"]["receipt"]["current"]["releaseId"].as_str();
+        if outcome == Some("applied") {
+            report.data["installedVersion"] = json!(
+                installer["data"]["receipt"]["current"]["version"]
+                    .as_str()
+                    .or(target)
+            );
+        }
+        if env::var_os("MEMNIVE_NO_INSTALL_REFRESH").is_none_or(|value| value != "1") {
+            match paths.load() {
+                // In text mode the installer's stdout goes directly to the terminal.
+                // A new current slot for the requested version signals activation.
+                Ok(Some(after))
+                    if after.repository == before.repository
+                        && target.is_none_or(|version| after.current.version == version)
+                        && after.current.release_id != current.release_id
+                        && applied_id.is_none_or(|id| id == after.current.release_id) =>
+                {
+                    refresh(paths, &after.current.release_id, json_mode, &mut report).await;
+                }
+                Ok(_) if outcome.is_none() => {}
+                Ok(_) => report
+                    .issues
+                    .push(refresh_issue("The active runtime changed.")),
+                Err(error) => report.issues.push(refresh_issue(&error.to_string())),
+            }
+        }
+    }
+    report.data["installer"] = installer;
+    Ok(report)
+}
+
+async fn download_installer(
+    source: &ReleaseSource<'_>,
+    version: &str,
+) -> Result<tempfile::TempDir> {
+    let stage = Paths::update_stage()?;
+    for file in [INSTALLER, CHECKSUMS] {
+        source.fetch(version, file, stage.path()).await?;
+    }
+    let script = stage.path().join(INSTALLER);
+    let sums = fs::read_to_string(stage.path().join(CHECKSUMS)).map_err(|error| {
+        if error.kind() == io::ErrorKind::InvalidData {
+            integrity_error("SHA256SUMS must be UTF-8.")
+        } else {
+            error.into()
+        }
+    })?;
+    verify_checksum(&fs::read(&script)?, &sums)?;
+    Ok(stage)
+}
+
+fn checkout_version(directory: &Path) -> Result<String> {
+    let invalid = || {
+        integrity_error(
+            "Cannot read a valid workspace.package.version from the checkout's Cargo.toml.",
+        )
+    };
+    let manifest = fs::read_to_string(directory.join("Cargo.toml")).map_err(|_| invalid())?;
+    let document = toml_edit::Document::parse(&manifest).map_err(|_| invalid())?;
+    let version = document
+        .get("workspace")
+        .and_then(|workspace| workspace.get("package"))
+        .and_then(|package| package.get("version"))
+        .and_then(toml_edit::Item::as_str)
+        .filter(|version| release::valid_version(version))
+        .ok_or_else(invalid)?;
+    // Cargo also rejects overflows and leading zeros in numeric identifiers.
+    let mut parts = version.splitn(2, '-');
+    let core = parts.next().ok_or_else(invalid)?;
+    let leading_zero = |id: &str| id.len() > 1 && id.starts_with('0');
+    if core
+        .split('.')
+        .any(|n| leading_zero(n) || n.parse::<u64>().is_err())
+        || parts.next().is_some_and(|pre| {
+            pre.split('.').any(|id| {
+                id.is_empty() || leading_zero(id) && id.bytes().all(|b| b.is_ascii_digit())
+            })
+        })
+    {
+        return Err(invalid());
+    }
+    Ok(version.to_owned())
+}
+
+async fn run_installer(
+    paths: &Paths,
+    before: &Receipt,
+    change: Change,
+    directory: &Path,
+    release: Option<(&ReleaseSource<'_>, &str)>,
+) -> Result<(ExitStatus, Value)> {
+    require_recovered(paths)?;
+    if paths
+        .load()
+        .map_err(|error| runtime_error(&error, Some(paths)))?
+        .is_none_or(|receipt| {
+            receipt.repository != before.repository
+                || receipt.current.release_id != before.current.release_id
+                || receipt.current.version != before.current.version
+        })
+    {
+        return Err(Error::state(
+            "Runtime receipt changed during review; retry the command.",
+        ));
+    }
+    // The Worker mode may have changed while downloading.
+    let local_version;
+    let version = if let Some((_, version)) = release {
+        version
+    } else {
+        local_version = checkout_version(directory)?;
+        &local_version
+    };
+    if compare_versions(version, &before.current.version).is_lt() {
+        require_standalone(&paths.home, Some(version))?;
+        if !change.dry_run {
+            memnive::WorkerSettings::invalidate_database_id(
+                &memnive::platform::PlatformPaths::for_home(&paths.home)?,
+            )?;
+        }
+    }
+    let configure = |command: &mut Command| {
+        installer_args(
+            command,
+            release,
+            &directory.join(INSTALLER),
+            &paths.home,
+            change,
+        );
+        command.current_dir(directory);
+        child_stdio(command, change.confirm.json);
+        Ok::<_, io::Error>(())
+    };
+    #[cfg(windows)]
+    let child = release::spawn_powershell_file(configure)?;
+    #[cfg(not(windows))]
+    let child = {
+        let mut command = Command::new("/bin/sh");
+        configure(&mut command)?;
+        command.spawn()?
+    };
+    Ok(wait_for_child(child, change.confirm.json).await?)
+}
+
+async fn refresh(paths: &Paths, id: &str, json_mode: bool, report: &mut Report) {
+    let result = async {
+        let executable = paths.executable(id)?;
+        let mut command = Command::new(executable);
+        command
+            .args(["install", "--refresh", "--home"])
+            .arg(&paths.home)
+            .current_dir(&paths.home);
+        if json_mode {
+            command.arg("--json");
+        }
+        child_stdio(&mut command, json_mode);
+        wait_for_child(command.spawn()?, json_mode).await
+    }
+    .await;
+    match result {
+        Ok((status, data)) => {
+            if !status.success() || json_mode && data["outcome"] != "ok" {
+                report.issues.push(refresh_issue(&format!(
+                    "Refresh returned {status} or an invalid result."
+                )));
+            } else if json_mode {
+                report.issues.extend(child_issues(&data));
+            }
+            report.data["refresh"] = data;
+        }
+        Err(error) => report.issues.push(refresh_issue(&error.to_string())),
+    }
+}
+
+fn refresh_issue(reason: &str) -> Value {
+    json!({"severity":"warning","code":"INSTALL_REFRESH_FAILED","category":"FAILED_PRECONDITION","message":format!("Agent integration refresh failed. {reason} Run memnive install manually."),"remediationCommand":"memnive install"})
+}
+
+fn child_issues(value: &Value) -> Vec<Value> {
+    value["issues"].as_array().cloned().unwrap_or_default()
+}
+
+fn child_stdio(command: &mut Command, json_mode: bool) {
+    command.stdin(Stdio::inherit()).stderr(Stdio::inherit());
+    command.stdout(if json_mode {
+        Stdio::piped()
+    } else {
+        Stdio::inherit()
+    });
+}
+
+async fn wait_for_child(mut child: Child, json_mode: bool) -> io::Result<(ExitStatus, Value)> {
+    if json_mode {
+        let output = child.wait_with_output().await?;
+        let data = serde_json::from_slice(&output.stdout).unwrap_or(Value::Null);
+        Ok((output.status, data))
+    } else {
+        let status = child.wait().await?;
+        Ok((status, Value::Null))
+    }
+}
+
+fn installer_args(
+    command: &mut Command,
+    release: Option<(&ReleaseSource<'_>, &str)>,
+    script: &Path,
+    home: &Path,
+    change: Change,
+) {
+    let flags = if cfg!(windows) {
+        ["-Version", "-HomeDirectory", "-Yes", "-DryRun", "-Json"]
+    } else {
+        ["--version", "--home", "--yes", "--dry-run", "--json"]
+    };
+    let [version_flag, home_flag, yes, dry_run, json] = flags;
+    command.arg(script);
+    if let Some((_, version)) = release {
+        command.args([version_flag, version]);
+    } else {
+        command.arg(if cfg!(windows) { "-Local" } else { "--local" });
+    }
+    if release::explicit_home() {
+        command.arg(home_flag).arg(home);
+    }
+    if let Some(directory) =
+        release.and_then(|(source, version)| source.local_release_directory(version))
+    {
+        command
+            .arg(if cfg!(windows) {
+                "-ReleaseDirectory"
+            } else {
+                "--release-directory"
+            })
+            .arg(directory);
+    }
+    for (enabled, flag) in [
+        (change.confirm.yes, yes),
+        (change.dry_run, dry_run),
+        (change.confirm.json, json),
+    ] {
+        if enabled {
+            command.arg(flag);
+        }
+    }
+}
+
+fn automatic_downgrade(order: Ordering, explicit_version: Option<&str>) -> bool {
+    order == Ordering::Less && explicit_version.is_none()
+}
+
+fn integrity_error(message: &str) -> Error {
+    Error {
+        status: 78,
+        ..Error::usage(message)
+    }
+}
+
+fn verify_checksum(script: &[u8], sums: &str) -> Result<()> {
+    let mut hashes = sums.lines().filter_map(|line| {
+        let mut fields = line.split_ascii_whitespace();
+        let hash = fields.next()?;
+        (fields.next() == Some(INSTALLER)).then_some(hash)
+    });
+    let expected = hashes
+        .next()
+        .filter(|_| hashes.next().is_none())
+        .ok_or_else(|| {
+            integrity_error(&format!(
+                "Missing or duplicate checksum in SHA256SUMS for {INSTALLER}."
+            ))
+        })?;
+    if sha256_hex(script) != expected {
+        return Err(integrity_error(&format!(
+            "Checksum failed for {INSTALLER}."
+        )));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remote_modes_require_standalone_before_downgrade() {
+        let home = tempfile::tempdir().unwrap();
+        let paths = memnive::platform::PlatformPaths::for_home(home.path()).unwrap();
+        require_standalone(home.path(), Some("0.1.1")).unwrap();
+        memnive::WorkerSettings::replace(
+            &paths,
+            Some(&memnive::WorkerSettings::serve(9999).unwrap()),
+        )
+        .unwrap();
+        assert!(
+            require_standalone(home.path(), Some("0.1.1"))
+                .unwrap_err()
+                .message
+                .contains("remote serve --off")
+        );
+        std::fs::write(paths.root.join("worker.v1.json"),json!({"schemaVersion":1,"upstream":{"host":"localhost","port":1,"registrationId":Uuid::now_v7(),"token":"a".repeat(64)}}).to_string()).unwrap();
+        assert!(
+            require_standalone(home.path(), Some("0.1.1"))
+                .unwrap_err()
+                .message
+                .contains("remote leave")
+        );
+        let registered = memnive::WorkerSettings::read(&paths).unwrap().unwrap();
+        memnive::WorkerSettings::replace(&paths, Some(&registered.offline())).unwrap();
+        require_standalone(home.path(), Some("0.1.1")).unwrap();
+    }
+
+    #[test]
+    fn downgrade_rejects_fields_unknown_to_v0_1_1_without_changing_them() {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        memnive::host_setup::bootstrap(home).unwrap();
+        let root = home.join(".memnive");
+        let config = root.join("config.json");
+        let original = fs::read(&config).unwrap();
+        let check = |path: &Path, value: &Value, guidance: &str| {
+            let bytes = serde_json::to_vec(value).unwrap();
+            fs::write(path, &bytes).unwrap();
+            for target in ["0.2.0", "0.2.1"] {
+                require_standalone(home, Some(target)).unwrap();
+            }
+            let error = require_standalone(home, Some("0.1.1")).unwrap_err();
+            assert_eq!(error.status, 78);
+            assert!(error.message.contains(guidance), "{}", error.message);
+            assert_eq!(fs::read(path).unwrap(), bytes);
+        };
+        for (field, value, guidance) in [
+            ("personaId", json!("mira"), "memnive persona off"),
+            (
+                "personaLearning",
+                json!({"mira":true}),
+                "persona learning off",
+            ),
+            ("personaEmbedding", json!({}), "persona embedding off"),
+            (
+                "scopePermissions",
+                json!({Uuid::new_v4().to_string():{
+                    "logOf":Uuid::new_v4(), "captureEpoch":Uuid::new_v4()
+                }}),
+                "memnive worker start",
+            ),
+        ] {
+            check(
+                &config,
+                &json!({"schemaVersion":1,"revision":1,field:value}),
+                guidance,
+            );
+        }
+        fs::write(config, original).unwrap();
+        let dirs = memnive::platform::directories::DirectoryStore::for_home(home).unwrap();
+        let revision = dirs.upsert(None, home, false, &Default::default()).unwrap();
+        require_standalone(home, Some("0.1.1")).unwrap();
+        let revision = dirs
+            .set_codex_enabled(Some(&revision), home, false)
+            .unwrap();
+        assert!(
+            require_standalone(home, Some("0.1.1"))
+                .unwrap_err()
+                .message
+                .contains("codexEnabled")
+        );
+        dirs.upsert(Some(&revision), home, false, &Default::default())
+            .unwrap();
+
+        let catalog = root.join("integrations.v1.json");
+        tempfile::NamedTempFile::new_in(&root)
+            .unwrap()
+            .persist(&catalog)
+            .unwrap();
+        #[cfg(windows)]
+        crate::test_private::protect(&catalog);
+        let mut inventory = json!({"schemaVersion":1,"records":[{
+            "integrationId":Uuid::now_v7(),"adapterId":"codex","adapterApiVersion":1,
+            "adapterVersion":"1.3.0","host":"codex","hostVersion":"1","target":"user",
+            "components":["mcp"],"createdAt":"2026-11-12T00:00:00Z",
+            "managed":{"mcp":{"locator":"user:.codex/config.toml","path":home.join(".codex/config.toml"),
+                "fileExisted":false,"managedContentSha256":"0".repeat(64)}}
+        }]});
+        fs::write(&catalog, inventory.to_string()).unwrap();
+        require_standalone(home, Some("0.1.1")).unwrap();
+        let mut selected = inventory.clone();
+        selected["records"][0]["personaSelection"] = json!({"mode":"inherit"});
+        check(&catalog, &selected, "memnive connect remove");
+
+        let mut skills = inventory.clone();
+        skills["records"][0]["components"] = json!(["mcp", "skills"]);
+        skills["records"][0]["managed"]["skills"] = json!({
+            "locator":"user:.agents/skills","path":home.join(".agents/skills"),
+            "files":{"memnive-create-persona/references/persona-inputs.md":"0".repeat(64)}
+        });
+        check(&catalog, &skills, "--remove-component skills");
+
+        let gemini = &mut inventory["records"][0];
+        gemini["adapterId"] = json!("gemini");
+        gemini["host"] = json!("gemini");
+        gemini["components"] = json!(["mcp", "hook"]);
+        gemini["managed"]["mcp"]["locator"] = json!("user:.gemini/settings.json");
+        gemini["managed"]["hook"] = gemini["managed"]["mcp"].clone();
+        check(&catalog, &inventory, "--remove-component hook");
+    }
+
+    #[test]
+    fn installer_requires_one_matching_checksum() {
+        let script = b"test installer";
+        let hash = sha256_hex(script);
+        let sums = format!("{hash}  {INSTALLER}\r\n{hash}  another-file\r\n");
+        verify_checksum(script, &sums).unwrap();
+        for rejected in [
+            format!("{hash}  another-file\n"),
+            format!("{sums}{hash}  {INSTALLER}\n"),
+            format!("{}  {INSTALLER}\n", "0".repeat(64)),
+        ] {
+            assert_eq!(
+                verify_checksum(script, &rejected).unwrap_err().status,
+                78,
+                "{rejected}"
+            );
+        }
+    }
+}

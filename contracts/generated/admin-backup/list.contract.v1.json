@@ -1,0 +1,117 @@
+{
+  "$id": "urn:memnive:contract:admin-backup:list:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "cursor": {
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "type": "string"
+      },
+      "limit": {
+        "default": 50,
+        "maximum": 200,
+        "minimum": 1,
+        "type": "integer"
+      }
+    },
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "admin.backup.list",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "items": {
+        "items": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "applicationVersion": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "backupId": {
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                  "type": "string"
+                },
+                "bytes": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "createdAt": {
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+                  "type": "string"
+                },
+                "format": {
+                  "enum": [
+                    "database",
+                    "local-bundle"
+                  ],
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "manual",
+                    "pre-restore"
+                  ],
+                  "type": "string"
+                },
+                "mayContainOriginals": {
+                  "type": "boolean"
+                },
+                "personaCount": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "format",
+                "mayContainOriginals",
+                "personaCount",
+                "backupId",
+                "kind",
+                "applicationVersion",
+                "bytes",
+                "createdAt"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "backupId": {
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                  "type": "string"
+                },
+                "status": {
+                  "const": "corrupt",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "backupId",
+                "status"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "type": "array"
+      },
+      "nextCursor": {
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "type": "object"
+  }
+}

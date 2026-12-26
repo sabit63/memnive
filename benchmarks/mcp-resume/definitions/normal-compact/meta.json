@@ -1,0 +1,31 @@
+{
+  "variant": "compact",
+  "access": "normal",
+  "cutoff": "2026-12-14T07:53:53.827Z",
+  "corpusSha256": "982c9842fa156ce2853e6639808c9f7f1877e43765c8976190e32d4307ec422b",
+  "model": "gpt-6-luna",
+  "effort": "low",
+  "codex": "codex-cli 0.177.3",
+  "binarySha256": "859f2c2cdb55a9347a3002b058be18a6aac42c612f5232de22f9039d45bcd91c",
+  "fixtureSha256": "eb4cf99223027b94b9c584019b2157a18f1b3fe517cb2a7cfe933cf24875a778",
+  "casesSha256": "94e7232e8e16f34b073e43d73446bcbc75d83040f30b745b337f0f40a09ee632",
+  "revision": "f9a06f09c02fd32cb2d5bf524054f5b1171ca1a7",
+  "definitions": {
+    "perTool": {
+      "memory_read": 3773,
+      "memory_write": 3079,
+      "memory_forget": 1148
+    },
+    "projectBytes": 1076,
+    "readBytes": 12790,
+    "instructionsBytes": 2781,
+    "o200k": {
+      "instructions": 545,
+      "readDefinition": 3775,
+      "readDescription": 332,
+      "allDefinitions": 8002
+    }
+  },
+  "started": "2026-12-14T07:53:54.512Z",
+  "pilot": false
+}

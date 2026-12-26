@@ -1,0 +1,53 @@
+{
+  "$id": "urn:memnive:contract:admin-scope:delete:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "confirmedName": {
+        "allOf": [
+          {
+            "pattern": "^[^\\uD800-\\uDFFF]*$"
+          },
+          {
+            "pattern": "^[^\\x00]+$"
+          },
+          {
+            "pattern": "^[\\s\\S]{1,64}$"
+          }
+        ],
+        "type": "string"
+      },
+      "scopeId": {
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "scopeId",
+      "confirmedName"
+    ],
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "admin.scope.delete",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "status": {
+        "enum": [
+          "completed",
+          "unchanged",
+          "accepted"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "status"
+    ],
+    "type": "object"
+  }
+}

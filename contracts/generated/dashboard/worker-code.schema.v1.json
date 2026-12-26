@@ -1,0 +1,6 @@
+{
+  "$id": "urn:memnive:contract:dashboard:worker-code:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "pattern": "^[A-Z0-9_]+$(?![\\s\\S])",
+  "type": "string"
+}

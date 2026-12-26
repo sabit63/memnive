@@ -1,0 +1,12 @@
+[package]
+name = "memnive-layer-syntax"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+proc-macro2 = "1"
+serde_json = "1"
+syn = { version = "2", default-features = false, features = ["full", "parsing", "visit"] }

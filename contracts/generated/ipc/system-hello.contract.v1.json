@@ -1,0 +1,396 @@
+{
+  "$id": "urn:memnive:contract:ipc:system-hello:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "oneOf": [
+      {
+        "additionalProperties": false,
+        "properties": {
+          "client": {
+            "additionalProperties": false,
+            "properties": {
+              "adapterId": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "mcp",
+                  "cli",
+                  "hook",
+                  "dashboard"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          "connectionKind": {
+            "const": "scoped",
+            "type": "string"
+          },
+          "externalSessionId": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "memoryAccess": {
+            "additionalProperties": false,
+            "properties": {
+              "captureScope": {
+                "pattern": "^[\\s\\S]{1,64}$",
+                "type": "string"
+              },
+              "readScopes": {
+                "items": {
+                  "pattern": "^[\\s\\S]{1,64}$",
+                  "type": "string"
+                },
+                "maxItems": 32,
+                "type": "array"
+              },
+              "writeScope": {
+                "pattern": "^[\\s\\S]{1,64}$",
+                "type": "string"
+              },
+              "writeScopes": {
+                "items": {
+                  "pattern": "^[\\s\\S]{1,64}$",
+                  "type": "string"
+                },
+                "maxItems": 32,
+                "type": "array"
+              }
+            },
+            "required": [
+              "readScopes",
+              "writeScopes"
+            ],
+            "type": "object"
+          },
+          "personaSelection": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "mode": {
+                    "const": "inherit",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "mode"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "mode": {
+                    "const": "disabled",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "mode"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "mode": {
+                    "const": "explicit",
+                    "type": "string"
+                  },
+                  "personaId": {
+                    "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "mode",
+                  "personaId"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "projectPath": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "protocolVersion": {
+            "const": 1,
+            "type": "number"
+          },
+          "scopeId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "protocolVersion",
+          "connectionKind",
+          "client"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "client": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "cli",
+                  "dashboard"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          "connectionKind": {
+            "const": "system-read",
+            "type": "string"
+          },
+          "protocolVersion": {
+            "const": 1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "protocolVersion",
+          "connectionKind",
+          "client"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "client": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "cli",
+                  "dashboard"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          "connectionKind": {
+            "const": "global-admin",
+            "type": "string"
+          },
+          "protocolVersion": {
+            "const": 1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "protocolVersion",
+          "connectionKind",
+          "client"
+        ],
+        "type": "object"
+      }
+    ]
+  },
+  "kind": "operation",
+  "operationId": "system.hello",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "oneOf": [
+      {
+        "additionalProperties": false,
+        "properties": {
+          "capabilities": {
+            "additionalProperties": false,
+            "properties": {
+              "fts": {
+                "enum": [
+                  "ready",
+                  "degraded",
+                  "unavailable"
+                ],
+                "type": "string"
+              },
+              "vector": {
+                "enum": [
+                  "disabled",
+                  "initializing",
+                  "ready",
+                  "degraded",
+                  "unavailable"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "fts",
+              "vector"
+            ],
+            "type": "object"
+          },
+          "connectionId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "connectionKind": {
+            "const": "scoped",
+            "type": "string"
+          },
+          "generation": {
+            "pattern": "^[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "protocolVersion": {
+            "const": 1,
+            "type": "number"
+          },
+          "scopeId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "protocolVersion",
+          "connectionId",
+          "generation",
+          "capabilities",
+          "connectionKind"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "capabilities": {
+            "additionalProperties": false,
+            "properties": {
+              "fts": {
+                "enum": [
+                  "ready",
+                  "degraded",
+                  "unavailable"
+                ],
+                "type": "string"
+              },
+              "vector": {
+                "enum": [
+                  "disabled",
+                  "initializing",
+                  "ready",
+                  "degraded",
+                  "unavailable"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "fts",
+              "vector"
+            ],
+            "type": "object"
+          },
+          "connectionId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "connectionKind": {
+            "const": "system-read",
+            "type": "string"
+          },
+          "generation": {
+            "pattern": "^[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "protocolVersion": {
+            "const": 1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "protocolVersion",
+          "connectionId",
+          "generation",
+          "capabilities",
+          "connectionKind"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "capabilities": {
+            "additionalProperties": false,
+            "properties": {
+              "fts": {
+                "enum": [
+                  "ready",
+                  "degraded",
+                  "unavailable"
+                ],
+                "type": "string"
+              },
+              "vector": {
+                "enum": [
+                  "disabled",
+                  "initializing",
+                  "ready",
+                  "degraded",
+                  "unavailable"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "fts",
+              "vector"
+            ],
+            "type": "object"
+          },
+          "connectionId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "connectionKind": {
+            "const": "global-admin",
+            "type": "string"
+          },
+          "generation": {
+            "pattern": "^[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "protocolVersion": {
+            "const": 1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "protocolVersion",
+          "connectionId",
+          "generation",
+          "capabilities",
+          "connectionKind"
+        ],
+        "type": "object"
+      }
+    ]
+  }
+}

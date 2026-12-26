@@ -1,0 +1,550 @@
+mod template;
+
+use super::{Error, Result, confirm, finish, worker};
+use crate::{
+    cli_args::{Change, Confirm, Embedding, Learning, Persona, PersonaArgs},
+    cli_ui,
+};
+use memnive::{
+    host_setup,
+    platform::{PlatformPaths, persona},
+};
+use memnive_protocol::frame::{MAX_JSON_PAYLOAD_BYTES, encode_frame};
+use serde_json::{Value, json};
+use std::{io::Read, path::Path};
+
+const CREATE: &str = "admin.persona.create";
+const INSPECT: &str = "admin.persona.inspect";
+
+fn local_result(
+    method: &str,
+    result: std::result::Result<Value, memnive_protocol::error::RpcError>,
+) -> Result<Value> {
+    match result {
+        Ok(value) => Ok(value),
+        Err(error) => worker::request_result(method, &error.response(&json!(1), None)),
+    }
+}
+
+fn too_large() -> Error {
+    Error::usage(
+        "The seed and backgrounds must fit in one 8 MiB Worker request, including JSON escaping.",
+    )
+}
+
+fn read_json(path: &Path, kind: &str) -> Result<String> {
+    let mut bytes = Vec::new();
+    let unreadable = || Error::usage(format!("Cannot read the {kind} file as UTF-8."));
+    std::fs::File::open(path)
+        .and_then(|file| {
+            file.take(MAX_JSON_PAYLOAD_BYTES as u64 + 1)
+                .read_to_end(&mut bytes)
+        })
+        .map_err(|_| unreadable())?;
+    if bytes.len() > MAX_JSON_PAYLOAD_BYTES {
+        return Err(too_large());
+    }
+    String::from_utf8(bytes).map_err(|_| unreadable())
+}
+
+pub(super) async fn run(home: &Path, action: Persona) -> u8 {
+    let read = |json| Change {
+        dry_run: false,
+        confirm: Confirm { json, yes: false },
+    };
+    let (command, change) = match &action {
+        Persona::Inspect { output, .. } => ("persona inspect", read(output.json)),
+        Persona::List(output) => ("persona list", read(output.json)),
+        Persona::Status(output) => ("persona status", read(output.json)),
+        Persona::Embedding(action) => match action {
+            Embedding::On(args) => ("persona embedding on", args.change),
+            Embedding::Off(args) => ("persona embedding off", args.change),
+            Embedding::Status { output, .. } => ("persona embedding status", read(output.json)),
+        },
+        Persona::Learning(learning) => match learning {
+            Learning::On(args) => ("persona learning on", args.change),
+            Learning::Off(args) => ("persona learning off", args.change),
+            Learning::Retry(args) => ("persona learning retry", args.change),
+            Learning::Status { output, .. } => ("persona learning status", read(output.json)),
+        },
+        Persona::Recover { change, .. } => ("persona recover", *change),
+        Persona::Export { change, .. } => ("persona export", *change),
+        Persona::Create { change, .. } => ("persona create", *change),
+        Persona::Use { change, .. } => ("persona use", *change),
+        Persona::Off(change) => ("persona off", *change),
+    };
+    let result = match cli_ui::start(command, change.confirm) {
+        Ok(()) => apply(home, action, change).await,
+        Err(error) => Err(error),
+    };
+    finish(command, change.confirm, result)
+}
+
+// Like installation, use a short-lived Worker when the store is idle.
+// If another Worker owns the database, send the same operation over IPC.
+pub(super) async fn request(home: &Path, method: &'static str, input: Value) -> Result<Value> {
+    crate::cli_worker::require_initialized(home)?;
+    match memnive::Worker::start_initialized(home, None).await {
+        Ok(worker) => {
+            let result = async {
+                let mut client = worker::embedded_admin(&worker).await?;
+                worker::embedded_request(&mut client, method, input).await
+            }
+            .await;
+            let shutdown = worker.shutdown().await;
+            let value = result?;
+            shutdown?;
+            Ok(value)
+        }
+        Err(memnive::RuntimeError::Io(error))
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::AlreadyExists | std::io::ErrorKind::WouldBlock
+            ) =>
+        {
+            worker::request(home, method, input, None).await
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+async fn apply(home: &Path, action: Persona, change: Change) -> Result<Value> {
+    let paths = PlatformPaths::for_home(home)?;
+    if !matches!(action, Persona::Status(_)) && persona::remote(&paths)? {
+        let message = "Personas are available only in local mode.";
+        return Err(Error {
+            message: message.into(),
+            status: 2,
+            issues: vec![
+                json!({"severity":"error","category":"SCOPE_DENIED","code":"SCOPE_DENIED","message":message}),
+            ],
+            data: Box::new(Value::Null),
+        });
+    }
+    let outcome = if change.dry_run { "planned" } else { "applied" };
+    let id = match action {
+        Persona::Status(_) => {
+            let directory = std::env::current_dir()?;
+            let selection = PersonaArgs::default().selection().map_err(Error::usage)?;
+            let status = persona::resolve_with_selection(&paths, &directory, &selection)?;
+            let mut explicit: Vec<_> = host_setup::integrations(home)?
+                .into_iter()
+                .filter(|record| record["personaSelection"]["mode"] == "explicit")
+                .map(|record| {
+                    json!({
+                        "integrationId":record["integrationId"],
+                        "adapterId":record["adapterId"],
+                        "personaId":record["personaSelection"]["personaId"]
+                    })
+                })
+                .collect();
+            explicit.sort_unstable_by(|a, b| {
+                a["integrationId"]
+                    .as_str()
+                    .cmp(&b["integrationId"].as_str())
+            });
+            let mut data = json!({
+                "selected":status.selected, "effective":status.effective(), "reason":status.reason,
+                "directoryEnabled":status.directory_enabled(), "explicitIntegrations":explicit
+            });
+            if status.reason == persona::Reason::Remote {
+                data["serverConversation"] = json!(
+                    memnive::capture::Store::for_home(home)?.server_conversation(&directory)?
+                );
+            }
+            return Ok(data);
+        }
+        Persona::Recover {
+            discard_remote_save,
+            discard_undeliverable,
+            discard_incomplete,
+            persona,
+            ..
+        } => {
+            return recover(
+                home,
+                change,
+                discard_remote_save,
+                discard_undeliverable,
+                discard_incomplete,
+                persona.as_deref(),
+            )
+            .await;
+        }
+        Persona::List(_) => {
+            if !host_setup::initialized(home)? && !paths.has_personas() {
+                return Ok(json!({"personas":[]}));
+            }
+            let mut inventory = request(home, "admin.persona.inventory", json!({})).await?;
+            return Ok(json!({"personas":inventory["personas"].take()}));
+        }
+        Persona::Embedding(action) => {
+            let (action, id) = match action {
+                Embedding::On(args) => ("on", args.persona),
+                Embedding::Off(args) => ("off", args.persona),
+                Embedding::Status { persona, .. } => ("status", persona),
+            };
+            return permission(
+                action,
+                id,
+                change,
+                async |input: Value| {
+                    let method = "admin.persona.embedding";
+                    if action == "on" && input["dryRun"] == false {
+                        worker::request(home, method, input, None).await
+                    } else {
+                        request(home, method, input).await
+                    }
+                },
+                |id, data| embedding_prompt(action, id, data),
+            )
+            .await;
+        }
+        Persona::Learning(action) => {
+            // A new permission or retry can outlive this CLI.
+            return learning(action, change, async |input| {
+                worker::request(home, "admin.persona.learning", input, None).await
+            })
+            .await;
+        }
+        Persona::Inspect { persona, query, .. } => {
+            let mut input = json!({"personaId":persona});
+            if let Some(query) = query {
+                input["query"] = Value::String(query);
+            }
+            let mut report = request(home, INSPECT, input).await?;
+            // The CLI reports the breakdown only, including in JSON mode.
+            report
+                .as_object_mut()
+                .expect("validated inspection")
+                .remove("text");
+            return Ok(report);
+        }
+        Persona::Export {
+            persona, output, ..
+        } => {
+            return template::export(home, &persona, &output, change).await;
+        }
+        Persona::Create {
+            persona,
+            seed,
+            backgrounds,
+            from_template,
+            ..
+        } => {
+            let input = if let Some(path) = from_template {
+                template::create_input(&persona, &path)?
+            } else {
+                let seed = seed.expect("clap requires --seed without --from-template");
+                let mut input = json!({"personaId":persona, "seedJson": read_json(&seed, "seed")?, "dryRun": false});
+                if let Some(path) = backgrounds {
+                    input["backgroundsJson"] = Value::String(read_json(&path, "backgrounds")?);
+                }
+                input
+            };
+            // Size the actual create request even for previews. JSON false is one byte longer than true.
+            let id = uuid::Uuid::nil();
+            let envelope =
+                json!({"jsonrpc":"2.0","id":id,"requestId":id,"method":CREATE,"params":input});
+            encode_frame(&envelope).map_err(|_| too_large())?;
+            drop(envelope);
+            let mut data = local_result(CREATE, memnive::Worker::preview_persona(&paths, &input))?;
+            if !change.dry_run && data["creationState"] != "alreadyComplete" {
+                if change.confirm.interactive() {
+                    cli_ui::note("Persona preview", &data)?;
+                }
+                let prompt = match data["creationState"].as_str() {
+                    Some("resume") => "Resume creating this persona with the supplied files?",
+                    Some("new") => "Create this persona from the supplied files?",
+                    _ => "Create or resume this persona from the supplied files?",
+                };
+                if !confirm(change.confirm, prompt, false)? {
+                    return Ok(json!({"outcome":"cancelled"}));
+                }
+                if !host_setup::initialized(home)? {
+                    host_setup::bootstrap(home)?;
+                }
+                data = request(home, CREATE, input).await?;
+            }
+            data["outcome"] = if data["creationState"] == "alreadyComplete" {
+                json!("unchanged")
+            } else {
+                json!(outcome)
+            };
+            return Ok(data);
+        }
+        Persona::Use { persona, .. } => Some(persona),
+        Persona::Off(_) => None,
+    };
+    let method = "admin.persona.select";
+    let mut input = json!({"personaId":id,"dryRun":true});
+    let mut data = request(home, method, input.clone()).await?;
+    if !change.dry_run {
+        let prompt = if id.is_some() {
+            "Use this persona across all directories where memory is not stopped? They will share its conversation history and notes."
+        } else {
+            "Stop using the persona in all directories?"
+        };
+        if !confirm(change.confirm, prompt, false)? {
+            return Ok(json!({"outcome":"cancelled"}));
+        }
+        input["dryRun"] = json!(false);
+        input["expectedConfigRevision"] = data["configRevision"].take();
+        data = request(home, method, input).await?;
+    }
+    data["outcome"] = json!(outcome);
+    Ok(data)
+}
+
+async fn recover(
+    home: &Path,
+    change: Change,
+    remote: bool,
+    turns: bool,
+    incomplete: bool,
+    id: Option<&str>,
+) -> Result<Value> {
+    const METHOD: &str = "admin.persona.recover";
+    let mut input = json!({"dryRun":true});
+    if let Some(id) = id {
+        input["personaId"] = json!(id);
+    }
+    let mut plan = request(home, METHOD, input.clone()).await?;
+    if change.dry_run {
+        return Ok(plan);
+    }
+    let count = plan["totalUndeliverableTurns"]
+        .as_u64()
+        .ok_or_else(|| Error::state("Missing recovery preview."))?;
+    let targets: Vec<_> = plan["incompletePersonas"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| entry["personaId"].as_str())
+        .collect();
+    let has_target = if incomplete {
+        !targets.is_empty()
+    } else if remote {
+        plan["remoteSavePending"]["present"] == true
+    } else {
+        turns && count > 0
+    };
+    if !has_target {
+        plan["outcome"] = json!("unchanged");
+        return Ok(plan);
+    }
+    input["dryRun"] = json!(false);
+    let prompt = if incomplete {
+        input["discardIncompletePersonas"] = json!(true);
+        input["expectedIncompletePersonasDigest"] = plan["incompletePersonasDigest"].clone();
+        let count = targets.len();
+        let noun = if count == 1 { "persona" } else { "personas" };
+        let names = targets.join(", ");
+        format!(
+            "Archive {count} incomplete {noun} ({names}) under discarded-personas/incomplete/ and permanently delete their private memory scopes?"
+        )
+    } else if remote {
+        input["discardRemoteSave"] = json!(true);
+        input["expectedRemoteSaveDigest"] = plan["remoteSavePending"]["digest"].clone();
+        let state = if plan["remoteSavePending"]["damaged"] == true {
+            "damaged "
+        } else {
+            ""
+        };
+        format!(
+            "Quarantine 1 {state}pending remote save? The file keeps the message body for 24 hours before automatic cleanup. A later forget may no longer reach the saved conversation."
+        )
+    } else {
+        input["discardUndeliverableTurns"] = json!(true);
+        input["expectedUndeliverableDigest"] = plan["undeliverableDigest"].clone();
+        let target = id.unwrap_or("all affected personas");
+        let noun = if count == 1 { "turn" } else { "turns" };
+        format!("Permanently discard {count} undeliverable {noun} for {target}?")
+    };
+    if change.confirm.interactive() {
+        cli_ui::note("Recovery preview", &plan)?;
+    }
+    if !confirm(change.confirm, &prompt, false)? {
+        return Ok(json!({"outcome":"cancelled"}));
+    }
+    let mut result = request(home, METHOD, input).await?;
+    result["outcome"] = json!("applied");
+    Ok(result)
+}
+
+fn embedding_prompt(action: &str, id: &str, data: &Value) -> String {
+    if action == "off" {
+        return format!("Stop sending backgrounds and queries for {id} to the Vector provider?");
+    }
+    let destination = match (data["endpoint"].as_str(), data["model"].as_str()) {
+        (Some(url), Some(model)) => format!("{url} (model {model})"),
+        _ => "the Vector provider and model you select later (none selected)".into(),
+    };
+    let count = &data["backgroundCount"];
+    let entries = if count == 1 { "entry" } else { "entries" };
+    format!(
+        "Send the text of {count} background {entries} for {id} and every message (including inspection queries) to {destination} for embedding? Model calls incur charges."
+    )
+}
+
+async fn learning(
+    action: Learning,
+    change: Change,
+    send: impl AsyncFnMut(Value) -> Result<Value>,
+) -> Result<Value> {
+    let (action, id) = match action {
+        Learning::On(args) => ("on", args.persona),
+        Learning::Off(args) => ("off", args.persona),
+        Learning::Retry(args) => ("retry", args.persona),
+        Learning::Status { persona, .. } => ("status", persona),
+    };
+    let prompt = |id: &str, data: &Value| match action {
+        "on" => {
+            let model = data["model"]
+                .as_str()
+                .unwrap_or("the generation model you select later (none selected)");
+            format!(
+                "Send conversations and thoughts from all directories for {id} to {model} for learning? Model calls incur charges."
+            )
+        }
+        "off" => format!(
+            "Stop learning for {id} in all directories? Old conversation text waiting for learning will be deleted."
+        ),
+        _ => format!("Clear learning failures and retry reflection and consolidation for {id}?"),
+    };
+    permission(action, id, change, send, prompt).await
+}
+
+async fn permission(
+    action: &str,
+    id: String,
+    change: Change,
+    mut send: impl AsyncFnMut(Value) -> Result<Value>,
+    confirmation: impl FnOnce(&str, &Value) -> String,
+) -> Result<Value> {
+    let mut input = json!({"personaId":id, "action":action, "dryRun":action != "status"});
+    let mut data = send(input.clone()).await?;
+    if action == "status" {
+        return Ok(data);
+    }
+    let prompt = confirmation(&id, &data);
+    if change.dry_run {
+        data["outcome"] = json!("planned");
+        data["action"] = json!(action);
+        data["confirmation"] = json!(prompt);
+        return Ok(data);
+    }
+    if !confirm(change.confirm, &prompt, false)? {
+        return Ok(json!({"outcome":"cancelled"}));
+    }
+    input["dryRun"] = json!(false);
+    input["expectedConfigRevision"] = data["configRevision"].take();
+    let mut data = send(input).await?;
+    data["outcome"] = json!("applied");
+    Ok(data)
+}
+
+#[test]
+fn persona_embedding_confirmation_names_the_destination_model_and_materials() {
+    let prompt = embedding_prompt(
+        "on",
+        "sky",
+        &json!({
+            "endpoint":"https://example.test/v1", "model":"unit5", "backgroundCount":2
+        }),
+    );
+    for part in [
+        "sky",
+        "https://example.test/v1",
+        "unit5",
+        "text of 2 background entries",
+        "every message",
+        "inspection queries",
+    ] {
+        assert!(prompt.contains(part));
+    }
+}
+
+#[tokio::test]
+async fn learning_confirmation_shows_the_model_and_binds_the_reviewed_revision() {
+    use crate::cli_args::PersonaChange;
+    let mut change = Change {
+        dry_run: true,
+        confirm: Confirm {
+            yes: false,
+            json: true,
+        },
+    };
+    let args = |change| PersonaChange {
+        persona: "mira".into(),
+        change,
+    };
+    let preview = async |input: Value| {
+        assert_eq!(input["dryRun"], true);
+        Ok(json!({"configRevision":7,"model":"gpt-6-luna","enabled":false}))
+    };
+    let on = learning(Learning::On(args(change)), change, preview)
+        .await
+        .unwrap();
+    let prompt = on["confirmation"].as_str().unwrap();
+    for text in ["conversations", "thoughts", "gpt-6-luna", "charges"] {
+        assert!(prompt.contains(text));
+    }
+    let off = learning(Learning::Off(args(change)), change, preview)
+        .await
+        .unwrap();
+    assert!(off["confirmation"].as_str().unwrap().contains("deleted"));
+    change.dry_run = false;
+    assert!(
+        learning(Learning::On(args(change)), change, preview)
+            .await
+            .is_err()
+    );
+    change.confirm.yes = true;
+    let mut requests = vec![];
+    learning(Learning::On(args(change)), change, async |input| {
+        requests.push(input);
+        Ok(json!({"configRevision":7}))
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        requests,
+        [
+            json!({"action":"on","personaId":"mira","dryRun":true}),
+            json!({"action":"on","personaId":"mira","dryRun":false,"expectedConfigRevision":7})
+        ]
+    );
+}
+
+#[tokio::test]
+async fn incomplete_persona_backup_guidance_survives_cli_error_translation() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    host_setup::bootstrap(home).unwrap();
+    let seed = json!({"name":"mira","profile":"Local","beliefs":[]});
+    request(
+        home,
+        CREATE,
+        json!({"personaId":"mira","seedJson":seed.to_string(),"dryRun":false}),
+    )
+    .await
+    .unwrap();
+    let path = home.join(".memnive/personas/mira/creation.v1.json");
+    let mut receipt: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    receipt["complete"] = json!(false);
+    std::fs::write(&path, receipt.to_string()).unwrap();
+    let err = request(
+        home,
+        "admin.backup.create",
+        json!({"kind":"manual","format":"local-bundle"}),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(err.issues[0]["code"], "INVALID_ARGUMENT");
+    assert!(
+        err.message
+            .contains("memnive persona recover --discard-incomplete --persona mira"),
+        "{err:?}"
+    );
+}

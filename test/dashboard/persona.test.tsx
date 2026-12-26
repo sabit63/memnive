@@ -1,0 +1,761 @@
+import assert from "node:assert/strict";
+import test, { afterEach } from "node:test";
+import React from "react";
+import { App } from "../../packages/dashboard/src/app.js";
+import { id, knownAt, scopeId } from "./knowledge-fixtures.js";
+import {
+  act,
+  cleanup,
+  failure,
+  fireEvent,
+  render,
+  screen,
+  stub,
+  waitFor,
+  within,
+  type Call,
+} from "./ui-fixture.js";
+
+afterEach(cleanup);
+
+function person(personaId: string, seedName: string | null) {
+  return {
+    personaId,
+    seedName,
+    available: !!seedName,
+    learningEnabled: false,
+    embeddingEnabled: false,
+  };
+}
+const inventory = {
+  personaId: "sky",
+  configRevision: 3,
+  personas: [
+    person("mira", "Mira"),
+    person("sky", "Sky"),
+    person("lost", null),
+  ],
+};
+const seed = (personaId: unknown) => ({
+  personaId,
+  backgroundCount: 3,
+  seed: {
+    name: String(personaId),
+    profile: `Profile of ${String(personaId)}`,
+    beliefs: ["Fixed"],
+    revisable_beliefs: ["Revisable"],
+    traits: [
+      {
+        id: "a",
+        label: "Calm",
+        description: "A quiet presence",
+        baseline: 0.7,
+      },
+    ],
+    values: [
+      {
+        id: "b",
+        statement: "Stay curious",
+        rigidity: "core_value",
+        priority: 0.9,
+      },
+    ],
+    voice: "Soft",
+    value_shift_steps: 1,
+  },
+});
+const message = (index: number, text: string) => ({
+  inputId: id(index),
+  occurredAt: knownAt,
+  truncated: false,
+  text,
+});
+const pair = (index: number, text: string) => ({
+  utterance: message(index, text),
+  reply: { ...message(index + 1, `Reply to ${text}`), contextSupplied: true },
+});
+function show(respond: (call: Call) => unknown = () => undefined) {
+  const worker = stub((call) => {
+    const answer = respond(call);
+    if (answer !== undefined) return answer;
+    if (call.operation === "admin.persona.inventory") return inventory;
+    if (call.operation === "admin.persona.seed")
+      return seed(call.input.personaId);
+  });
+  window.location.hash = `#/persona?scope=${scopeId}`;
+  render(<App dashboardApi={worker.api} />);
+  return (name: string) =>
+    worker.calls.filter((call) => call.operation === `admin.persona.${name}`);
+}
+function click(name: string | RegExp) {
+  fireEvent.click(screen.getByRole("button", { name }));
+}
+
+void test("Persona opens the one in use, keeps unavailable IDs and drops the previous text and late replies", async () => {
+  const pending = Promise.withResolvers<unknown>();
+  const sent = show(({ operation }) =>
+    operation === "admin.persona.conversations" ? pending.promise : undefined,
+  );
+  await screen.findByText("Profile of sky");
+  const list = within(screen.getByRole("group", { name: "Personas" }));
+  assert.ok(
+    list.getByRole("button", { name: /Sky In use sky/, pressed: true }),
+  );
+  assert.ok(
+    !list
+      .getByRole("button", { name: /lost Unavailable/ })
+      .hasAttribute("disabled"),
+  );
+  for (const text of [
+    "Fixed",
+    "Revisable",
+    "A quiet presence",
+    "Stay curious",
+    "Soft",
+  ])
+    assert.ok(screen.getByText(text));
+  click(/Mira mira/);
+  assert.ok(!screen.queryByText("Profile of sky"));
+  await screen.findByText("Profile of mira");
+  fireEvent.change(screen.getByRole("combobox", { name: "Scope" }), {
+    target: { value: "" },
+  });
+  assert.ok(screen.getByText("Profile of mira"));
+  click("Memories");
+  await waitFor(() => assert.equal(sent("conversations").length, 1));
+  click(/Sky In use sky/);
+  await screen.findByText("Profile of sky");
+  await act(async () =>
+    pending.resolve({
+      personaId: "mira",
+      conversations: [{ conversationId: "old", turns: [pair(1, "Private")] }],
+      nextCursor: null,
+    }),
+  );
+  assert.ok(!screen.queryByText("Private"));
+  assert.equal(sent("select").length, 0);
+  assert.ok(sent("seed").every((call) => call.scopeId === undefined));
+});
+
+void test("Without a default the first available persona opens, and sessions continue across pages", async () => {
+  const sent = show(({ operation, input }) => {
+    if (operation === "admin.persona.inventory")
+      return { ...inventory, personaId: null };
+    if (operation === "admin.persona.conversations")
+      return {
+        personaId: "mira",
+        conversations: input.cursor
+          ? [{ conversationId: "yesterday", turns: [pair(7, "Oldest")] }]
+          : [
+              { conversationId: "yesterday", turns: [pair(1, "Latest")] },
+              { conversationId: "other", turns: [pair(3, "Other")] },
+            ],
+        nextCursor: input.cursor ? null : "page2",
+      };
+    if (operation === "admin.persona.memories")
+      return {
+        personaId: "mira",
+        items: [
+          input.kind === "notes"
+            ? message(5, "Note text")
+            : {
+                inputId: id(6),
+                occurredAt: null,
+                scope: "global",
+                text: "Shared text",
+                truncated: false,
+              },
+        ],
+        nextCursor: null,
+      };
+  });
+  await screen.findByText("Profile of mira");
+  click("Memories");
+  await screen.findByText("Latest");
+  click("Load more");
+  await screen.findByText("Reply to Oldest");
+  assert.equal(sent("conversations")[1]?.input.cursor, "page2");
+  const session = screen.getByText("Latest").closest("section")!;
+  assert.match(
+    session.textContent ?? "",
+    /Latest.*Reply to Latest.*Oldest.*Reply to Oldest/,
+  );
+  assert.ok(!session.textContent?.includes("Other"));
+  assert.ok(!screen.queryByRole("button", { name: "Load more" }));
+  click("Notes");
+  await screen.findByText("Note text");
+  click("Background");
+  await screen.findByText("Shared text");
+  assert.ok(screen.getByText("Global"));
+  assert.ok(!screen.queryByText("Note text"));
+});
+
+void test("Only truncated texts load their own original and a missing original clears the preview", async () => {
+  const personaId = "sky";
+  const turn = pair(1, "Question");
+  const sent = show(({ operation, input }) => {
+    if (operation === "admin.persona.conversations")
+      return {
+        personaId,
+        conversations: [
+          {
+            conversationId: "first",
+            turns: [
+              {
+                ...turn,
+                reply: {
+                  ...turn.reply,
+                  truncated: true,
+                  contextSupplied: false,
+                },
+              },
+              pair(3, "Next"),
+            ],
+          },
+        ],
+        nextCursor: null,
+      };
+    if (operation === "admin.persona.memories")
+      return {
+        personaId,
+        items: [{ ...message(5, "Note preview"), truncated: true }],
+        nextCursor: null,
+      };
+    if (operation === "admin.persona.memory")
+      return {
+        personaId,
+        item:
+          input.inputId === id(2)
+            ? {
+                inputId: id(2),
+                occurredAt: knownAt,
+                text: "**Complete reply**",
+              }
+            : null,
+      };
+  });
+  await screen.findByText("Profile of sky");
+  click("Memories");
+  await screen.findByText("Reply to Question");
+  assert.ok(screen.getByText("Host"));
+  assert.ok(
+    within(
+      screen.getByText("Next").closest<HTMLElement>(".persona-entry")!,
+    ).getByText("Persona"),
+  );
+  assert.equal(sent("memory").length, 0);
+  click("Load more text");
+  await screen.findByText("Complete reply", { selector: "strong" });
+  assert.ok(!screen.queryByText("Reply to Question"));
+  assert.ok(screen.getByText("Question"));
+  assert.ok(!screen.queryByRole("button", { name: "Load more text" }));
+  click("Notes");
+  await screen.findByText("Note preview");
+  click("Load more text");
+  await waitFor(() => assert.ok(!screen.queryByText("Note preview")));
+  assert.ok(!screen.queryByRole("button", { name: "Load more text" }));
+  assert.deepEqual(
+    sent("memory").map((c) => c.input),
+    [
+      { personaId, inputId: id(2) },
+      { personaId, inputId: id(5) },
+    ],
+  );
+});
+
+const belief = {
+  statement: "Open early",
+  beliefId: 1,
+  scope: "global",
+  revisable: false,
+  createdAt: knownAt,
+  seed: true,
+  replaces: null,
+  status: "archived",
+  support: { traces: 1, sessions: 1 },
+  counter: { traces: 0, sessions: 0 },
+};
+
+void test("Closing evidence discards a pending page and reopening reads fresh evidence", async () => {
+  const pending = Promise.withResolvers<unknown>();
+  const personaId = "sky";
+  const page = (text: string) => ({
+    personaId,
+    beliefId: belief.beliefId,
+    items: [{ conversationId: "one", links: [], ...pair(1, text) }],
+    nextCursor: null,
+  });
+  let reads = 0;
+  show(({ operation }) => {
+    if (operation === "admin.persona.state")
+      return { personaId, beliefs: [belief], values: [] };
+    if (operation === "admin.persona.history")
+      return { personaId, events: [], nextCursor: null };
+    if (operation === "admin.persona.evidence")
+      return ++reads === 1 ? pending.promise : page("Fresh evidence");
+  });
+  await screen.findByText("Profile of sky");
+  click("Beliefs");
+  const summary = await screen.findByText(belief.statement);
+  fireEvent.click(summary);
+  await waitFor(() => assert.equal(reads, 1));
+  fireEvent.click(summary);
+  await waitFor(() => assert.ok(!screen.queryByText("Loading…")));
+  await act(async () => pending.resolve(page("Stale evidence")));
+  fireEvent.click(summary);
+  await screen.findByText("Fresh evidence");
+  assert.equal(reads, 2);
+  assert.ok(!screen.queryByText("Stale evidence"));
+});
+
+void test("Beliefs resolve history and replacements and fetch evidence only on expansion", async () => {
+  const sent = show(({ operation, input }) => {
+    const personaId = "sky";
+    if (operation === "admin.persona.state")
+      return {
+        personaId,
+        beliefs: [
+          belief,
+          {
+            ...belief,
+            statement: "Open late",
+            beliefId: 2,
+            seed: false,
+            replaces: 1,
+            status: "active",
+          },
+        ],
+        values: [
+          {
+            valueId: "v",
+            statement: "Listen",
+            rigidity: "preference",
+            seedLevel: "low",
+            level: "high",
+            upUnits: 2,
+            downUnits: 0,
+          },
+        ],
+      };
+    if (operation === "admin.persona.history")
+      return {
+        personaId,
+        events: [
+          {
+            version: input.cursor ? 1 : 2,
+            createdAt: knownAt,
+            kind: "proposal",
+            counts: { reviewed: 2 },
+            changes: [
+              { kind: "created", beliefId: input.cursor ? 1 : 2 },
+              { kind: "valueLinked", valueId: "v", links: 2 },
+            ],
+          },
+        ],
+        nextCursor: input.cursor ? null : 2,
+      };
+    if (operation === "admin.persona.evidence")
+      return {
+        personaId,
+        beliefId: 2,
+        nextCursor: input.cursor ? null : "next",
+        items: input.cursor
+          ? [
+              {
+                conversationId: "later",
+                links: [],
+                ...pair(15, "More evidence"),
+              },
+            ]
+          : [
+              {
+                conversationId: "one",
+                links: [{ beliefId: 2, stance: "support", origin: true }],
+                ...pair(11, "Late please"),
+                reply: {
+                  ...pair(11, "Late please").reply,
+                  contextSupplied: false,
+                  truncated: true,
+                },
+              },
+              {
+                conversationId: "two",
+                links: [{ beliefId: 2, stance: "counter", origin: false }],
+                utterance: message(13, "Not today"),
+                reply: null,
+              },
+            ],
+      };
+    if (operation === "admin.persona.memory")
+      return {
+        personaId,
+        item: {
+          inputId: id(12),
+          occurredAt: knownAt,
+          text: "Full evidence reply",
+        },
+      };
+  });
+  await screen.findByText("Profile of sky");
+  click("Beliefs");
+  await screen.findByText("Created · Open late");
+  assert.ok(screen.getByText("Value linked · Listen · Links 2"));
+  assert.equal(
+    screen.getAllByText(/Direct support 1 · Direct counter 0/).length,
+    2,
+  );
+  assert.ok(screen.getByText(/Seed Low → Current High/));
+  assert.ok(screen.getByText(/Replaces · Open early/));
+  click("Load more");
+  await screen.findByText("Created · Open early");
+  assert.equal(sent("evidence").length, 0);
+  fireEvent.click(screen.getByText("Open late"));
+  await screen.findByText("Late please");
+  assert.ok(screen.getByText("Reply to Late please"));
+  assert.ok(screen.getByText("Support · Origin"));
+  assert.ok(screen.getByText("Counter"));
+  assert.ok(screen.getByText("Not today"));
+  assert.ok(screen.getByText("Host"));
+  click("Load more text");
+  await screen.findByText("Full evidence reply");
+  click("Load more");
+  await screen.findByText("More evidence");
+  assert.ok(screen.getByText("Full evidence reply"));
+  assert.ok(!screen.queryByRole("button", { name: "Load more" }));
+  assert.deepEqual(
+    sent("evidence").map((c) => c.input),
+    [
+      { personaId: "sky", beliefId: 2 },
+      { personaId: "sky", beliefId: 2, cursor: "next" },
+    ],
+  );
+});
+
+void test("Inspector runs on submission only and shows the exact text and section totals", async () => {
+  const items = { units: 3, included: 2, omitted: 1, excerpted: 0 };
+  const sent = show(({ operation }) =>
+    operation === "admin.persona.inspect"
+      ? {
+          ...seed("sky"),
+          pendingEmbeddings: 0,
+          pendingAtLeast: false,
+          failedEmbeddings: 0,
+          text: "First\n  Second",
+          context: {
+            hostLimit: 100,
+            nudgeReserved: 1,
+            personaBudget: 99,
+            totalUnits: 20,
+            overflowed: false,
+            searchTimedOut: false,
+            sections: {
+              fixed: { units: 4, beliefs: 1 },
+              notes: { units: 3, included: 2, omitted: 1 },
+              framing: { units: 1 },
+              earlier: items,
+              beliefs: {
+                units: 3,
+                included: 2,
+                omitted: 1,
+                evidenceIncluded: 1,
+                evidenceExcerpted: 0,
+              },
+              memories: items,
+              background: items,
+            },
+          },
+        }
+      : undefined,
+  );
+  await screen.findByText("Profile of sky");
+  click("Inspector");
+  fireEvent.change(screen.getByRole("textbox", { name: "Query" }), {
+    target: { value: "What time?" },
+  });
+  assert.equal(sent("inspect").length, 0);
+  click("Run");
+  assert.equal(
+    (await screen.findByText("First Second")).textContent,
+    "First\n  Second",
+  );
+  assert.ok(screen.getByRole("row", { name: "Background 3 2 1 0" }));
+  assert.deepEqual(
+    sent("inspect").map((c) => c.input),
+    [{ personaId: "sky", query: "What time?" }],
+  );
+});
+
+const learning = {
+  personaId: "sky",
+  configRevision: inventory.configRevision,
+  enabled: false,
+  model: "sample-model",
+  state: "off",
+  reason: null,
+  pendingTraces: 23,
+};
+
+const learningLabel = "Learning (use AI)";
+const embedding = {
+  personaId: "sky",
+  configRevision: inventory.configRevision,
+  enabled: false,
+  providerId: "sample",
+  endpoint: null,
+  model: "sample-model",
+  backgroundCount: 17,
+  pendingEmbeddings: 5,
+  pendingAtLeast: false,
+  failedEmbeddings: 0,
+};
+
+for (const { name, method, flag, plan } of [
+  {
+    name: learningLabel,
+    method: "learning",
+    flag: "learningEnabled",
+    plan: learning,
+  },
+  {
+    name: "Vector",
+    method: "embedding",
+    flag: "embeddingEnabled",
+    plan: embedding,
+  },
+] as const) {
+  void test(`Unavailable personas allow only switching ${name} off and stay selected`, async () => {
+    let enabled = true;
+    const sent = show(({ operation, input }) => {
+      if (operation === "admin.persona.inventory")
+        return {
+          ...inventory,
+          configRevision: enabled ? 3 : 4,
+          personas: [
+            person("sky", "Sky"),
+            { ...person("lost", null), [flag]: enabled },
+          ],
+        };
+      if (operation === `admin.persona.${method}`) {
+        if (!input.dryRun) enabled = false;
+        return {
+          ...plan,
+          personaId: "lost",
+          enabled,
+          configRevision: enabled ? 3 : 4,
+          ...(method === "learning"
+            ? { state: enabled ? "unknown" : "off", pendingTraces: null }
+            : {
+                backgroundCount: null,
+                pendingEmbeddings: null,
+                failedEmbeddings: null,
+              }),
+        };
+      }
+    });
+    await screen.findByText("Profile of sky");
+    click(/lost Unavailable/);
+    assert.ok(screen.getByRole("heading", { name: "lost" }));
+    assert.ok(!screen.queryByRole("group", { name: "Persona details" }));
+    fireEvent.click(screen.getByRole("switch", { name, checked: true }));
+    const dialog = within(await screen.findByRole("dialog", { name }));
+    assert.ok(dialog.getByText("lost"));
+    fireEvent.click(dialog.getByRole("button", { name: "Turn off" }));
+    const toggle = await screen.findByRole("switch", { name, checked: false });
+    assert.ok(toggle.hasAttribute("disabled"));
+    assert.ok(
+      screen.getByRole("button", { name: /lost Unavailable/, pressed: true }),
+    );
+    assert.ok(!screen.queryByRole("group", { name: "Persona details" }));
+    assert.deepEqual(
+      sent("seed").map((call) => call.input.personaId),
+      ["sky"],
+    );
+    assert.deepEqual(
+      sent(method).map((call) => call.input),
+      [
+        { personaId: "lost", action: "off", dryRun: true },
+        {
+          personaId: "lost",
+          action: "off",
+          dryRun: false,
+          expectedConfigRevision: 3,
+        },
+      ],
+    );
+  });
+
+  for (const stale of [false, true]) {
+    void test(`${name} previews before confirmation and reloads after ${stale ? "a conflict" : "success"}`, async () => {
+      let changed = false;
+      const sent = show(({ operation, input }) => {
+        if (operation === "admin.persona.inventory" && changed)
+          return {
+            ...inventory,
+            configRevision: 8,
+            personas: inventory.personas.map((item) =>
+              item.personaId === "sky"
+                ? { ...item, [flag]: !stale, seedName: "Updated" }
+                : item,
+            ),
+          };
+        if (operation === `admin.persona.${method}`) {
+          changed = input.dryRun === false;
+          if (changed && stale) return failure("CONFLICT", 409);
+          return changed
+            ? {
+                ...plan,
+                enabled: true,
+                configRevision: 8,
+                ...(method === "learning" ? { state: "pending" } : {}),
+              }
+            : plan;
+        }
+        if (operation === "admin.persona.conversations")
+          return {
+            personaId: "sky",
+            conversations: changed
+              ? []
+              : [{ conversationId: "old", turns: [pair(1, "Old message")] }],
+            nextCursor: null,
+          };
+      });
+      const toggle = await screen.findByRole("switch", {
+        name,
+        checked: false,
+      });
+      click("Memories");
+      await screen.findByText("Old message");
+      fireEvent.click(toggle);
+      const dialog = within(await screen.findByRole("dialog", { name }));
+      assert.ok(dialog.getByText("sample-model"));
+      assert.ok(dialog.getByText(method === "learning" ? "23" : "17"));
+      assert.deepEqual(
+        sent(method).map((call) => call.input),
+        [{ personaId: "sky", action: "on", dryRun: true }],
+      );
+      fireEvent.click(dialog.getByRole("button", { name: "Turn on" }));
+      await screen.findByRole("heading", { name: /Updated/ });
+      await screen.findByText("No conversations");
+      assert.ok(!screen.queryByText("Old message"));
+      assert.ok(
+        screen.getByRole("button", { name: "Memories", pressed: true }),
+      );
+      assert.ok(screen.getByRole("switch", { name, checked: !stale }));
+      assert.equal(sent("inventory").length, 2);
+      assert.equal(
+        sent(method)[1]?.expectedConfigRevision,
+        inventory.configRevision,
+      );
+      assert.deepEqual(sent(method)[1]?.input, {
+        personaId: "sky",
+        action: "on",
+        dryRun: false,
+        expectedConfigRevision: inventory.configRevision,
+      });
+      assert.equal(screen.queryByRole("dialog")?.textContent, undefined);
+      if (stale) assert.ok(screen.getByRole("alert"));
+    });
+  }
+}
+
+void test("A changed revision alone refreshes the list and details without confirmation", async () => {
+  let previewed = false;
+  const sent = show(({ operation }) => {
+    if (operation === "admin.persona.learning") {
+      previewed = true;
+      return { ...learning, configRevision: 4 };
+    }
+    if (previewed && operation === "admin.persona.inventory")
+      return { ...inventory, configRevision: 4 };
+    if (previewed && operation === "admin.persona.seed")
+      return { ...seed("sky"), backgroundCount: 42 };
+  });
+  await screen.findByText("Profile of sky");
+  fireEvent.click(screen.getByRole("switch", { name: learningLabel }));
+  await screen.findByText("42");
+  assert.ok(!screen.queryByRole("dialog"));
+  assert.equal(sent("inventory").length, 2);
+  assert.deepEqual(
+    sent("learning").map((c) => c.input.dryRun),
+    [true],
+  );
+});
+
+void test("A failed refresh after saving hides the old switch and details and shows the error", async () => {
+  let saved = false;
+  show(({ operation, input }) => {
+    if (operation === "admin.persona.learning") {
+      saved = input.dryRun === false;
+      return saved
+        ? { ...learning, enabled: true, configRevision: 4, state: "pending" }
+        : learning;
+    }
+    if (saved && operation === "admin.persona.inventory")
+      return failure("DB_BUSY", 503);
+  });
+  await screen.findByText("Profile of sky");
+  fireEvent.click(screen.getByRole("switch", { name: learningLabel }));
+  fireEvent.click(await screen.findByRole("button", { name: "Turn on" }));
+  assert.match(
+    (await screen.findByRole("alert")).textContent ?? "",
+    /read queue/,
+  );
+  assert.ok(!screen.queryByRole("switch"));
+  assert.ok(!screen.queryByText("Profile of sky"));
+  assert.ok(!screen.queryByRole("group", { name: "Personas" }));
+});
+
+void test("Closing a learning off preview keeps the setting and the next preview reads again", async () => {
+  const sent = show(({ operation }) => {
+    if (operation === "admin.persona.inventory")
+      return {
+        ...inventory,
+        personas: [{ ...person("sky", "Sky"), learningEnabled: true }],
+      };
+    if (operation === "admin.persona.learning")
+      return {
+        personaId: "sky",
+        enabled: true,
+        model: "local",
+        configRevision: 3,
+        state: "idle",
+        pendingTraces: 0,
+        reason: null,
+      };
+  });
+  const toggle = await screen.findByRole("switch", {
+    name: learningLabel,
+    checked: true,
+  });
+  for (let count = 1; count <= 2; count++) {
+    fireEvent.click(toggle);
+    await screen.findByRole("button", { name: "Turn off" });
+    fireEvent.keyDown(document, { key: "Escape" });
+    assert.ok(!screen.queryByRole("dialog"));
+    assert.ok(
+      screen.getByRole("switch", { name: learningLabel, checked: true }),
+    );
+    assert.equal(sent("learning").length, count);
+    assert.deepEqual(sent("learning").at(-1)?.input, {
+      personaId: "sky",
+      action: "off",
+      dryRun: true,
+    });
+  }
+});
+
+for (const denied of [false, true]) {
+  void test(`Persona remains in navigation when ${denied ? "access is denied" : "the list is empty"}`, async () => {
+    const sent = show(({ operation }) =>
+      operation === "admin.persona.inventory"
+        ? denied
+          ? failure("SCOPE_DENIED", 403)
+          : { personaId: null, personas: [], configRevision: 0 }
+        : undefined,
+    );
+    await screen.findByText("No personas");
+    assert.ok(screen.getByRole("button", { name: "Persona", current: "page" }));
+    assert.equal(sent("seed").length, 0);
+    assert.ok(!screen.queryByRole("alert"));
+  });
+}

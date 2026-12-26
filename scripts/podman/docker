@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+
+# The release script owns these bind mounts under target/. Only relabel
+# the private copies, never the original checkout or the user's Cargo home.
+if [ "$1" = run ] && [ "${MEMNIVE_PODMAN_SELINUX:-false}" = true ]; then
+    for arg do
+        shift
+        case "$arg" in
+            *:/repo:ro) arg="$arg,Z" ;;
+            *:/cargo|*:/target|*:/out) arg="$arg:Z" ;;
+        esac
+        set -- "$@" "$arg"
+    done
+fi
+exec podman "$@"

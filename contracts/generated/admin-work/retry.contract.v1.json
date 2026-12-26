@@ -1,0 +1,77 @@
+{
+  "$id": "urn:memnive:contract:admin-work:retry:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "oneOf": [
+      {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "llm",
+            "type": "string"
+          },
+          "scopeId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "stage": {
+            "enum": [
+              "plan",
+              "contents",
+              "entity"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "scopeId",
+          "kind",
+          "stage"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "confirmAllScopes": {
+            "const": true,
+            "description": "Clears failures for this target across all Scopes.",
+            "type": "boolean"
+          },
+          "kind": {
+            "const": "vector",
+            "type": "string"
+          },
+          "targetId": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "targetId",
+          "confirmAllScopes"
+        ],
+        "type": "object"
+      }
+    ]
+  },
+  "kind": "operation",
+  "operationId": "admin.work.retry",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "cleared": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "cleared"
+    ],
+    "type": "object"
+  }
+}

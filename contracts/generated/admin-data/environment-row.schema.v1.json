@@ -1,0 +1,65 @@
+{
+  "$id": "urn:memnive:contract:admin-data:environment-row:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "environmentId": {
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "type": "string"
+    },
+    "kind": {
+      "const": "environment",
+      "type": "string"
+    },
+    "name": {
+      "allOf": [
+        {
+          "pattern": "^[^\\uD800-\\uDFFF]*$"
+        },
+        {
+          "pattern": "^[^\\x00]+$"
+        },
+        {
+          "pattern": "^[\\s\\S]{1,64}$"
+        }
+      ],
+      "type": "string"
+    },
+    "os": {
+      "allOf": [
+        {
+          "pattern": "^[^\\uD800-\\uDFFF]*$"
+        },
+        {
+          "pattern": "^[^\\x00]+$"
+        },
+        {
+          "pattern": "^[\\s\\S]{1,64}$"
+        }
+      ],
+      "type": "string"
+    },
+    "osVersion": {
+      "allOf": [
+        {
+          "pattern": "^[^\\uD800-\\uDFFF]*$"
+        },
+        {
+          "pattern": "^[^\\x00]+$"
+        },
+        {
+          "pattern": "^[\\s\\S]{1,64}$"
+        }
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "os",
+    "kind",
+    "environmentId",
+    "osVersion"
+  ],
+  "type": "object"
+}

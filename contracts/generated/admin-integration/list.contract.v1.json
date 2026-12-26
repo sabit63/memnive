@@ -1,0 +1,102 @@
+{
+  "$id": "urn:memnive:contract:admin-integration:list:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "cursor": {
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "type": "string"
+      },
+      "limit": {
+        "default": 50,
+        "maximum": 200,
+        "minimum": 1,
+        "type": "integer"
+      }
+    },
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "admin.integration.list",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "items": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "adapterId": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "components": {
+              "items": {
+                "enum": [
+                  "mcp",
+                  "hook",
+                  "instructions",
+                  "permissions",
+                  "skills"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "createdAt": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+              "type": "string"
+            },
+            "host": {
+              "enum": [
+                "codex",
+                "claude_code",
+                "gemini",
+                "agy"
+              ],
+              "type": "string"
+            },
+            "integrationId": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "ready",
+                "degraded",
+                "modified",
+                "orphaned"
+              ],
+              "type": "string"
+            },
+            "target": {
+              "const": "user",
+              "type": "string"
+            }
+          },
+          "required": [
+            "integrationId",
+            "adapterId",
+            "host",
+            "target",
+            "state",
+            "components",
+            "createdAt"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "nextCursor": {
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "type": "object"
+  }
+}

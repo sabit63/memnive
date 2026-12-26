@@ -1,0 +1,173 @@
+{
+  "$id": "urn:memnive:contract:admin-config:init:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "configPatch": {
+        "additionalProperties": false,
+        "properties": {
+          "generationConcurrency": {
+            "default": 4,
+            "description": "Maximum concurrent generation calls shared by knowledge extraction, entity judgments and persona learning.",
+            "maximum": 8,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "providerSelection": {
+            "additionalProperties": false,
+            "properties": {
+              "generation": {
+                "anyOf": [
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "vector": {
+                "anyOf": [
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "generation",
+              "vector"
+            ],
+            "type": "object"
+          },
+          "queryVectorCache": {
+            "default": true,
+            "type": "boolean"
+          },
+          "revision": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "schemaVersion": {
+            "const": 1,
+            "type": "number"
+          },
+          "scopePermissions": {
+            "additionalProperties": {
+              "additionalProperties": false,
+              "properties": {
+                "allowCapture": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "allowEmbedding": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "allowGeneration": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "logOf": {
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "propertyNames": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "waitHours": {
+            "default": 1,
+            "description": "Quiet period in hours before knowledge extraction or persona learning. For extraction it starts at the last pending Memory save in the conversation.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "dryRun": {
+        "default": false,
+        "type": "boolean"
+      },
+      "integrationIds": {
+        "items": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "admin.config.init",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "changes": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "action": {
+              "enum": [
+                "create",
+                "update",
+                "remove",
+                "retain"
+              ],
+              "type": "string"
+            },
+            "kind": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "targetId": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "action"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "configRevision": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "status": {
+        "enum": [
+          "planned",
+          "applied",
+          "unchanged"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "status",
+      "configRevision",
+      "changes"
+    ],
+    "type": "object"
+  }
+}

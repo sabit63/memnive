@@ -1,0 +1,178 @@
+{
+  "$id": "urn:memnive:contract:admin-integration:add:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "adapterId": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "components": {
+        "items": {
+          "enum": [
+            "mcp",
+            "hook",
+            "instructions",
+            "permissions",
+            "skills"
+          ],
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "dryRun": {
+        "default": false,
+        "type": "boolean"
+      },
+      "personaSelection": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "mode": {
+                "const": "inherit",
+                "type": "string"
+              }
+            },
+            "required": [
+              "mode"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "mode": {
+                "const": "disabled",
+                "type": "string"
+              }
+            },
+            "required": [
+              "mode"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "mode": {
+                "const": "explicit",
+                "type": "string"
+              },
+              "personaId": {
+                "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "mode",
+              "personaId"
+            ],
+            "type": "object"
+          }
+        ]
+      }
+    },
+    "required": [
+      "adapterId",
+      "components"
+    ],
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "admin.integration.add",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "changePlan": {
+        "additionalProperties": false,
+        "properties": {
+          "adapterId": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "changes": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "enum": [
+                    "create",
+                    "update",
+                    "remove"
+                  ],
+                  "type": "string"
+                },
+                "component": {
+                  "enum": [
+                    "mcp",
+                    "hook",
+                    "instructions",
+                    "permissions",
+                    "skills"
+                  ],
+                  "type": "string"
+                },
+                "expectedContentSha256": {
+                  "pattern": "^[0-9a-f]{64}$",
+                  "type": "string"
+                },
+                "locator": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "replacementContentSha256": {
+                  "pattern": "^[0-9a-f]{64}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "component",
+                "action",
+                "locator"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "integrationId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "schemaVersion": {
+            "const": 1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "integrationId",
+          "adapterId",
+          "changes"
+        ],
+        "type": "object"
+      },
+      "integrationId": {
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+        "type": "string"
+      },
+      "status": {
+        "enum": [
+          "planned",
+          "installed",
+          "tested",
+          "removed"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "integrationId",
+      "status"
+    ],
+    "type": "object"
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "remotes": [
+    {
+      "input": "git@EXAMPLE.test:team/repo.git",
+      "expected": "example.test/team/repo"
+    },
+    {
+      "input": "ssh://git@example.test:22/team//repo.git/",
+      "expected": "example.test/team/repo"
+    },
+    {
+      "input": "https://USER:secret@example.test:443/team/repo.git?ignored=1#x",
+      "expected": "example.test/team/repo"
+    },
+    {
+      "input": "git://example.test:9418/team/repo.git",
+      "expected": "example.test/team/repo"
+    },
+    {
+      "input": "ssh://[::1]:2222/a.git",
+      "expected": "[::1]:2222/a"
+    },
+    {
+      "input": "file:///tmp/a.git",
+      "expected": null
+    },
+    {
+      "input": "https://example.test/a/../b.git",
+      "expected": "example.test/b"
+    },
+    {
+      "input": "example.test:../outside.git",
+      "expected": null
+    },
+    {
+      "input": "﻿git@EXAMPLE.test:team/repo.git﻿",
+      "expected": "example.test/team/repo"
+    },
+    {
+      "input": "https://example.test/ab",
+      "expected": null
+    },
+    {
+      "input": "",
+      "expected": null
+    },
+    {
+      "input": "ssh://example.test/",
+      "expected": null
+    },
+    {
+      "input": "https://example.test/a\\b.git",
+      "expected": "example.test/a/b"
+    },
+    {
+      "input": "HOST:/a/.git",
+      "expected": "host/a/"
+    },
+    {
+      "input": "git@host:a.GIT",
+      "expected": "host/a.GIT"
+    }
+  ]
+}

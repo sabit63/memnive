@@ -1,0 +1,810 @@
+//! Tauri host for the bundled Dashboard. Routes page requests through the
+//! shared Worker client and provides native file dialogs. Cancellable reads
+//! stop waiting on a matching cancellation ID, page change or timeout.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use memnive::{
+    dashboard_client::{
+        BODY_LIMIT, Endpoint, Failure, REQUEST_LIMIT, Route, SystemConnection, admin_timeout,
+        session,
+    },
+    platform::PlatformPaths,
+};
+use serde_json::{Value, json};
+use std::{
+    collections::HashMap,
+    ffi::OsString,
+    io::{self, Read},
+    path::{Path, PathBuf},
+    sync::Mutex,
+    time::Duration,
+};
+use tauri::{Manager, webview::PageLoadEvent};
+use tauri_plugin_dialog::DialogExt;
+use tokio::{
+    sync::{Semaphore, watch},
+    time::timeout,
+};
+
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+
+struct DesktopState {
+    client: SystemConnection,
+    requests: Semaphore,
+    page_generation: watch::Sender<u64>,
+    /// Running requests the page can stop, by the id it gave them.
+    cancels: Mutex<HashMap<String, watch::Sender<bool>>>,
+}
+
+fn error(status: u16, message: &'static str) -> Value {
+    failed(&Failure::new(status, message))
+}
+fn failed(failure: &Failure) -> Value {
+    json!({"status":failure.status,"body":failure.body()})
+}
+fn reply(body: &Value) -> Value {
+    json!({"status":200,"body":body})
+}
+impl DesktopState {
+    fn new(paths: PlatformPaths, executable: PathBuf) -> Self {
+        Self {
+            client: SystemConnection::new(paths, executable),
+            requests: Semaphore::new(REQUEST_LIMIT),
+            page_generation: watch::Sender::new(0),
+            cancels: Mutex::new(HashMap::new()),
+        }
+    }
+    /// A request that is not running has nothing to stop.
+    fn cancel(&self, id: &str) {
+        if let Some(cancelled) = self.cancels.lock().unwrap().get(id) {
+            cancelled.send_replace(true);
+        }
+    }
+
+    async fn cancellable<T>(
+        &self,
+        cancel: Option<&str>,
+        request: impl Future<Output = T>,
+    ) -> Option<T> {
+        let mut page = self.page_generation.subscribe();
+        let mut cancelled = cancel.map(|id| {
+            let sender = watch::Sender::new(false);
+            let receiver = sender.subscribe();
+            self.cancels.lock().unwrap().insert(id.to_owned(), sender);
+            receiver
+        });
+        let abandoned = async {
+            match &mut cancelled {
+                Some(cancelled) => {
+                    let _ = cancelled.wait_for(|cancelled| *cancelled).await;
+                }
+                None => std::future::pending().await,
+            }
+        };
+        let outcome = tokio::select! {
+            biased;
+            _ = page.changed() => None,
+            () = abandoned => None,
+            result = request => Some(result),
+        };
+        if let Some(id) = cancel {
+            self.cancels.lock().unwrap().remove(id);
+        }
+        outcome
+    }
+
+    async fn cancellable_read<T>(
+        &self,
+        cancel: Option<&str>,
+        request: impl Future<Output = T>,
+    ) -> Option<Result<T, tokio::time::error::Elapsed>> {
+        self.cancellable(cancel, async {
+            let _guard = self.client.wait_for_switch().await;
+            timeout(REQUEST_TIMEOUT, request).await
+        })
+        .await
+    }
+
+    #[cfg(test)]
+    async fn request(&self, path: &str, method: &str, body: Value, cancel: Option<&str>) -> Value {
+        self.dispatch(
+            &self.client.destination().unwrap(),
+            path,
+            method,
+            body,
+            cancel,
+        )
+        .await
+    }
+
+    async fn dispatch(
+        &self,
+        destination: &str,
+        path: &str,
+        method: &str,
+        body: Value,
+        cancel: Option<&str>,
+    ) -> Value {
+        // Native commands accept only Dashboard endpoints and shared envelopes.
+        // Scope binding, operation inputs and preview revisions stay in Worker.
+        let Some(endpoint) = Endpoint::parse(method, path) else {
+            return error(404, "Dashboard endpoint not found");
+        };
+        if body.to_string().len() > BODY_LIMIT {
+            return error(413, "Request is too large");
+        }
+        let Some(route) = endpoint.validate(&body) else {
+            return error(400, "Invalid Dashboard request");
+        };
+        // Remote control must remain reachable while Worker requests wait for a switch.
+        let _permit = if matches!(route, Route::Remote(_)) {
+            None
+        } else {
+            let Ok(permit) = self.requests.try_acquire() else {
+                return error(429, "Dashboard is busy");
+            };
+            Some(permit)
+        };
+        let client = &self.client;
+        let outcome = match route {
+            Route::Session => {
+                return match session("native-dashboard", Some(client)) {
+                    Ok(body) => reply(&body),
+                    Err(error) => failed(&error),
+                };
+            }
+            Route::Remote(body) => {
+                return match client.remote(body, ()).await {
+                    Ok(body) => reply(&body),
+                    Err(error) => failed(&error),
+                };
+            }
+            Route::Heartbeat => {
+                let request = async {
+                    let current = client.destination()?;
+                    client.request(&current, "system.status", json!({})).await
+                };
+                return match self.cancellable_read(cancel, request).await {
+                    None => error(499, "Request cancelled"),
+                    Some(Ok(Ok(_))) => json!({"status":204}),
+                    Some(Ok(Err(failure))) => failed(&failure),
+                    Some(Err(_)) => {
+                        error(504, "Worker connection timed out. Refresh to reconnect.")
+                    }
+                };
+            }
+            Route::RemoveStage(id) => {
+                return match client.remove_stage(id) {
+                    Ok(()) => reply(&json!({"schemaVersion":1})),
+                    Err(failure) => failed(&failure),
+                };
+            }
+            Route::System { operation, input } => {
+                let Some(result) = self
+                    .cancellable_read(
+                        cancel,
+                        client.request(destination, operation, input.clone()),
+                    )
+                    .await
+                else {
+                    return error(499, "Request cancelled");
+                };
+                result
+            }
+            Route::Admin(operation) => {
+                if let Some(duration) = admin_timeout(operation, REQUEST_TIMEOUT) {
+                    // Once an ordinary write is sent, keep waiting for its outcome.
+                    let Some(_guard) = self.cancellable(cancel, client.wait_for_switch()).await
+                    else {
+                        return error(499, "Request cancelled");
+                    };
+                    timeout(duration, client.admin(destination, body)).await
+                } else {
+                    let request = async {
+                        let _guard = client.wait_for_switch().await;
+                        client.admin(destination, body).await
+                    };
+                    let Some(result) = self.cancellable(cancel, request).await else {
+                        return error(499, "Request cancelled");
+                    };
+                    Ok(result)
+                }
+            }
+            Route::Read {
+                operation,
+                input,
+                scope,
+            } => {
+                let Some(result) = self
+                    .cancellable_read(
+                        cancel,
+                        client.read(destination, operation, input.clone(), scope),
+                    )
+                    .await
+                else {
+                    return error(499, "Request cancelled");
+                };
+                result
+            }
+        };
+        match outcome {
+            Ok(Ok(result)) => reply(&json!({"schemaVersion":1,"result":result})),
+            Ok(Err(failure)) => failed(&failure),
+            Err(_) => error(
+                504,
+                "Request timed out. Refresh and verify the result before retrying.",
+            ),
+        }
+    }
+}
+
+#[tauri::command]
+async fn dashboard_request(
+    state: tauri::State<'_, DesktopState>,
+    path: String,
+    method: String,
+    body: Option<Value>,
+    destination: Option<String>,
+    cancel_id: Option<String>,
+) -> Result<Value, ()> {
+    Ok(state
+        .dispatch(
+            destination.as_deref().unwrap_or_default(),
+            &path,
+            &method,
+            body.unwrap_or(Value::Null),
+            cancel_id.as_deref(),
+        )
+        .await)
+}
+
+/// Stop a request the page no longer waits for.
+#[tauri::command]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri passes command arguments by value"
+)]
+fn dashboard_cancel(state: tauri::State<'_, DesktopState>, cancel_id: String) {
+    state.cancel(&cancel_id);
+}
+
+fn save_export(path: &Path, mut source: impl Read) -> Result<(), &'static str> {
+    let parent = path.parent().ok_or("Invalid export destination")?;
+    let mut file =
+        tempfile::NamedTempFile::new_in(parent).map_err(|_| "Export could not be saved")?;
+    io::copy(&mut source, &mut file).map_err(|_| "Export could not be saved")?;
+    file.as_file()
+        .sync_all()
+        .map_err(|_| "Export could not be saved")?;
+    file.persist(path)
+        .map_err(|_| "Export could not be saved")?;
+    Ok(())
+}
+
+#[tauri::command]
+async fn dashboard_save_export(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, DesktopState>,
+    transfer: Value,
+) -> Result<(), &'static str> {
+    let file = state
+        .client
+        .export_file(&transfer)
+        .await
+        .map_err(|_| "Export integrity verification failed")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(path) = app
+            .dialog()
+            .file()
+            .add_filter("JSON Lines", &["jsonl"])
+            .set_file_name("memnive-export.jsonl")
+            .blocking_save_file()
+        else {
+            return Ok(());
+        };
+        let path = path.into_path().map_err(|_| "Invalid export destination")?;
+        save_export(&path, file)
+    })
+    .await
+    .map_err(|_| "Export could not be saved")?
+}
+
+fn paths(args: impl Iterator<Item = OsString>) -> Result<PlatformPaths, &'static str> {
+    let mut args = args;
+    if args.next().as_deref() != Some(std::ffi::OsStr::new("--home")) {
+        return Err("Usage: memnive-desktop --home <absolute-home>");
+    }
+    let home = args.next().ok_or("Missing Worker home")?;
+    if args.next().is_some() {
+        return Err("Unknown Desktop option");
+    }
+    PlatformPaths::for_home(&PathBuf::from(home)).map_err(|_| "Invalid Worker home")
+}
+
+fn context() -> tauri::Context {
+    tauri::generate_context!()
+}
+
+fn main() {
+    let paths = match paths(std::env::args_os().skip(1)) {
+        Ok(paths) => paths,
+        Err(error) => {
+            eprintln!("{error}");
+            std::process::exit(2);
+        }
+    };
+    let executable = match std::env::current_exe() {
+        Ok(desktop) => desktop.with_file_name(format!("memnive{}", std::env::consts::EXE_SUFFIX)),
+        Err(error) => {
+            eprintln!("Unable to locate the memnive executable: {error}");
+            std::process::exit(1);
+        }
+    };
+    // Wayland shows the icon of the launcher named after the program:
+    // the memnive.desktop that `memnive install` writes.
+    #[cfg(target_os = "linux")]
+    glib::set_prgname(Some("memnive"));
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(DesktopState::new(paths, executable))
+        .on_page_load(|webview, page| {
+            if matches!(page.event(), PageLoadEvent::Started) {
+                webview
+                    .state::<DesktopState>()
+                    .page_generation
+                    .send_modify(|generation| *generation += 1);
+            }
+        })
+        .setup(|app| {
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                handle
+                    .state::<DesktopState>()
+                    .client
+                    .keep_worker_alive()
+                    .await;
+            });
+            if std::env::var_os("MEMNIVE_DESKTOP_PARENT_PIPE").as_deref() == Some("1".as_ref()) {
+                let app = app.handle().clone();
+                std::thread::Builder::new()
+                    .name("dashboard-parent".into())
+                    .spawn(move || {
+                        // The CLI closes this pipe on shutdown or when it exits.
+                        let _ = io::stdin().read_exact(&mut [0]);
+                        app.exit(0);
+                    })?;
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            dashboard_request,
+            dashboard_cancel,
+            dashboard_save_export
+        ])
+        .build(context())
+        .expect("Unable to build Memnive Desktop")
+        .run(|app, event| match event {
+            tauri::RunEvent::Ready => show_dock_icon(),
+            tauri::RunEvent::Exit => app.state::<DesktopState>().client.close_stages(),
+            _ => {}
+        });
+}
+
+/// Outside an app bundle, macOS shows the generic executable icon in the Dock.
+#[cfg(target_os = "macos")]
+fn show_dock_icon() {
+    use objc2::{AllocAnyThread, MainThreadMarker};
+    use objc2_app_kit::{NSApplication, NSImage};
+    use objc2_foundation::NSData;
+
+    let Some(main_thread) = MainThreadMarker::new() else {
+        return;
+    };
+    let data = NSData::with_bytes(include_bytes!("../icons/icon.png"));
+    if let Some(icon) = NSImage::initWithData(NSImage::alloc(), &data) {
+        let app = NSApplication::sharedApplication(main_thread);
+        // SAFETY: AppKit is used on the main thread with a decoded image.
+        unsafe { app.setApplicationIconImage(Some(&icon)) };
+    }
+}
+
+/// Windows embeds the icon in the executable. On Linux, X11 gets it from the
+/// window and Wayland from the launcher.
+#[cfg(not(target_os = "macos"))]
+fn show_dock_icon() {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use memnive::{
+        ipc::{LocalListener, LocalStream},
+        platform::WorkerLease,
+    };
+    use memnive_protocol::frame::encode_frame;
+    use std::sync::Arc;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    async fn read_frame(socket: &mut dyn LocalStream) -> Value {
+        let length = socket.read_u32().await.unwrap() as usize;
+        let mut frame = vec![0; length];
+        socket.read_exact(&mut frame).await.unwrap();
+        serde_json::from_slice(&frame).unwrap()
+    }
+
+    #[derive(Clone, Copy)]
+    enum Abandon {
+        Reload,
+        Cancel,
+    }
+
+    #[tokio::test]
+    async fn reloading_or_cancelling_closes_the_history_worker_connection() {
+        let home = tempfile::tempdir().unwrap();
+        let paths = PlatformPaths::for_home(home.path()).unwrap();
+        let mut listener = LocalListener::bind(Arc::new(WorkerLease::acquire(&paths).unwrap()))
+            .await
+            .unwrap();
+        let state = DesktopState::new(paths, home.path().join("unused-executable"));
+        let exercise = async {
+            for abandon in [Abandon::Reload, Abandon::Cancel] {
+                for operation in ["admin.history.scan", "admin.history.import"] {
+                    let body = json!({
+                        "schemaVersion": 1, "operation": operation, "input": {},
+                        "expectedConfigRevision": 0
+                    });
+                    let request =
+                        state.request("/api/dashboard/admin", "POST", body, Some("history"));
+                    let worker = async {
+                        let mut socket = listener.accept().await.unwrap();
+                        let hello = read_frame(&mut *socket).await;
+                        assert_eq!(hello["method"], "system.hello");
+                        let result = json!({
+                            "protocolVersion": 1, "connectionKind": "global-admin",
+                            "connectionId": "018f47a2-1234-7123-8123-123456789abc"
+                        });
+                        let response = json!({"jsonrpc":"2.0", "id":hello["id"], "result":result});
+                        socket
+                            .write_all(&encode_frame(&response).unwrap())
+                            .await
+                            .unwrap();
+                        let call = read_frame(&mut *socket).await;
+                        assert_eq!(call["params"]["operation"], operation);
+                        match abandon {
+                            Abandon::Reload => state
+                                .page_generation
+                                .send_modify(|generation| *generation += 1),
+                            Abandon::Cancel => state.cancel("history"),
+                        }
+                        assert_eq!(socket.read(&mut [0]).await.unwrap(), 0);
+                    };
+                    let (response, ()) = tokio::join!(request, worker);
+                    assert_eq!(response["status"], 499);
+                    assert!(state.cancels.lock().unwrap().is_empty());
+                }
+            }
+        };
+        timeout(Duration::from_secs(5), exercise)
+            .await
+            .expect("native history cancellation timed out");
+    }
+
+    #[tokio::test]
+    async fn reads_system_and_heartbeat_can_abort_while_waiting_for_switch() {
+        let home = tempfile::tempdir().unwrap();
+        let state = DesktopState::new(
+            PlatformPaths::for_home(home.path()).unwrap(),
+            home.path().join("unused"),
+        );
+        // Keep the switch queued before it can start a child.
+        let _guard = state.client.wait_for_switch().await;
+        let job = state
+            .client
+            .remote(&json!({"action":"join","port":1234}), ())
+            .await
+            .unwrap();
+        for (path, body) in [
+            ("/api/heartbeat", json!({"schemaVersion":1})),
+            (
+                "/api/dashboard/system",
+                json!({"schemaVersion":1,"operation":"system.status","input":{}}),
+            ),
+            (
+                "/api/dashboard/read",
+                json!({"schemaVersion":1,"operation":"profile.history","input":{}}),
+            ),
+        ] {
+            let request = state.request(path, "POST", body, Some("read"));
+            let abort = async {
+                assert!(state.cancels.lock().unwrap().contains_key("read"));
+                state.cancel("read");
+            };
+            let (response, ()) = timeout(Duration::from_secs(2), async {
+                tokio::join!(biased; request, abort)
+            })
+            .await
+            .unwrap();
+            assert_eq!(response["status"], 499, "{path}");
+            assert!(state.cancels.lock().unwrap().is_empty());
+            assert_eq!(state.requests.available_permits(), REQUEST_LIMIT);
+        }
+        state
+            .client
+            .remote(&json!({"action":"cancel","jobId":job["job"]["id"]}), ())
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn read_cancellation_drops_pending_response_and_registration() {
+        let home = tempfile::tempdir().unwrap();
+        let state = DesktopState::new(
+            PlatformPaths::for_home(home.path()).unwrap(),
+            home.path().join("unused"),
+        );
+        for reload in [false, true] {
+            let request = state.cancellable_read(Some("read"), async {
+                assert!(state.cancels.lock().unwrap().contains_key("read"));
+                if reload {
+                    state
+                        .page_generation
+                        .send_modify(|generation| *generation += 1);
+                } else {
+                    state.cancel("read");
+                }
+                std::future::pending::<()>().await;
+            });
+            assert!(
+                timeout(Duration::from_secs(1), request)
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+            assert!(state.cancels.lock().unwrap().is_empty());
+        }
+    }
+
+    #[test]
+    fn cancelling_a_request_that_is_not_running_keeps_nothing() {
+        let home = tempfile::tempdir().unwrap();
+        let paths = PlatformPaths::for_home(home.path()).unwrap();
+        let state = DesktopState::new(paths, home.path().join("unused-executable"));
+        state.cancel("finished");
+        assert!(state.cancels.lock().unwrap().is_empty());
+    }
+
+    /// GTK drops a larger icon without a warning, and the X11 window has none.
+    #[cfg(not(windows))]
+    #[test]
+    fn window_icon_fits_the_gtk_limit() {
+        let context = context();
+        let icon = context.default_window_icon().unwrap();
+        assert!(2 + icon.width() * icon.height() <= 262_144);
+    }
+
+    #[test]
+    fn home_is_explicit_and_absolute() {
+        for args in [
+            vec![],
+            vec!["--home"],
+            vec!["--home", "relative"],
+            vec!["--home", "/tmp", "--extra"],
+        ] {
+            assert!(paths(args.into_iter().map(OsString::from)).is_err());
+        }
+    }
+
+    #[test]
+    fn saving_a_large_export_is_atomic_on_read_failure() {
+        struct Broken;
+        impl Read for Broken {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                Err(io::Error::other("source failed"))
+            }
+        }
+
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("export.jsonl");
+        let bytes = 8 * 1024 * 1024 + 1;
+        save_export(&path, io::repeat(b'x').take(bytes)).unwrap();
+        assert!(save_export(&path, Broken).is_err());
+        assert_eq!(path.metadata().unwrap().len(), bytes);
+        assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
+    }
+
+    #[tokio::test]
+    async fn session_has_the_shared_shape_and_admission_limit_without_a_worker() {
+        let home = tempfile::tempdir().unwrap();
+        let state = DesktopState::new(
+            PlatformPaths::for_home(home.path()).unwrap(),
+            home.path().join("memnive-test"),
+        );
+        let mut active = Vec::new();
+        for _ in 1..REQUEST_LIMIT {
+            active.push(state.requests.try_acquire().unwrap());
+        }
+        let response = state
+            .request("/api/session", "GET", Value::Null, None)
+            .await;
+        assert_eq!(
+            response,
+            json!({"status":200,"body":{
+                "schemaVersion": 1,
+                "csrfToken": "native-dashboard",
+                "destination": memnive::encoding::sha256_hex([]),
+                "applicationVersion": env!("CARGO_PKG_VERSION"),
+            }})
+        );
+        let status = state
+            .dispatch(
+                "",
+                "/api/dashboard/remote",
+                "POST",
+                json!({"schemaVersion":1,"action":"status"}),
+                None,
+            )
+            .await;
+        assert_eq!(
+            status,
+            reply(
+                &json!({"schemaVersion":1,"mode":"standalone","destination":response["body"]["destination"]})
+            )
+        );
+        for destination in ["", "stale"] {
+            let write = state.dispatch(destination,"/api/dashboard/admin","POST",json!({"schemaVersion":1,"operation":"admin.scope.create","input":{"name":"stale"},"expectedConfigRevision":0}),None).await;
+            assert_eq!(write["status"], 412);
+        }
+        active.push(state.requests.try_acquire().unwrap());
+        assert_eq!(
+            state
+                .request("/api/session", "GET", Value::Null, None)
+                .await["status"],
+            429
+        );
+    }
+
+    #[tokio::test]
+    async fn dashboard_uses_worker_and_rejects_arbitrary_endpoints_and_paths() {
+        let home = tempfile::tempdir().unwrap();
+        let state = DesktopState::new(
+            PlatformPaths::for_home(home.path()).unwrap(),
+            home.path().join("memnive-test"),
+        );
+        memnive::keys::MemoryKeyStore::for_home(home.path())
+            .unwrap()
+            .ensure_base_keys()
+            .unwrap();
+        let mut worker = memnive::Worker::start_initialized(home.path(), None)
+            .await
+            .unwrap();
+        worker.listen().await.unwrap();
+        let status = state
+            .request(
+                "/api/dashboard/system",
+                "POST",
+                json!({"schemaVersion":1.0,"operation":"system.status","input":{}}),
+                None,
+            )
+            .await;
+        assert_eq!(status["body"]["result"]["value"]["workerState"], "ready");
+        for operation in [
+            "admin.scope.list",
+            "admin.database.status",
+            "admin.provider.list",
+            "admin.backup.list",
+        ] {
+            let response = state
+                .request(
+                    "/api/dashboard/admin",
+                    "POST",
+                    json!({"schemaVersion":1,"operation":operation,"input":{}}),
+                    None,
+                )
+                .await;
+            assert_eq!(response["status"], 200, "{operation}: {response}");
+        }
+        let denied = state
+            .request(
+                "/api/dashboard/system",
+                "POST",
+                json!({"schemaVersion":1,"operation":"admin.data.purge","input":{}}),
+                None,
+            )
+            .await;
+        assert_eq!(denied["status"], 400);
+        let denied = state
+            .request(
+                "/api/dashboard/admin",
+                "POST",
+                json!({"schemaVersion":1,"operation":"admin.scope.create","input":{"name":"synthetic"}}), None)
+            .await;
+        assert_eq!(denied["status"], 409, "{denied}");
+        assert_eq!(
+            denied["body"],
+            json!({"schemaVersion":1,"error":{"code":409,"message":"dashboard request failed","workerCode":"CONFLICT"}})
+        );
+        // Reads pass the operation and its input to the Worker and return its result.
+        let history = state
+            .request(
+                "/api/dashboard/read",
+                "POST",
+                json!({"schemaVersion":1,"operation":"profile.history","input":{}}),
+                None,
+            )
+            .await;
+        assert_eq!(history["status"], 200, "{history}");
+        assert_eq!(history["body"]["result"]["ok"], true, "{history}");
+        let value = &history["body"]["result"]["value"];
+        assert_eq!(value.get("profile"), Some(&Value::Null), "{history}");
+        assert!(value["knownAt"].is_string(), "{history}");
+        let invalid = state
+            .request(
+                "/api/dashboard/read",
+                "POST",
+                json!({"schemaVersion":1,"operation":"memory.search","input":{}}),
+                None,
+            )
+            .await;
+        assert_eq!(invalid["status"], 400, "{invalid}");
+        assert_eq!(invalid["body"]["error"]["workerCode"], "INVALID_ARGUMENT");
+        assert_eq!(
+            state
+                .request("/api/arbitrary", "POST", json!({}), None)
+                .await["status"],
+            404
+        );
+        drop(state);
+        assert!(worker.status().await.is_ok());
+        worker.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn stages_verify_integrity_and_save_atomically() {
+        let home = tempfile::tempdir().unwrap();
+        memnive::keys::MemoryKeyStore::for_home(home.path())
+            .unwrap()
+            .ensure_base_keys()
+            .unwrap();
+        let mut worker = memnive::Worker::start_initialized(home.path(), None)
+            .await
+            .unwrap();
+        worker.listen().await.unwrap();
+        let state = DesktopState::new(
+            PlatformPaths::for_home(home.path()).unwrap(),
+            home.path().join("memnive-test"),
+        );
+        let created = state
+            .request(
+                "/api/dashboard/admin",
+                "POST",
+                json!({"schemaVersion":1,"operation":"admin.scope.create","expectedConfigRevision":0,"input":{"name":"export"}}), None)
+            .await;
+        assert_eq!(created["status"], 200, "{created}");
+        let scope = &created["body"]["result"]["result"]["value"]["scopeId"];
+        let export = json!({"schemaVersion":1,"operation":"admin.data.export","input":{"scopeId":scope},"scopeId":scope,"expectedConfigRevision":0,"transfer":{"kind":"export"}});
+        let response = state
+            .request("/api/dashboard/admin", "POST", export, None)
+            .await;
+        assert_eq!(response["status"], 200, "{response}");
+        let transfer = &response["body"]["result"]["transfer"];
+        let file = state.client.export_file(transfer).await.unwrap();
+        let destination = home.path().join("saved.jsonl");
+        save_export(&destination, file).unwrap();
+        assert_eq!(
+            destination.metadata().unwrap().len(),
+            transfer["sizeBytes"].as_u64().unwrap()
+        );
+        let id = transfer["stageId"].as_str().unwrap();
+        let stage_path = format!("/api/dashboard/stage/{id}");
+        assert_eq!(
+            state
+                .request(&stage_path, "DELETE", json!({"schemaVersion":1}), None)
+                .await["status"],
+            200
+        );
+        worker.shutdown().await.unwrap();
+    }
+}
+
+#[cfg(all(test, unix))]
+mod switch_tests;
