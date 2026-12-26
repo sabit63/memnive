@@ -5,6 +5,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -22,17 +23,22 @@ import {
   writeInstaller,
 } from "./package-release.mjs";
 
-const [tag] = process.argv.slice(2);
+const [tag, mode] = process.argv.slice(2);
 assert.ok(
-  process.argv.length === 3 &&
+  (process.argv.length === 3 || process.argv.length === 4) &&
     /^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(tag),
-  "usage: node scripts/release.mjs v<version>",
+  "usage: node scripts/release.mjs v<version> [--build-only|--publish-draft]",
+);
+assert.ok(
+  mode === undefined || ["--build-only", "--publish-draft"].includes(mode),
+  `unknown release mode: ${mode}`,
 );
 const host = `${process.platform}-${process.arch}`;
 const windows = host === "win32-x64";
 // Each target has one machine. Linux targets are built in containers.
 const builds = {
   "darwin-arm64": ["darwin-arm64", "linux-arm64"],
+  "linux-arm64": ["linux-arm64"],
   "linux-x64": ["linux-x64"],
   "win32-x64": ["win32-x64"],
 }[host];
@@ -175,10 +181,10 @@ function linuxBuildEnv() {
       process.platform === "linux" ? podman.stdout.trim() : "false",
   };
 }
-function buildNative() {
+function buildNative(cwd = source) {
   // The release tests run a Python stand-in for Codex on Windows.
   if (windows) run("python.exe", ["--version"]);
-  const { binary, desktop } = buildNativeBinaries({ cwd: source, cargoTarget });
+  const { binary, desktop } = buildNativeBinaries({ cwd, cargoTarget });
   // Older tags read HOME even when probing a test binary with --version.
   const testEnv = {
     ...process.env,
@@ -194,7 +200,7 @@ function buildNative() {
       "test/release/installer.test.mjs",
       "test/release/rust-release.test.mjs",
     ],
-    { cwd: source, env: testEnv },
+    { cwd, env: testEnv },
   );
   run(
     process.execPath,
@@ -207,25 +213,104 @@ function buildNative() {
       "--output",
       output,
     ],
-    { cwd: source },
+    { cwd },
   );
 }
 function trialInstall() {
   const home = mkdtempSync(join(tmpdir(), "memnive-trial-"));
+  const directory = mkdtempSync(join(tmpdir(), "memnive-trial-release-"));
+  const trialEnv = { ...process.env };
+  delete trialEnv.GH_TOKEN;
+  delete trialEnv.GITHUB_TOKEN;
   try {
-    run("sh", [
-      join(output, "install.sh"),
-      "--version",
-      version,
-      "--home",
-      home,
-      "--yes",
+    run("gh", [
+      "release",
+      "download",
+      tag,
+      "--dir",
+      directory,
+      "--pattern",
+      "SHA256SUMS",
+      "--pattern",
+      archive(host),
     ]);
+    run(
+      "sh",
+      [
+        join(output, "install.sh"),
+        "--release-directory",
+        directory,
+        "--version",
+        version,
+        "--home",
+        home,
+        "--yes",
+      ],
+      { env: trialEnv },
+    );
     const installed = join(home, ".local/bin/memnive");
-    assert.equal(read(installed, ["--version"]), version);
+    assert.equal(read(installed, ["--version"], { env: trialEnv }), version);
   } finally {
     remove(home);
+    remove(directory);
   }
+}
+
+if (mode === "--build-only") {
+  mkdirSync(output, { recursive: true });
+  const linux = host.startsWith("linux-");
+  const linuxEnv = linux ? linuxBuildEnv() : undefined;
+  for (const target of builds) {
+    if (target.startsWith("linux-")) {
+      run("sh", ["scripts/build-linux-release.sh", target, output], {
+        env: linuxEnv,
+      });
+    } else {
+      buildNative(process.cwd());
+    }
+  }
+  const repository = process.env.GITHUB_REPOSITORY || "sabit63/memnive";
+  if (host === "linux-x64" || windows) {
+    writeInstaller({
+      output,
+      repository,
+      name: windows ? "install.ps1" : "install.sh",
+      from: process.cwd(),
+    });
+  }
+  console.log(`Built release assets for ${host} into ${output}.`);
+  process.exit(0);
+}
+
+if (mode === "--publish-draft") {
+  const commitSha = read("git", ["rev-parse", `${ref}^{commit}`]);
+  for (const file of readdirSync(output).filter((name) =>
+    name.endsWith(".tar.gz"),
+  )) {
+    const manifest = readArchiveManifest(output, file);
+    const target = targets.find((candidate) => file === archive(candidate));
+    assert.ok(target, `Unexpected release archive: ${file}`);
+    verifyArchiveManifest(manifest, {
+      version,
+      commitSha,
+      preview: false,
+      target,
+    });
+  }
+  draft(true);
+  const files = readdirSync(output).filter(
+    (name) =>
+      name.endsWith(".tar.gz") || ["install.sh", "install.ps1"].includes(name),
+  );
+  assert.ok(
+    files.some((name) => name.endsWith(".tar.gz")),
+    "No release archives were provided",
+  );
+  for (const file of files) upload(file);
+  syncChecksums();
+  if (!windows) trialInstall();
+  console.log(`Draft release ${tag} assets were published and verified.`);
+  process.exit(0);
 }
 
 run("git", ["fetch", "--no-tags", "origin", `+${ref}:${ref}`]);

@@ -22,7 +22,7 @@ Issue #105 の小規模な比較実験。新規セッションが初回の依頼
 
 ## 再現手順
 
-リポジトリのルートで実行する。Node、pnpm、Rust、非公開の memnive-core と psynive-core へのアクセスは[開発ガイド](../../docs/development.md)に従う。モデルの実行にはログイン済みの Codex CLI、ネットワークとローカルソケットが必要。既存の結果を集計するだけなら Node 以外は不要。
+リポジトリのルートで実行する。Node、pnpm、Rust と Git 依存の準備は[開発ガイド](../../docs/development.md)に従う。モデルの実行にはログイン済みの Codex CLI、ネットワークとローカルソケットが必要。既存の結果を集計するだけなら Node 以外は不要。
 
 ```sh
 node --test benchmarks/mcp-resume/score.test.mjs

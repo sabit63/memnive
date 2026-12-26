@@ -168,7 +168,7 @@ async fn execute(home: &Path, args: &Update) -> Result<Report> {
     } else {
         update_check::latest(home, &source).await.ok_or_else(|| {
             Error::from(io::Error::other(
-                format!("Could not resolve the latest release. Install gh and run gh auth login with an account that can read {}. Specify a version with memnive update <version> to skip this lookup.", before.repository),
+                format!("Could not resolve the latest public release for {}. Check your network connection and retry. Specify a version with memnive update <version> to skip the latest-version lookup.", before.repository),
             ))
         })?
     };

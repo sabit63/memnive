@@ -25,7 +25,7 @@ Worker は `memnive-core` を通じて DB を開き、共有契約に従って C
 
 Linuxでは、Desktop（Tauri 2）のビルドに、WebKitGTK 4.1やGTK 3の開発パッケージなど、[Tauriの前提パッケージ](https://tauri.app/start/prerequisites/)が要ります。`install.sh --local` と `memnive update --local` も Desktop をビルドします。`pnpm test`と`pnpm run ci`はCargo workspace全体をビルドするので、これらが無い環境では失敗します。Desktop を含めずに試験する場合は、初回に `pnpm run build` で契約と Web Dashboard の資産を用意してから `pnpm run test:runtime` を実行します。
 
-ビルドには、非公開のmemnive-coreとpsynive-coreを取得できるGit認証が必要です。どちらもルートの`Cargo.toml`の`[workspace.dependencies]`でGit URLとrevを指定し、`.cargo/config.toml`の`git-fetch-with-cli = true`で手元のGit認証を使って取得します。実行ファイルにはDashboardの資産が入り、利用端末ではNodeやpnpmは不要です。
+Git依存はルートの`Cargo.toml`の`[workspace.dependencies]`でURLとrevを指定し、`.cargo/config.toml`の`git-fetch-with-cli = true`で取得します。実行ファイルにはDashboardの資産が入り、利用端末ではNodeやpnpmは不要です。
 
 pnpm workspaceは`pnpm-workspace.yaml`で`contracts`と`packages/dashboard`の2パッケージに限っています。各パッケージがコンパイラーと型定義を持ち、ルートの依存は契約の生成・検証とテストに使います。
 

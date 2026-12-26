@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { collectCargoNotices } from "../../scripts/package-release.mjs";
 
-test("release notices include the private Core crates and bundled IPADIC notice", () => {
+test("release notices include the Core crates and bundled IPADIC notice", () => {
   const packages = collectCargoNotices();
   assert.ok(packages.some(({ name }) => name === "memnive-core"));
   const ipadic = packages.find(({ name }) => name === "memnive-ipadic");

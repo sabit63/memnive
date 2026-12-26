@@ -69,6 +69,7 @@ case "$(uname -s):$(uname -m)" in
   Darwin:arm64) TARGET=darwin-arm64 ;;
   Linux:aarch64|Linux:arm64) TARGET=linux-arm64 ;;
   Linux:x86_64) TARGET=linux-x64 ;;
+  MINGW*:*|MSYS*:*|CYGWIN*:*) printf '%s\n' "Use PowerShell: irm https://github.com/$REPOSITORY/releases/latest/download/install.ps1 | iex" >&2; exit 78 ;;
   *) fail 'unsupported OS or CPU' 78 ;;
 esac
 if command -v sha256sum >/dev/null 2>&1; then
@@ -77,15 +78,14 @@ else
   command -v shasum >/dev/null 2>&1 || fail 'SHA-256 utility is required'
   digest() { shasum -a 256 "$1" | awk '{print $1}'; }
 fi
-run_gh() {
-  GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1 gh "$@" </dev/null
-}
 if [ -z "$RELEASE_DIRECTORY" ]; then
-  command -v gh >/dev/null 2>&1 || fail 'gh is required for remote installs; install gh and run gh auth login, or use --release-directory with --version'
+  command -v curl >/dev/null 2>&1 || fail 'curl is required for remote installs; install curl or use --release-directory with --version'
   if [ -z "$VERSION" ]; then
     progress 'Resolving the latest stable release...'
-    VERSION=$(run_gh release view --repo "github.com/$REPOSITORY" --json tagName --jq .tagName) || fail 'could not resolve the latest release; retry or specify --version'
-    case "$VERSION" in v*) validate_version ;; *) fail 'invalid release tag; expected vX.Y.Z' 64 ;; esac
+    HEADERS=$(curl --proto '=https' --tlsv1.2 -fsSI --connect-timeout 15 --max-time 30 "https://github.com/$REPOSITORY/releases/latest") || fail 'could not resolve the latest release; retry or specify --version'
+    LOCATION=$(printf '%s\n' "$HEADERS" | awk 'tolower($0) ~ /^location:/ {sub(/^[^:]*:[[:space:]]*/, ""); sub(/\r$/, ""); print; exit}')
+    case "$LOCATION" in "https://github.com/$REPOSITORY/releases/tag/v"*) VERSION=${LOCATION#"https://github.com/$REPOSITORY/releases/tag/v"} ;; *) fail 'invalid latest release redirect; expected a GitHub release tag' 64 ;; esac
+    validate_version
   fi
 fi
 progress "Downloading Memnive $VERSION ($TARGET)..."
@@ -96,7 +96,7 @@ fetch() {
   if [ -n "$RELEASE_DIRECTORY" ]; then
     cp "$RELEASE_DIRECTORY/$1" "$STAGE/$1" || fail "could not copy release asset: $1"
   else
-    run_gh release download "v$VERSION" --repo "github.com/$REPOSITORY" --pattern "$1" --output "$STAGE/$1" || fail "could not download release asset: $1; check the version and network, then retry"
+    curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --connect-timeout 15 --max-time 300 --max-filesize 268435456 --output "$STAGE/$1" "https://github.com/$REPOSITORY/releases/download/v$VERSION/$1" || fail "could not download release asset: $1; check the version and network, then retry"
   fi
 }
 fetch SHA256SUMS
@@ -115,5 +115,12 @@ set -- __install-runtime --release "$STAGE" --repository "$REPOSITORY"
 [ -z "$EXPLICIT_HOME" ] || set -- "$@" --home "$MEMNIVE_HOME"
 [ -z "$DRY_RUN" ] || set -- "$@" "$DRY_RUN"
 [ -z "$YES" ] || set -- "$@" "$YES"
+if [ -z "$DRY_RUN$YES" ] && [ ! -t 0 ]; then
+  case "${0##*/}" in
+    sh|dash|ash|bash|zsh|ksh|-sh|-bash|-zsh)
+      progress 'Non-interactive shell detected; automatically confirming installation.'
+      set -- "$@" --yes ;;
+  esac
+fi
 [ -z "$JSON" ] || set -- "$@" "$JSON"
 "$STAGE/$BINARY" "$@"

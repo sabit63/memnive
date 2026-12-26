@@ -2286,8 +2286,7 @@ async fn update_release_source_is_debug_only() {
         assert_eq!(result["data"]["targetVersion"], "0.2.0");
         assert_eq!(result["data"]["updateAvailable"], true);
     } else {
-        // PATH is isolated and contains no gh. Only using the debug source
-        // would allow --check to succeed in this environment.
+        // The debug release fixture is ignored in release builds.
         let result = document(&check, 70);
         assert!(
             result["issues"][0]["message"]
@@ -2304,7 +2303,7 @@ async fn update_release_source_is_debug_only() {
             document(&download, 70)["issues"][0]["message"]
                 .as_str()
                 .unwrap()
-                .contains("is required for memnive update")
+                .contains("Could not download")
         );
     }
     assert_eq!(fs::read(receipt).unwrap(), receipt_bytes);

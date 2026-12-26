@@ -57,34 +57,23 @@ Memnive は、AI エージェントとの会話を手元の端末に保存し、
 
 ### 1. Memnive 本体をインストールする
 
-GitHub CLI（`gh`）をインストールし、`gh auth login` で `sabit63/memnive` を読めるアカウントにログインしてください。利用端末に Node.js・pnpm・Rust コンパイラーは不要です。
+利用端末に Node.js・pnpm・Rust コンパイラーは不要です。
 
-- **macOS（Apple Silicon のみ）/ Linux**（`install.sh` には `awk`、`tar` と、`sha256sum` または `shasum` が必要）
+- **macOS（Apple Silicon のみ）/ Linux**（リモート導入には `curl`、`install.sh` には `awk`、`tar` と `sha256sum` または `shasum` が必要）
 
   ```sh
-  gh release download -R github.com/sabit63/memnive -p install.sh -O- | sh -s -- --yes
+  curl --proto '=https' --tlsv1.2 -fsSL https://github.com/sabit63/memnive/releases/latest/download/install.sh | sh
   ```
 
-- **Windows（PowerShell 7 を優先、未導入の場合は Windows PowerShell 5.1）**（`install.ps1` には `%SystemRoot%\System32\tar.exe` が必要）
+- **Windows（PowerShell 7 / Windows PowerShell 5.1）**（`install.ps1` には `%SystemRoot%\System32\tar.exe` が必要）
 
   ```powershell
-  gh release download -R github.com/sabit63/memnive -p install.ps1 -O $env:TEMP\memnive.ps1 --clobber
-  if ($LASTEXITCODE -eq 0) {
-    $shell = "$env:ProgramFiles\PowerShell\7\pwsh.exe"
-    $modules = $env:PSModulePath
-    try {
-      if (!(Test-Path -LiteralPath $shell -PathType Leaf)) {
-        $shell = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-        $env:PSModulePath = $null
-      }
-      $global:LASTEXITCODE = 1
-      & $shell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\memnive.ps1" -Yes
-    } finally { $env:PSModulePath = $modules }
-    if ($LASTEXITCODE -eq 0) { $env:Path = "$env:LOCALAPPDATA\Memnive\bin;$env:Path" }
-  }
+  irm https://github.com/sabit63/memnive/releases/latest/download/install.ps1 | iex
   ```
 
-  インストーラーがユーザーの PATH に `%LOCALAPPDATA%\Memnive\bin` を追加します。上のコマンドはインストールに成功すると、実行中のターミナルの PATH も更新します。`-HomeDirectory` を指定した場合、インストーラーは PATH を変更しないので、`$env:Path` の行も省いてください。
+  この 1 行コマンドは確認入力なしで導入します。内容を確認してから実行する場合や自動処理では、先に保存して明示的に実行できます（macOS / Linux: `curl --proto '=https' --tlsv1.2 -fsSL https://github.com/sabit63/memnive/releases/latest/download/install.sh -o install.sh && less install.sh && sh install.sh --yes`、Windows: `Invoke-WebRequest https://github.com/sabit63/memnive/releases/latest/download/install.ps1 -OutFile install.ps1` で保存し、`Get-Content install.ps1` で確認したあと `pwsh -NoProfile -ExecutionPolicy Bypass -File ./install.ps1 -Yes` を実行。PowerShell 5.1 の場合は `pwsh` を `powershell` に読み替え）。
+
+  インストーラーがユーザーの PATH に `%LOCALAPPDATA%\Memnive\bin` を追加します。`irm ... | iex` で実行すると、成功後に実行中のターミナルの PATH も更新します。PowerShell 7 と Windows PowerShell 5.1 の両方に対応しています。
 
 バージョンを省略すると最新安定版を導入します。主なオプションは次のとおりです。
 
@@ -105,7 +94,7 @@ GitHub CLI（`gh`）をインストールし、`gh auth login` で `sabit63/memn
 <details>
 <summary>ローカルのリポジトリから開発版をビルドして導入する場合</summary>
 
-Node.js、pnpm、Rust、C/C++ コンパイラーと、非公開の `memnive-core` と `psynive-core` を取得できる Git 認証を用意したうえで実行します。Linux では WebKitGTK 4.1、GTK 3 など [Tauri の開発パッケージ](development.md#必要な環境)も必要です。
+Node.js、pnpm、Rust、C/C++ コンパイラーを用意したうえで実行します。Linux では WebKitGTK 4.1、GTK 3 など [Tauri の開発パッケージ](development.md#必要な環境)も必要です。
 
 ```sh
 # macOS / Linux
@@ -1027,7 +1016,7 @@ memnive admin data purge --scope my-project-log-7k2f9q --to 2026-11-01T00:00:00+
 
 ### Memnive の更新・ロールバック・復旧
 
-インストーラーで導入した Memnive は `memnive update` で設定・記憶を引き継いで更新できます。配布版の取得には GitHub CLI と、`sabit63/memnive` を読めるアカウントでの `gh auth login` が必要です。
+インストーラーで導入した Memnive は `memnive update` で設定・記憶を引き継いで更新できます。配布版は公開 GitHub Releases から HTTPS で取得します。
 
 ```sh
 memnive update --check        # 現在の版と更新先を確認

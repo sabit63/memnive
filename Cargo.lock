@@ -2532,6 +2532,7 @@ dependencies = [
  "plist",
  "psynive-core",
  "regex",
+ "reqwest",
  "rmcp",
  "rusqlite",
  "ruzstd",

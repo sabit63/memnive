@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { execFile, execFileSync } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { createServer } from "node:http";
 import { existsSync } from "node:fs";
 import {
   mkdir,
@@ -302,6 +303,221 @@ for (const configuration of configurations) {
 
 for (const { name, executable } of shells) {
   test(
+    `${name} HTTP installer verifies redirects and keeps iex in the caller session`,
+    { skip: !windows },
+    async () => {
+      const work = await mkdtemp(join(temporary, "http-powershell-"));
+      const binaryName = "memnive-0.1.0-win32-x64.exe";
+      const binary = join(work, binaryName);
+      const log = join(work, "runtime.log");
+      const runtimePath = join(work, "runtime-path.log");
+      const rust = join(work, "runtime.rs");
+      await writeFile(
+        rust,
+        'fn main(){let args=std::env::args().skip(1).collect::<Vec<_>>().join(" ");std::fs::write(std::env::var("MEMNIVE_TEST_LOG").unwrap(),args).unwrap();std::fs::write(std::env::var("MEMNIVE_TEST_PATH_LOG").unwrap(),std::env::var("PATH").unwrap()).unwrap();std::process::exit(std::env::var("MEMNIVE_TEST_STATUS").unwrap_or_else(|_|"0".into()).parse().unwrap());}\n',
+      );
+      execFileSync("rustc", ["--edition=2024", rust, "-o", binary]);
+      const archive = join(work, `${binaryName.replace(/\.exe$/u, "")}.tar.gz`);
+      execFileSync(join(process.env.SystemRoot, "System32", "tar.exe"), [
+        "-czf",
+        archive,
+        "-C",
+        work,
+        binaryName,
+      ]);
+      const bytes = await readFile(archive);
+      const checksum = createHash("sha256").update(bytes).digest("hex");
+      let base = "";
+      let mode = "ok";
+      const server = createServer((request, response) => {
+        if (request.url === "/synthetic/memnive/releases/latest") {
+          response
+            .writeHead(
+              mode === "lookup-404" ? 404 : 302,
+              mode === "invalid-redirect"
+                ? { location: "https://example.com/" }
+                : { location: `${base}/synthetic/memnive/releases/tag/v0.1.0` },
+            )
+            .end();
+        } else if (
+          request.url ===
+          "/synthetic/memnive/releases/download/v0.1.0/SHA256SUMS"
+        ) {
+          response
+            .writeHead(mode === "asset-404" ? 404 : 200)
+            .end(
+              `${mode === "bad-checksum" ? "0".repeat(64) : checksum}  ${basename(archive)}\n`,
+            );
+        } else if (
+          request.url ===
+          `/synthetic/memnive/releases/download/v0.1.0/${basename(archive)}`
+        ) {
+          response
+            .writeHead(302, { location: `/asset/${basename(archive)}` })
+            .end();
+        } else if (request.url === `/asset/${basename(archive)}`) {
+          response.writeHead(mode === "asset-404" ? 404 : 200).end(bytes);
+        } else response.writeHead(404).end();
+      });
+      await new Promise((resolveListen) =>
+        server.listen(0, "127.0.0.1", resolveListen),
+      );
+      base = `http://127.0.0.1:${server.address().port}`;
+      const file = join(work, "install.ps1");
+      const source = (await readFile(join(root, "install.ps1"), "utf8"))
+        .replaceAll("https://github.com", base)
+        .replaceAll("@MEMNIVE_RELEASE_REPOSITORY@", "synthetic/memnive")
+        .replace("$Uri.Scheme -cne 'https'", "$Uri.Scheme -cne 'http'")
+        .replace("$Next.Scheme -cne 'https'", "$Next.Scheme -cne 'http'")
+        .replace(
+          "$Target.Scheme -cne 'https' -or $Target.Host -cne 'github.com'",
+          "$Target.Scheme -cne 'http' -or $Target.Host -cne '127.0.0.1'",
+        );
+      await writeFile(file, source);
+      const appData = join(work, "local app data");
+      const beforePath = "C:\\memnive-test-path";
+      const env = {
+        ...process.env,
+        LOCALAPPDATA: appData,
+        PATH: beforePath,
+        MEMNIVE_TEST_LOG: log,
+        MEMNIVE_TEST_PATH_LOG: runtimePath,
+        MEMNIVE_INSTALLER: file,
+        MEMNIVE_TEST_STATUS: "0",
+      };
+      try {
+        const installed = await invoke(
+          configurations.find((item) => item.executable === executable),
+          ["-Version", "v0.1.0", "-Yes"],
+          env,
+          file,
+        );
+        assert.equal(installed.code, 0, installed.stderr);
+        assert.match(await readFile(log, "utf8"), /--yes/u);
+
+        const customHome = join(work, "custom home");
+        const installedCustomHome = await invoke(
+          configurations.find((item) => item.executable === executable),
+          ["-Version", "v0.1.0", "-Yes", "-HomeDirectory", customHome],
+          env,
+          file,
+        );
+        assert.equal(installedCustomHome.code, 0, installedCustomHome.stderr);
+        const customHomeLog = await readFile(log, "utf8");
+        assert.match(customHomeLog, /--home/u);
+        assert.ok(customHomeLog.includes(customHome), customHomeLog);
+
+        for (const failure of [
+          "lookup-404",
+          "invalid-redirect",
+          "asset-404",
+          "bad-checksum",
+        ]) {
+          mode = failure;
+          const result = await invoke(
+            configurations.find((item) => item.executable === executable),
+            failure === "lookup-404" || failure === "invalid-redirect"
+              ? []
+              : ["-Version", "v0.1.0", "-Yes"],
+            { ...shellEnvironment(executable, env), MEMNIVE_TEST_STATUS: "0" },
+            file,
+          );
+          assert.notEqual(result.code, 0, `${failure}: ${result.stderr}`);
+        }
+        mode = "ok";
+
+        const command =
+          "$beforePath = $env:Path; Get-Content -LiteralPath $env:MEMNIVE_INSTALLER -Raw | iex; [Console]::WriteLine('AFTER'); [Console]::WriteLine('BEFORE_PATH=' + $beforePath); [Console]::WriteLine('AFTER_PATH=' + $env:Path)";
+        const iex = await run(
+          executable,
+          [
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            command,
+          ],
+          { env: shellEnvironment(executable, env), timeout: 30_000 },
+        );
+        assert.match(iex.stdout, /AFTER\r?\n/u);
+        assert.match(
+          iex.stdout,
+          new RegExp(
+            `AFTER_PATH=${join(appData, "Memnive", "bin").replaceAll("\\", "\\\\")};`,
+            "u",
+          ),
+        );
+        assert.ok(
+          (await readFile(runtimePath, "utf8")).startsWith(
+            `${join(appData, "Memnive", "bin")};`,
+          ),
+        );
+        assert.match(await readFile(log, "utf8"), /--yes/u);
+
+        env.MEMNIVE_TEST_STATUS = "23";
+        const failedBare = await run(
+          executable,
+          [
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            "Get-Content -LiteralPath $env:MEMNIVE_INSTALLER -Raw | iex",
+          ],
+          { env: shellEnvironment(executable, env), timeout: 30_000 },
+        ).catch((error) => error);
+        assert.ok(
+          typeof failedBare.code === "number" && failedBare.code !== 0,
+          `expected non-zero numeric exit code, got ${failedBare.code}: ${failedBare.stdout}${failedBare.stderr}`,
+        );
+
+        const safeCommand =
+          "[Console]::WriteLine('BEFORE_PATH=' + $env:Path); try { Get-Content -LiteralPath $env:MEMNIVE_INSTALLER -Raw | iex } catch { [Console]::WriteLine('CAUGHT') }; [Console]::WriteLine('AFTER'); [Console]::WriteLine('AFTER_PATH=' + $env:Path)";
+        const failedIex = await run(
+          executable,
+          [
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            safeCommand,
+          ],
+          { env: shellEnvironment(executable, env), timeout: 30_000 },
+        );
+        assert.match(failedIex.stdout, /CAUGHT\r?\n/u);
+        assert.match(failedIex.stdout, /AFTER\r?\n/u);
+        const before = failedIex.stdout.match(/BEFORE_PATH=(.*)\r?\n/u)?.[1];
+        const after = failedIex.stdout.match(/AFTER_PATH=(.*)\r?\n/u)?.[1];
+        assert.ok(before, failedIex.stdout);
+        assert.equal(after, before);
+
+        const caller = join(work, "caller.ps1");
+        await writeFile(caller, `${command}\n`);
+        env.MEMNIVE_TEST_STATUS = "0";
+        const fromScript = await run(
+          executable,
+          [
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            caller,
+          ],
+          { env: shellEnvironment(executable, env), timeout: 30_000 },
+        );
+        assert.match(fromScript.stdout, /AFTER\r?\n/u);
+        assert.match(await readFile(log, "utf8"), /--yes/u);
+      } finally {
+        await new Promise((resolveClose) => server.close(resolveClose));
+      }
+    },
+  );
+
+  test(
     `${name} local install puts the command first on the caller's PATH only after success`,
     { skip: !windows },
     async () => {
@@ -500,213 +716,167 @@ test(
   },
 );
 
-async function writeGhStub(bin) {
-  if (!windows) {
+test(
+  "Unix HTTP installer follows lowercase redirects, verifies assets, and supports pinned versions",
+  { skip: windows },
+  async () => {
+    const work = await mkdtemp(join(temporary, "http-install-"));
+    const asset = `memnive-0.1.0-${process.platform}-${process.arch === "arm64" ? "arm64" : "x64"}.tar.gz`;
+    const runtime = join(work, asset.replace(/\.tar\.gz$/u, ""));
+    const log = join(work, "runtime.log");
     await writeFile(
-      join(bin, "gh"),
-      `#!/bin/sh
-(printf '%s' "$1"; shift; printf '\\t%s' "$@"; printf '\\n') >> "$MEMNIVE_TEST_LOG"
-[ "$GH_PROMPT_DISABLED:$GH_NO_UPDATE_NOTIFIER" = '1:1' ] || exit 91
-if read -r line; then exit 92; fi
-if [ "$2" = "$MEMNIVE_TEST_FAIL" ]; then echo 'release not found' >&2; exit 1; fi
-case "$2" in
-  view) printf '%s\\n' "$MEMNIVE_TEST_TAG" ;;
-  download) cp "$MEMNIVE_TEST_ASSETS/$7" "$9" ;;
-  *) exit 93 ;;
-esac
-`,
+      runtime,
+      `#!/bin/sh\nprintf '%s\\n' "$*" > "$MEMNIVE_TEST_LOG"\n`,
       { mode: 0o700 },
     );
-    return;
-  }
-  const source = join(dirname(bin), "gh-stub.cs");
-  await writeFile(
-    source,
-    `using System;
-using System.IO;
-public static class GhStub {
-  public static int Main(string[] args) {
-    if (args[0] == "__install-runtime") { Console.WriteLine("runtime invoked"); return 0; }
-    File.AppendAllText(Environment.GetEnvironmentVariable("MEMNIVE_TEST_LOG"), String.Join("\\t", args) + Environment.NewLine);
-    if (Environment.GetEnvironmentVariable("GH_PROMPT_DISABLED") != "1" ||
-        Environment.GetEnvironmentVariable("GH_NO_UPDATE_NOTIFIER") != "1") return 91;
-    if (Console.In.Read() != -1) return 92;
-    if (args[1] == Environment.GetEnvironmentVariable("MEMNIVE_TEST_FAIL")) {
-      Console.Error.WriteLine("release not found");
-      return 1;
+    const archive = join(work, asset);
+    execFileSync("tar", ["-czf", archive, "-C", work, basename(runtime)]);
+    const bytes = await readFile(archive);
+    const checksum = createHash("sha256").update(bytes).digest("hex");
+    let base = "";
+    let mode = "redirect";
+    let latestRequests = 0;
+    const server = createServer((request, response) => {
+      if (request.url === "/synthetic/memnive/releases/latest") {
+        latestRequests += 1;
+        if (mode === "lookup-404") {
+          response.writeHead(404).end();
+        } else {
+          response
+            .writeHead(302, {
+              location:
+                mode === "invalid-tag"
+                  ? "https://example.com/"
+                  : `${base}/synthetic/memnive/releases/tag/v0.1.0`,
+            })
+            .end();
+        }
+      } else if (
+        request.url === "/synthetic/memnive/releases/download/v0.1.0/SHA256SUMS"
+      ) {
+        response
+          .writeHead(mode === "asset-404" ? 404 : 200)
+          .end(`${mode === "bad-sum" ? "0".repeat(64) : checksum}  ${asset}\n`);
+      } else if (
+        request.url === `/synthetic/memnive/releases/download/v0.1.0/${asset}`
+      ) {
+        response.writeHead(302, { location: `/asset/${asset}` }).end();
+      } else if (request.url === `/asset/${asset}`) {
+        response.writeHead(mode === "asset-404" ? 404 : 200).end(bytes);
+      } else response.writeHead(404).end();
+    });
+    await new Promise((resolveListen) =>
+      server.listen(0, "127.0.0.1", resolveListen),
+    );
+    const { port } = server.address();
+    base = `http://127.0.0.1:${port}`;
+    const httpInstaller = join(work, "install.sh");
+    const renamedInstaller = join(work, "memnive-setup");
+    const source = (await readFile(join(root, "install.sh"), "utf8"))
+      .replaceAll("https://github.com", `http://127.0.0.1:${port}`)
+      .replaceAll("@MEMNIVE_RELEASE_REPOSITORY@", "synthetic/memnive")
+      .replaceAll("--proto '=https' --proto-redir '=https'", "")
+      .replaceAll("--proto '=https'", "");
+    await writeFile(httpInstaller, source);
+    await writeFile(renamedInstaller, source);
+    const runHttp = (args = []) =>
+      invoke(
+        configurations[0],
+        ["--home", work, ...args],
+        {
+          ...process.env,
+          HOME: work,
+          TMPDIR: work,
+          PATH: `${tools}:${process.env.PATH}`,
+          MEMNIVE_TEST_LOG: log,
+        },
+        httpInstaller,
+      );
+    try {
+      const installed = await runHttp();
+      assert.equal(installed.code, 0, installed.stderr);
+      const fileArguments = await readFile(log, "utf8");
+      assert.match(fileArguments, /__install-runtime/u);
+      assert.doesNotMatch(fileArguments, /--yes/u);
+      await rm(log);
+      const renamed = await invoke(
+        configurations[0],
+        ["--home", work],
+        {
+          ...process.env,
+          HOME: work,
+          TMPDIR: work,
+          PATH: `${tools}:${process.env.PATH}`,
+          MEMNIVE_TEST_LOG: log,
+        },
+        renamedInstaller,
+      );
+      assert.equal(renamed.code, 0, renamed.stderr);
+      assert.doesNotMatch(await readFile(log, "utf8"), /--yes/u);
+      const piped = await new Promise((resolveRun, rejectRun) => {
+        const child = spawn("/bin/sh", ["-s", "--", "--home", work], {
+          env: {
+            ...process.env,
+            HOME: work,
+            TMPDIR: work,
+            PATH: `${tools}:${process.env.PATH}`,
+            MEMNIVE_TEST_LOG: log,
+          },
+        });
+        let stdout = "";
+        let stderr = "";
+        child.stdout.setEncoding("utf8").on("data", (chunk) => {
+          stdout += chunk;
+        });
+        child.stderr.setEncoding("utf8").on("data", (chunk) => {
+          stderr += chunk;
+        });
+        child.on("error", rejectRun);
+        child.on("close", (code) => resolveRun({ code, stdout, stderr }));
+        child.stdin.end(source);
+      });
+      assert.equal(piped.code, 0, piped.stderr);
+      assert.match(await readFile(log, "utf8"), /--yes/u);
+      assert.equal(mode, "redirect");
+      await rm(log);
+      const requestsBeforePinned = latestRequests;
+      const pinned = await runHttp(["--version", "v0.1.0"]);
+      assert.equal(pinned.code, 0, pinned.stderr);
+      assert.equal(latestRequests, requestsBeforePinned);
+      for (const failure of [
+        "lookup-404",
+        "invalid-tag",
+        "asset-404",
+        "bad-sum",
+      ]) {
+        mode = failure;
+        const result = await runHttp();
+        assert.notEqual(result.code, 0, failure);
+      }
+    } finally {
+      await new Promise((resolveClose) => server.close(resolveClose));
     }
-    if (args[1] == "view") Console.WriteLine(Environment.GetEnvironmentVariable("MEMNIVE_TEST_TAG"));
-    else if (args[1] == "download") File.Copy(Path.Combine(Environment.GetEnvironmentVariable("MEMNIVE_TEST_ASSETS"), args[6]), args[8]);
-    else return 93;
-    return 0;
-  }
-}`,
-  );
-  // PowerShell 7.1+ no longer supports Add-Type -OutputType ConsoleApplication.
-  await run(
-    join(
-      process.env.SystemRoot,
-      "Microsoft.NET/Framework64/v4.0.30319/csc.exe",
-    ),
-    ["/nologo", "/target:exe", `/out:${join(bin, "gh.exe")}`, source],
-  );
-}
+  },
+);
 
 for (const config of configurations) {
   test(
-    `${config.name} installs verified gh release assets and reports lookup, download and integrity failures`,
+    `${config.name} reports missing remote download tools`,
     {
-      skip: !config.enabled || (config.filename === "install.ps1" && !windows),
+      skip: !config.enabled || config.filename !== "install.sh",
     },
     async () => {
       const home = await mkdtemp(join(temporary, "release-"));
-      const bin = windows ? join(home, "tools") : tools;
-      if (windows) await mkdir(bin);
-      const log = join(home, "gh.log");
-      const assets = join(home, "release assets");
-      await mkdir(assets);
-      const env = {
-        ...process.env,
-        PATH: bin,
-        TMPDIR: temporary,
-        PROCESSOR_ARCHITECTURE: "AMD64",
-        GH_HOST: "other.example",
-        GH_PROMPT_DISABLED: "0",
-        GH_NO_UPDATE_NOTIFIER: "0",
-        MEMNIVE_TEST_TAG: "v0.1.0",
-        MEMNIVE_TEST_LOG: log,
-        MEMNIVE_TEST_ASSETS: assets,
-      };
-      const pinned = [config.version, "v0.1.0"];
-      const runInstaller = async (args = [], override = {}) => {
-        await writeFile(log, "");
-        return invoke(
-          config,
-          [config.home, home, config.json, ...args],
-          { ...env, ...override },
-          join(temporary, config.filename),
-        );
-      };
-      const records = async () =>
-        (await readFile(log, "utf8"))
-          .split(/\r?\n/u)
-          .filter(Boolean)
-          .map((line) => line.split("\t"));
-      const missing = await runInstaller(pinned);
-      assert.equal(missing.code, 70, missing.stderr);
-      assert.match(missing.stderr, /gh is required.*gh auth login/iu);
-      assert.ok(missing.stderr.includes(config.local));
-      assert.ok(missing.stderr.includes(config.version));
-      await writeGhStub(bin);
-
-      const repo = "github.com/synthetic/memnive";
-      const view = [
-        "release",
-        "view",
-        "--repo",
-        repo,
-        "--json",
-        "tagName",
-        "--jq",
-        ".tagName",
-      ];
-      const target = windows
-        ? "win32-x64.exe"
-        : `${process.platform}-${process.arch}`;
-      const binary = `memnive-0.1.0-${target}`;
-      const files = [
-        binary,
-        `memnive-desktop-0.1.0-${target}`,
-        "memnive-binary-manifest.v2.json",
-        "third-party-notices.json",
-      ];
-      const contents = windows
-        ? await readFile(join(bin, "gh.exe"))
-        : "#!/bin/sh\necho 'runtime invoked'\n";
-      const archive = `memnive-0.1.0-${process.platform}-${process.arch}.tar.gz`;
-      for (const file of files)
-        await writeFile(join(assets, file), file === binary ? contents : file);
-      execFileSync("tar", ["-czf", archive, ...files], {
-        cwd: assets,
-        env: { ...process.env, COPYFILE_DISABLE: "1" },
-      });
-      for (const file of files) await rm(join(assets, file));
-      const checksum = async () => {
-        const data = await readFile(join(assets, archive));
-        await writeFile(
-          join(assets, "SHA256SUMS"),
-          `${createHash("sha256").update(data).digest("hex")}  ${archive}\n`,
-        );
-      };
-      await checksum();
-
-      const assertDownloads = (calls, names) => {
-        assert.equal(calls.length, names.length);
-        const stage = dirname(calls[0].at(-1));
-        assert.deepEqual(
-          calls,
-          names.map((name) => [
-            "release",
-            "download",
-            "v0.1.0",
-            "--repo",
-            repo,
-            "--pattern",
-            name,
-            "--output",
-            join(stage, name),
-          ]),
-        );
-      };
-      const latest = await runInstaller();
-      assert.equal(latest.code, 0, latest.stderr);
-      assert.equal(latest.stdout.trim(), "runtime invoked");
-      const [first, ...downloads] = await records();
-      assert.deepEqual(first, view);
-      assertDownloads(downloads, ["SHA256SUMS", archive]);
-
-      for (const tag of ["0.1.0", "vv0.1.0", "v0.1.0/a", "v0.1.0\nextra", ""]) {
-        const invalid = await runInstaller([], { MEMNIVE_TEST_TAG: tag });
-        assert.equal(invalid.code, 64, invalid.stderr);
-        assert.equal(invalid.stdout, "");
-        assert.deepEqual(await records(), [view]);
-      }
-
-      for (const operation of ["view", "download"]) {
-        const failed = await runInstaller(operation === "view" ? [] : pinned, {
-          MEMNIVE_TEST_FAIL: operation,
-        });
-        assert.equal(failed.code, 70, failed.stderr);
-        assert.match(failed.stderr, /release not found/u);
-        assert.equal(failed.stdout, "");
-        if (operation === "view") assert.deepEqual(await records(), [view]);
-        else assertDownloads(await records(), ["SHA256SUMS"]);
-      }
-
-      const local = await runInstaller([...pinned, config.local, assets]);
-      assert.equal(local.code, 0, local.stderr);
-      assert.equal(local.stdout.trim(), "runtime invoked");
-      assert.deepEqual(await records(), []);
-
-      await writeFile(join(assets, archive), "bad archive");
-      const mismatch = await runInstaller(pinned);
-      assert.equal(mismatch.code, 78, mismatch.stderr);
-      assert.ok(
-        mismatch.stderr.toLowerCase().includes(`checksum failed: ${archive}`),
+      const result = await invoke(
+        config,
+        [config.home, home, config.json, config.version, "v0.1.0"],
+        { ...process.env, PATH: tools, TMPDIR: temporary },
+        join(temporary, config.filename),
       );
-      assert.equal(mismatch.stdout, "");
-      assertDownloads(await records(), ["SHA256SUMS", archive]);
-      await checksum();
-      const corrupt = await runInstaller(pinned);
-      assert.equal(corrupt.code, 70, corrupt.stderr);
-      assert.match(corrupt.stderr, /extract/iu);
-      assert.equal(corrupt.stdout, "");
-      if (!windows) {
-        await rm(join(bin, "tar"));
-        const missingTar = await runInstaller(pinned);
-        assert.equal(missingTar.code, 70, missingTar.stderr);
-        assert.match(missingTar.stderr, /tar is required/iu);
-      }
+      assert.equal(result.code, 70, result.stderr);
+      assert.match(result.stderr, /curl is required/u);
+      assert.doesNotMatch(result.stderr, /gh auth login/u);
+      assert.match(result.stdout, /^$/u);
     },
   );
 }

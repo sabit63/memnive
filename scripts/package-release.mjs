@@ -69,7 +69,7 @@ export function collectCargoNotices(environment = process.env) {
   );
   return packages.map((pkg) => {
     const extra = pkg.license_file ? [pkg.license_file] : [];
-    // The private dictionary crate vendors IPADIC and its notice under vendor/
+    // The dictionary crate vendors IPADIC and its notice under vendor/
     // without declaring a package license in Cargo metadata.
     if (pkg.name === "memnive-ipadic") extra.push("vendor/NOTICE.txt");
     return {

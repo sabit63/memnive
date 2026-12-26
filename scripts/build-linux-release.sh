@@ -10,7 +10,7 @@ esac
 mkdir -p "$2"
 OUTPUT=$(CDPATH= cd "$2" && pwd)
 cd "$(dirname "$0")/.."
-# Fetch private memnive-core and psynive-core on the host to keep Git credentials
+# Fetch memnive-core and psynive-core on the host to keep Git credentials
 # out of the container. Only Cargo runs offline. Both caches outlive this checkout.
 export CARGO_HOME="$(dirname "$OUTPUT")/linux-release-cargo"
 CARGO_TARGET="$(dirname "$OUTPUT")/linux-release-target/$ARCH"

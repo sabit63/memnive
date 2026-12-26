@@ -1,19 +1,24 @@
 use super::valid_version;
-use crate::platform::find_program;
+use reqwest::{Client, StatusCode, Url, header::LOCATION, redirect::Policy};
+#[cfg(debug_assertions)]
+use std::env;
 use std::{
     cmp::Ordering,
-    env, fs, io,
+    fs, io,
+    io::Write,
     path::{Path, PathBuf},
-    process::Stdio,
     time::Duration,
 };
-use tokio::{process::Command, time::timeout};
+
+const MAX_ASSET_SIZE: u64 = 16 * 1024 * 1024;
 
 /// Resolve releases from the repository recorded by the installer.
 #[derive(Debug)]
 pub struct ReleaseSource<'a> {
     repository: &'a str,
     local: Option<PathBuf>,
+    #[cfg(test)]
+    test_base: Option<Url>,
 }
 
 #[derive(Clone, Copy)]
@@ -49,7 +54,12 @@ impl<'a> ReleaseSource<'a> {
         }
         #[cfg(not(debug_assertions))]
         let local = None;
-        Ok(Self { repository, local })
+        Ok(Self {
+            repository,
+            local,
+            #[cfg(test)]
+            test_base: None,
+        })
     }
 
     pub(super) async fn latest(&self, lookup: Lookup) -> Option<String> {
@@ -59,29 +69,46 @@ impl<'a> ReleaseSource<'a> {
             let version = normalize_version(lines.next()?)?;
             return lines.next().is_none().then(|| version.to_owned());
         }
-        let child = gh(lookup)
-            .ok()?
-            .args([
-                "release",
-                "view",
-                "--repo",
-                &format!("github.com/{}", self.repository),
-                "--json",
-                "tagName",
-                "--jq",
-                ".tagName",
-            ])
-            .stdout(Stdio::piped())
-            .spawn()
-            .ok()?;
-        let output = timeout(lookup.timeout(), child.wait_with_output())
+        let client = self.client(lookup.timeout(), false).ok()?;
+        let response = client
+            .head(self.release_url("releases/latest").ok()?)
+            .send()
             .await
-            .ok()?
             .ok()?;
-        if !output.status.success() {
+        if response.status() != StatusCode::FOUND {
             return None;
         }
-        version_from_tag(std::str::from_utf8(&output.stdout).ok()?).map(str::to_owned)
+        let location = response.headers().get(LOCATION)?.to_str().ok()?;
+        let target = self.release_url(location).ok()?;
+        #[cfg(test)]
+        let origin = self.test_base.as_ref().map_or_else(
+            || "https://github.com".to_owned(),
+            |base| base.origin().ascii_serialization(),
+        );
+        #[cfg(not(test))]
+        let origin = "https://github.com".to_owned();
+        let expected = format!("{}/{}/releases/tag/", origin, self.repository);
+        #[cfg(test)]
+        let secure_scheme = target.scheme() == "https"
+            || (self
+                .test_base
+                .as_ref()
+                .is_some_and(|base| base.scheme() == "http")
+                && target.scheme() == "http");
+        #[cfg(not(test))]
+        let secure_scheme = target.scheme() == "https";
+        if !secure_scheme
+            || !target.as_str().starts_with(&expected)
+            || target.query().is_some()
+            || target.fragment().is_some()
+        {
+            return None;
+        }
+        let tag = target.as_str().strip_prefix(&expected)?;
+        if tag.contains('/') {
+            return None;
+        }
+        version_from_tag(tag).map(str::to_owned)
     }
 
     /// Fetch an installer artifact into the given staging directory.
@@ -92,39 +119,121 @@ impl<'a> ReleaseSource<'a> {
     pub async fn fetch(&self, version: &str, file: &str, stage: &Path) -> io::Result<()> {
         let destination = stage.join(file);
         if let Some(directory) = self.local_release_directory(version) {
-            fs::copy(directory.join(file), destination)?;
+            let source = directory.join(file);
+            let size = fs::metadata(&source)
+                .map_err(|error| download_error(file, version, &error))?
+                .len();
+            if size > MAX_ASSET_SIZE {
+                return Err(download_error(
+                    file,
+                    version,
+                    &io::Error::other("Release asset exceeds the 16 MiB size limit."),
+                ));
+            }
+            fs::copy(source, destination).map_err(|error| download_error(file, version, &error))?;
             return Ok(());
         }
-        let status = timeout(
-            Lookup::Explicit.timeout(),
-            gh(Lookup::Explicit)?
-                .args([
-                    "release",
-                    "download",
-                    &format!("v{version}"),
-                    "--repo",
-                    &format!("github.com/{}", self.repository),
-                    "--pattern",
-                    file,
-                    "--output",
-                ])
-                .arg(destination)
-                .stdout(Stdio::null())
-                .status(),
-        )
-        .await
-        .map_err(|_| {
-            io::Error::new(
-                io::ErrorKind::TimedOut,
-                format!("Timed out downloading {file} for release {version}."),
-            )
-        })??;
-        if !status.success() {
-            return Err(io::Error::other(format!(
-                "Could not download {file} for release {version}."
-            )));
+        if !valid_version(version) || Path::new(file).file_name().is_none_or(|name| name != file) {
+            return Err(download_error(
+                file,
+                version,
+                &io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "Invalid release asset path or version.",
+                ),
+            ));
         }
-        Ok(())
+        let result = async {
+            let client = self
+                .client(Duration::from_secs(60), true)
+                .map_err(io_error)?;
+            let response = client
+                .get(
+                    self.release_url(&format!("releases/download/v{version}/{file}"))
+                        .map_err(io_error)?,
+                )
+                .send()
+                .await
+                .map_err(io_error)?
+                .error_for_status()
+                .map_err(io_error)?;
+            if response
+                .content_length()
+                .is_some_and(|size| size > MAX_ASSET_SIZE)
+            {
+                return Err(io::Error::other(
+                    "Release asset exceeds the 16 MiB size limit.",
+                ));
+            }
+            let mut output = fs::File::create(&destination)?;
+            let mut size = 0_u64;
+            let mut response = response;
+            while let Some(chunk) = response.chunk().await.map_err(io_error)? {
+                size = size.saturating_add(chunk.len() as u64);
+                if size > MAX_ASSET_SIZE {
+                    return Err(io::Error::other(
+                        "Release asset exceeds the 16 MiB size limit.",
+                    ));
+                }
+                output.write_all(&chunk)?;
+            }
+            output.sync_all()?;
+            Ok(())
+        }
+        .await;
+        if result.is_err() {
+            let _ = fs::remove_file(&destination);
+        }
+        result.map_err(|error| download_error(file, version, &error))
+    }
+
+    fn release_url(&self, path: &str) -> Result<Url, url::ParseError> {
+        if let Ok(url) = Url::parse(path) {
+            return Ok(url);
+        }
+        #[cfg(test)]
+        if let Some(base) = &self.test_base {
+            if path.starts_with('/') {
+                return base.join(path);
+            }
+            return base.join(&format!("{}/{path}", self.repository));
+        }
+        if path.starts_with('/') {
+            return Url::parse(&format!("https://github.com{path}"));
+        }
+        let path = path.trim_start_matches('/');
+        Url::parse(&format!("https://github.com/{}/{path}", self.repository))
+    }
+
+    fn client(&self, timeout: Duration, redirects: bool) -> reqwest::Result<Client> {
+        #[cfg(test)]
+        let local_http = self
+            .test_base
+            .as_ref()
+            .is_some_and(|base| base.host_str() == Some("127.0.0.1"));
+        #[cfg(not(test))]
+        let local_http = false;
+        let policy = if redirects {
+            Policy::custom(move |attempt| {
+                if attempt.previous().len() >= 10
+                    || (attempt.url().scheme() != "https"
+                        && !(local_http
+                            && attempt.url().scheme() == "http"
+                            && attempt.url().host_str() == Some("127.0.0.1")))
+                {
+                    attempt.error("release redirects must stay on HTTPS and use at most 10 hops")
+                } else {
+                    attempt.follow()
+                }
+            })
+        } else {
+            Policy::none()
+        };
+        Client::builder()
+            .redirect(policy)
+            .timeout(timeout)
+            .user_agent(concat!("memnive/", env!("CARGO_PKG_VERSION")))
+            .build()
     }
 
     /// Locate the versioned release assets when using the debug fixture.
@@ -135,25 +244,24 @@ impl<'a> ReleaseSource<'a> {
     }
 }
 
-fn gh(lookup: Lookup) -> io::Result<Command> {
-    let name = if cfg!(windows) { "gh.exe" } else { "gh" };
-    let path =
-        find_program(&env::var_os("PATH").unwrap_or_default(), &[name]).ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::NotFound,
-                "gh is required for memnive update.",
-            )
-        })?;
-    let mut command = Command::new(path);
-    command
-        .env("GH_PROMPT_DISABLED", "1")
-        .env("GH_NO_UPDATE_NOTIFIER", "1")
-        .stdin(Stdio::null())
-        .kill_on_drop(true);
-    if matches!(lookup, Lookup::Background) {
-        command.stderr(Stdio::null());
+fn io_error(error: impl std::error::Error + Send + Sync + 'static) -> io::Error {
+    io::Error::other(error)
+}
+
+fn download_error(file: &str, version: &str, error: &io::Error) -> io::Error {
+    let mut causes = Vec::new();
+    let mut current: Option<&dyn std::error::Error> = Some(error);
+    while let Some(cause) = current {
+        causes.push(cause.to_string());
+        current = cause.source();
     }
-    Ok(command)
+    io::Error::new(
+        error.kind(),
+        format!(
+            "Could not download release asset: {file} for release {version}: {}",
+            causes.join(": ")
+        ),
+    )
 }
 
 /// Remove an optional GitHub tag prefix and validate a release version.
@@ -211,6 +319,103 @@ fn compare_identifiers(left: &str, right: &str) -> Ordering {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpListener,
+    };
+
+    async fn server(responses: Vec<String>) -> Url {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            for response in responses {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut request = [0; 2048];
+                let _ = socket.read(&mut request).await;
+                socket.write_all(response.as_bytes()).await.unwrap();
+            }
+        });
+        Url::parse(&format!("http://{address}/")).unwrap()
+    }
+
+    fn remote_source(base: Url) -> ReleaseSource<'static> {
+        ReleaseSource {
+            repository: "synthetic/memnive",
+            local: None,
+            test_base: Some(base),
+        }
+    }
+
+    fn response(status: &str, headers: &str, body: &str) -> String {
+        format!(
+            "HTTP/1.1 {status}\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    #[tokio::test]
+    async fn latest_validates_the_redirect_target_and_tag() {
+        let base = server(vec![response(
+            "302 Found",
+            "Location: /synthetic/memnive/releases/tag/v1.2.3\r\n",
+            "",
+        )])
+        .await;
+        assert_eq!(
+            remote_source(base)
+                .latest(Lookup::Explicit)
+                .await
+                .as_deref(),
+            Some("1.2.3")
+        );
+
+        for location in [
+            "https://example.com/synthetic/memnive/releases/tag/v1.2.3",
+            "https://github.com/other/repo/releases/tag/v1.2.3",
+            "https://github.com/synthetic/memnive/releases/tag/not-a-version",
+        ] {
+            let base = server(vec![response(
+                "302 Found",
+                &format!("Location: {location}\r\n"),
+                "",
+            )])
+            .await;
+            assert_eq!(remote_source(base).latest(Lookup::Explicit).await, None);
+        }
+        for status in ["200 OK", "404 Not Found"] {
+            let base = server(vec![response(status, "", "")]).await;
+            assert_eq!(remote_source(base).latest(Lookup::Explicit).await, None);
+        }
+    }
+
+    #[tokio::test]
+    async fn fetch_streams_redirected_assets_and_cleans_up_errors() {
+        let base = server(vec![
+            response("302 Found", "Location: /asset\r\n", ""),
+            response("200 OK", "", "release asset"),
+        ])
+        .await;
+        let source = remote_source(base);
+        let stage = tempfile::tempdir().unwrap();
+        source
+            .fetch("1.2.3", "artifact.tar.gz", stage.path())
+            .await
+            .unwrap();
+        assert_eq!(
+            fs::read(stage.path().join("artifact.tar.gz")).unwrap(),
+            b"release asset"
+        );
+
+        let base = server(vec![response("404 Not Found", "", "missing")]).await;
+        let source = remote_source(base);
+        assert!(
+            source
+                .fetch("1.2.3", "missing", stage.path())
+                .await
+                .is_err()
+        );
+        assert!(!stage.path().join("missing").exists());
+    }
 
     #[test]
     fn versions_follow_semver_precedence() {
