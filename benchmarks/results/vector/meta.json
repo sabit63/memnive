@@ -1,0 +1,29 @@
+{
+  "profile": "vector",
+  "started": "2026-12-27T01:49:12.536Z",
+  "indexingMs": 5301.763625000001,
+  "cutoff": "2026-12-27T01:49:13.090Z",
+  "revision": "2b995deb2b914d28118c249e5127b7dfd252a89e",
+  "core": "b32cda10e5300fb941f9e70389464e03316a34ae",
+  "binarySha256": "188c2fb6b57c05bd1cd656f5877e27aee72185370f28f68efda8b281245410eb",
+  "corpusSha256": "7817822703a952c99cc49e848513ac8453b55200e9cf2c58f4e08f4b9509631e",
+  "node": "v26.15.0",
+  "provider": {
+    "generationModel": null,
+    "vectorModel": "text-embedding-bge-m3",
+    "vectorDimensions": 1024,
+    "vectorMaxChars": 1500
+  },
+  "queryVectorCache": false,
+  "definitions": {
+    "instructions": 421,
+    "readDefinition": 5763,
+    "readDescription": 296,
+    "allDefinitions": 10006
+  },
+  "knowledgeCounts": {
+    "claims": 0,
+    "topics": 0,
+    "entities": 0
+  }
+}

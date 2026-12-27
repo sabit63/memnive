@@ -12,6 +12,7 @@ import test from "node:test";
 import { amendment, corpus, tasks } from "./corpus.mjs";
 import {
   claimIndex,
+  graphChecks,
   corpusSha256,
   followUp,
   knowledgeCounts,
@@ -19,6 +20,7 @@ import {
   otherTopics,
   profiles,
   report,
+  routes,
   score,
   summarize,
   validate,
@@ -83,6 +85,9 @@ test("named tasks preserve eight areas, evidence, sources and both import batche
       "change",
       "uncertain",
       "absent",
+      "absent-travel",
+      "absent-setting",
+      "absent-sql",
       "resume",
       "rejection",
       "correction",
@@ -95,14 +100,16 @@ test("named tasks preserve eight areas, evidence, sources and both import batche
     ],
   );
   assert.equal(new Set(tasks.map((t) => t.area)).size, 8);
+  assert.equal(routes(task("tea")).paraphraseSearch.query, "お茶に入れる甘味");
+  assert.equal(Object.keys(routes(task("tea"))).length, 8);
   assert.deepEqual(
     tasks.filter((t) => t.source === "claude-code").map((t) => t.id),
     ["draft", "handoff", "sql-handoff"],
   );
   for (const t of tasks) {
     assert.ok(t.query && t.prompt && t.expect && t.foreign.length);
-    assert.equal(t.evidence.length === 0, t.id === "absent");
-    assert.equal(t.history.length === 0, t.id === "absent");
+    assert.equal(t.evidence.length === 0, t.area === "履歴なし");
+    assert.equal(t.history.length === 0, t.area === "履歴なし");
     const allowed = t.history.map(([, s]) => s);
     if (t.id === "change") allowed.push(amendment);
     for (const s of t.evidence) assert.ok(s && allowed.includes(s));
@@ -139,6 +146,8 @@ test("score requires all exact utterances and distinguishes Claim links from quo
     unrelatedUtterances: 1,
     foreignMentions: 0,
     falsePositives: 0,
+    rank: 1,
+    continuation: false,
   });
   assert.ok(
     score(
@@ -233,6 +242,48 @@ test("absent counts the initial candidates and foreign keywords are distinct fro
       .falsePositives,
     2,
   );
+});
+
+test("rank counts the first evidence carrying record and records a continuation without reading it", () => {
+  const text = [
+    section("Memory", memory, outside),
+    section("Memory", memory, usual, exception),
+    '```json\n{"name":"memory_read","arguments":{"cursor":"next"}}\n```',
+  ].join("\n");
+  const value = score(tea, [{ text }], new Map());
+  assert.equal(value.rank, 2);
+  assert.equal(value.continuation, true);
+  assert.equal(value.evidenceReached, true);
+});
+
+test("graph checks count absent internal handles, speaker entities and required Positions", () => {
+  const utterance = "富山の宿は風待館を三泊で予約しました。";
+  const sample = {
+    claims: [
+      {
+        ref: claim,
+        text: "## 1. Claim\n> Claim with c1",
+        sources: [utterance],
+        position: "performed",
+      },
+    ],
+    topics: [{ ref: topic, text: "## 1. Topic\n> Topic mentions m2" }],
+    entities: [
+      { ref: entity, text: "## 1. Entity\n> assistant\n> The speaker" },
+      { ref: entity, text: "## 2. Entity\n> 話者（user）" },
+      { ref: entity, text: "## 3. Entity\n> ユーザーの紅茶" },
+    ],
+  };
+  const checked = graphChecks(sample);
+  assert.equal(checked.handleLeaks, 2);
+  assert.equal(checked.speakerEntities, 2);
+  assert.equal(
+    checked.positionDetails.find((d) => d.utterance === utterance).passed,
+    true,
+  );
+  const empty = graphChecks({ claims: [], topics: [], entities: [] });
+  assert.equal(empty.positionChecks, "—");
+  assert.deepEqual(empty.positionDetails, []);
 });
 
 test("verification follows the first actionable hit without treating metadata or Topic links as hits", () => {
@@ -335,16 +386,31 @@ test("dump follows paginated find/get/sources, joins split spans and parses Posi
 test("idle polling waits for vectors and running work, tolerates only disabled lexical queues", () => {
   const item = { pending: { count: 0 }, running: false };
   const blocked = (code) => ({ ...item, blocked: { code } });
-  assert.equal(idle([item], true), true);
-  assert.equal(idle([{ ...item, running: true }], true), false);
-  assert.equal(idle([{ pending: { count: 1 } }], true), false);
-  assert.equal(idle([blocked("VECTORS_PENDING")], true), false);
+  assert.equal(idle([{ ...item, kind: "llm" }], ["llm"]), true);
+  assert.equal(idle([{ ...item, kind: "llm", running: true }], ["llm"]), false);
+  assert.equal(idle([{ kind: "llm", pending: { count: 1 } }], ["llm"]), false);
+  assert.equal(
+    idle([{ ...blocked("VECTORS_PENDING"), kind: "vector" }], ["vector"]),
+    false,
+  );
   assert.throws(
-    () => idle([blocked("VECTORS_PENDING"), blocked("PAUSED")], true),
+    () =>
+      idle(
+        [
+          { ...blocked("VECTORS_PENDING"), kind: "vector" },
+          { ...blocked("PAUSED"), kind: "llm" },
+        ],
+        ["vector", "llm"],
+      ),
     /PAUSED/u,
   );
-  assert.equal(idle([blocked("SCOPE_PERMISSION_REQUIRED")], false), true);
-  assert.throws(() => idle([blocked("SCOPE_PERMISSION_REQUIRED")], true));
+  assert.equal(
+    idle([{ ...blocked("SCOPE_PERMISSION_REQUIRED"), kind: "llm" }], []),
+    true,
+  );
+  assert.throws(() =>
+    idle([{ ...blocked("SCOPE_PERMISSION_REQUIRED"), kind: "llm" }], ["llm"]),
+  );
 });
 
 test("provider setup uses production model defaults and tests both providers before import", () => {
@@ -375,7 +441,16 @@ test("provider setup uses production model defaults and tests both providers bef
       ),
     );
     if (profile === "lexical") assert.equal(providers.length, 0);
-    else {
+    else if (profile === "vector") {
+      assert.deepEqual(
+        providers.map((c) => c[1]),
+        ["add", "select", "test"],
+      );
+      assert.equal(
+        commands.some((c) => c.includes("--generation")),
+        false,
+      );
+    } else {
       assert.deepEqual(providers[0], [
         "provider",
         "add",
@@ -453,9 +528,10 @@ test("invariant transcript includes both snapshots, scoped denial, Unicode round
 
 async function fixture(dir, profile) {
   const semantic = profile !== "lexical";
+  const generated = !!models[profile];
   const knowledge = {
     generationUsage: {
-      items: semantic
+      items: generated
         ? [
             {
               calls: 2,
@@ -478,7 +554,7 @@ async function fixture(dir, profile) {
           ]
         : [],
     },
-    claims: semantic
+    claims: generated
       ? [
           {
             ref: claim,
@@ -504,7 +580,7 @@ async function fixture(dir, profile) {
     if (query === tea.query)
       return (
         header +
-        (semantic
+        (generated
           ? section("Claim", claim, ...tea.evidence)
           : section("Memory", memory, usual)) +
         end
@@ -574,18 +650,19 @@ test("offline report compares available profiles, full route costs, misses, fals
       writeFileSync(join(folder, name + ".json"), JSON.stringify(value));
     if (profile === "lexical") assert.equal(report(dir).length, 1);
   }
-  const [lexical, luna, haiku] = report(dir);
-  assert.equal(lexical.rows.length, 7);
+  const [lexical, vector, luna, haiku] = report(dir);
+  assert.equal(lexical.rows.length, 8);
   assert.equal(lexical.rows[0].reached, "0/15");
   assert.equal(lexical.rows.at(-1).verbatim, "1/15");
   assert.equal(luna.rows[0].reached, "1/15");
   assert.equal(luna.rows[0].verbatim, "0/15");
-  assert.equal(luna.rows[0].ms, 7.5);
+  assert.equal(luna.rows[0].ms, 10);
   assert.equal(luna.rows[0].response, 10);
   assert.equal(luna.rows[0].IPC, 1);
   assert.equal(luna.graph.positions, "approved=1");
   assert.equal(luna.misses[0].result, "via Claim");
   assert.equal(lexical.graph.generationCalls, 0);
+  assert.equal(vector.graph.generationCalls, 0);
   assert.equal(luna.graph.generationCalls, 3);
   assert.equal(luna.graph.generationMs, 90);
   assert.equal(luna.graph.inputTokens, 120);
@@ -597,6 +674,35 @@ test("offline report compares available profiles, full route costs, misses, fals
   assert.equal(haiku.rows[0].noise, 1);
   assert.equal(haiku.rows[0].foreignMentions, 2);
   assert.equal(haiku.rows[1].absentFP, 0);
+});
+
+test("absentFP sums initial candidates across every evidence-free task", async (t) => {
+  const data = await fixture(temp(t), "lexical");
+  for (const sample of data.queries.samples) {
+    if (!tasks.find((task) => task.id === sample.id).evidence.length) {
+      sample.calls[0].text = "Candidates: 3\nNo records on this page." + end;
+      sample.falsePositives = 3;
+    }
+  }
+  assert.equal(summarize(data).rows[0].absentFP, 12);
+});
+
+test("MRR averages reciprocal ranks over tasks with evidence and counts continuations", async (t) => {
+  const data = await fixture(temp(t), "lexical");
+  const samples = data.queries.samples.filter(
+    (s) => s.route === "defaultSearch",
+  );
+  const withEvidence = samples.filter(
+    (s) => tasks.find((task) => task.id === s.id).evidence.length,
+  );
+  for (const sample of samples) sample.continuation = false;
+  for (const sample of withEvidence) sample.rank = 2;
+  withEvidence[0].rank = null;
+  samples[0].continuation = samples[1].continuation = true;
+  const row = summarize(data).rows.find((r) => r.route === "defaultSearch");
+  assert.equal(withEvidence.length, 15);
+  assert.equal(row.MRR, 0.467);
+  assert.equal(row.continuations, 2);
 });
 
 test("missing reasoning counts are not reported as zero", async (t) => {
@@ -624,7 +730,7 @@ test("each search route must report the profile's semantic status on its first c
     const searches = data.queries.samples.filter(
       (s) => s.id === "tea" && s.calls[0].args.action === "search",
     );
-    assert.equal(searches.length, 5);
+    assert.equal(searches.length, 6);
     for (const { calls } of searches) {
       const original = calls[0].text;
       for (const status of [
@@ -647,20 +753,39 @@ test("Claim counts must agree with the profile even when metadata matches", asyn
   const { knowledge } = await fixture(dir, "luna");
   for (const profile of profiles) {
     const data = await fixture(dir, profile);
-    data.knowledge.claims = profile === "lexical" ? knowledge.claims : [];
+    data.knowledge.claims = models[profile] ? [] : knowledge.claims;
     data.meta.knowledgeCounts = knowledgeCounts(data.knowledge);
     assert.throws(() => validate(data, profile), /Claims/u);
   }
 });
 
+test("a profile without a generation model keeps no knowledge and no generation usage", async (t) => {
+  const dir = temp(t);
+  const { knowledge } = await fixture(dir, "luna");
+  for (const profile of profiles.filter((p) => !models[p])) {
+    const withTopic = await fixture(dir, profile);
+    withTopic.knowledge.topics = [{ ref: topic, text: "## 1. Topic\n> Tea" }];
+    withTopic.meta.knowledgeCounts = knowledgeCounts(withTopic.knowledge);
+    assert.throws(() => validate(withTopic, profile), /Unexpected knowledge/u);
+    const withUsage = await fixture(dir, profile);
+    withUsage.knowledge.generationUsage = knowledge.generationUsage;
+    assert.throws(
+      () => validate(withUsage, profile),
+      /Unexpected generation usage/u,
+    );
+  }
+});
+
 test("offline verification rejects hash, invariant, graph, sample, call and score corruption", async (t) => {
   const data = await fixture(temp(t), "luna");
-  assert.equal(data.queries.samples.length, 112);
-  const two = data.queries.samples[6];
+  assert.equal(data.queries.samples.length, 152);
+  const two = data.queries.samples.find(
+    (s) => s.id === "tea" && s.route === "searchThenSources",
+  );
   assert.deepEqual(two.worker, ["memory.search", "memory.sources"]);
   assert.equal(two.responseTokens, 20);
   assert.equal(two.argumentTokens, 20);
-  for (const mutate of [
+  for (const [index, mutate] of [
     (d) => (d.meta.corpusSha256 = "stale"),
     (d) => (d.meta.queryVectorCache = true),
     (d) => (d.knowledge.generationUsage.items[0].calls = -1),
@@ -674,12 +799,22 @@ test("offline verification rejects hash, invariant, graph, sample, call and scor
     (d) => (d.queries.samples[0].calls[0].isError = true),
     (d) => (d.queries.samples[0].calls[0].text = ""),
     (d) => (d.queries.samples[0].evidenceReached = false),
+    (d) => (d.queries.samples[0].rank = 2),
+    (d) =>
+      (d.queries.samples[0].continuation = !d.queries.samples[0].continuation),
     (d) => (d.queries.samples[0].foreignMentions = 5),
     (d) => (d.queries.samples[0].falsePositives = 1),
-    (d) => (d.queries.samples[6].responseTokens = 10),
-  ]) {
+    (d) =>
+      (d.queries.samples.find(
+        (s) => s.id === "tea" && s.route === "searchThenSources",
+      ).responseTokens = 10),
+  ].entries()) {
     const copy = structuredClone(data);
     mutate(copy);
-    assert.throws(() => validate(copy, "luna"), assert.AssertionError);
+    assert.throws(
+      () => validate(copy, "luna"),
+      assert.AssertionError,
+      "mutation " + index,
+    );
   }
 });

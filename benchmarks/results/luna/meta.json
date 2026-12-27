@@ -1,12 +1,12 @@
 {
   "profile": "luna",
-  "started": "2026-12-26T18:07:42.135Z",
-  "indexingMs": 130529.9095,
-  "cutoff": "2026-12-26T18:09:27.991Z",
-  "revision": "c05b46f86cee38b6538e1b3da8912c0232cf5a25",
-  "core": "3a3721244d3b6c8fee703119202cc8b2affaba16",
-  "binarySha256": "6e3baea5cef1250afa066a37a5614fb533cb23fce4c29d4a62ed355faea0b7b1",
-  "corpusSha256": "6ece21a7f4cd36d323d94231f99f44897e068791289a2e454ff776a72d25e68b",
+  "started": "2026-12-27T01:49:25.792Z",
+  "indexingMs": 143098.979667,
+  "cutoff": "2026-12-27T01:51:14.909Z",
+  "revision": "2b995deb2b914d28118c249e5127b7dfd252a89e",
+  "core": "b32cda10e5300fb941f9e70389464e03316a34ae",
+  "binarySha256": "188c2fb6b57c05bd1cd656f5877e27aee72185370f28f68efda8b281245410eb",
+  "corpusSha256": "7817822703a952c99cc49e848513ac8453b55200e9cf2c58f4e08f4b9509631e",
   "node": "v26.15.0",
   "provider": {
     "generationModel": "gpt-6-luna",
@@ -22,8 +22,8 @@
     "allDefinitions": 10006
   },
   "knowledgeCounts": {
-    "claims": 48,
-    "topics": 32,
-    "entities": 61
+    "claims": 56,
+    "topics": 35,
+    "entities": 63
   }
 }

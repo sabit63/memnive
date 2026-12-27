@@ -19,6 +19,7 @@ import { corpus, tasks } from "./corpus.mjs";
 import {
   profiles,
   models,
+  embeds,
   sha,
   corpusSha256,
   knowledgeCounts,
@@ -73,18 +74,19 @@ export function configure(cli, profile, provider) {
   cli("install", "--agent", "gemini", "--components", "mcp", "--yes");
   cli("init", "--scope-name", "bench", "--capture", "off", "--yes");
   cli("config", "set", "waitHours", "0", "--yes");
-  if (models[profile]) {
+  if (embeds(profile)) {
     cli("config", "set", "queryVectorCache", "false", "--yes");
-    cli(
-      "provider",
-      "add",
-      "--generation",
-      "--provider-id",
-      profile,
-      "--model",
-      provider.generationModel,
-      "--yes",
-    );
+    if (models[profile])
+      cli(
+        "provider",
+        "add",
+        "--generation",
+        "--provider-id",
+        profile,
+        "--model",
+        provider.generationModel,
+        "--yes",
+      );
     cli(
       "provider",
       "add",
@@ -105,13 +107,12 @@ export function configure(cli, profile, provider) {
     cli(
       "provider",
       "select",
-      "--generation",
-      profile,
+      ...(models[profile] ? ["--generation", profile] : []),
       "--vector",
       "embedding",
       "--yes",
     );
-    for (const id of [profile, "embedding"])
+    for (const id of models[profile] ? [profile, "embedding"] : ["embedding"])
       assert.equal(
         cli("provider", "test", id)?.status,
         "passed",
@@ -129,16 +130,18 @@ export function configure(cli, profile, provider) {
       "--yes",
     );
   update({ name: "bench-log" });
-  if (models[profile]) update({ allowGeneration: true, allowEmbedding: true });
+  if (embeds(profile))
+    update({ allowGeneration: !!models[profile], allowEmbedding: true });
   return log.scopeId;
 }
 
-export function idle(items, semantic) {
+// `enabled` names the queue kinds the profile turns on: llm, vector.
+export function idle(items, enabled) {
   let ready = true;
-  for (const { blocked, pending, running } of items) {
-    // Disabled generation/vector queues are normal for a lexical-only home.
+  for (const { kind, blocked, pending, running } of items) {
+    // A queue the profile leaves off stays blocked with nothing to do.
     if (
-      !semantic &&
+      !enabled.includes(kind) &&
       blocked?.code === "SCOPE_PERMISSION_REQUIRED" &&
       !pending.count &&
       !running
@@ -151,14 +154,14 @@ export function idle(items, semantic) {
   return ready;
 }
 
-async function waitForIndexing(status, semantic, signal) {
+async function waitForIndexing(status, enabled, signal) {
   const deadline = Date.now() + timeout;
   let stable = 0;
   while (Date.now() < deadline) {
     const { items } = status(
       Math.max(1, Math.min(30_000, deadline - Date.now())),
     );
-    stable = idle(items, semantic) ? stable + 1 : 0;
+    stable = idle(items, enabled) ? stable + 1 : 0;
     if (stable === 2) return;
     await delay(Math.min(1000, deadline - Date.now()), undefined, { signal });
   }
@@ -456,7 +459,7 @@ function definitions(client, tools, count) {
 
 async function run(dir, profile, common, count) {
   const started = new Date().toISOString();
-  const semantic = !!models[profile];
+  const semantic = embeds(profile);
   const provider = semantic
     ? {
         generationModel: models[profile],
@@ -477,7 +480,7 @@ async function run(dir, profile, common, count) {
     PATH: home,
     MEMNIVE_NO_CAPTURE: "1",
   };
-  if (semantic) env[keys[profile]] = process.env[keys[profile]];
+  if (keys[profile]) env[keys[profile]] = process.env[keys[profile]];
   const execute = (args, timeoutMs = 30_000) =>
     JSON.parse(
       execFileSync(binary, [...args, "--json", "--home", home], {
@@ -570,7 +573,11 @@ async function run(dir, profile, common, count) {
     async function index(batch) {
       const start = performance.now();
       importBatch(cli, join(home, "history.jsonl"), scopeId, batch);
-      await waitForIndexing(status, semantic, signal);
+      await waitForIndexing(
+        status,
+        [models[profile] && "llm", semantic && "vector"].filter(Boolean),
+        signal,
+      );
       return performance.now() - start;
     }
     let indexingMs = await index(first);
@@ -676,7 +683,7 @@ async function main([out, ...requested]) {
     out &&
       selected.every((p) => profiles.includes(p)) &&
       new Set(selected).size === selected.length,
-    "Usage: node benchmarks/run.mjs <output-dir> [lexical luna haiku]",
+    "Usage: node benchmarks/run.mjs <output-dir> [" + profiles.join(" ") + "]",
   );
   assert.ok(
     Number.isSafeInteger(timeout) && timeout > 0,

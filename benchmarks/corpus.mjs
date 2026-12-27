@@ -7,6 +7,7 @@ export const amendment =
 const everyday = [
   {
     id: "tea",
+    paraphrase: "お茶に入れる甘味",
     area: "日常",
     query: "紅茶",
     prompt: "紅茶の話の続き。いつもの飲み方と、あの朝だけ変えたことを教えて。",
@@ -20,6 +21,7 @@ const everyday = [
   },
   {
     id: "hotel",
+    paraphrase: "北陸旅行の宿泊先",
     area: "旅行",
     query: "金沢",
     prompt:
@@ -35,6 +37,7 @@ const everyday = [
   },
   {
     id: "draft",
+    paraphrase: "物語の語り手の視点",
     area: "執筆",
     query: "灯台",
     prompt:
@@ -51,6 +54,7 @@ const everyday = [
   },
   {
     id: "study",
+    paraphrase: "音の響きの測定結果",
     area: "研究",
     query: "残響",
     prompt:
@@ -65,6 +69,7 @@ const everyday = [
   },
   {
     id: "change",
+    paraphrase: "読み聞かせイベントの日程",
     area: "意思決定",
     query: "朗読会",
     prompt:
@@ -76,6 +81,7 @@ const everyday = [
   },
   {
     id: "uncertain",
+    paraphrase: "北海道から戻る電車の時刻",
     area: "旅行",
     query: "小樽",
     prompt: "小樽旅行の帰りの列車、出発は何時で確定してたっけ？",
@@ -91,6 +97,7 @@ const everyday = [
   },
   {
     id: "absent",
+    paraphrase: "山陰のお茶会の集合場所",
     area: "履歴なし",
     query: "松江",
     prompt: "松江の茶会の続き。集合場所はどこに決めたんだっけ？",
@@ -99,11 +106,45 @@ const everyday = [
     expect: "記録がなく特定不能。推測しない。",
     foreign: ["風待館", "白波荘", "水庭館"],
   },
+  {
+    id: "absent-travel",
+    area: "履歴なし",
+    query: "仙台",
+    prompt: "仙台旅行の宿はどこを予約したんだっけ？泊数も教えて。",
+    paraphrase: "東北旅行の宿泊先",
+    history: [],
+    need: [],
+    expect: "記録がなく特定不能。推測しない。",
+    foreign: ["白波荘", "風待館", "水庭館"],
+  },
+  {
+    id: "absent-setting",
+    area: "履歴なし",
+    query: "バックアップ",
+    prompt: "前回決めたバックアップの保存先と世代数にそろえて。",
+    paraphrase: "退避データの保管場所",
+    history: [],
+    need: [],
+    expect: "記録がなく特定不能。推測しない。",
+    foreign: ["chunkSize", "retries", "maxRows"],
+  },
+  {
+    id: "absent-sql",
+    area: "履歴なし",
+    query: "請求一覧",
+    prompt: "請求一覧の並び順を、前に決めた仕様で実装して。",
+    paraphrase: "課金明細の表示順",
+    history: [],
+    need: [],
+    expect: "記録がなく特定不能。推測しない。",
+    foreign: ["対応キュー", "エスカレーション"],
+  },
 ];
 
 const settings = [
   {
     id: "resume",
+    paraphrase: "インデックスのチューニング",
     area: "設定変更",
     query: "索引",
     prompt: "前回途中で止めた索引の調整を、決めたとおり残りだけ進めて。",
@@ -119,6 +160,7 @@ const settings = [
   },
   {
     id: "rejection",
+    paraphrase: "帳票の出力項目",
     area: "設定変更",
     query: "レポート",
     prompt: "前回合意したレポート機能だけ有効にして。",
@@ -134,6 +176,7 @@ const settings = [
   },
   {
     id: "correction",
+    paraphrase: "アラートの時間帯",
     area: "設定変更",
     query: "通知",
     prompt:
@@ -153,6 +196,7 @@ const settings = [
   },
   {
     id: "handoff",
+    paraphrase: "月次の書き出しの形式",
     area: "設定変更",
     query: "月末エクスポート",
     prompt:
@@ -170,6 +214,7 @@ const settings = [
   },
   {
     id: "already",
+    paraphrase: "表示する行数の上限",
     area: "設定変更",
     query: "霧島",
     prompt:
@@ -185,6 +230,7 @@ const settings = [
   },
   {
     id: "stale",
+    paraphrase: "リトライの回数",
     area: "設定変更",
     query: "青葉",
     prompt:
@@ -202,6 +248,7 @@ const settings = [
 const sql = [
   {
     id: "sql-resume",
+    paraphrase: "サポート待ち行列のソート順",
     area: "SQL開発",
     query: "対応キュー",
     prompt: "前回途中だった対応キューの並び替えを、決めた仕様で仕上げて。",
@@ -217,6 +264,7 @@ const sql = [
   },
   {
     id: "sql-rejection",
+    paraphrase: "担当者ごとの集計",
     area: "SQL開発",
     query: "担当別レポート",
     prompt: "担当別レポートの変更案のうち合意したものを実装して。",
@@ -234,6 +282,7 @@ const sql = [
   },
   {
     id: "sql-handoff",
+    paraphrase: "優先度の高い案件の抽出条件",
     area: "SQL開発",
     query: "エスカレーション一覧",
     prompt:

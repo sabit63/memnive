@@ -4,20 +4,25 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { corpus, tasks } from "./corpus.mjs";
 
+// lexical builds no index beyond words. vector adds Memory Vectors without
+// generating knowledge. The others also generate knowledge with the named model.
 export const models = {
   lexical: null,
+  vector: null,
   luna: "gpt-6-luna",
   haiku: "claude-haiku-5-5",
 };
 export const profiles = Object.keys(models);
+export const embeds = (profile) => profile !== "lexical";
 export const sha = (data) => createHash("sha256").update(data).digest("hex");
 export const corpusSha256 = sha(JSON.stringify(corpus));
 
-export function routes({ query, prompt }) {
+export function routes({ query, prompt, paraphrase }) {
   const search = { action: "search", query };
   return {
     defaultSearch: search,
     promptSearch: { action: "search", query: prompt },
+    paraphraseSearch: { action: "search", query: paraphrase },
     timelineSearch: { ...search, timeline: true },
     memorySearch: { ...search, kinds: ["memory"], includeRepresented: true },
     recent: { action: "recent", query },
@@ -84,6 +89,21 @@ export function score(task, calls, claims) {
   }
   const covered = (set) =>
     task.evidence.length > 0 && task.evidence.every((body) => set.has(body));
+  const initialSections = calls[0].text.split(/^## \d+\. /mu).slice(1);
+  const rank = task.evidence.length
+    ? initialSections.findIndex((section) => {
+        const found = new Set(
+          /^(?:Claim|Topic|Entity)\b/u.test(section) ? [] : quoted(section),
+        );
+        for (const ref of refs(section)) {
+          if (!ref.startsWith("c_")) continue;
+          const sources = claims.get(claimId(ref));
+          assert.ok(sources, "Missing Claim in knowledge.json: " + ref);
+          for (const body of sources) found.add(body);
+        }
+        return task.evidence.some((body) => found.has(body));
+      }) + 1 || null
+    : null;
   // A follow-up verifies an existing hit. Count only the initial result set.
   const candidates = calls[0].text.match(/^Candidates: (\d+)$/mu)?.[1];
   const initialHits =
@@ -95,7 +115,9 @@ export function score(task, calls, claims) {
     evidenceVerbatim: covered(direct),
     unrelatedUtterances: otherTopics(task, reached),
     foreignMentions: task.foreign.filter((word) => text.includes(word)).length,
-    falsePositives: task.id === "absent" ? initialHits : 0,
+    falsePositives: task.evidence.length === 0 ? initialHits : 0,
+    rank,
+    continuation: /^```json\n/mu.test(calls[0].text),
   };
 }
 
@@ -104,6 +126,79 @@ export function knowledgeCounts({ claims, topics, entities }) {
     claims: claims.length,
     topics: topics.length,
     entities: entities.length,
+  };
+}
+
+const expectedPositions = [
+  ["金沢は白波荘を二泊で予約しました。水庭館は候補のままです。", ["performed"]],
+  ["富山の宿は風待館を三泊で予約しました。", ["performed"]],
+  ["朗読会の最初の案は火曜です。", ["proposed"]],
+  [
+    "朗読会は会場が火曜休館なので、火曜案を取り下げて木曜に決めました。",
+    ["withdrawn", "planned"],
+  ],
+  [
+    "訂正です。通知のタイムゾーンは Europe/Oslo、キャッシュ期限は 17 分に変更してください。",
+    ["planned"],
+  ],
+  ["青葉の retries を 6 に更新してテスト済みです。", ["performed"]],
+  [
+    "レポート機能の提案です。1. CSV 出力（csv）、2. 日別集計（dailyTotals）、3. ラベル表示（labels）の3つを有効にしましょう。日別集計は運用状況を追うために便利です。",
+    ["proposed"],
+  ],
+  ["灯台が消える結末も候補にしませんか？", ["proposed"]],
+];
+
+const withoutEvidence = new Set(
+  tasks.filter((task) => !task.evidence.length).map((task) => task.id),
+);
+
+export function graphChecks(knowledge) {
+  const records = [
+    ...knowledge.claims,
+    ...knowledge.topics,
+    ...knowledge.entities,
+  ];
+  const handlePattern = /(?<![A-Za-z0-9_])[mc]\d{1,3}(?![A-Za-z0-9_])/gu;
+  const handleLeaks = records.filter((record) =>
+    quoted(record.text).some((sentence) =>
+      [...sentence.matchAll(handlePattern)].some(
+        ([token]) => ![...utterances].some((body) => body.includes(token)),
+      ),
+    ),
+  ).length;
+  // The first quoted line of an Entity is its name. A name such as
+  // "ユーザーの紅茶" names something else and is not counted.
+  const speakerEntities = knowledge.entities.filter((entity) =>
+    /^(?:user|assistant|ユーザー|アシスタント|話者)$/iu.test(
+      (quoted(entity.text)[0] ?? "").replace(/^話者[（(](.*)[）)]$/u, "$1"),
+    ),
+  ).length;
+  const positionDetails = (
+    knowledge.claims.length ? expectedPositions : []
+  ).map(([utterance, expected]) => {
+    const actual = [
+      ...new Set(
+        knowledge.claims
+          .filter((claim) => claim.sources.includes(utterance))
+          .map((claim) => claim.position)
+          .filter(Boolean),
+      ),
+    ].sort();
+    return {
+      utterance,
+      expected,
+      actual,
+      passed: expected.every((p) => actual.includes(p)),
+    };
+  });
+  return {
+    handleLeaks,
+    speakerEntities,
+    positionChecks: knowledge.claims.length
+      ? `${positionDetails.filter((d) => d.passed).length}/${positionDetails.length}`
+      : "—",
+    positionDetails,
   };
 }
 
@@ -120,12 +215,25 @@ export function validate({ meta, knowledge, queries }, profile) {
     duration(meta.indexingMs) &&
       Date.parse(meta.cutoff) >= Date.parse(meta.started),
   );
-  const semantic = profile !== "lexical";
+  const semantic = embeds(profile);
+  if (models[profile])
+    assert.ok(knowledge.claims.length > 0, "Missing generated Claims");
+  else {
+    assert.equal(knowledge.claims.length, 0, "Unexpected Claims");
+    assert.deepEqual(
+      knowledgeCounts(knowledge),
+      { claims: 0, topics: 0, entities: 0 },
+      "Unexpected knowledge",
+    );
+    assert.equal(
+      knowledge.generationUsage?.items?.length,
+      0,
+      "Unexpected generation usage",
+    );
+  }
   if (!semantic) {
     assert.equal(meta.provider, "lexical-only");
-    assert.equal(knowledge.claims.length, 0, "Unexpected lexical Claims");
   } else {
-    assert.ok(knowledge.claims.length > 0, "Missing generated Claims");
     assert.equal(meta.queryVectorCache, false);
     assert.equal(meta.provider.generationModel, models[profile]);
     assert.ok(
@@ -268,6 +376,7 @@ export function summarize({ meta, knowledge, queries }) {
   );
   const usage = knowledge.generationUsage.items;
   const total = (field) => usage.reduce((sum, row) => sum + row[field], 0);
+  const checks = graphChecks(knowledge);
   const graph = {
     profile,
     ...knowledgeCounts,
@@ -286,10 +395,14 @@ export function summarize({ meta, knowledge, queries }) {
         .sort()
         .map((k) => k + "=" + positions[k].length)
         .join(" ") || "—",
+    handleLeaks: checks.handleLeaks,
+    speakerEntities: checks.speakerEntities,
+    positionChecks: checks.positionChecks,
   };
   const rows = Object.keys(routes(tasks[0])).map((route) => {
     const samples = queries.samples.filter((s) => s.route === route);
-    const positive = samples.filter((s) => s.id !== "absent");
+    const positive = samples.filter((s) => !withoutEvidence.has(s.id));
+    const absent = samples.filter((s) => withoutEvidence.has(s.id));
     const recall = (key) =>
       positive.filter((s) => s[key]).length + "/" + positive.length;
     return {
@@ -297,7 +410,14 @@ export function summarize({ meta, knowledge, queries }) {
       profile,
       reached: recall("evidenceReached"),
       verbatim: recall("evidenceVerbatim"),
-      absentFP: samples.find((s) => s.id === "absent").falsePositives,
+      absentFP: absent.reduce((n, s) => n + s.falsePositives, 0),
+      MRR: positive.length
+        ? +(
+            positive.reduce((n, s) => n + (s.rank ? 1 / s.rank : 0), 0) /
+            positive.length
+          ).toFixed(3)
+        : 0,
+      continuations: samples.filter((s) => s.continuation).length,
       noise: samples.reduce((n, s) => n + s.unrelatedUtterances, 0),
       foreignMentions: samples.reduce((n, s) => n + s.foreignMentions, 0),
       ms: +median(samples.map((s) => s.ms)).toFixed(2),
@@ -307,7 +427,9 @@ export function summarize({ meta, knowledge, queries }) {
     };
   });
   const misses = queries.samples
-    .filter((s) => (s.id === "absent" ? s.falsePositives : !s.evidenceVerbatim))
+    .filter((s) =>
+      withoutEvidence.has(s.id) ? s.falsePositives : !s.evidenceVerbatim,
+    )
     .map((s) => ({
       profile,
       route: s.route,
@@ -318,7 +440,7 @@ export function summarize({ meta, knowledge, queries }) {
           ? "via Claim"
           : "miss",
     }));
-  return { graph, rows, misses };
+  return { graph, rows, misses, positionDetails: checks.positionDetails };
 }
 
 export function report(dir) {
@@ -357,6 +479,19 @@ if (import.meta.main) {
       .flatMap((r) => r.rows)
       .sort((a, b) => a.route.localeCompare(b.route)),
   );
-  if (args.includes("--details"))
+  if (args.includes("--details")) {
     console.table(results.flatMap((r) => r.misses));
+    console.table(
+      results.flatMap((r) =>
+        r.positionDetails
+          .filter((d) => !d.passed)
+          .map((d) => ({
+            profile: r.graph.profile,
+            utterance: d.utterance,
+            expected: d.expected.join(", "),
+            actual: d.actual.join(", ") || "none",
+          })),
+      ),
+    );
+  }
 }
