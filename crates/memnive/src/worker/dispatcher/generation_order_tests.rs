@@ -59,7 +59,7 @@ fn entity_reply(name: &str) -> String {
 fn generation_finishes_ready_contents_before_the_next_plan() {
     let (_home, paths) = home();
     let (sent, calls) = mpsc::channel();
-    let fake = generator_with_limit(25_000, move |request, _| {
+    let fake = generator_with_limit(28_000, move |request, _| {
         let name = ["Middle", "Last"]
             .into_iter()
             .find(|name| request.input.contains(name))
@@ -167,7 +167,7 @@ fn rejected_plan_input_leaves_the_generator_available() {
 fn marked_sessions_allow_the_next_session_to_publish() {
     let (_home, paths) = home();
     let (sent, calls) = mpsc::channel();
-    let fake = generator_with_limit(25_000, move |request, _| {
+    let fake = generator_with_limit(28_000, move |request, _| {
         let name = ["Invalid", "Oversized", "Healthy"]
             .into_iter()
             .find(|name| request.input.contains(name))
