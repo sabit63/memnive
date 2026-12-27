@@ -406,6 +406,7 @@ export const adminOperationSchemas = {
       seed: z.record(z.string(), z.unknown()),
       context: PersonaContextMetricsSchema,
       text: z.string().nullable(),
+      personaText: z.string().nullable(),
       backgroundCount: CountSchema,
       pendingEmbeddings: CountSchema,
       pendingAtLeast: z.boolean(),

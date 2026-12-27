@@ -54,6 +54,7 @@ pub(super) async fn run(home: &Path, action: Persona) -> u8 {
     };
     let (command, change) = match &action {
         Persona::Inspect { output, .. } => ("persona inspect", read(output.json)),
+        Persona::Context { output, .. } => ("persona context", read(output.json)),
         Persona::List(output) => ("persona list", read(output.json)),
         Persona::Status(output) => ("persona status", read(output.json)),
         Persona::Embedding(action) => match action {
@@ -77,6 +78,17 @@ pub(super) async fn run(home: &Path, action: Persona) -> u8 {
         Ok(()) => apply(home, action, change).await,
         Err(error) => Err(error),
     };
+    // Only the text, so that it can be saved or piped as it is.
+    if command == "persona context"
+        && !change.confirm.json
+        && let Ok(data) = &result
+    {
+        use std::io::Write;
+        let text = data["text"].as_str().expect("persona context text");
+        // Notes already end with a line break.
+        let end = if text.ends_with('\n') { "" } else { "\n" };
+        return u8::from(write!(std::io::stdout(), "{text}{end}").is_err());
+    }
     finish(command, change.confirm, result)
 }
 
@@ -214,11 +226,31 @@ async fn apply(home: &Path, action: Persona, change: Change) -> Result<Value> {
             }
             let mut report = request(home, INSPECT, input).await?;
             // The CLI reports the breakdown only, including in JSON mode.
-            report
-                .as_object_mut()
-                .expect("validated inspection")
-                .remove("text");
+            let fields = report.as_object_mut().expect("validated inspection");
+            fields.remove("text");
+            fields.remove("personaText");
             return Ok(report);
+        }
+        Persona::Context { persona, .. } => {
+            let id = if let Some(id) = persona {
+                id
+            } else {
+                let directory = std::env::current_dir()?;
+                let selection = PersonaArgs::default().selection().map_err(Error::usage)?;
+                let status = persona::resolve_with_selection(&paths, &directory, &selection)?;
+                status
+                    .effective()
+                    .ok_or_else(|| {
+                        Error::state("No persona is in use here. Check memnive persona status.")
+                    })?
+                    .to_owned()
+            };
+            let report = request(home, INSPECT, json!({"personaId":id})).await?;
+            // The Hook supplies nothing when the whole context does not fit.
+            let text = report["personaText"].as_str().ok_or_else(|| {
+                Error::state("The persona context is too long, so the Hook supplies none.")
+            })?;
+            return Ok(json!({"personaId":id,"text":text}));
         }
         Persona::Export {
             persona, output, ..

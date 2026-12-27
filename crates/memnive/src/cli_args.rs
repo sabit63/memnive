@@ -399,6 +399,12 @@ pub(super) enum Persona {
         #[command(flatten)]
         output: Output,
     },
+    /// Print the persona text that Hooks supply, without quoted records. Defaults to the persona in use here.
+    Context {
+        persona: Option<String>,
+        #[command(flatten)]
+        output: Output,
+    },
     /// List local personas, seed names, learning settings and availability.
     #[command(visible_alias = "ls")]
     List(Output),

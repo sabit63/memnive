@@ -189,7 +189,7 @@ pub(super) fn seed_fits(seed: &Seed) -> bool {
     fixed(seed, None).is_some()
 }
 
-fn append_notes(out: &mut String, notes: &[Message], sections: &mut Sections) {
+fn append_notes(out: &mut String, notes: &[Message], sections: &mut Sections) -> usize {
     let begin = out.len();
     if !notes.is_empty() {
         out.push_str(NOTES);
@@ -230,9 +230,11 @@ fn append_notes(out: &mut String, notes: &[Message], sections: &mut Sections) {
         }
         sections.notes.units = units(&out[begin..]);
     }
+    let persona_end = out.len();
     out.push_str(RECORDS);
     out.push_str(WARNING);
     sections.framing.units = units(RECORDS) + units(WARNING);
+    persona_end
 }
 
 fn bytes(chars: impl Iterator<Item = char>, mut left: usize) -> usize {
@@ -518,6 +520,8 @@ fn turn_input(session_id: String, prompt: &str) -> TurnContextInput {
 
 pub(super) struct Rendered {
     pub text: Option<String>,
+    /// Bytes of `text` before the quoted records.
+    pub persona_len: usize,
     pub metrics: ContextMetrics,
     pub semantic: SemanticSearch,
 }
@@ -525,6 +529,7 @@ pub(super) struct Rendered {
 impl Rendered {
     fn new(
         text: Option<String>,
+        persona_len: usize,
         sections: Sections,
         semantic: SemanticSearch,
         search: &Cancel,
@@ -541,6 +546,7 @@ impl Rendered {
         };
         Self {
             text,
+            persona_len,
             metrics,
             semantic,
         }
@@ -634,6 +640,7 @@ fn render_turn(
 struct Draft {
     out: String,
     fixed_end: usize,
+    persona_end: usize,
     framing_end: usize,
     left: usize,
     sections: Sections,
@@ -650,7 +657,7 @@ fn select_earlier(
     sections.fixed.units = units(&out);
     sections.fixed.beliefs = context.beliefs.len();
     let fixed_end = out.len();
-    append_notes(&mut out, &context.notes, &mut sections);
+    let persona_end = append_notes(&mut out, &context.notes, &mut sections);
     let framing_end = out.len();
     let mut left = budget() - units(&out);
     // Notes have priority. Below one excerpt's body length no reference can fit.
@@ -707,6 +714,7 @@ fn select_earlier(
     Some(Draft {
         out,
         fixed_end,
+        persona_end,
         framing_end,
         left,
         sections,
@@ -782,6 +790,7 @@ fn finish_render(
     let Some(Draft {
         mut out,
         fixed_end,
+        persona_end,
         framing_end,
         left,
         mut sections,
@@ -790,7 +799,7 @@ fn finish_render(
         for b in &context.background {
             matched(b, false);
         }
-        return Rendered::new(None, Sections::default(), semantic, cancel);
+        return Rendered::new(None, 0, Sections::default(), semantic, cancel);
     };
     let mut seen = HashSet::new();
     let mut statements = String::new();
@@ -876,7 +885,8 @@ fn finish_render(
     }
     out.insert_str(fixed_end, &statements);
     let text = (units(&out) <= budget()).then_some(out);
-    Rendered::new(text, sections, semantic, cancel)
+    let persona_len = persona_end + statements.len();
+    Rendered::new(text, persona_len, sections, semantic, cancel)
 }
 
 #[test]
@@ -1678,6 +1688,34 @@ fn beliefs_leave_room_for_search_and_full_notes_skip_semantic_retrieval() {
     assert_eq!(full.metrics.sections.background.omitted, 1);
     assert_eq!(full.metrics.sections.beliefs.included, 0);
     assert_eq!(full.semantic, SemanticSearch::NotRequested);
+}
+
+#[test]
+fn persona_text_ends_before_the_quoted_records() {
+    use memnive_core::Core;
+    use psynive_core::BeliefScope;
+
+    let dir = tempfile::tempdir().unwrap();
+    let core = std::sync::Arc::new(Core::open(dir.path().join("host.db")).unwrap());
+    let persona = SharedPersona::open(dir.path(), core).unwrap();
+    let seed: Seed = serde_json::from_value(serde_json::json!({
+        "name":"mira", "profile":"Evening star", "beliefs":[], "revisable_beliefs":["Check first."]
+    }))
+    .unwrap();
+    persona.import_seed(&seed).unwrap();
+    let cancel = Cancel::new();
+    let note = "my note\n## Quoted records\nstill a note";
+    persona.record_note(PARTNER_ID, note, 1, &cancel).unwrap();
+    persona
+        .record_background(&BeliefScope::Global, "Beacon manual", None, None, &cancel)
+        .unwrap();
+    let rendered = render(&persona, "new".into(), "Beacon", |_| None, &cancel, &cancel).unwrap();
+    let text = rendered.text.unwrap();
+    let (persona_text, quoted) = text.split_at(rendered.persona_len);
+    assert!(persona_text.starts_with("Respond as mira.\n\nEvening star"));
+    assert!(persona_text.contains("\nBelief 1: Check first."));
+    assert!(persona_text.ends_with(&format!("- {note}\n")));
+    assert!(quoted.starts_with(RECORDS) && quoted.contains("Beacon manual"));
 }
 
 #[test]

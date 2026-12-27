@@ -441,6 +441,7 @@ void test("Inspector runs on submission only and shows the exact text and sectio
           pendingAtLeast: false,
           failedEmbeddings: 0,
           text: "First\n  Second",
+          personaText: "First",
           context: {
             hostLimit: 100,
             nudgeReserved: 1,

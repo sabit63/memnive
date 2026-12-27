@@ -477,6 +477,7 @@ memnive persona create mira --seed ./mira.seed.json --backgrounds ./mira.backgro
 memnive persona create mira --seed ./mira.seed.json --backgrounds ./mira.backgrounds.json
 memnive persona inspect mira                        # Seed、背景の件数、埋め込みの状況
 memnive persona inspect mira --query "灯台の修理"   # 問いに当たる背景と、文脈に入るかどうか
+memnive persona context mira                        # Hook が渡す人格の文章（引用を除く）
 ```
 
 - **ファイルの形**は JSON の配列です。要素には `text`（1〜1,048,576 文字）を書きます。`partner_id` と `occurred_at`（Unix epoch の `1970-01-01T00:00:00Z` 以降の RFC 3339 日時）は省けます。ほかの欄、`null`、同じ欄の重複は拒否します。`partner_id` に書けるのは `memnive-user`（利用者との間のこと）だけで、省くと誰に対しても共通の背景になります。同じ範囲・同じ本文・同じ日時の要素は 1 件にまとめます。
@@ -484,6 +485,7 @@ memnive persona inspect mira --query "灯台の修理"   # 問いに当たる背
 - **`--dry-run`** は、背景の要素の数（`backgroundInputCount`）、重複をまとめたあとの件数（`backgroundCount`）、Seed と背景の合計のバイト数（`totalBytes`）を表示し、何も書き込みません。形の誤りは、`background[3]` のように、0 から数えた位置で示します。背景の本文は、エラーにもログにも出しません。
 - **途中で止まったとき**は、同じ Seed と背景でもう一度 `create` を実行すると、続きから完成します。背景は重なりません。完成するまで、その人格は一覧に出ず、選べません。
 - **`persona inspect`** は、Seed、背景の件数（`backgroundCount`）、埋め込みを待つ件数（`pendingEmbeddings`）と失敗した件数（`failedEmbeddings`）を表示します。待つ件数が 100 件を超えて数えきれないときは、`pendingAtLeast` が `true` になります。`--query` を付けると、問いに当たった背景ごとに、原文の ID、先頭 80 文字、実際の文脈に入るかどうか（`included`）を表示します。新しい会話の最初の発言として確かめるので、前の会話や覚え書きが多い人格では、入る背景が少なくなります。問いは Hook と同じ方法で秘密情報をマスクしてから検索します。点検は、発言として記録しません。選んでいない人格も点検できます。
+- **`persona context`** は、Hook がエージェントへ渡す文章のうち、人格の部分（名前、話し方、特性、価値観、信念、覚え書き）だけをそのまま出力します。引用（過去の会話、記憶、背景）は含みません。ID を省くと、このフォルダーで有効な人格（`persona status` の Effective）を使います。`--json` を付けると、`personaId` と `text` を返します。
 - **文脈に入る量**は、問いに近い過去の発言と合わせて 768 UTF-16 コード単位までです。長い背景は一致語の周辺を、一致語がない場合は先頭と末尾を、合計 512 UTF-16 コード単位以内で引用します。長い資料は、話題ごとに短い要素へ分けると当たりやすくなります。
 
 **人格の種をバックアップして別の ID で作る**

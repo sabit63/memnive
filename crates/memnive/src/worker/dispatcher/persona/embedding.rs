@@ -177,6 +177,12 @@ impl CoreDispatcher<'_> {
                 })?;
             rendered.metrics.search_timed_out |= request.timed_out();
             result["context"] = json!(rendered.metrics);
+            result["personaText"] = json!(
+                rendered
+                    .text
+                    .as_deref()
+                    .map(|text| &text[..rendered.persona_len])
+            );
             result["text"] = rendered.text.into();
             if query.is_some() {
                 result["matches"] = Value::Array(matches);

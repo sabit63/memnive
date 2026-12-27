@@ -328,6 +328,12 @@
         "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
         "type": "string"
       },
+      "personaText": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
       "seed": {
         "additionalProperties": {},
         "propertyNames": {
@@ -347,6 +353,7 @@
       "seed",
       "context",
       "text",
+      "personaText",
       "backgroundCount",
       "pendingEmbeddings",
       "pendingAtLeast",

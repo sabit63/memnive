@@ -6182,6 +6182,49 @@ async fn persona_backgrounds_preview_errors_and_inspection() {
     );
 }
 
+#[tokio::test]
+async fn persona_context_prints_only_the_hook_persona_text() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    fs::write(
+        home.join("seed.json"),
+        r#"{"name":"mira","profile":"Evening star","beliefs":[]}"#,
+    )
+    .unwrap();
+    cli(
+        home,
+        &[
+            "persona",
+            "create",
+            "sky",
+            "--seed",
+            "seed.json",
+            "--yes",
+            "--json",
+        ],
+    )
+    .await;
+    let missing = invoke(home, home, &["persona", "context", "--json"]).await;
+    assert_status(&missing, 78);
+    cli(home, &["persona", "use", "sky", "--yes", "--json"]).await;
+
+    let plain = invoke(home, home, &["persona", "context"]).await;
+    assert_status(&plain, 0);
+    let text = String::from_utf8(plain.stdout).unwrap();
+    assert!(text.starts_with("Respond as mira.\n\nEvening star"));
+    assert!(!text.contains("## Quoted records"));
+
+    let json = cli(home, &["persona", "context", "--json"]).await;
+    assert_eq!(json["personaId"], "sky");
+    assert_eq!(format!("{}\n", json["text"].as_str().unwrap()), text);
+    let explicit = cli(home, &["persona", "context", "sky", "--json"]).await;
+    assert_eq!(explicit, json);
+
+    let inspect = cli(home, &["persona", "inspect", "sky", "--json"]).await;
+    assert!(inspect.get("text").is_none());
+    assert!(inspect.get("personaText").is_none());
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn persona_agent_install_preview_and_invalid_ids_do_not_write() {
