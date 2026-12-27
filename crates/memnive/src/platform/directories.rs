@@ -590,8 +590,9 @@ fn normalize_windows_match_key(path: &str) -> String {
     key
 }
 
+/// `path` with every 8.3 name replaced by its long name. Links are kept.
 #[cfg(windows)]
-fn windows_long_path(path: &Path) -> io::Result<String> {
+pub(crate) fn windows_long_path(path: &Path) -> io::Result<String> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::GetLongPathNameW;
     let input: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();

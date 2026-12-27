@@ -30,6 +30,7 @@ impl Link {
 #[cfg(windows)]
 pub(super) mod native {
     use super::{Link, marked};
+    use crate::platform::directories::windows_long_path;
     use crate::shortcut::{Action, Shortcut, metadata, path_text};
     use ::windows::{
         Win32::{
@@ -103,7 +104,7 @@ pub(super) mod native {
     pub(in crate::shortcut) fn matches(link: &Shortcut, desktop: &Path) -> io::Result<bool> {
         let (_apartment, shell, file) = shell_link()?;
         // SAFETY: getters receive writable buffers and each output lives through its call.
-        let stored = unsafe {
+        let mut stored = unsafe {
             file.Load(&HSTRING::from(link.path.as_os_str()), STGM_READ)?;
             let mut index = 0;
             Link {
@@ -114,7 +115,17 @@ pub(super) mod native {
                 description: string(|s| shell.GetDescription(s))?,
             }
         };
-        Ok(stored == Link::new(path_text(desktop)?, path_text(&link.home)?))
+        let desired = Link::new(path_text(desktop)?, path_text(&link.home)?);
+        // The Shell returns the target in its long spelling even when it was
+        // stored through an 8.3 name.
+        if let (Ok(target), Ok(desktop)) = (
+            windows_long_path(Path::new(&stored.target)),
+            windows_long_path(desktop),
+        ) && target.to_lowercase() == desktop.to_lowercase()
+        {
+            stored.target.clone_from(&desired.target);
+        }
+        Ok(stored == desired)
     }
     pub(in crate::shortcut) fn write(
         link: &Shortcut,
