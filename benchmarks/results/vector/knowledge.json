@@ -6,43 +6,37 @@
     {
       "args": {
         "action": "find",
-        "kinds": [
-          "claim"
-        ],
+        "kinds": ["claim"],
         "observedPeriod": {
           "from": "1970-01-01T00:00:00Z"
         }
       },
-      "text": "# Find results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-27T01:49:16.542Z\n\nDiagnostic: The readable Scopes have no Claims yet. Memnive builds this knowledge later from Memories saved with `memory_write remember`.\n\nNo records on this page.\n\nComplete. No further content.\n",
-      "ms": 245.1697499999991,
+      "text": "# Find results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-27T09:15:39.725Z\n\nDiagnostic: The readable Scopes have no Claims yet. Memnive builds this knowledge later from Memories saved with `memory_write remember`.\n\nNo records on this page.\n\nComplete. No further content.\n",
+      "ms": 244.3168340000011,
       "isError": false
     },
     {
       "args": {
         "action": "find",
-        "kinds": [
-          "topic"
-        ],
+        "kinds": ["topic"],
         "observedPeriod": {
           "from": "1970-01-01T00:00:00Z"
         }
       },
-      "text": "# Find results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-27T01:49:16.542Z\n\nDiagnostic: The readable Scopes have no Topics yet. Memnive builds this knowledge later from Memories saved with `memory_write remember`.\n\nNo records on this page.\n\nComplete. No further content.\n",
-      "ms": 1.207417000001442,
+      "text": "# Find results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-27T09:15:39.725Z\n\nDiagnostic: The readable Scopes have no Topics yet. Memnive builds this knowledge later from Memories saved with `memory_write remember`.\n\nNo records on this page.\n\nComplete. No further content.\n",
+      "ms": 1.1140419999992446,
       "isError": false
     },
     {
       "args": {
         "action": "find",
-        "kinds": [
-          "entity"
-        ],
+        "kinds": ["entity"],
         "observedPeriod": {
           "from": "1970-01-01T00:00:00Z"
         }
       },
-      "text": "# Find results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-27T01:49:16.542Z\n\nDiagnostic: The readable Scopes have no Entities yet. Memnive builds this knowledge later from Memories saved with `memory_write remember`.\n\nNo records on this page.\n\nComplete. No further content.\n",
-      "ms": 0.8231250000008004,
+      "text": "# Find results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-12-27T09:15:39.725Z\n\nDiagnostic: The readable Scopes have no Entities yet. Memnive builds this knowledge later from Memories saved with `memory_write remember`.\n\nNo records on this page.\n\nComplete. No further content.\n",
+      "ms": 0.8631249999998545,
       "isError": false
     }
   ],
@@ -51,7 +45,7 @@
       {
         "kind": "llm",
         "stage": "plan",
-        "scopeId": "2aa52d80-4c8f-4d4e-85a8-4a660a292952",
+        "scopeId": "0c46498a-e7ce-4127-a250-62018a4770a2",
         "pending": {
           "count": 0,
           "more": false
@@ -61,12 +55,12 @@
           "code": "SCOPE_PERMISSION_REQUIRED",
           "values": {}
         },
-        "stateSince": "2026-12-27T01:49:13.137Z"
+        "stateSince": "2026-12-27T09:15:36.325Z"
       },
       {
         "kind": "llm",
         "stage": "contents",
-        "scopeId": "2aa52d80-4c8f-4d4e-85a8-4a660a292952",
+        "scopeId": "0c46498a-e7ce-4127-a250-62018a4770a2",
         "pending": {
           "count": 0,
           "more": false
@@ -76,12 +70,12 @@
           "code": "SCOPE_PERMISSION_REQUIRED",
           "values": {}
         },
-        "stateSince": "2026-12-27T01:49:13.137Z"
+        "stateSince": "2026-12-27T09:15:36.325Z"
       },
       {
         "kind": "llm",
         "stage": "entity",
-        "scopeId": "2aa52d80-4c8f-4d4e-85a8-4a660a292952",
+        "scopeId": "0c46498a-e7ce-4127-a250-62018a4770a2",
         "pending": {
           "count": 0,
           "more": false
@@ -91,51 +85,51 @@
           "code": "SCOPE_PERMISSION_REQUIRED",
           "values": {}
         },
-        "stateSince": "2026-12-27T01:49:13.137Z"
+        "stateSince": "2026-12-27T09:15:36.326Z"
       },
       {
         "kind": "vector",
-        "scopeId": "2aa52d80-4c8f-4d4e-85a8-4a660a292952",
+        "scopeId": "0c46498a-e7ce-4127-a250-62018a4770a2",
         "subject": "memory",
         "pending": {
           "count": 0,
           "more": false
         },
         "running": false,
-        "stateSince": "2026-12-27T01:49:17.599Z"
+        "stateSince": "2026-12-27T09:15:40.783Z"
       },
       {
         "kind": "vector",
-        "scopeId": "2aa52d80-4c8f-4d4e-85a8-4a660a292952",
+        "scopeId": "0c46498a-e7ce-4127-a250-62018a4770a2",
         "subject": "claim",
         "pending": {
           "count": 0,
           "more": false
         },
         "running": false,
-        "stateSince": "2026-12-27T01:49:13.137Z"
+        "stateSince": "2026-12-27T09:15:36.326Z"
       },
       {
         "kind": "vector",
-        "scopeId": "2aa52d80-4c8f-4d4e-85a8-4a660a292952",
+        "scopeId": "0c46498a-e7ce-4127-a250-62018a4770a2",
         "subject": "entityName",
         "pending": {
           "count": 0,
           "more": false
         },
         "running": false,
-        "stateSince": "2026-12-27T01:49:13.137Z"
+        "stateSince": "2026-12-27T09:15:36.326Z"
       },
       {
         "kind": "vector",
-        "scopeId": "2aa52d80-4c8f-4d4e-85a8-4a660a292952",
+        "scopeId": "0c46498a-e7ce-4127-a250-62018a4770a2",
         "subject": "entityDescription",
         "pending": {
           "count": 0,
           "more": false
         },
         "running": false,
-        "stateSince": "2026-12-27T01:49:13.137Z"
+        "stateSince": "2026-12-27T09:15:36.326Z"
       }
     ]
   },

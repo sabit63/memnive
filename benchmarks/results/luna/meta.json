@@ -1,11 +1,11 @@
 {
   "profile": "luna",
-  "started": "2026-12-27T01:49:25.792Z",
-  "indexingMs": 143098.979667,
-  "cutoff": "2026-12-27T01:51:14.909Z",
-  "revision": "2b995deb2b914d28118c249e5127b7dfd252a89e",
-  "core": "b32cda10e5300fb941f9e70389464e03316a34ae",
-  "binarySha256": "188c2fb6b57c05bd1cd656f5877e27aee72185370f28f68efda8b281245410eb",
+  "started": "2026-12-27T09:15:48.273Z",
+  "indexingMs": 117998.37195799999,
+  "cutoff": "2026-12-27T09:17:04.232Z",
+  "revision": "6890907c9b2a4ca8c005b28cfb9d24a55d449475",
+  "core": "fe4b71d0fe1e383197211bbfdcd7d7ac9199f581",
+  "binarySha256": "8f5d88a87b50ba8d787375ac6249721e5f28d20282bd6092f7c1d1f7b89ce4ce",
   "corpusSha256": "7817822703a952c99cc49e848513ac8453b55200e9cf2c58f4e08f4b9509631e",
   "node": "v26.15.0",
   "provider": {
@@ -24,6 +24,6 @@
   "knowledgeCounts": {
     "claims": 56,
     "topics": 35,
-    "entities": 63
+    "entities": 53
   }
 }
