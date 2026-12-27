@@ -59,14 +59,21 @@ impl Snapshot {
         #[cfg(unix)]
         let key = directory;
         validate_stored_key(key)?;
-        // Settings are stored under the match key. On Windows a record's
-        // spelling can name the same directory through an 8.3 name or a
-        // mapped drive, which the match key does not keep.
-        let current = match_key(Path::new(directory));
-        if !self.enabled_key(home, current.as_deref().unwrap_or(key))? {
+        if !self.enabled_key(home, key)? {
             return Ok(false);
         }
-        match current {
+        // Settings are stored under the match key. On Windows a record's
+        // spelling can name the same directory through an 8.3 name or a
+        // mapped drive, which the match key does not keep, so the settings
+        // are also read by the key of what still exists.
+        if cfg!(windows)
+            && let Ok(current) = directory_key(Path::new(directory))
+            && current != key
+            && !self.enabled_key(home, &current)?
+        {
+            return Ok(false);
+        }
+        match match_key(Path::new(directory)) {
             // A path that now resolves elsewhere was replaced by a link.
             Ok(current) => {
                 Ok(current == key || super::resolve_directory(Path::new(directory))? == directory)
