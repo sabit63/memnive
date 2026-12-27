@@ -344,6 +344,8 @@ fn stop_worker(home: &std::path::Path) -> serde_json::Value {
     assert!(output.status.success(), "{stdout}");
     let document: serde_json::Value = serde_json::from_str(&stdout).unwrap();
     assert_eq!(document["outcome"], "ok", "{stdout}");
+    // `worker stop` answers before the Worker has released its database.
+    wait_for_stop(&PlatformPaths::for_home(home).unwrap());
     document["data"].clone()
 }
 
