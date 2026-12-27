@@ -175,17 +175,6 @@ pub(super) fn locators(agent: Agent) -> impl Iterator<Item = String> {
     current_files(agent).map(|(locator, _)| locator)
 }
 
-fn exists(agent: Agent, locator: &str) -> Error {
-    Error::with(
-        "SKILL_ALREADY_EXISTS",
-        format!(
-            "{} already has a skill file where Memnive installs its skills.",
-            agent.label()
-        ),
-        json!({"locator":locator,"remediation":"Move or delete the named skill folder if it is not yours, then retry."}),
-    )
-}
-
 fn install_change(locator: String, expected: Option<String>, text: String) -> Change {
     Change {
         component: "skills".into(),
@@ -219,16 +208,11 @@ fn removal_changes(owned: BTreeMap<String, Option<String>>) -> Vec<Change> {
     changes
 }
 
-pub(super) fn plan(
-    agent: Agent,
-    existing: &BTreeMap<String, Option<String>>,
-) -> Result<Vec<Change>> {
+pub(super) fn plan(agent: Agent, existing: &BTreeMap<String, Option<String>>) -> Vec<Change> {
     current_files(agent)
         .map(|(locator, text)| {
-            if existing.get(&locator).is_some_and(Option::is_some) {
-                return Err(exists(agent, &locator));
-            }
-            Ok(install_change(locator, None, text))
+            let expected = existing.get(&locator).cloned().flatten();
+            install_change(locator, expected, text)
         })
         .collect()
 }
@@ -267,17 +251,6 @@ fn current_hashes(agent: Agent) -> BTreeMap<String, String> {
 
 pub(super) fn current_ownership(host: &Files, agent: Agent) -> Result<Value> {
     with_hashes(host, agent, &current_hashes(agent))
-}
-
-#[cfg(feature = "cli")]
-pub(crate) fn stale(record: &Value) -> bool {
-    let Some(owned) = record["managed"].get("skills") else {
-        return false;
-    };
-    record["adapterId"]
-        .as_str()
-        .and_then(Agent::by_name)
-        .is_some_and(|agent| owned["files"] != json!(current_hashes(agent)))
 }
 
 fn recorded_agent(record: &Value) -> Agent {
@@ -329,7 +302,6 @@ fn checked_with(
                 }
                 let mut err = Error::modified(id, &locator, "skills");
                 err.message = "Managed integration content or its ownership boundaries were modified; the file was not changed.".into();
-                // Removal skips a deleted file, but a refresh does not.
                 let agent = recorded_agent(record).name();
                 err.details["remediation"] = json!(format!(
                     "Restore the Memnive skill file to its installed contents, then retry. To stop using the Memnive skills, delete the changed file and run memnive connect update {agent} --remove-component skills."
@@ -359,29 +331,25 @@ pub(super) fn remove(
     Ok(removal_changes(owned))
 }
 
-pub(super) fn refresh(
-    host: &Files,
-    record: &Value,
-    snapshots: &BTreeMap<String, Option<String>>,
-) -> Result<Vec<Change>> {
+pub(super) fn refresh(record: &Value, snapshots: &BTreeMap<String, Option<String>>) -> Vec<Change> {
     let agent = recorded_agent(record);
-    let mut owned = checked_with(
-        host,
-        record,
-        false,
-        |locator| Ok(snapshots[locator].clone()),
-    )?;
+    let mut recorded: BTreeMap<_, _> = recorded_files(record).collect();
     let mut changes = Vec::new();
     for (locator, text) in current_files(agent) {
-        let old = owned.remove(&locator).flatten();
-        if old.as_ref() == Some(&text) {
+        let digest = recorded.remove(&locator);
+        let current = snapshots[&locator].clone();
+        if current.as_ref() == Some(&text) && digest.is_some_and(|digest| *digest == hash(&text)) {
             continue;
         }
-        if old.is_none() && snapshots[&locator].is_some() {
-            return Err(exists(agent, &locator).at(host, &locator));
-        }
-        changes.push(install_change(locator, old, text));
+        changes.push(install_change(locator, current, text));
     }
-    changes.extend(removal_changes(owned));
-    Ok(changes)
+    let retired = recorded
+        .into_keys()
+        .map(|locator| {
+            let current = snapshots[&locator].clone();
+            (locator, current)
+        })
+        .collect();
+    changes.extend(removal_changes(retired));
+    changes
 }

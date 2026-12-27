@@ -3122,7 +3122,7 @@ async fn claude_permissions_dry_run_is_opt_in_and_requires_claude_mcp() {
 
 #[cfg(unix)]
 #[tokio::test]
-async fn install_reports_the_missing_gemini_mcp_before_requesting_an_update() {
+async fn install_restores_the_missing_gemini_mcp_and_adds_components() {
     use memnive::{canonical::canonical_bytes, host_setup::mcp_config};
 
     let temp = tempfile::tempdir().unwrap();
@@ -3139,26 +3139,36 @@ async fn install_reports_the_missing_gemini_mcp_before_requesting_an_update() {
     }]}).to_string();
     write_inventory(&inventory, &receipt);
 
-    let installed = document(
+    let args = [
+        "install",
+        "--agent",
+        "gemini",
+        "--components",
+        "mcp,instructions",
+    ];
+    let preview = document(
         &invoke(
             home,
             home,
-            &["install", "--agent", "gemini", "--yes", "--json"],
+            &[args.as_slice(), &["--dry-run", "--json"]].concat(),
         )
         .await,
         0,
     );
-    let issue = &installed["issues"][0];
-    assert_eq!(issue["severity"], "warning", "{installed}");
-    assert_eq!(issue["code"], "MANAGED_CONTENT_MODIFIED", "{installed}");
-    assert_integration_issue(
-        issue,
-        "user:.gemini/settings.json",
-        &path,
-        "memnive connect remove gemini",
-    );
+    assert_eq!(preview["changes"][1]["refresh"], json!(["mcp"]));
+    assert_eq!(preview["changes"][1]["add"], json!(["instructions"]));
     assert!(!path.exists());
     assert_eq!(fs::read_to_string(inventory).unwrap(), receipt);
+    install_agent(home, "gemini", "mcp,instructions").await;
+    let settings: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(
+        settings["mcpServers"]["memnive"],
+        mcp_config::gemini_entry()
+    );
+    assert!(home.join(".gemini/GEMINI.md").is_file());
+    let list = cli(home, &["connect", "ls", "--json"]).await;
+    assert_eq!(list["items"][0]["state"], "ready");
+    stop_worker(home).await;
 }
 
 #[cfg(unix)]
@@ -3232,7 +3242,7 @@ async fn install_warns_and_skips_a_conflicting_claude_hook() {
 
 #[cfg(unix)]
 #[tokio::test]
-async fn install_refresh_previews_legacy_claude_permission_and_preserves_drift() {
+async fn install_previews_restoring_claude_permissions_without_writing() {
     use memnive::{canonical::canonical_bytes, host_setup::mcp_config};
     use std::os::unix::fs::DirBuilderExt;
 
@@ -3274,17 +3284,9 @@ async fn install_refresh_previews_legacy_claude_permission_and_preserves_drift()
 
     let removed = stale.replace(old_rule, "Bash(echo edited)");
     fs::write(&settings, &removed).unwrap();
-    let skipped = document(
-        &invoke(home, home, &["install", "--refresh", "--dry-run", "--json"]).await,
-        0,
-    );
-    assert_eq!(skipped["data"][0]["status"], "skipped");
-    assert_eq!(skipped["issues"][0]["code"], "MANAGED_CONTENT_MODIFIED");
-    assert!(
-        skipped["issues"][0]["details"]["remediation"]
-            .as_str()
-            .unwrap()
-            .contains("memnive connect remove claude-code")
+    assert_eq!(
+        cli(home, &["install", "--refresh", "--dry-run", "--json"]).await,
+        dry
     );
     let install = document(
         &invoke(
@@ -3304,13 +3306,8 @@ async fn install_refresh_previews_legacy_claude_permission_and_preserves_drift()
         0,
     );
     let change = &install["changes"][1];
-    assert_eq!(change["action"], "unavailable", "{install}");
-    assert!(
-        change["remediation"]
-            .as_str()
-            .unwrap()
-            .contains("memnive connect remove claude-code")
-    );
+    assert_eq!(change["action"], "update", "{install}");
+    assert_eq!(change["refresh"], json!(["permissions"]));
     let uninstall = uninstall_plan(&invoke(home, home, &["uninstall", "--dry-run"]).await);
     assert!(
         uninstall
@@ -3323,41 +3320,9 @@ async fn install_refresh_previews_legacy_claude_permission_and_preserves_drift()
     let drift =
         json!({"permissions":{"allow":["Read",old_rule,old_rule],"deny":["Bash"]}}).to_string();
     fs::write(&settings, &drift).unwrap();
-    let result = document(
-        &invoke(home, home, &["install", "--refresh", "--json"]).await,
-        0,
-    );
     assert_eq!(
-        result["data"],
-        json!([{"adapterId":"claude-code","integrationId":id,"status":"skipped","reason":"MANAGED_CONTENT_MODIFIED"}])
-    );
-    assert_eq!(result["issues"][0]["code"], "MANAGED_CONTENT_MODIFIED");
-    let refresh_text = wizard(home, home, json!(["install", "--refresh"]), json!([])).await;
-    assert_eq!(refresh_text["status"], 0, "{refresh_text}");
-    let preview_text = wizard(
-        home,
-        home,
-        json!(["install", "--agent", "claude-code", "--dry-run"]),
-        json!([]),
-    )
-    .await;
-    assert_eq!(preview_text["status"], 0, "{preview_text}");
-    for (result, path) in [
-        (refresh_text, settings.to_str().unwrap()),
-        (preview_text, "~/.claude/settings.json"),
-    ] {
-        let output = result["output"].as_str().unwrap();
-        assert!(output.contains(path), "{output}");
-        assert!(
-            output.contains("Restore the installed Memnive allow rule"),
-            "{output}"
-        );
-    }
-    assert_integration_issue(
-        &result["issues"][0],
-        "user:.claude/settings.json",
-        &settings,
-        "Restore the installed Memnive allow rule in settings.json",
+        cli(home, &["install", "--refresh", "--dry-run", "--json"]).await,
+        dry
     );
     assert_eq!(fs::read_to_string(&settings).unwrap(), drift);
     assert_eq!(fs::read_to_string(&inventory).unwrap(), catalog);
@@ -3626,42 +3591,6 @@ async fn codex_connect_install_and_uninstall_report_integration_failure_details(
     let locator = "user:.codex/config.toml";
     fs::create_dir(config.parent().unwrap()).unwrap();
     fs::write(&config, "[mcp_servers.memnive]\ncommand = \"foreign\"\n").unwrap();
-    {
-        let args = &[
-            "install",
-            "--agent",
-            "codex",
-            "--components",
-            "mcp",
-            "--yes",
-            "--json",
-        ];
-        let result = document(&invoke(home, home, args).await, 2);
-        let issue = &result["issues"][0];
-        assert_eq!(issue["code"], "CONFLICT", "{result}");
-        assert_eq!(
-            issue["details"]["integrationReason"], "INTEGRATION_APPLY_FAILED",
-            "{result}"
-        );
-        assert_eq!(
-            issue["details"]["reason"], "CODEX_MCP_ALREADY_CONFIGURED",
-            "{result}"
-        );
-        assert_integration_issue(issue, locator, &config, "Remove [mcp_servers.memnive]");
-    }
-    let conflict = wizard(
-        home,
-        home,
-        json!(["install", "--agent", "codex", "--components", "mcp"]),
-        json!([]),
-    )
-    .await;
-    assert_eq!(conflict["status"], 2, "{conflict}");
-    let text = conflict["output"].as_str().unwrap();
-    assert!(text.contains("~/.codex/config.toml"), "{text}");
-    assert!(text.contains("Remove [mcp_servers.memnive]"), "{text}");
-
-    fs::remove_file(&config).unwrap();
     install_agent(home, "codex", "mcp").await;
     let owned = fs::read_to_string(&config).unwrap();
     let modified = owned.replace("command = \"memnive\"", "command = \"foreign\"");
@@ -3669,21 +3598,8 @@ async fn codex_connect_install_and_uninstall_report_integration_failure_details(
     fs::write(&config, &modified).unwrap();
     let remediation = "Restore the uniquely marked block";
     for (args, status) in [
-        (
-            &[
-                "connect",
-                "update",
-                "codex",
-                "--add-component",
-                "instructions",
-                "--yes",
-            ][..],
-            2,
-        ),
         (&["connect", "remove", "codex", "--yes"][..], 2),
         (&["connect", "test", "codex"][..], 2),
-        (&["install", "--agent", "codex", "--yes"][..], 0),
-        (&["install", "--refresh"][..], 0),
     ] {
         let mut json_args = args.to_vec();
         json_args.push("--json");
@@ -3899,7 +3815,7 @@ const OLD_INSTRUCTIONS: &str = "<!-- memnive:instructions:start -->\nOld Memnive
 
 #[cfg(unix)]
 #[tokio::test]
-async fn install_refresh_dry_run_and_ownership_warning_leave_files_untouched() {
+async fn install_dry_run_plans_repairs_and_additions_without_writing() {
     use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
     let home = tempfile::tempdir().unwrap();
     let home = home.path();
@@ -3979,20 +3895,47 @@ async fn install_refresh_dry_run_and_ownership_warning_leave_files_untouched() {
     let instructions = home.join(".codex/AGENTS.md");
     let outside_marker = format!("{}<!-- memnive:instructions:end -->\n", files[2].1);
     fs::write(&instructions, &outside_marker).unwrap();
+    let config = home.join(".codex/config.toml");
+    let end = format!("# memnive:v1:{id}:mcp:end");
+    let moved = format!(
+        "[hooks.state.example]\ntrusted_hash = 'keep'\n{end}\n[mcp_servers.foo]\ncommand = 'true'\n{}",
+        mcp.replace(&end, "")
+    );
+    fs::write(&config, &moved).unwrap();
     let result = document(
-        &invoke(home, home, &["install", "--refresh", "--json"]).await,
+        &invoke(
+            home,
+            home,
+            &[
+                "install",
+                "--agent",
+                "codex",
+                "--components",
+                "mcp,instructions,skills",
+                "--dry-run",
+                "--json",
+            ],
+        )
+        .await,
         0,
     );
+    assert_eq!(result["changes"][1]["action"], "update", "{result}");
     assert_eq!(
-        result["data"],
-        json!([{"adapterId":"codex","integrationId":id,"status":"skipped","reason":"MANAGED_CONTENT_MODIFIED"}])
+        result["changes"][1]["refresh"],
+        json!(["mcp", "instructions"])
     );
-    assert_eq!(result["issues"][0]["severity"], "warning");
-    assert_eq!(result["issues"][0]["code"], "MANAGED_CONTENT_MODIFIED");
+    assert_eq!(result["changes"][1]["add"], json!(["skills"]));
+    assert_eq!(
+        cli(home, &["install", "--refresh", "--dry-run", "--json"]).await,
+        plan["data"]
+    );
     assert_eq!(fs::read_to_string(instructions).unwrap(), outside_marker);
-    for (name, content) in &files[..2] {
-        assert_eq!(fs::read_to_string(home.join(name)).unwrap(), *content);
-    }
+    assert_eq!(fs::read_to_string(config).unwrap(), moved);
+    assert_eq!(
+        fs::read_to_string(home.join(files[0].0)).unwrap(),
+        files[0].1
+    );
+    assert!(!home.join(".agents").exists());
     assert!(!home.join(".memnive/run").exists());
 }
 
@@ -4048,7 +3991,7 @@ async fn install_previews_and_refreshes_stale_skills_without_refresh_flag() {
         } else {
             vec!["skills"]
         };
-        record["managed"]["skills"]["files"][relative] = json!(sha256_hex(old));
+        // Leave the recorded hash current to exercise edits made outside install.
         fs::write(&catalog, records.to_string()).unwrap();
         fs::write(&file, old).unwrap();
         let preview = document(
@@ -4194,13 +4137,16 @@ async fn install_refresh_updates_owned_components_and_keeps_removed_hooks_absent
         0,
     );
     assert_eq!(result["data"][0]["adapterId"], "claude-code");
-    assert_eq!(result["data"][0]["status"], "skipped");
-    assert_eq!(result["data"][0]["reason"], "MANAGED_CONTENT_MODIFIED");
+    assert_eq!(result["data"][0]["status"], "refreshed");
+    assert_eq!(result["data"][0]["components"], json!(["instructions"]));
     assert_eq!(
         result["data"][1],
         json!({"adapterId":"codex","integrationId":codex_id,"status":"refreshed","components":["instructions"]})
     );
-    assert_eq!(fs::read_to_string(&claude_md).unwrap(), drift);
+    assert_eq!(
+        fs::read_to_string(&claude_md).unwrap(),
+        format!("# User notes\n{original_claude}")
+    );
     assert_eq!(
         fs::read_to_string(&codex_md).unwrap(),
         format!("# User notes\n{original_codex}")
@@ -4533,20 +4479,16 @@ async fn install_dry_run_lists_agent_targets_without_creating_files() {
         for path in [".memnive", ".claude", ".claude.json", ".codex", ".agents"] {
             assert!(!home.path().join(path).exists(), "{agent} {path}");
         }
-        let (path, content, reason, remedy) = if agent == "claude-code" {
+        let (path, content) = if agent == "claude-code" {
             (
                 home.path().join(".claude.json"),
                 "{\"mcpServers\":{\"memnive\":{\"command\":\"other\"}}}\n",
-                "CLAUDE_MCP_ALREADY_CONFIGURED",
-                "claude mcp get memnive",
             )
         } else {
             fs::create_dir(home.path().join(".codex")).unwrap();
             (
                 home.path().join(".codex/config.toml"),
                 "[mcp_servers.memnive]\ncommand = \"other\"\n",
-                "CODEX_MCP_ALREADY_CONFIGURED",
-                "Remove [mcp_servers.memnive]",
             )
         };
         fs::write(&path, content).unwrap();
@@ -4560,13 +4502,14 @@ async fn install_dry_run_lists_agent_targets_without_creating_files() {
             0,
         );
         let change = &planned["changes"][1];
-        assert_eq!(change["action"], "unavailable");
-        assert_eq!(change["reason"], reason);
-        assert_eq!(change["path"], json!(path), "{planned}");
-        assert!(
-            change["remediation"].as_str().unwrap().contains(remedy),
-            "{planned}"
-        );
+        assert_eq!(change["action"], "create", "{planned}");
+        let mcp = change["changes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["component"] == "mcp")
+            .unwrap();
+        assert_eq!(mcp["action"], "update");
         assert_eq!(fs::read_to_string(path).unwrap(), content);
         assert!(!home.path().join(".memnive").exists());
     }

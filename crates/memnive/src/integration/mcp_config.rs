@@ -98,7 +98,8 @@ pub fn agy_entry() -> Value {
     directory_entry(&AGY_ARGS)
 }
 
-pub(super) fn directory_entry(args: &[&str]) -> Value {
+#[cfg(feature = "cli")]
+fn directory_entry(args: &[&str]) -> Value {
     json!({"command":COMMAND,"args":args})
 }
 

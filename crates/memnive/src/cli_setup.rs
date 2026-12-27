@@ -201,15 +201,6 @@ fn integration_error(envelope: &Value) -> Error {
         .expect_err("integration error envelope")
 }
 
-fn integration_readiness(
-    home: &Path,
-    record: &Value,
-    environment: &BTreeMap<String, String>,
-) -> Result<()> {
-    host_setup::ready_integration(home, record, environment)
-        .map_err(|error| integration_error(&error))
-}
-
 pub(super) fn check_integration_recorded_paths(
     home: &Path,
     record: &Value,

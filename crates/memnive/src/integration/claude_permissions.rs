@@ -46,11 +46,9 @@ fn allow_nodes(
     jsonc_parser::cst::CstArray,
 )> {
     let (root, object) = json_settings::settings(text)?;
-    json_settings::unique_property(&object, "permissions")?;
     let permissions = object
         .object_value_or_create("permissions")
         .ok_or_else(|| Error::io("Invalid Claude permissions"))?;
-    json_settings::unique_property(&permissions, "allow")?;
     let allow = permissions
         .array_value_or_create("allow")
         .ok_or_else(|| Error::io("Invalid Claude permissions.allow"))?;
@@ -117,28 +115,37 @@ pub(super) fn remove(text: &str, installed: &str, ownership: &Value) -> Result<S
     Ok(root.to_string())
 }
 
-pub(super) fn refresh(text: &str, installed: &str) -> Result<Change> {
-    let settings = parse(text)?;
-    let index = rule_index(&settings, installed)?;
-    let (root, _, array) = allow_nodes(text)?;
-    let rule = array.elements().remove(index);
-    let managed = if allow(&settings).iter().any(|entry| entry == READ_RULE) {
-        rule.remove();
-        String::new()
-    } else {
-        rule.as_string_lit()
-            .expect("installed permission is a string")
-            .replace_with(READ_RULE.into());
-        READ_RULE.into()
-    };
-    Ok(Change {
+/// Leave exactly one recorded rule, under its current name.
+pub(super) fn refresh(text: Option<&str>, digest: &str) -> Result<Option<Change>> {
+    let source = text.unwrap_or("{}");
+    let settings = parse(source)?;
+    let (root, _, array) = allow_nodes(source)?;
+    let recorded: Vec<_> = allow(&settings)
+        .iter()
+        .enumerate()
+        .filter(|(_, entry)| entry.as_str().is_some_and(|entry| hash(entry) == digest))
+        .map(|(index, _)| index)
+        .collect();
+    if digest == hash(READ_RULE) && recorded.len() == 1 {
+        return Ok(None);
+    }
+    // A current rule unrelated to the receipt remains the user's on removal.
+    let external = digest != hash(READ_RULE) && allow(&settings).iter().any(|e| e == READ_RULE);
+    let at = recorded.first().copied().unwrap_or(allow(&settings).len());
+    for index in recorded.into_iter().rev() {
+        array.elements().remove(index).remove();
+    }
+    if !external {
+        array.insert(at, READ_RULE.into());
+    }
+    Ok(Some(Change {
         component: "permissions".into(),
         locator: SETTINGS.into(),
-        action: "update".into(),
-        expected: Some(text.into()),
+        action: if text.is_some() { "update" } else { "create" }.into(),
+        expected: text.map(str::to_owned),
         replacement: Some(root.to_string()),
-        managed,
-    })
+        managed: if external { "" } else { READ_RULE }.into(),
+    }))
 }
 
 fn rule_index(settings: &Value, installed: &str) -> Result<usize> {

@@ -337,6 +337,7 @@ impl Files {
             )
         })?;
         if locator == adapters::CLAUDE_MCP {
+            json_settings::settings(&text)?;
             let config: Value = serde_json::from_str(&text).map_err(Error::io)?;
             if !config.is_object() || config.get("mcpServers").is_some_and(|v| !v.is_object()) {
                 return Err(Error::io("Invalid Claude .claude.json"));
@@ -598,13 +599,12 @@ pub(crate) fn check_recorded_paths(files: &Files, record: &Value) -> Result<()> 
     Ok(())
 }
 
-/// Check retained components against the same files used to plan the update.
+/// Check retained components against the same files used to plan removal.
 /// An unrelated Skill does not block updating another component.
-fn update_snapshots(
+fn removal_snapshots(
     files: &Files,
     record: &Value,
     target: &str,
-    allow_absent: bool,
     mut locators: Vec<String>,
 ) -> Result<Snapshots> {
     let mut retained = components(record);
@@ -618,7 +618,7 @@ fn update_snapshots(
     }));
     let snapshots = files.read_all(locators)?;
     for component in retained {
-        checked_snapshot(files, record, &component, &snapshots, allow_absent)?;
+        checked_snapshot(files, record, &component, &snapshots)?;
     }
     Ok(snapshots)
 }
@@ -628,7 +628,6 @@ fn checked_snapshot(
     record: &Value,
     component: &str,
     snapshots: &Snapshots,
-    allow_absent: bool,
 ) -> Result<Option<String>> {
     let locator = record["managed"][component]["locator"]
         .as_str()
@@ -638,7 +637,7 @@ fn checked_snapshot(
         record,
         component,
         snapshots[locator].as_deref(),
-        allow_absent,
+        true,
     )
     .map_err(|error| error.at(files, locator))
 }
@@ -1271,7 +1270,7 @@ async fn execute(task: &mut Input, signal: watch::Receiver<bool>) -> Result<Valu
         for component in &names {
             if component == "skills" {
                 skill_changes = skills::remove(files, record, &snapshots)?;
-            } else if checked_snapshot(files, record, component, &snapshots, true)?.is_some() {
+            } else if checked_snapshot(files, record, component, &snapshots)?.is_some() {
                 removing.push(component);
             }
         }
@@ -1369,7 +1368,11 @@ async fn execute(task: &mut Input, signal: watch::Receiver<bool>) -> Result<Valu
     {
         locators.extend(["user:.codex/config.toml".to_owned(), hook.to_owned()]);
     }
-    let snapshots = update_snapshots(files, record, component, !add, locators)?;
+    let snapshots = if add {
+        files.read_all(locators)?
+    } else {
+        removal_snapshots(files, record, component, locators)?
+    };
     let mut changes = if add {
         adapters::plan(
             &id,
@@ -1382,7 +1385,7 @@ async fn execute(task: &mut Input, signal: watch::Receiver<bool>) -> Result<Valu
         .map_err(|error| plan_error(error, files, &task.records))?
     } else if component == "skills" {
         skills::remove(files, record, &snapshots)?
-    } else if let Some(owned) = checked_snapshot(files, record, component, &snapshots, true)? {
+    } else if let Some(owned) = checked_snapshot(files, record, component, &snapshots)? {
         let current = snapshots[&locator].as_deref().unwrap();
         let next = after_removal(
             record,
@@ -1480,7 +1483,7 @@ async fn refresh(task: &mut Input, signal: &watch::Receiver<bool>) -> Result<Val
         }
     };
     if record["managed"]["skills"].is_object() {
-        changes.extend(skills::refresh(&task.files, record, &snapshots)?);
+        changes.extend(skills::refresh(record, &snapshots));
     }
     let dry = task.input["dryRun"] == true;
     let detected = match adapter {
@@ -1554,14 +1557,35 @@ fn plan_json_hooks(
     target: Agent,
     id: &str,
     current: Option<&str>,
-    refresh: bool,
     selection: &PersonaSelection,
 ) -> Result<Change> {
     match target {
-        Agent::Gemini => gemini_hooks::plan(id, current, refresh, selection),
-        Agent::Agy => agy_hooks::plan(id, current, refresh, selection),
+        Agent::Gemini => gemini_hooks::plan(id, current, selection),
+        Agent::Agy => agy_hooks::plan(id, current, selection),
         _ => unreachable!("JSON MCP adapter"),
     }
+}
+
+/// The write that restores a component, unless both the file and its receipt already match.
+fn overwrite(
+    record: &Value,
+    component: &str,
+    locator: &str,
+    text: Option<&str>,
+    (next, managed): (String, String),
+) -> Option<Change> {
+    let recorded = record["managed"][component]["managedContentSha256"].as_str();
+    if text == Some(next.as_str()) && recorded == Some(adapters::managed_hash(&managed).as_str()) {
+        return None;
+    }
+    Some(Change {
+        component: component.into(),
+        locator: locator.into(),
+        action: if text.is_some() { "update" } else { "create" }.into(),
+        expected: text.map(str::to_owned),
+        replacement: Some(next),
+        managed,
+    })
 }
 
 fn json_mcp_refresh_changes(
@@ -1573,33 +1597,22 @@ fn json_mcp_refresh_changes(
     let mut changes = Vec::new();
     let config = target.json_mcp().expect("JSON MCP adapter");
     let selection = mcp_config::selection(record)?;
+    let id = record["integrationId"].as_str().unwrap();
     for component in components(record).into_iter().filter(|c| c != "skills") {
         let locator = target.locator(&component);
         let text = planned_text(&changes, snapshots, locator);
-        let installed = checked_owned(files, record, &component, text, false)
-            .map_err(|error| error.at(files, locator))?
-            .expect("checked MCP integration content");
-        if component == "hook" {
-            let change = plan_json_hooks(
-                target,
-                record["integrationId"].as_str().unwrap(),
-                text,
-                true,
-                &selection,
-            )?;
-            if change.managed != installed {
-                changes.push(change);
-            }
-            continue;
+        let written = match component.as_str() {
+            "hook" => plan_json_hooks(target, id, text, &selection).map(|change| {
+                (
+                    change.replacement.expect("planned Hook file"),
+                    change.managed,
+                )
+            }),
+            "mcp" => config.write(text, &selection),
+            _ => Ok(adapters::replace_instructions(text)),
         }
-        if let Some(change) = config.refresh(
-            &component,
-            text.expect("checked MCP integration file"),
-            &installed,
-            &selection,
-        )? {
-            changes.push(change);
-        }
+        .map_err(|error| error.at(files, locator))?;
+        changes.extend(overwrite(record, &component, locator, text, written));
     }
     Ok(changes)
 }
@@ -1614,21 +1627,21 @@ fn codex_stale_components(
     let selection = mcp_config::selection(record)?;
     // Inline Hooks and MCP share config.toml. Build each edit on the previous one.
     for component in ["mcp", "instructions", "hook"] {
-        let Some(locator) = record["managed"][component]["locator"].as_str() else {
+        let ownership = &record["managed"][component];
+        let Some(locator) = ownership["locator"].as_str() else {
             continue;
         };
         let text = planned_text(&stale, snapshots, locator);
-        let installed = checked_owned(files, record, component, text, false)?.unwrap();
-        if let Some(change) = adapters::codex_refresh(
+        let written = adapters::codex_overwrite(
             id,
             component,
             locator,
-            text.unwrap(),
-            &installed,
+            text,
+            ownership["managedContentSha256"].as_str(),
             &selection,
-        )? {
-            stale.push(change);
-        }
+        )
+        .map_err(|error| error.at(files, locator))?;
+        stale.extend(overwrite(record, component, locator, text, written));
     }
     Ok(stale)
 }
@@ -1644,60 +1657,56 @@ fn claude_refresh_changes(
     // Hook and permission edits share settings.json. Apply the latter to the
     // planned Hook edit so its replacement preserves both changes.
     for component in ["mcp", "instructions", "hook", "permissions"] {
-        let Some(locator) = record["managed"][component]["locator"].as_str() else {
+        let ownership = &record["managed"][component];
+        let Some(locator) = ownership["locator"].as_str() else {
             continue;
         };
         let text = planned_text(&changes, snapshots, locator);
         if external_permission(record, component) {
-            serde_json::from_str::<Value>(text.unwrap_or("{}"))
-                .map_err(|error| Error::io(error).at(files, locator))?;
+            json_settings::settings(text.unwrap_or("{}"))
+                .map_err(|error| error.at(files, locator))?;
             continue;
         }
-        let installed = checked_owned(files, record, component, text, false)
-            .map_err(|error| error.at(files, locator))?
-            .expect("owned Claude component");
-        let text = text.expect("owned Claude configuration");
-        let (replacement, managed) = match component {
+        let written = match component {
             "mcp" => {
                 let entry = mcp_config::claude_with_selection(&selection);
                 let managed = adapters::normalize_entry(&entry)?;
-                if managed == installed {
-                    continue;
-                }
-                (entry.to_string(), managed)
+                // Claude Code may format an unchanged entry differently.
+                let installed = text
+                    .map(|text| {
+                        adapters::normalize_entry(&serde_json::from_str(text).map_err(Error::io)?)
+                    })
+                    .transpose()?;
+                let next = match text {
+                    Some(text) if installed.as_ref() == Some(&managed) => text.to_owned(),
+                    _ => entry.to_string(),
+                };
+                Ok((next, managed))
             }
-            "instructions" => {
-                let managed = adapters::block_newlines(text, &adapters::instructions());
-                if managed == installed {
-                    continue;
-                }
-                (text.replacen(&installed, &managed, 1), managed)
-            }
-            "hook" => {
-                let next =
-                    adapters::claude_hooks_refresh(text, id, files.hook_program(), &selection)
-                        .map_err(|error| error.at(files, locator))?;
+            "instructions" => Ok(adapters::replace_instructions(text)),
+            "hook" => adapters::claude_hooks_write(
+                text.unwrap_or("{}\n"),
+                id,
+                files.hook_program(),
+                &selection,
+            )
+            .and_then(|next| {
                 let managed =
-                    adapters::claude_hooks_extract(&next, id)?.expect("planned Claude Hook");
-                if managed == installed {
-                    continue;
-                }
-                (next, managed)
-            }
-            "permissions" if installed != claude_permissions::READ_RULE => {
-                changes.push(claude_permissions::refresh(text, &installed)?);
+                    adapters::claude_hooks_extract(&next, id)?.expect("written Claude Hooks");
+                Ok((next, managed))
+            }),
+            _ => {
+                let digest = ownership["managedContentSha256"]
+                    .as_str()
+                    .expect("owned permission hash");
+                let change = claude_permissions::refresh(text, digest)
+                    .map_err(|error| error.at(files, locator))?;
+                changes.extend(change);
                 continue;
             }
-            _ => continue,
-        };
-        changes.push(Change {
-            component: component.into(),
-            locator: locator.into(),
-            action: "update".into(),
-            expected: Some(text.into()),
-            replacement: Some(replacement),
-            managed,
-        });
+        }
+        .map_err(|error| error.at(files, locator))?;
+        changes.extend(overwrite(record, component, locator, text, written));
     }
     Ok(changes)
 }
@@ -1765,26 +1774,6 @@ fn owned_content(
         locator,
     )
 }
-/// Compare the installed Claude configuration with the definitions install would write.
-#[cfg(any(feature = "cli", test))]
-pub(crate) fn claude_stale_components(files: &Files, record: &Value) -> Result<Vec<String>> {
-    let locators = components(record)
-        .into_iter()
-        .filter(|component| component != "skills")
-        .map(|component| {
-            record["managed"][component]["locator"]
-                .as_str()
-                .unwrap()
-                .to_owned()
-        })
-        .collect();
-    let snapshots = files.read_all(locators)?;
-    Ok(claude_refresh_changes(files, record, &snapshots)?
-        .into_iter()
-        .map(|change| change.component)
-        .collect())
-}
-
 fn same_content(locator: &str, a: Option<&str>, b: Option<&str>) -> Result<bool> {
     if locator != adapters::CLAUDE_MCP {
         return Ok(a == b);
@@ -1872,12 +1861,11 @@ fn plan_claude(task: &Input) -> Result<ClaudePlan> {
     if !add && removing.iter().any(|c| c == "skills") {
         locators.extend(skills::recorded_locators(record));
     }
-    let snapshots = if update {
-        update_snapshots(
+    let snapshots = if update && !add {
+        removal_snapshots(
             files,
             record,
             input["component"].as_str().unwrap(),
-            !add,
             locators,
         )?
     } else {
@@ -1911,7 +1899,7 @@ fn plan_claude(task: &Input) -> Result<ClaudePlan> {
             }
             let locator = record["managed"][c]["locator"].as_str().unwrap();
             let current = pending[locator].clone();
-            let Some(owned) = checked_snapshot(files, record, c, &snapshots, true)? else {
+            let Some(owned) = checked_snapshot(files, record, c, &snapshots)? else {
                 continue;
             };
             let text = current.as_deref().unwrap();

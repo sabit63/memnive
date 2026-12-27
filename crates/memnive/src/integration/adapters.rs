@@ -239,7 +239,7 @@ pub(super) fn absent(text: &str, id: &str, component: &str, locator: &str) -> Re
 }
 pub(super) fn remove(text: &str, id: &str, c: &str, locator: &str) -> Result<String> {
     if locator == super::agy_hooks::LOCATOR {
-        return super::agy_hooks::remove(text);
+        return super::agy_hooks::remove(text, id);
     }
     if c == "hook" && locator.ends_with(".json") {
         return if locator == claude_permissions::SETTINGS {
@@ -280,60 +280,6 @@ static CONFIG_MARKER: LazyLock<Regex> = LazyLock::new(|| {
         .expect("valid Codex block marker pattern")
 });
 
-pub(super) fn previous(text: Option<&str>, c: &str, locator: &str) -> Result<Option<String>> {
-    let Some(text) = text else { return Ok(None) };
-    static INSTRUCTIONS: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?m)^(<!-- memnive:)(instructions):(start|end) -->\r?$")
-            .expect("valid instructions marker pattern")
-    });
-    let re = if c == "instructions" {
-        &INSTRUCTIONS
-    } else {
-        &CONFIG_MARKER
-    };
-    let document = (c != "instructions")
-        .then(|| toml::parse(text))
-        .transpose()?;
-    let matches = re
-        .captures_iter(text)
-        .filter(|capture| &capture[2] == c)
-        .filter(|capture| {
-            document.as_ref().is_none_or(|document| {
-                !toml::in_value(document.as_item(), capture.get(0).unwrap().start())
-            })
-        })
-        .collect::<Vec<_>>();
-    if matches.is_empty() && (c != "instructions" || !text.contains(START) && !text.contains(END)) {
-        return Ok(Some(text.into()));
-    }
-    if matches.len() != 2
-        || &matches[0][3] != "start"
-        || &matches[1][3] != "end"
-        || matches[0][1] != matches[1][1]
-    {
-        return Err(incomplete_markers(c, locator));
-    }
-    let start = matches[0].get(0).unwrap().start();
-    let end = matches[1].get(0).unwrap().end();
-    if let Some(document) = &document {
-        return remove_config_block(document, start..end, locator).map(Some);
-    }
-    let after = end + usize::from(text.as_bytes().get(end) == Some(&b'\n'));
-    Ok(Some(format!("{}{}", &text[..start], &text[after..])))
-}
-
-fn incomplete_markers(component: &str, locator: &str) -> Error {
-    Error::with(
-        if component == "instructions" {
-            "CODEX_INSTRUCTIONS_ALREADY_CONFIGURED"
-        } else {
-            "CODEX_CONFIG_INVALID"
-        },
-        "Codex contains incomplete or ambiguous Memnive markers; no files were changed.",
-        json!({"locator":locator,"remediation":"Restore or delete the partial Memnive block in the named file, then retry."}),
-    )
-}
-
 fn remove_config_block(
     document: &toml_edit::Document<&str>,
     mut span: std::ops::Range<usize>,
@@ -365,6 +311,100 @@ fn remove_config_block(
     })?;
     toml::check_block_edit(document, span, &retained, locator)?;
     Ok(result)
+}
+
+/// Replace the instructions, or append them where no single complete block remains.
+fn overwrite_instructions(text: Option<&str>) -> (String, String) {
+    let style = text.unwrap_or_default();
+    let managed = block_newlines(style, &instructions());
+    let mut kept = style.to_owned();
+    while let Some(end) = kept.find(END) {
+        let start = kept[..end].rfind(START).unwrap_or(end);
+        kept.replace_range(start..end + END.len(), "");
+        remove_line_break(&mut kept, start);
+    }
+    while let Some(start) = kept.find(START) {
+        kept.replace_range(start..start + START.len(), "");
+        remove_line_break(&mut kept, start);
+    }
+    // Without its markers, the installed text itself can remain.
+    let body = &managed[START.len()..managed.len() - END.len()];
+    if let Some(at) = kept.find(body.trim_matches(['\r', '\n'])) {
+        kept.replace_range(at..at + body.trim_matches(['\r', '\n']).len(), "");
+        remove_line_break(&mut kept, at);
+    }
+    (append(Some(&kept), &managed, toml::newline(style)), managed)
+}
+
+fn remove_line_break(text: &mut String, at: usize) {
+    for line_break in ["\r\n", "\n"] {
+        if text[at..].starts_with(line_break) {
+            text.replace_range(at..at + line_break.len(), "");
+            return;
+        }
+    }
+}
+
+/// Remove our part of config.toml wherever another editor moved it, then append
+/// today's definition. Codex rewrites this file, so the markers can end up apart
+/// or around the user's own tables.
+fn without_config(text: &str, id: &str, component: &str) -> Result<String> {
+    let document = toml::parse(text)?;
+    let (start, end) = marker(id, component);
+    let mut markers: Vec<_> = [&start, &end]
+        .into_iter()
+        .flat_map(|marker| toml_marker_offsets(&document, marker).map(|at| at..at + marker.len()))
+        .collect();
+    markers.sort_unstable_by_key(|span| span.start);
+    let mut kept = text.to_owned();
+    for span in markers.into_iter().rev() {
+        let at = span.start;
+        kept.replace_range(span, "");
+        if at == 0 || kept.as_bytes()[at - 1] == b'\n' {
+            remove_line_break(&mut kept, at);
+        }
+    }
+    let document = toml::parse(&kept)?;
+    if component == "mcp" {
+        toml::without_mcp_server(&document)
+    } else {
+        toml::without_hooks(&document, |command| ours_command(command, id))
+    }
+}
+
+fn overwrite_config(
+    text: &str,
+    id: &str,
+    component: &str,
+    selection: &PersonaSelection,
+) -> Result<(String, String)> {
+    let locator = "user:.codex/config.toml";
+    let kept = without_config(text, id, component)?;
+    let (managed, message, remediation) = if component == "mcp" {
+        (
+            codex_mcp(id, selection),
+            "The existing mcp_servers configuration prevents Memnive from adding a [mcp_servers.memnive] table to Codex config.toml.",
+            "Rewrite mcp_servers as TOML tables such as [mcp_servers.other] instead of an inline table or another value, then retry.",
+        )
+    } else {
+        (
+            inline_hooks(id, selection),
+            "The existing hooks configuration prevents Memnive from adding Hook tables to Codex config.toml.",
+            "Rewrite hooks as TOML tables or move the Hook definitions to hooks.json, then retry.",
+        )
+    };
+    let managed = block_newlines(text, &managed);
+    // Removal restores a file that had no final newline.
+    let next = if kept.is_empty() || kept.ends_with('\n') {
+        append(Some(&kept), &managed, toml::newline(text))
+    } else {
+        format!("{kept}{}{managed}", toml::newline(text))
+    };
+    toml::parse_edit(&next, message, remediation).map_err(|mut error| {
+        error.details["locator"] = json!(locator);
+        error
+    })?;
+    Ok((next, managed))
 }
 
 // No blank separator: removal deletes only the block and its newline, so it
@@ -406,15 +446,13 @@ pub(super) fn plan(
                 .plan(&settings, existing, selection)?;
             if settings.iter().any(|c| c == "hook") {
                 let current = super::planned_text(&changes, existing, target.locator("hook"));
-                changes.push(super::plan_json_hooks(
-                    target, id, current, false, selection,
-                )?);
+                changes.push(super::plan_json_hooks(target, id, current, selection)?);
             }
             Ok(changes)
         }
     }?;
     if settings.len() != components.len() {
-        changes.extend(skills::plan(target, existing)?);
+        changes.extend(skills::plan(target, existing));
     }
     Ok(changes)
 }
@@ -424,12 +462,17 @@ fn reject_foreign_blocks(
     id: &str,
     locator: &str,
 ) -> Result<()> {
+    for hook in toml::hook_groups(document).flat_map(|(_, hooks)| hooks) {
+        if let Some(command) = hook.get("command").and_then(toml_edit::Item::as_str)
+            && MEMNIVE_HOOK.is_match(command)
+            && let Some(owner) = other_connection(command, id)
+        {
+            return Err(foreign_connection(locator, &owner));
+        }
+    }
     for capture in CONFIG_MARKER.captures_iter(document.raw()) {
         let owner = &capture[1];
         if owner != id && !toml::in_value(document.as_item(), capture.get(0).unwrap().start()) {
-            if toml_block_range(document, owner, &capture[2]).is_none() {
-                return Err(incomplete_markers(&capture[2], locator));
-            }
             return Err(foreign_connection(locator, owner));
         }
     }
@@ -470,7 +513,10 @@ fn plan_codex_components(
         if c == "hook" {
             let hooks = l.replace("config.toml", "hooks.json");
             if let Some(text) = pending.get(&hooks).cloned().flatten() {
-                let retained = previous(current.as_deref(), "hook", &l)?;
+                let retained = current
+                    .as_deref()
+                    .map(|text| without_config(text, id, "hook"))
+                    .transpose()?;
                 let document = toml::parse(retained.as_deref().unwrap_or(""))?;
                 if document.as_item().get("hooks").is_some_and(|hooks| {
                     hooks
@@ -509,64 +555,10 @@ fn plan_codex_components(
                 continue;
             }
         }
-        let retained = previous(current.as_deref(), &c, &l)?;
-        let retained_config = (c != "instructions")
-            .then(|| toml::parse(retained.as_deref().unwrap_or("")))
-            .transpose()?;
-        if let Some(document) = &retained_config {
-            let root = document.as_item();
-            if c == "mcp" && toml::has_path(root, &["mcp_servers", "memnive"]) {
-                return Err(Error::with(
-                    "CODEX_MCP_ALREADY_CONFIGURED",
-                    "Codex already has an unmanaged mcp_servers.memnive configuration.",
-                    json!({"locator":l,"remediation":"Remove [mcp_servers.memnive] from the named config.toml if it is not wanted, then retry."}),
-                ));
-            }
-            if c == "hook"
-                && CODEX_EVENTS
-                    .iter()
-                    .any(|event| toml::has_path(root, &["hooks", event]))
-            {
-                return Err(Error::with(
-                    "CODEX_HOOK_ALREADY_CONFIGURED",
-                    "Codex already has an unmanaged hook configuration.",
-                    json!({"locator":l,"remediation":"Remove the unmanaged hooks from the named config.toml or move them to hooks.json, then retry."}),
-                ));
-            }
-        }
-        let managed = match c.as_str() {
-            "mcp" => codex_mcp(id, selection),
-            "instructions" => instructions(),
-            _ => inline_hooks(id, selection),
+        let (next, managed) = match c.as_str() {
+            "instructions" => replace_instructions(current.as_deref()),
+            _ => overwrite_config(current.as_deref().unwrap_or_default(), id, &c, selection)?,
         };
-        let style = current.as_deref().unwrap_or_default();
-        let managed = block_newlines(style, &managed);
-        let newline = toml::newline(style);
-        let next = match retained.as_deref() {
-            Some(text) if c != "instructions" && !text.is_empty() && !text.ends_with('\n') => {
-                format!("{text}{newline}{managed}")
-            }
-            text => append(text, &managed, newline),
-        };
-        if let Some(document) = &retained_config {
-            let (message, remediation) = if c == "mcp" {
-                (
-                    "The existing mcp_servers configuration prevents Memnive from adding a [mcp_servers.memnive] table to Codex config.toml.",
-                    "Rewrite mcp_servers as TOML tables such as [mcp_servers.other] instead of an inline table or another value, then retry.",
-                )
-            } else {
-                (
-                    "The existing hooks configuration prevents Memnive from adding Hook tables to Codex config.toml.",
-                    "Rewrite hooks as TOML tables or move the Hook definitions to hooks.json, then retry.",
-                )
-            };
-            let updated = toml::parse_edit(&next, message, remediation).map_err(|mut error| {
-                error.details["locator"] = json!(l);
-                error
-            })?;
-            let end = next.trim_end_matches(['\r', '\n']).len();
-            toml::check_block_edit(&updated, end - managed.len()..end, document, &l)?;
-        }
         changes.push(Change {
             component: c,
             locator: l.clone(),
@@ -724,110 +716,122 @@ fn hooks_extract(text: &str, id: &str) -> Result<Option<String>> {
 }
 fn hooks_remove(text: &str, id: &str) -> Result<String> {
     hooks_parse(text)?;
-    json_settings::edit_hooks(text, |_, group| owned(group, id), serde_json::Map::new())
+    json_settings::edit_hooks(text, |hook| ours(hook, id), serde_json::Map::new())
 }
-pub(super) static MEMNIVE_HOOK: LazyLock<Regex> = LazyLock::new(|| {
+static MEMNIVE_HOOK: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"memnive(?:\.cmd|\.exe)? __hook").expect("valid Memnive Hook command pattern")
 });
 
-fn hooks_add(text: &str, id: &str, selection: &PersonaSelection) -> Result<String> {
-    static COMMAND: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"^memnive __hook --connection ([0-9a-f-]+)$")
-            .expect("valid Codex Hook command pattern")
+fn command(hook: &Value) -> &str {
+    hook["command"].as_str().unwrap_or_default()
+}
+pub(super) fn is_memnive_hook(hook: &Value) -> bool {
+    MEMNIVE_HOOK.is_match(command(hook))
+}
+/// The connection ID is a UUID, so an edited command that still names it is ours.
+fn ours_command(command: &str, id: &str) -> bool {
+    command.contains(id) && (MEMNIVE_HOOK.is_match(command) || command.contains("--connection"))
+}
+pub(super) fn ours(hook: &Value, id: &str) -> bool {
+    ours_command(command(hook), id)
+}
+pub(super) fn other_connection(text: &str, id: &str) -> Option<String> {
+    static CONNECTION: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"--connection(?:=|\s+)([0-9a-zA-Z-]+)").expect("valid connection pattern")
     });
+    CONNECTION
+        .captures_iter(text)
+        .map(|capture| capture[1].to_owned())
+        .find(|other| other != id)
+}
+
+fn hooks_add(text: &str, id: &str, selection: &PersonaSelection) -> Result<String> {
     let parsed = hooks_parse(text)?;
-    let mut ids = BTreeSet::new();
-    for groups in parsed["hooks"].as_object().unwrap().values() {
-        for group in groups.as_array().unwrap() {
-            for hook in group["hooks"].as_array().unwrap() {
-                let Some(command) = hook["command"].as_str() else {
-                    continue;
-                };
-                if let Some(c) = COMMAND.captures(mcp_config::hook_base(command)) {
-                    ids.insert(c[1].to_owned());
-                } else if MEMNIVE_HOOK.is_match(command) {
-                    return Err(Error::with(
-                        "CODEX_HOOK_ALREADY_CONFIGURED",
-                        "Codex hooks.json already has unmanaged Memnive hooks.",
-                        json!({"locator":"user:.codex/hooks.json","remediation":"Remove the hooks that run memnive __hook from the named hooks.json, then retry."}),
-                    ));
-                }
-            }
+    if let Some(hook) = parsed["hooks"]
+        .as_object()
+        .unwrap()
+        .values()
+        .flat_map(|groups| groups.as_array().unwrap())
+        .flat_map(|group| group["hooks"].as_array().unwrap())
+        .find(|hook| is_memnive_hook(hook) && !ours(hook, id))
+    {
+        if let Some(other) = other_connection(command(hook), id) {
+            return Err(foreign_connection("user:.codex/hooks.json", &other));
         }
-    }
-    for previous in ids {
-        if previous != id {
-            return Err(foreign_connection("user:.codex/hooks.json", &previous));
-        }
-        let expected = json!({"hooks":definitions(id, selection)}).to_string();
-        if hooks_extract(text, id)? != hooks_extract(&expected, id)? {
-            return Err(Error::new(
-                "INTEGRATION_APPLY_FAILED",
-                "Existing Memnive hooks.json definitions were modified.",
-            ));
-        }
+        return Err(Error::with(
+            "CODEX_HOOK_ALREADY_CONFIGURED",
+            "Codex hooks.json already has unmanaged Memnive hooks.",
+            json!({"locator":"user:.codex/hooks.json","remediation":"Remove the hooks that run memnive __hook from the named hooks.json, then retry."}),
+        ));
     }
     refresh_json_hooks(text, id, selection)
 }
 
-/// Compare the recorded content with today's definition in its installed format.
-pub(super) fn codex_refresh(
+/// Write today's definition in its installed format. An unchanged block is
+/// replaced where it stands.
+pub(super) fn codex_overwrite(
     id: &str,
     component: &str,
     locator: &str,
-    text: &str,
-    installed: &str,
+    text: Option<&str>,
+    recorded: Option<&str>,
     selection: &PersonaSelection,
-) -> Result<Option<Change>> {
-    let json_hooks = component == "hook" && !locator.ends_with("/config.toml");
-    let managed = match component {
-        "mcp" => block_newlines(text, &codex_mcp(id, selection)),
-        "instructions" => block_newlines(text, &instructions()),
-        "hook" if json_hooks => hooks_extract(
-            &json!({"hooks": definitions(id, selection)}).to_string(),
-            id,
-        )?
-        .unwrap(),
-        "hook" => block_newlines(text, &inline_hooks(id, selection)),
-        _ => return Ok(None),
-    };
-    if installed == managed {
-        return Ok(None);
+) -> Result<(String, String)> {
+    let current = text.unwrap_or_default();
+    if component == "instructions" {
+        return Ok(replace_instructions(text));
     }
-    let replacement = if json_hooks {
-        refresh_json_hooks(text, id, selection)?
-    } else if matches!(component, "hook" | "mcp") {
-        let before = toml::parse(text)?;
-        let span = toml_block_range(&before, id, component)
-            .ok_or_else(|| Error::modified(id, locator, component))?;
-        let mut next = text.to_owned();
-        next.replace_range(span.clone(), &managed);
-        let after = toml::parse(&next)?;
-        toml::check_block_replacement(
-            &before,
-            span.clone(),
-            &after,
-            span.start..span.start + managed.len(),
-            locator,
-        )?;
-        next
-    } else {
-        text.replacen(installed, &managed, 1)
+    if !locator.ends_with("/config.toml") {
+        let next = hooks_add(text.unwrap_or("{}\n"), id, selection)?;
+        let managed = hooks_extract(&next, id)?.expect("written Codex Hooks");
+        return Ok((next, managed));
+    }
+    let document = toml::parse(current)?;
+    reject_foreign_blocks(&document, id, locator)?;
+    let Some(span) = toml_block_range(&document, id, component)
+        .filter(|span| Some(managed_hash(&current[span.clone()]).as_str()) == recorded)
+    else {
+        return overwrite_config(current, id, component, selection);
     };
-    Ok(Some(Change {
-        component: component.into(),
-        locator: locator.into(),
-        action: "update".into(),
-        expected: Some(text.into()),
-        replacement: Some(replacement),
-        managed,
-    }))
+    let managed = match component {
+        "mcp" => codex_mcp(id, selection),
+        _ => inline_hooks(id, selection),
+    };
+    let managed = block_newlines(current, &managed);
+    let mut next = current.to_owned();
+    next.replace_range(span.clone(), &managed);
+    toml::check_block_replacement(
+        &document,
+        span.clone(),
+        &toml::parse(&next)?,
+        span.start..span.start + managed.len(),
+        locator,
+    )?;
+    Ok((next, managed))
+}
+
+/// Keep a single complete block where it stands.
+pub(super) fn replace_instructions(text: Option<&str>) -> (String, String) {
+    let current = text.unwrap_or_default();
+    let Some(span) = block_range(
+        current,
+        START,
+        END,
+        current.match_indices(START).map(|(at, _)| at),
+        current.match_indices(END).map(|(at, _)| at),
+    ) else {
+        return overwrite_instructions(text);
+    };
+    let managed = block_newlines(current, &instructions());
+    let mut next = current.to_owned();
+    next.replace_range(span, &managed);
+    (next, managed)
 }
 
 fn refresh_json_hooks(text: &str, id: &str, selection: &PersonaSelection) -> Result<String> {
     json_settings::edit_hooks(
         text,
-        |_, group| owned(group, id),
+        |hook| ours(hook, id),
         std::mem::take(definitions(id, selection).as_object_mut().unwrap()),
     )
 }
@@ -965,52 +969,23 @@ pub(super) fn settings_hooks_extract(
 }
 fn claude_hooks_remove(text: &str, id: &str) -> Result<String> {
     claude_settings(text)?;
-    json_settings::edit_hooks(
-        text,
-        |_, group| claude_owned(group, id),
-        serde_json::Map::new(),
-    )
+    json_settings::edit_hooks(text, |hook| ours(hook, id), serde_json::Map::new())
 }
-pub(super) fn claude_hooks_add(
+pub(super) fn claude_hooks_write(
     text: &str,
     id: &str,
     program: &str,
     selection: &PersonaSelection,
-) -> Result<String> {
-    write_claude_hooks(text, id, program, selection, |_, _| false)
-}
-
-pub(super) fn claude_hooks_refresh(
-    text: &str,
-    id: &str,
-    program: &str,
-    selection: &PersonaSelection,
-) -> Result<String> {
-    write_claude_hooks(text, id, program, selection, |_, group| {
-        claude_owned(group, id)
-    })
-}
-
-fn write_claude_hooks(
-    text: &str,
-    id: &str,
-    program: &str,
-    selection: &PersonaSelection,
-    owned: impl Fn(&str, &Value) -> bool,
 ) -> Result<String> {
     let value = claude_settings(text)?;
-    if value["hooks"].as_object().is_some_and(|hooks| {
-        hooks.iter().any(|(event, groups)| {
-            groups.as_array().unwrap().iter().any(|g| {
-                !owned(event, g)
-                    && g["hooks"].as_array().unwrap().iter().any(|h| {
-                        h["command"]
-                            .as_str()
-                            .is_some_and(|s| MEMNIVE_HOOK.is_match(s))
-                    })
-            })
-        })
-    }) {
+    if value["hooks"]
+        .as_object()
+        .into_iter()
+        .flat_map(|hooks| hooks.values())
+        .flat_map(|groups| groups.as_array().unwrap())
+        .flat_map(|group| group["hooks"].as_array().unwrap())
+        .any(|hook| is_memnive_hook(hook) && !ours(hook, id))
+    {
         return Err(Error::with(
             "CLAUDE_HOOK_ALREADY_CONFIGURED",
             "Claude Code already has unmanaged Memnive hooks.",
@@ -1029,7 +1004,7 @@ fn write_claude_hooks(
         }
         fresh.insert(event.to_owned(), json!([group]));
     }
-    json_settings::edit_hooks(text, owned, fresh)
+    json_settings::edit_hooks(text, |hook| ours(hook, id), fresh)
 }
 pub(super) fn claude_hooks_disabled(text: &str) -> Result<bool> {
     Ok(claude_settings(text)?["disableAllHooks"] == true)
@@ -1055,18 +1030,11 @@ fn plan_claude_components(
         let current = pending.get(&l).cloned().flatten();
         let (replacement, managed) = match c.as_str() {
             "mcp" => {
-                if current.is_some() {
-                    return Err(Error::with(
-                        "CLAUDE_MCP_ALREADY_CONFIGURED",
-                        "Claude Code already has an unmanaged user MCP server named memnive.",
-                        json!({"locator":l,"remediation":"Check the entry with claude mcp get memnive; if it is not wanted, remove it with claude mcp remove memnive --scope user, then retry."}),
-                    ));
-                }
                 let entry = mcp_config::claude_with_selection(selection);
                 (entry.to_string(), normalize_entry(&entry)?)
             }
             "hook" => {
-                let next = claude_hooks_add(
+                let next = claude_hooks_write(
                     current.as_deref().unwrap_or("{}\n"),
                     id,
                     hook_program(),
@@ -1082,21 +1050,7 @@ fn plan_claude_components(
                 };
                 (next, claude_permissions::READ_RULE.into())
             }
-            "instructions" => {
-                let style = current.as_deref().unwrap_or_default();
-                let managed = block_newlines(style, &instructions());
-                let retained = previous(current.as_deref(), "instructions", &l).map_err(|_| {
-                    Error::with(
-                        "INTEGRATION_APPLY_FAILED",
-                        "Claude Code CLAUDE.md contains incomplete or ambiguous Memnive markers; no files were changed.",
-                        json!({"locator":l,"remediation":"Restore or delete the partial Memnive block in the named file, then retry."}),
-                    )
-                })?;
-                (
-                    append(retained.as_deref(), &managed, toml::newline(style)),
-                    managed,
-                )
-            }
+            "instructions" => replace_instructions(current.as_deref()),
             _ => {
                 return Err(Error::new(
                     "INTEGRATION_COMPONENT_INVALID",

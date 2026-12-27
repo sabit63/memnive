@@ -42,7 +42,6 @@ fn document(text: &str) -> Result<(CstRootNode, CstObject)> {
 
 pub(super) fn disabled(text: &str) -> Result<bool> {
     let (_root, object) = document(text)?;
-    json_settings::unique_property(&object, "hooksConfig")?;
     let config = object
         .get("hooksConfig")
         .and_then(|prop| prop.to_serde_value())
@@ -65,20 +64,11 @@ fn owned(group: &Value, command: &str) -> bool {
 
 pub(super) fn extract(text: &str, id: &str) -> Result<Option<String>> {
     let (_root, object) = document(text)?;
-    json_settings::unique_property(&object, "hooks")?;
-    let Some(prop) = object.get("hooks") else {
-        return Ok(None);
-    };
-    let hooks = prop
-        .object_value()
-        .ok_or_else(|| Error::io("Invalid hooks object"))?;
-    for event in hooks.properties() {
-        json_settings::unique_property(
-            &hooks,
-            &event
-                .decoded_name()
-                .ok_or_else(|| Error::io("Invalid Hook event"))?,
-        )?;
+    if object
+        .get("hooks")
+        .is_some_and(|prop| prop.object_value().is_none())
+    {
+        return Err(Error::io("Invalid hooks object"));
     }
     let command = command(id);
     adapters::settings_hooks_extract(
@@ -92,23 +82,14 @@ pub(super) fn extract(text: &str, id: &str) -> Result<Option<String>> {
 pub(super) fn plan(
     id: &str,
     current: Option<&str>,
-    refresh: bool,
     selection: &PersonaSelection,
 ) -> Result<Change> {
     let (root, object) = document(current.unwrap_or("{}\n"))?;
-    let command = command(id);
-    let replace = |_: &str, group: &Value| {
-        if refresh && owned(group, &command) {
+    let replace = |hook: &Value| {
+        if adapters::ours(hook, id) {
             return Ok(true);
         }
-        let hooks = group["hooks"]
-            .as_array()
-            .ok_or_else(|| Error::io("Invalid Hook group"))?;
-        if hooks.iter().any(|h| {
-            h["command"]
-                .as_str()
-                .is_some_and(|s| adapters::MEMNIVE_HOOK.is_match(s))
-        }) {
+        if adapters::is_memnive_hook(hook) {
             return Err(Error::with(
                 "GEMINI_HOOK_ALREADY_CONFIGURED",
                 "Gemini CLI already has unmanaged Memnive hooks.",
@@ -136,8 +117,7 @@ pub(super) fn plan(
 
 pub(super) fn remove(text: &str, id: &str) -> Result<String> {
     let (root, object) = document(text)?;
-    let command = command(id);
-    json_settings::edit_hook_groups(&object, |_, group| Ok(owned(group, &command)), Map::new())?;
+    json_settings::edit_hook_groups(&object, |hook| Ok(adapters::ours(hook, id)), Map::new())?;
     Ok(root.to_string())
 }
 
@@ -152,7 +132,7 @@ mod tests {
             "{\n  \"hooks\": {\n    \"BeforeAgent\": [\n      // keep\n    ]\n  }\n}",
             "{\n  \"hooks\": {} // keep\n}",
         ] {
-            let next = plan("id", Some(text), false, &PersonaSelection::Inherit)
+            let next = plan("id", Some(text), &PersonaSelection::Inherit)
                 .unwrap()
                 .replacement
                 .unwrap();
@@ -161,12 +141,12 @@ mod tests {
             assert!(removed.contains("// keep"), "{removed}");
             assert_eq!(extract(&removed, "id").unwrap(), None);
         }
-        let existing = plan("other", None, false, &PersonaSelection::Inherit)
+        let existing = plan("other", None, &PersonaSelection::Inherit)
             .unwrap()
             .replacement
             .unwrap();
         assert_eq!(
-            plan("id", Some(&existing), false, &PersonaSelection::Inherit)
+            plan("id", Some(&existing), &PersonaSelection::Inherit)
                 .unwrap_err()
                 .reason,
             "GEMINI_HOOK_ALREADY_CONFIGURED"
@@ -176,7 +156,7 @@ mod tests {
             r#"{"hooks":{},"hooks":{}}"#,
             r#"{"hooks":{"AfterTool":false}}"#,
         ] {
-            assert!(plan("id", Some(invalid), false, &PersonaSelection::Inherit).is_err());
+            assert!(plan("id", Some(invalid), &PersonaSelection::Inherit).is_err());
         }
     }
 }

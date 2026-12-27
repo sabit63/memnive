@@ -462,10 +462,6 @@ pub fn downgrade_blocker(paths: &PlatformPaths) -> io::Result<Option<&'static st
     Ok(None)
 }
 
-/// Whether the integration's recorded skills differ from the current release.
-pub fn skills_stale(record: &Value) -> bool {
-    integration::skills::stale(record)
-}
 /// Resolve a managed file for CLI display without reading its contents.
 pub fn integration_path(home: &Path, locator: &str) -> io::Result<PathBuf> {
     crate::integration::Files {
@@ -488,20 +484,6 @@ pub fn integration_recorded_path_error(
     crate::integration::check_recorded_paths(&files, record)
         .err()
         .map(|error| error.envelope(uuid::Uuid::now_v7()))
-}
-
-/// Verify recorded paths and ownership before changing an integration.
-pub fn ready_integration(
-    home: &Path,
-    record: &Value,
-    environment: &BTreeMap<String, String>,
-) -> Result<(), Value> {
-    let files = crate::integration::Files {
-        home: home.into(),
-        environment: environment.clone(),
-    };
-    crate::integration::check_readiness(&files, record)
-        .map_err(|error| error.envelope(uuid::Uuid::now_v7()))
 }
 
 /// Plan an integration operation as a dry run, without starting a Worker or

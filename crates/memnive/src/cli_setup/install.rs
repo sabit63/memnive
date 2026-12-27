@@ -1,7 +1,7 @@
 //! Agent selection, installation plans and refresh of owned integrations.
 use super::{
-    Error, Result, confirm, friendly_locators, integration_error, integration_readiness, persona,
-    request, unique_names,
+    Error, Result, check_integration_recorded_paths, confirm, friendly_locators, integration_error,
+    persona, request, unique_names,
     worker::{install_global_scope, request_result},
 };
 use crate::{
@@ -57,25 +57,9 @@ pub(super) async fn refresh_integrations(
         }
         let id = &record["integrationId"];
         let mut result = json!({"adapterId":agent,"integrationId":id});
-        let refreshed = match integration_readiness(home, &record, &environment) {
-            Err(error) => {
-                let mut skip = RefreshSkip::from(error);
-                if skip.reason == "MANAGED_CONTENT_MODIFIED" {
-                    if skip.details.get("recordedPath").is_none() {
-                        skip.message =
-                        "Managed integration content or its ownership boundaries were modified."
-                            .into();
-                    }
-                } else {
-                    skip.reason = "INTEGRATION_UNAVAILABLE".into();
-                    skip.message = "The integration is not ready.".into();
-                }
-                Err(skip)
-            }
-            Ok(()) => refresh_components(home, &record, &environment, options.dry_run, selection)
-                .await
-                .map_err(RefreshSkip::from),
-        };
+        let refreshed = refresh_components(home, &record, &environment, options.dry_run, selection)
+            .await
+            .map_err(RefreshSkip::from);
         match refreshed {
             Ok(components) if components.is_empty() => result["status"] = json!("unchanged"),
             Ok(components) => {
@@ -157,86 +141,36 @@ async fn refresh_components(
         preview
     };
     let mut components = Vec::new();
-    append_refresh_changes(&mut components, &value, &[]);
+    append_refresh_changes(&mut components, &value);
     Ok(components)
 }
 
-fn append_refresh_changes(refreshed: &mut Vec<String>, result: &Value, added: &[String]) {
+fn append_refresh_changes(refreshed: &mut Vec<String>, result: &Value) {
     for change in result["changePlan"]["changes"].as_array().unwrap() {
         let component = change["component"].as_str().unwrap();
-        if !added.iter().chain(refreshed.iter()).any(|c| c == component) {
+        if !refreshed.iter().any(|c| c == component) {
             refreshed.push(component.into());
         }
     }
 }
 
-fn stale_install_components(
-    home: &Path,
-    agent: Agent,
-    record: &Value,
-    environment: &BTreeMap<String, String>,
-) -> Result<Vec<String>> {
-    if agent != Agent::ClaudeCode {
-        return Ok(Vec::new());
-    }
-    let mut stale = host_setup::claude_code::stale_components(home, record, environment)
-        .map_err(|error| integration_error(&error))?;
-    if host_setup::skills_stale(record) {
-        stale.push("skills".into());
-    }
-    Ok(stale)
-}
-
 struct ExistingPlan {
     missing: Vec<String>,
     stale: Vec<String>,
-    refresh: bool,
 }
 
 impl ExistingPlan {
-    async fn preview(
-        self,
-        home: &Path,
-        target: Agent,
-        record: &Value,
-        environment: &BTreeMap<String, String>,
-        mut change: Value,
-        selection: Option<&PersonaSelection>,
-    ) -> Result<Value> {
-        let add = self.missing;
+    fn preview(self, record: &Value, mut change: Value) -> Value {
         let renew_trust = rechecks_hook_trust(record);
-        let refresh = if self.refresh {
-            refresh_components(home, record, environment, true, selection).await?
-        } else {
-            Vec::new()
-        };
-        // Test each component independently, in the same order as installation.
-        for component in &add {
-            let plan = host_setup::integration_plan(
-                home,
-                "admin.integration.update",
-                add_component(&record["integrationId"], component),
-                environment,
-            )
-            .await?;
-            // Claude Code's install verifies its CLI version separately.
-            if plan["ok"] != true
-                && !(target == Agent::ClaudeCode
-                    && plan["error"]["details"]["integrationReason"]
-                        == "AGENT_HOST_VERSION_UNSUPPORTED")
-            {
-                return Ok(unavailable_plan(target.name(), &plan["error"]));
-            }
-        }
-        if !add.is_empty() || !refresh.is_empty() || renew_trust {
+        if !self.missing.is_empty() || !self.stale.is_empty() || renew_trust {
             change["action"] = json!("update");
-            change["add"] = json!(add);
-            change["refresh"] = json!(refresh);
+            change["add"] = json!(self.missing);
+            change["refresh"] = json!(self.stale);
             if renew_trust {
                 change["hookTrust"] = json!("recheck");
             }
         }
-        Ok(change)
+        change
     }
 }
 
@@ -357,17 +291,31 @@ pub(super) async fn install(
         }
     }
     let plan_existing =
-        |target, record: &Value, requested: &Value| -> Result<Option<ExistingPlan>> {
+        async |target, record: &Value, requested: &Value| -> Result<Option<ExistingPlan>> {
+            check_integration_recorded_paths(home, record, &environment)?;
             if !selected.contains(&target) && !options.confirm.yes {
                 return Ok(None);
             }
-            let planned = with_selection(record.clone(), selection);
-            let stale = stale_install_components(home, target, &planned, &environment)?;
-            Ok(Some(ExistingPlan {
-                missing: missing_install_components(record, requested),
-                refresh: target != Agent::ClaudeCode || !stale.is_empty(),
-                stale,
-            }))
+            let stale = refresh_components(home, record, &environment, true, selection).await?;
+            let missing = missing_install_components(record, requested);
+            // Check all target files before making the first change.
+            for component in &missing {
+                let plan = host_setup::integration_plan(
+                    home,
+                    "admin.integration.update",
+                    add_component(&record["integrationId"], component),
+                    &environment,
+                )
+                .await?;
+                if plan["ok"] != true
+                    && !(target == Agent::ClaudeCode
+                        && plan["error"]["details"]["integrationReason"]
+                            == "AGENT_HOST_VERSION_UNSUPPORTED")
+                {
+                    return Err(integration_error(&plan));
+                }
+            }
+            Ok(Some(ExistingPlan { missing, stale }))
         };
     let targets = Agent::ALL
         .into_iter()
@@ -388,13 +336,8 @@ pub(super) async fn install(
             let agent = target.name();
             if let Some(record) = existing {
                 let retained = json!({"kind":"integration","adapterId":agent,"action":"retain"});
-                let plan = integration_readiness(home, record, &environment)
-                    .and_then(|()| plan_existing(target, record, &components));
-                let change = match plan {
-                    Ok(Some(plan)) => {
-                        plan.preview(home, target, record, &environment, retained, selection)
-                            .await?
-                    }
+                let change = match plan_existing(target, record, &components).await {
+                    Ok(Some(plan)) => plan.preview(record, retained.clone()),
                     Ok(None) => retained,
                     Err(error) => error
                         .issues
@@ -420,17 +363,10 @@ pub(super) async fn install(
         let (agent, executable, label) = (target.name(), target.executable(), target.label());
         if let Some(existing) = existing {
             let id = &existing["integrationId"];
-            // Judged per record, so a broken configuration of another Agent
-            // cannot fail this one.
-            if let Err(error) = integration_readiness(home, existing, &environment) {
-                warn_unready_integration(home, options.confirm, existing, &error, warnings);
-                agent_results.push((label, "failed"));
-                continue;
-            }
             let mut added = Vec::new();
             let mut refreshed = Vec::new();
             let mut verification_failed = false;
-            let plan = match plan_existing(target, existing, &requested) {
+            let plan = match plan_existing(target, existing, &requested).await {
                 Ok(plan) => plan,
                 Err(error) => {
                     let id = id.as_str().unwrap();
@@ -447,13 +383,8 @@ pub(super) async fn install(
                     continue;
                 }
             };
-            if let Some(ExistingPlan {
-                missing,
-                stale,
-                refresh,
-            }) = plan
-            {
-                // A stale hook command can be repaired by the planned refresh.
+            if let Some(ExistingPlan { missing, stale }) = plan {
+                // The refresh plan already validated paths and file structure.
                 if agent == "claude-code"
                     && !(missing.is_empty() && stale.is_empty())
                     && let Err(error) = request(
@@ -463,6 +394,10 @@ pub(super) async fn install(
                         None,
                     )
                     .await
+                    && !error
+                        .issues
+                        .iter()
+                        .any(|issue| issue["code"] == "MANAGED_CONTENT_MODIFIED")
                     && !(stale.iter().any(|c| c == "hook")
                         && error
                             .issues
@@ -487,7 +422,7 @@ pub(super) async fn install(
                         error.issues.first(),
                     )?;
                 }
-                if !missing.is_empty() && !verification_failed {
+                let add = if !missing.is_empty() && !verification_failed {
                     let names = missing.join(", ");
                     let prompt = if target == Agent::Codex {
                         format!(
@@ -496,20 +431,11 @@ pub(super) async fn install(
                     } else {
                         format!("Add {names} to {label}?")
                     };
-                    if confirm(options.confirm, &prompt, true)? {
-                        for component in missing {
-                            request(
-                                home,
-                                "admin.integration.update",
-                                add_component(id, &component),
-                                None,
-                            )
-                            .await?;
-                            added.push(component);
-                        }
-                    }
-                }
-                if !verification_failed && !stale.is_empty() {
+                    confirm(options.confirm, &prompt, true)?
+                } else {
+                    false
+                };
+                if !verification_failed && (!stale.is_empty() || rechecks_hook_trust(existing)) {
                     let updated = request(
                         home,
                         "admin.integration.update",
@@ -517,12 +443,19 @@ pub(super) async fn install(
                         None,
                     )
                     .await?;
-                    append_refresh_changes(&mut refreshed, &updated, &added);
+                    append_refresh_changes(&mut refreshed, &updated);
                 }
-                if refresh && stale.is_empty() {
-                    refreshed.extend(
-                        refresh_components(home, existing, &environment, false, selection).await?,
-                    );
+                if add {
+                    for component in missing {
+                        request(
+                            home,
+                            "admin.integration.update",
+                            add_component(id, &component),
+                            None,
+                        )
+                        .await?;
+                        added.push(component);
+                    }
                 }
             } else if tui {
                 cli_ui::info(&format!("{label}: settings kept."))?;
@@ -1177,35 +1110,6 @@ fn missing_install_components(record: &Value, requested: &Value) -> Vec<String> 
         .map(str::to_owned)
         .collect()
 }
-/// Removal refuses content that is present but changed, so the user first
-/// restores or deletes it; deleted content counts as already removed.
-fn warn_unready_integration(
-    home: &Path,
-    mode: Confirm,
-    record: &Value,
-    error: &Error,
-    warnings: &mut Vec<Value>,
-) {
-    let agent = record["adapterId"].as_str().unwrap();
-    let label = agent_label(agent);
-    let id = record["integrationId"].as_str().unwrap();
-    let issue = error.issues.first();
-    let message = if let Some(issue) = issue.filter(|i| i["details"]["recordedPath"].is_string()) {
-        format!(
-            "{label} integration {id} was skipped. {}",
-            issue["message"].as_str().unwrap()
-        )
-    } else if cli_ui::interactive(mode) {
-        format!(
-            "{label} is not ready; settings kept. Run memnive connect ls for details, restore or delete the changed Memnive settings, then run memnive connect remove {agent} and install again."
-        )
-    } else {
-        format!(
-            "{label} integration {id} is not ready; configuration retained. Run memnive connect ls for details, restore or delete the changed Memnive settings, then run memnive connect remove {agent} and install again."
-        )
-    };
-    let _ = integration_warning(home, mode, warnings, &message, issue);
-}
 fn components(text: &str) -> Result<Value> {
     let parts = unique_names(text, "Components must be non-empty and unique.")?;
     for &name in &parts {
@@ -1350,13 +1254,13 @@ mod tests {
             {"component":"instructions"}, {"component":"skills"}, {"component":"skills"}
         ]}});
         let mut reported = Vec::new();
-        append_refresh_changes(&mut reported, &reply, &["instructions".into()]);
-        append_refresh_changes(&mut reported, &json!({"changePlan":{"changes":[]}}), &[]);
-        assert_eq!(reported, ["skills"]);
+        append_refresh_changes(&mut reported, &reply);
+        append_refresh_changes(&mut reported, &json!({"changePlan":{"changes":[]}}));
+        assert_eq!(reported, ["instructions", "skills"]);
     }
 
     #[test]
-    fn install_checks_for_skill_conflicts_before_adding_other_components() {
+    fn install_orders_missing_components_by_agent() {
         let requested = json!(["hook", "instructions", "permissions", "skills"]);
         for (agent, expected) in [
             (

@@ -140,9 +140,9 @@ memnive install --agent agy
 | **Gemini CLI**               | `~/.gemini/settings.json`（MCP・Hook）、`~/.gemini/GEMINI.md`（利用指示）。`GEMINI_CLI_HOME` 指定時は配下の `.gemini` を使用（SKILL は非登録）                                                                                              |
 | **Antigravity CLI（`agy`）** | `~/.gemini/config/mcp_config.json`（MCP）、`~/.gemini/config/hooks.json`（Hook。`memnive` という名前のまとまりで登録）、`~/.gemini/config/skills`（SKILL）。いずれも Antigravity App と共有（`GEMINI_CLI_HOME` の影響外。利用指示は非登録） |
 
-- Memnive は自身が管理するブロックだけを書き換え、エージェントの他の設定は残します。設定ファイルが利用者の持つ通常ファイルへのリンクなら、リンク先を書き換えます。
+- 初回の導入や部品の追加でも、同名の MCP サーバー `memnive` や配置先の SKILL ファイルを上書きします。ほかのサーバーや利用者の Hook は残します。利用指示の開始と終了の印の間は、追記した文章も含めて置き換えます。設定ファイルが利用者の持つ通常ファイルへのリンクなら、リンク先を書き換えます。
 - Claude Code の Hook は書き込み時点で実行中のセッションにも効きます。MCP 接続は新しいセッションを始めるか `/mcp` で再接続すると有効になります。
-- **`modified` と出た場合**: 初回の連携が途中で止まった場合や管理部分を手動編集した場合は `memnive connect ls` に `modified` と表示されます。途中で止まった場合は `memnive connect remove <agent>` → `memnive install` をやり直してください。手動編集した場合は `memnive connect test <agent>` の案内に従って変更箇所を戻すか削除してから解除・再登録してください。
+- **`modified` と出た場合**は、`memnive install --refresh --dry-run` で対象を確認できます。`memnive install --refresh` を実行すると、登録済みの部品を現在の定義に戻します。残したい変更は先に別の場所へ保存してください。
 - **`degraded` と出た場合**: 設定を読み取れない・解析できない場合や、シンボリックリンクが上記の条件を満たさない場合は、その連携だけが `degraded` と表示されます。原因は `memnive connect test <agent>` で確認できます。
 - Windows では、Memnive が書き換えるファイルは親フォルダの権限を引き継ぎ、ファイル単体に設定された権限は保持しません。
 
@@ -299,7 +299,7 @@ Codex・Claude Code・Gemini CLI・Antigravity CLI の連携は、次のコマ�
 - 同じ場所に、人格を作る SKILL `memnive-create-persona` も入ります。使い方は [AI と話しながら人格を作る](#ai-と話しながら人格を作る) を参照してください。
 - 記憶のための 5 つの SKILL は、最初にそのディレクトリで記憶が使えるかを確かめ、使えないときは `memnive init` を案内して止まります（`memnive init` の終わりに、接続済みエージェントで使える SKILL の呼び方が表示されます）。
 - Gemini CLI には SKILL を入れませんが、Codex 用の `~/.agents/skills` も読みます。Codex に SKILL を入れていると、Gemini CLI ではエージェントが自分の判断で使える SKILL として見えます（使う前に許可が求められます）。
-- 同じ場所に同名の既存ファイル（自作の `memnive-recall/SKILL.md` など）があると、そのエージェントの連携は変えずに止まります。フォルダ名を変えるか消してから再実行してください。
+- 初回の導入や追加でも、同じ場所にある同名のファイル（自作の `memnive-recall/SKILL.md` など）を上書きします。自作の SKILL は別のフォルダに移しておいてください。`memnive install`、`memnive install --refresh`、`memnive update` は、登録済みの SKILL の変更や欠落を現在の定義に戻し、連携記録も更新します。
 - Claude Code で `CLAUDE_CONFIG_DIR` を変えると、導入時に記録した場所と一致せず SKILL の更新・削除が止まります。導入時の `CLAUDE_CONFIG_DIR` に戻してから実行してください。
 
 SKILL だけを後から追加・削除することもできます。
@@ -312,8 +312,7 @@ memnive connect update <agent> --remove-component skills
 
 削除時は Memnive が入れたファイルと空になった `memnive-*` フォルダだけを消し、`skills` フォルダやほかの SKILL は残します。Memnive が入れた SKILL のファイルを書き換えている場合は、保護のため次のように動作します。
 
-- **`memnive connect update` / `memnive connect remove`**: 書き換えたファイルがあると止まります。元に戻すか消してから再実行してください。
-- **`memnive install` / `memnive update`（内容の更新）**: 書き換えたファイルや消したファイルがあると警告して止まります（消しただけでは進みません）。元に戻すか、書き換えたファイルを消してから `--remove-component skills` で SKILL を外してください。
+- **`memnive connect update <agent> --remove-component skills` / `memnive connect remove`**: 書き換えたファイルがあると止まります。元に戻すか消してから再実行してください。
 - **`memnive uninstall`**: Hook・利用指示・許可ルールを外して続行し、6 つの `memnive-*` フォルダと MCP 接続は残ります（元に戻してから実行すればすべて消えます）。
 
 各 SKILL の内部手順や整合性チェックの詳細仕様は [MCP インターフェースと検索仕様の「SKILL」](mcp-interface-and-search.md#skill) を参照してください。
@@ -1066,6 +1065,10 @@ memnive update --recover --yes # 途中で中断された入れ替えを元の�
 
 ### Agent 連携の書き直し
 
+MCP サーバー、Hook、利用指示、Claude Code の許可ルール、SKILL の変更や欠落を修復し、連携記録も更新します。Codex が印の位置を変えたり、印の間に別のサーバーを追加したりしても、そのサーバーは残ります。Antigravity CLI で `memnive` の Hook を `"enabled": false` にしている場合は、停止したままにします。
+
+配置先が連携記録と違う場合や、別の接続 ID の設定がある場合は、その連携の更新を止めます。設定ファイルを UTF-8 として読めない場合や、TOML・JSON の構文エラーや重複キーがある場合も同様です。
+
 - **自動更新（`memnive update`）**: 更新先が現在と同じ版の場合も、登録済みの利用指示・Hook・SKILL・Claude Code 許可ルールなどの連携設定が自動で最新の定義に更新されます（省く場合は `MEMNIVE_NO_INSTALL_REFRESH=1 memnive update`）。Codex では Hook が更新されたときに信頼設定も登録し直します。
 - **Dashboard のショートカット**: 配布版で版を入れ替える（更新・ロールバック・中断からの復旧）と、`memnive install` が作ったショートカットを新しい版の Desktop に向け直します。
 - **手動更新（`memnive install`）**: 警告が出た場合や手動で揃えたい場合は、端末で `memnive install` を実行します。`connected` のエージェントは選んだまま Enter を押すと更新されます（不足している既定の部品は追加前に確認が出ます）。Space で選択を外すと、そのエージェントの連携と設定を現状のまま保持します。
@@ -1321,7 +1324,7 @@ memnive uninstall --purge
 | **サーバーにつながらない**                   | 端末の `memnive status` の `Upstream` を確認します。`unreachable` はサーバーの起動・ホスト名・ポート・ファイアウォールを、`incompatible` は両方の版を確認してください。`rejected` は `memnive remote leave` のあとに登録し直します                                                                                                                                       |
 | **AI モデル・Embedding に接続できない**      | `memnive provider test <provider-id>` で接続を確認します。API キーの環境変数を設定したあとは `memnive worker restart` が必要です。処理状況は Dashboard の **Overview → Work** または `memnive admin work status` で確認できます                                                                                                                                          |
 | **Desktop アプリが見つからない・開かない**   | `memnive dashboard --http` でブラウザから利用してください                                                                                                                                                                                                                                                                                                                |
-| **管理下の設定が変更されていると警告される** | `memnive connect ls` で対象を確認し、手動編集箇所を元に戻すか削除してから `memnive connect remove <agent>` → `memnive install` をやり直します                                                                                                                                                                                                                            |
+| **管理下の設定が変更されていると警告される** | `memnive connect ls` で対象を確認します。連携を使い続ける場合は、残したい変更を退避して `memnive install --refresh` を実行します。解除する場合は警告に従い、変更箇所を戻すか削除してから解除をやり直します                                                                                                                                                               |
 
 ---
 

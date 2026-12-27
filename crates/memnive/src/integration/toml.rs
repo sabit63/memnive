@@ -390,35 +390,126 @@ fn statement_range(text: &str, span: Range<usize>) -> Range<usize> {
     }
 }
 
-/// Collect only statements belonging to descendant MCP tables, including
+/// Collect the statements of a table and its descendants, including
 /// non-contiguous nested tables and multiline values. Keep independent comments.
-pub(super) fn without_mcp_subtables(document: &Document<&str>) -> Result<String> {
-    fn collect(content: &str, table: &Table, edits: &mut Vec<Range<usize>>) -> Result<()> {
-        if let Some(header) = table_header(table) {
-            edits.push(statement_range(content, header));
+fn collect(content: &str, table: &Table, edits: &mut Vec<Range<usize>>) -> Result<()> {
+    if let Some(header) = table_header(table) {
+        edits.push(statement_range(content, header));
+    }
+    for (key, item) in table.iter() {
+        match item {
+            Item::Table(child) => collect(content, child, edits)?,
+            Item::ArrayOfTables(array) => {
+                for child in array.iter() {
+                    collect(content, child, edits)?;
+                }
+            }
+            Item::Value(_) => edits.push(value_statement(content, table, key)?),
+            Item::None => {}
         }
-        for (key, item) in table.iter() {
-            match item {
-                Item::Table(child) => collect(content, child, edits)?,
-                Item::ArrayOfTables(array) => {
-                    for child in array.iter() {
-                        collect(content, child, edits)?;
-                    }
+    }
+    Ok(())
+}
+
+fn value_statement(content: &str, table: &Table, key: &str) -> Result<Range<usize>> {
+    let start = table
+        .key(key)
+        .and_then(toml_edit::Key::span)
+        .ok_or_else(invalid)?
+        .start;
+    let end = table.get(key).and_then(Item::span).ok_or_else(invalid)?.end;
+    Ok(statement_range(content, start..end))
+}
+
+fn without(text: &str, mut edits: Vec<Range<usize>>) -> String {
+    edits.sort_unstable_by_key(|span| span.start);
+    let mut result = text.to_owned();
+    for span in edits.into_iter().rev() {
+        result.replace_range(span, "");
+    }
+    result
+}
+
+/// Remove the Memnive MCP server wherever another editor moved its tables.
+pub(super) fn without_mcp_server(document: &Document<&str>) -> Result<String> {
+    let text = document.raw();
+    let mut edits = Vec::new();
+    if let Some(servers) = document.get("mcp_servers").and_then(Item::as_inline_table)
+        && servers.contains_key("memnive")
+    {
+        // An inline table cannot be extended with a separate managed table.
+        use std::fmt::Write;
+        let mut next = text.to_owned();
+        let span = value_statement(text, document.as_table(), "mcp_servers")?;
+        let mut others = String::new();
+        for (key, value) in servers.iter().filter(|(key, _)| *key != "memnive") {
+            let value = &text[value.span().ok_or_else(invalid)?];
+            write!(
+                others,
+                "mcp_servers.{} = {value}{}",
+                quote(key),
+                newline(text)
+            )
+            .unwrap();
+        }
+        next.replace_range(span, &others);
+        return Ok(next);
+    }
+    if let Some(servers) = document.get("mcp_servers").and_then(Item::as_table) {
+        match servers.get("memnive") {
+            Some(Item::Table(server)) => collect(text, server, &mut edits)?,
+            Some(Item::ArrayOfTables(array)) => {
+                for server in array {
+                    collect(text, server, &mut edits)?;
                 }
-                Item::Value(value) => {
-                    let key = table
-                        .key(key)
-                        .and_then(toml_edit::Key::span)
-                        .ok_or_else(invalid)?;
-                    let value = value.span().ok_or_else(invalid)?;
-                    edits.push(statement_range(content, key.start..value.end));
-                }
-                Item::None => {}
+            }
+            Some(Item::Value(_)) => edits.push(value_statement(text, servers, "memnive")?),
+            _ => {}
+        }
+    }
+    Ok(without(text, edits))
+}
+
+pub(super) fn hook_groups<'a>(
+    document: &'a Document<&str>,
+) -> impl Iterator<Item = (&'a Table, &'a toml_edit::ArrayOfTables)> {
+    document
+        .get("hooks")
+        .and_then(Item::as_table)
+        .into_iter()
+        .flat_map(Table::iter)
+        .flat_map(|(_, event)| event.as_array_of_tables().into_iter().flatten())
+        .filter_map(|group| Some((group, group.get("hooks")?.as_array_of_tables()?)))
+}
+
+/// Remove inline Hooks whose command is ours, and their group once it holds no other Hook.
+pub(super) fn without_hooks(
+    document: &Document<&str>,
+    ours: impl Fn(&str) -> bool,
+) -> Result<String> {
+    let text = document.raw();
+    let mut edits = Vec::new();
+    for (group, hooks) in hook_groups(document) {
+        let owned: Vec<_> = hooks
+            .iter()
+            .filter(|hook| {
+                hook.get("command")
+                    .and_then(Item::as_str)
+                    .is_some_and(&ours)
+            })
+            .collect();
+        if !owned.is_empty() && owned.len() == hooks.len() {
+            collect(text, group, &mut edits)?;
+        } else {
+            for hook in owned {
+                collect(text, hook, &mut edits)?;
             }
         }
-        Ok(())
     }
+    Ok(without(text, edits))
+}
 
+pub(super) fn without_mcp_subtables(document: &Document<&str>) -> Result<String> {
     let text = document.raw();
     let mut edits = Vec::new();
     if let Some(server) =
@@ -434,12 +525,7 @@ pub(super) fn without_mcp_subtables(document: &Document<&str>) -> Result<String>
             }
         }
     }
-    edits.sort_unstable_by_key(|span| span.start);
-    let mut result = text.to_owned();
-    for span in edits.into_iter().rev() {
-        result.replace_range(span, "");
-    }
-    Ok(result)
+    Ok(without(text, edits))
 }
 
 /// Remove trust by hash: Codex's positional hook keys can change between loads.

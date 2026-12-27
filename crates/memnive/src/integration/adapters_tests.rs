@@ -139,7 +139,7 @@ fn codex_plan_rejects_unmanaged_hook_commands_in_json() {
     let locator = "user:.codex/hooks.json";
     for command in [
         "memnive __hook".to_owned(),
-        format!("/usr/local/bin/memnive __hook --connection {REPARENT_TEST_ID}"),
+        "/usr/local/bin/memnive __hook".to_owned(),
     ] {
         let hooks = json!({"hooks":{"Stop":[{"hooks":[{"type":"command","command":command}]}]}});
         let existing = BTreeMap::from([(locator.into(), Some(hooks.to_string()))]);
@@ -243,15 +243,16 @@ fn hook_and_permission_edits_preserve_user_json_source() {
         "{{\r\n\t{theme},\r\n\t\"hooks\": {{\r\n\t\t\"Stop\" : [{user}]\r\n\t}},\r\n\t\"permissions\": {{ \"allow\" : [\"Read\"] }}\r\n}}\r\n"
     );
     let id = REPARENT_TEST_ID;
-    let claude = claude_hooks_add(&original, id, "memnive", &PersonaSelection::Inherit).unwrap();
+    let claude = claude_hooks_write(&original, id, "memnive", &PersonaSelection::Inherit).unwrap();
     let permissions = claude_permissions::add(&claude).unwrap().unwrap();
     let old_permissions = permissions.replace(claude_permissions::READ_RULE, "previous");
-    let refreshed = claude_permissions::refresh(&old_permissions, "previous")
+    let refreshed = claude_permissions::refresh(Some(&old_permissions), &hash("previous"))
+        .unwrap()
         .unwrap()
         .replacement
         .unwrap();
     let refreshed_hook =
-        claude_hooks_refresh(&refreshed, id, "memnive.cmd", &PersonaSelection::Inherit).unwrap();
+        claude_hooks_write(&refreshed, id, "memnive.cmd", &PersonaSelection::Inherit).unwrap();
     let removed =
         claude_permissions::remove(&refreshed_hook, claude_permissions::READ_RULE, &json!({}))
             .unwrap();
@@ -276,6 +277,142 @@ fn hook_and_permission_edits_preserve_user_json_source() {
         assert!(!edited.replace("\r\n", "").contains('\n'), "{edited}");
     }
     assert!(refreshed_hook.contains("memnive.cmd __hook"));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn codex_refresh_repairs_displaced_markers_and_missing_skills_together() {
+    use super::super::{catalog, list_item};
+    let home = tempfile::tempdir().unwrap();
+    let mut task = direct_codex_task(home.path());
+    task.input["components"] = json!(["mcp", "skills"]);
+    direct_execute(&mut task).await.unwrap();
+    let id = task.request.to_string();
+    let config = "user:.codex/config.toml";
+    let skill = "user:.agents/skills/memnive-create-persona/SKILL.md";
+    let files = &task.files;
+    let original = files.read(config).unwrap().unwrap();
+    let persona = files.read(skill).unwrap().unwrap();
+    let (start, end) = marker(&id, "mcp");
+    let other = "[mcp_servers.foo]\ncommand = 'true'\n";
+    let state = "[hooks.state.user]\ntrusted_hash = 'keep'\n";
+    let old = "[mcp_servers.memnive]\ncommand = 'old'\n";
+    let receipt = task.records.clone();
+    for text in [
+        format!("{state}{start}\n{old}{other}{end}\n"),
+        format!("{state}{end}\n{other}{start}\n{old}"),
+        format!("{state}{other}{old}"),
+        format!("{state}{other}"),
+        format!("{state}{other}{start}\n{old}{end}\n"),
+    ] {
+        task.files.write(config, Some(&text)).unwrap();
+        task.files.write(skill, None).unwrap();
+        task.records[0]["managed"]["mcp"]["managedContentSha256"] =
+            json!(hash(&format!("{start}\n{old}{end}")));
+        task.set_operation(
+            "update",
+            json!({"integrationId":id,"action":"refresh","dryRun":true}),
+        );
+        let preview = direct_execute(&mut task).await.unwrap();
+        assert_eq!(planned_changes(&preview).len(), 2);
+        assert_eq!(task.files.read(config).unwrap().unwrap(), text);
+        assert!(task.files.read(skill).unwrap().is_none());
+        task.input["dryRun"] = json!(false);
+        let applied = direct_execute(&mut task).await.unwrap();
+        assert_eq!(planned_changes(&preview), planned_changes(&applied));
+        assert_eq!(
+            task.files.read(config).unwrap().unwrap(),
+            format!("{state}{other}{original}")
+        );
+        assert_eq!(task.files.read(skill).unwrap().unwrap(), persona);
+        assert_eq!(catalog::read(&task.catalog).unwrap(), receipt);
+        assert_eq!(list_item(&task.files, &task.records[0]).0["state"], "ready");
+        assert!(planned_changes(&direct_execute(&mut task).await.unwrap()).is_empty());
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn codex_refresh_keeps_a_user_hook_in_the_same_group_and_rejects_a_foreign_id() {
+    let home = tempfile::tempdir().unwrap();
+    let mut task = direct_codex_task(home.path());
+    direct_execute(&mut task).await.unwrap();
+    let config = "user:.codex/config.toml";
+    let installed = task.files.read(config).unwrap().unwrap();
+    let id = task.request.to_string();
+    let (start, end) = marker(&id, "hook");
+    let user = "[[hooks.Stop.hooks]]\ntype = 'command'\ncommand = 'keep'\n";
+    let edited = installed
+        .replace(&start, "")
+        .replace(&end, "")
+        .replace(
+            "[[hooks.Stop.hooks]]",
+            &format!("{user}[[hooks.Stop.hooks]]"),
+        )
+        .replace("timeout = 15", "timeout = 3");
+    task.set_operation("update", json!({"integrationId":id,"action":"refresh"}));
+    let other = edited.replace(&format!("--connection {id}"), "--connection dead-beef");
+    task.files.write(config, Some(&other)).unwrap();
+    let catalog = std::fs::read(&task.catalog).unwrap();
+    assert!(direct_execute(&mut task).await.is_err());
+    assert_eq!(task.files.read(config).unwrap().unwrap(), other);
+    assert_eq!(std::fs::read(&task.catalog).unwrap(), catalog);
+    task.files.write(config, Some(&edited)).unwrap();
+    direct_execute(&mut task).await.unwrap();
+    let repaired = task.files.read(config).unwrap().unwrap();
+    assert!(repaired.contains(user));
+    assert!(!repaired.contains("timeout = 3"));
+    assert_eq!(repaired.matches("--connection").count(), CODEX_EVENTS.len());
+    assert_eq!(
+        super::super::list_item(&task.files, &task.records[0]).0["state"],
+        "ready"
+    );
+    assert!(planned_changes(&direct_execute(&mut task).await.unwrap()).is_empty());
+    task.set_operation("remove", json!({"integrationId":id}));
+    direct_execute(&mut task).await.unwrap();
+    assert!(task.files.read(config).unwrap().unwrap().contains(user));
+}
+
+#[tokio::test]
+async fn claude_refresh_keeps_shared_hooks_and_refuses_duplicate_keys_before_writing() {
+    let home = tempfile::tempdir().unwrap();
+    let mut task = direct_claude_task(home.path());
+    direct_execute(&mut task).await.unwrap();
+    let id = task.request.to_string();
+    let locator = claude_permissions::SETTINGS;
+    let mut settings = installed_claude_settings(&task);
+    let user = json!({"type":"command","command":"keep"});
+    settings["hooks"]["Stop"][0]["hooks"]
+        .as_array_mut()
+        .unwrap()
+        .push(user.clone());
+    let instructions = "user:.claude/CLAUDE.md";
+    task.files.write(instructions, None).unwrap();
+    task.set_operation("update", json!({"integrationId":id,"action":"refresh"}));
+    let duplicate = r#"{"hooks":{"Stop":[{"hooks":[],"hooks":[]}]}}"#;
+    task.files.write(locator, Some(duplicate)).unwrap();
+    assert!(direct_execute(&mut task).await.is_err());
+    assert!(task.files.read(instructions).unwrap().is_none());
+    assert_eq!(task.files.read(locator).unwrap().unwrap(), duplicate);
+    task.files
+        .write(locator, Some(&settings.to_string()))
+        .unwrap();
+    direct_execute(&mut task).await.unwrap();
+    assert_eq!(
+        installed_claude_settings(&task)["hooks"]["Stop"][0]["hooks"],
+        json!([user])
+    );
+    assert_eq!(
+        super::super::list_item(&task.files, &task.records[0]).0["state"],
+        "ready"
+    );
+    assert!(planned_changes(&direct_execute(&mut task).await.unwrap()).is_empty());
+    task.set_operation("remove", json!({"integrationId":id}));
+    direct_execute(&mut task).await.unwrap();
+    assert_eq!(
+        installed_claude_settings(&task)["hooks"]["Stop"],
+        json!([{"hooks":[user]}])
+    );
 }
 
 #[cfg(unix)]
@@ -309,18 +446,21 @@ fn codex_toml_rejects_edits_that_reparent_settings() {
         let change = plan_toml_block(component, prefix).unwrap();
         let original = format!("{}{suffix}", change.replacement.unwrap());
         toml::validate(&original).unwrap();
-        for error in [
-            plan_toml_block(component, &original).unwrap_err(),
-            remove(
+        let updated = plan_toml_block(component, &original)
+            .unwrap()
+            .replacement
+            .unwrap();
+        assert!(updated.starts_with(prefix));
+        assert!(!updated.contains(suffix));
+        assert_reparent_error(
+            &remove(
                 &original,
                 REPARENT_TEST_ID,
                 component,
                 REPARENT_TEST_LOCATOR,
             )
             .unwrap_err(),
-        ] {
-            assert_reparent_error(&error);
-        }
+        );
     }
 }
 
@@ -409,34 +549,34 @@ fn codex_toml_add_update_remove_round_trip() {
 fn codex_toml_managed_conflicts_follow_structure() {
     const CONFIG: &str = "user:.codex/config.toml";
     let id = "01900000-0000-7000-8000-000000000001";
-    for (component, reason, inputs) in [
-        (
-            "mcp",
-            "CODEX_MCP_ALREADY_CONFIGURED",
-            &[
-                "[mcp_servers.memnive]\ncommand = 'x'",
-                "mcp_servers.memnive.command = 'x'",
-                "mcp_servers = { memnive = { command = 'x' } }",
-                "[mcp_servers]\nmemnive = { command = 'x' }",
-                "[[mcp_servers.memnive]]\ncommand = 'x'",
-            ][..],
-        ),
-        (
-            "hook",
-            "CODEX_HOOK_ALREADY_CONFIGURED",
-            &[
-                "[[hooks.Stop]]",
-                "hooks = { Stop = [{ hooks = [] }] }",
-                "hooks.Stop = [{ hooks = [] }]",
-            ][..],
-        ),
+    for text in [
+        "[mcp_servers.memnive]\ncommand = 'x'",
+        "mcp_servers.memnive.command = 'x'",
+        "mcp_servers = { memnive = { command = 'x' }, other = { command = 'keep' } }",
+        "[mcp_servers]\nmemnive = { command = 'x' }",
+        "[[mcp_servers.memnive]]\ncommand = 'x'",
     ] {
-        for text in inputs {
-            let existing = BTreeMap::from([(CONFIG.into(), Some((*text).into()))]);
-            let error =
-                plan(id, "codex", &[component.into()], &existing, &|| "memnive").unwrap_err();
-            assert_eq!(error.reason, reason, "{text}");
+        let next = plan_toml_block("mcp", text).unwrap().replacement.unwrap();
+        let document = toml::parse(&next).unwrap();
+        assert_eq!(
+            document["mcp_servers"]["memnive"]["command"].as_str(),
+            Some("memnive")
+        );
+        if text.contains("keep") {
+            assert_eq!(
+                document["mcp_servers"]["other"]["command"].as_str(),
+                Some("keep")
+            );
         }
+    }
+    for text in [
+        "hooks = { Stop = [{ hooks = [] }] }",
+        "hooks.Stop = [{ hooks = [] }]",
+    ] {
+        assert_eq!(
+            plan_toml_block("hook", text).unwrap_err().reason,
+            "CODEX_CONFIG_INVALID"
+        );
     }
     for (component, text) in [
         ("mcp", "[mcp_servers.other]\nargs = ['memnive'] # memnive"),
@@ -521,13 +661,17 @@ fn codex_toml_invalid_input_or_edit_leaves_config_untouched() {
     files.write(config, Some(&text)).unwrap();
     let existing = files.read_all(vec![config.into()]).unwrap();
     toml::validate(&text).unwrap();
-    for error in [
-        remove(&text, id, "mcp", config).unwrap_err(),
-        plan(id, "codex", &["mcp".into()], &existing, &|| "memnive").unwrap_err(),
-    ] {
-        assert_eq!(error.reason, "CODEX_CONFIG_INVALID");
-        assert!(error.details["remediation"].as_str().is_some());
-    }
+    let error = remove(&text, id, "mcp", config).unwrap_err();
+    assert_eq!(error.reason, "CODEX_CONFIG_INVALID");
+    assert!(error.details["remediation"].as_str().is_some());
+    let changes = plan(id, "codex", &["mcp".into()], &existing, &|| "memnive").unwrap();
+    assert!(
+        changes[0]
+            .replacement
+            .as_ref()
+            .unwrap()
+            .starts_with("enabled = false\n")
+    );
     assert_eq!(
         std::fs::read(files.path(config).unwrap()).unwrap(),
         text.as_bytes()
@@ -794,9 +938,11 @@ async fn refresh_updates_hookless_codex_instructions_and_receipts_without_losing
                     Some(&updated.replace("memory_read session", "altered session")),
                 )
                 .unwrap();
-            let error = execute(&mut task, signal.clone()).await.unwrap_err();
-            assert_eq!(error.reason, "MANAGED_CONTENT_MODIFIED");
-            task.files.write(locator, Some(&updated)).unwrap();
+            execute(&mut task, signal.clone()).await.unwrap();
+            assert_eq!(
+                task.files.read(locator).unwrap().as_deref(),
+                Some(updated.as_str())
+            );
         }
         task.set_operation("remove", json!({"integrationId":id}));
         execute(&mut task, signal).await.unwrap();
@@ -1089,39 +1235,12 @@ fn planning_conflicts_identify_each_file_and_specific_remediation() {
         ),
         (
             "codex",
-            "hook",
-            "user:.codex/config.toml",
-            "[[hooks.Stop]]\n",
-            false,
-            "CODEX_HOOK_ALREADY_CONFIGURED",
-            "Remove the unmanaged hooks",
-        ),
-        (
-            "codex",
             "mcp",
             "user:.codex/config.toml",
             "# memnive:v1:dead-beef:mcp:start\n",
             false,
-            "CODEX_CONFIG_INVALID",
-            "Restore or delete",
-        ),
-        (
-            "codex",
-            "instructions",
-            "user:.codex/AGENTS.md",
-            START,
-            false,
-            "CODEX_INSTRUCTIONS_ALREADY_CONFIGURED",
-            "Restore or delete",
-        ),
-        (
-            "claude-code",
-            "instructions",
-            "user:.claude/CLAUDE.md",
-            END,
-            false,
-            "INTEGRATION_APPLY_FAILED",
-            "Restore or delete",
+            "CODEX_CONNECTION_ALREADY_CONFIGURED",
+            "Manually remove",
         ),
         (
             "claude-code",
@@ -1139,9 +1258,6 @@ fn planning_conflicts_identify_each_file_and_specific_remediation() {
         }
         let error = plan(&id, adapter, &[component.into()], &existing, &|| "memnive").unwrap_err();
         assert_eq!(error.reason, reason);
-        if adapter == "claude-code" && component == "instructions" {
-            assert!(error.message.contains("Claude Code"));
-        }
         let reply = super::super::plan_error(error, &files, &[]).envelope(uuid::Uuid::now_v7());
         let details = &reply["error"]["details"];
         assert_eq!(details["locator"], locator);
@@ -1157,36 +1273,28 @@ fn planning_conflicts_identify_each_file_and_specific_remediation() {
 }
 
 #[tokio::test]
-async fn claude_conflict_reply_names_the_target_and_remedy() {
+async fn claude_install_replaces_an_existing_mcp_server() {
     let home = tempfile::tempdir().unwrap();
     let mut task = direct_claude_task(home.path());
+    let path = home.path().join(".claude.json");
     std::fs::write(
-        home.path().join(".claude.json"),
-        json!({"mcpServers":{"memnive":claude_entry()}}).to_string(),
+        &path,
+        json!({"mcpServers":{"memnive":{"command":"other"},"keep":{"command":"test"}}}).to_string(),
     )
     .unwrap();
-    let reply = direct_execute(&mut task)
-        .await
-        .unwrap_err()
-        .envelope(task.request);
-    let details = &reply["error"]["details"];
+    direct_execute(&mut task).await.unwrap();
+    let config: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    assert_eq!(config["mcpServers"]["memnive"], claude_entry());
+    assert_eq!(config["mcpServers"]["keep"]["command"], "test");
     assert_eq!(
-        details["integrationReason"],
-        "CLAUDE_MCP_ALREADY_CONFIGURED"
-    );
-    assert_eq!(details["locator"], CLAUDE_MCP);
-    assert_eq!(details["path"], json!(home.path().join(".claude.json")));
-    let remedy = details["remediation"].as_str().unwrap();
-    assert!(remedy.contains("claude mcp get memnive"), "{reply}");
-    assert!(
-        remedy.contains("claude mcp remove memnive --scope user"),
-        "{reply}"
+        super::super::list_item(&task.files, &task.records[0]).0["state"],
+        "ready"
     );
 }
 
 #[cfg(unix)]
 #[tokio::test]
-async fn codex_conflict_reply_preserves_planning_details() {
+async fn codex_install_previews_replacing_an_existing_mcp_server() {
     use std::os::unix::fs::PermissionsExt;
     let home = tempfile::tempdir().unwrap();
     let mut task = direct_claude_task(home.path());
@@ -1205,24 +1313,16 @@ async fn codex_conflict_reply_preserves_planning_details() {
         )
         .unwrap();
     task.input = json!({"adapterId":"codex","components":["mcp"],"dryRun":true});
-    let reply = direct_execute(&mut task)
-        .await
-        .unwrap_err()
-        .envelope(task.request);
-    let details = &reply["error"]["details"];
-    assert_eq!(details["integrationReason"], "INTEGRATION_APPLY_FAILED");
-    assert_eq!(details["reason"], "CODEX_MCP_ALREADY_CONFIGURED");
-    assert_eq!(details["locator"], locator);
+    let reply = direct_execute(&mut task).await.unwrap();
+    assert_eq!(planned_changes(&reply)[0]["action"], "update");
+    assert!(task.files.read(locator).unwrap().unwrap().contains("other"));
+    task.input["dryRun"] = json!(false);
+    direct_execute(&mut task).await.unwrap();
+    let next = task.files.read(locator).unwrap().unwrap();
+    assert!(!next.contains("other"));
     assert_eq!(
-        details["path"],
-        json!(home.path().join(".codex/config.toml"))
-    );
-    assert!(
-        details["remediation"]
-            .as_str()
-            .unwrap()
-            .contains("Remove [mcp_servers.memnive]"),
-        "{reply}"
+        super::super::list_item(&task.files, &task.records[0]).0["state"],
+        "ready"
     );
 }
 
@@ -1508,7 +1608,6 @@ async fn claude_permissions_reject_malformed_and_duplicate_owned_rules() {
                 "update",
                 json!({"integrationId":id,"action":"remove","component":"permissions"}),
             ),
-            ("update", json!({"integrationId":id,"action":"refresh"})),
             ("remove", json!({"integrationId":id})),
         ] {
             task.set_operation(operation, input);
@@ -1521,6 +1620,17 @@ async fn claude_permissions_reject_malformed_and_duplicate_owned_rules() {
             );
             assert_eq!(std::fs::read(&task.catalog).unwrap(), catalog);
             assert_eq!(task.files.read(CLAUDE_MCP).unwrap(), mcp);
+        }
+        task.set_operation("update", json!({"integrationId":id,"action":"refresh"}));
+        if allow.is_array() {
+            direct_execute(&mut task).await.unwrap();
+            assert_eq!(
+                installed_claude_settings(&task)["permissions"]["allow"],
+                json!([rule])
+            );
+        } else {
+            assert!(direct_execute(&mut task).await.is_err());
+            assert_eq!(task.files.read(locator).unwrap().unwrap(), edited);
         }
     }
 }
@@ -1543,10 +1653,15 @@ async fn claude_permissions_removal_accepts_an_absent_rule_and_preserves_the_set
         task.files.write(locator, settings).unwrap();
         task.operation = "admin.integration.update".into();
         task.input = json!({"integrationId":task.request,"action":"refresh"});
-        assert_eq!(
-            direct_execute(&mut task).await.unwrap_err().reason,
-            "MANAGED_CONTENT_MODIFIED"
+        direct_execute(&mut task).await.unwrap();
+        assert!(
+            installed_claude_settings(&task)["permissions"]["allow"]
+                .as_array()
+                .unwrap()
+                .contains(&json!(claude_permissions::READ_RULE))
         );
+        assert!(planned_changes(&direct_execute(&mut task).await.unwrap()).is_empty());
+        task.files.write(locator, settings).unwrap();
 
         task.operation = format!("admin.integration.{operation}");
         task.input = if operation == "update" {
@@ -1940,16 +2055,6 @@ async fn claude_direct_conflicts_version_and_disabled_warning() {
     assert_eq!(error.reason, "AGENT_HOST_VERSION_UNSUPPORTED");
     assert_eq!(error.details["minimumHostVersion"], "2.1.163");
     std::fs::write(home.path().join("mode"), "").unwrap();
-    std::fs::write(
-        home.path().join(".claude.json"),
-        json!({"mcpServers":{"memnive":claude_entry()}}).to_string(),
-    )
-    .unwrap();
-    assert_eq!(
-        direct_execute(&mut task).await.unwrap_err().reason,
-        "CLAUDE_MCP_ALREADY_CONFIGURED"
-    );
-    std::fs::remove_file(home.path().join(".claude.json")).unwrap();
     std::fs::create_dir(home.path().join(".claude")).unwrap();
     std::fs::write(home.path().join(".claude/settings.json"), "{/*comment*/}").unwrap();
     assert_eq!(
@@ -2002,7 +2107,7 @@ fn claude_refresh_and_remove_owned_hooks_on_other_events() {
         json!({"SessionStart":[owned]})
     );
     for updated in [
-        claude_hooks_refresh(&text, id, "memnive", &PersonaSelection::Inherit).unwrap(),
+        claude_hooks_write(&text, id, "memnive", &PersonaSelection::Inherit).unwrap(),
         claude_hooks_remove(&text, id).unwrap(),
     ] {
         let settings: Value = serde_json::from_str(&updated).unwrap();
@@ -3270,37 +3375,33 @@ fn codex_refresh_replaces_owned_json_hooks_in_place() {
         .unwrap()
         .push(after.clone());
     let text = old.to_string();
-    let installed = hooks_extract(&text, id).unwrap().unwrap();
-    let change = codex_refresh(
+    let (next, managed) = codex_overwrite(
         id,
         "hook",
         locator,
-        &text,
-        &installed,
+        Some(&text),
+        None,
         &PersonaSelection::Inherit,
     )
-    .unwrap()
     .unwrap();
     let mut expected = old;
     expected["hooks"]["UserPromptSubmit"][0]["hooks"][0]["additionalContextLimit"] = json!(7500);
     expected["hooks"]["PostToolUse"] = json!([{"matcher":POST_TOOL_USE_MATCHER,"hooks":[{"type":"command","command":format!("memnive __hook --connection {id}"),"timeout":15}]}]);
     expected["hooks"]["Stop"][1]["hooks"][0]["timeout"] = json!(15);
-    let updated: Value = serde_json::from_str(change.replacement.as_deref().unwrap()).unwrap();
+    let updated: Value = serde_json::from_str(&next).unwrap();
     assert_eq!(updated, expected);
-    let text = updated.to_string();
-    let owned = hooks_extract(&text, id).unwrap().unwrap();
-    assert_eq!(owned, change.managed);
-    assert!(
-        codex_refresh(
+    assert_eq!(hooks_extract(&next, id).unwrap().unwrap(), managed);
+    assert_eq!(
+        codex_overwrite(
             id,
             "hook",
             locator,
-            &text,
-            &owned,
-            &PersonaSelection::Inherit
+            Some(&next),
+            None,
+            &PersonaSelection::Inherit,
         )
-        .unwrap()
-        .is_none()
+        .unwrap(),
+        (next, managed)
     );
 }
 
@@ -3438,6 +3539,13 @@ async fn claude_refresh_plans_from_the_captured_settings() {
 
 #[tokio::test]
 async fn claude_staleness_detects_a_changed_hook_program_and_preserves_unrelated_settings() {
+    async fn stale_components(task: &mut super::super::Input) -> Vec<String> {
+        task.set_operation("update", json!({"integrationId":task.records[0]["integrationId"],"action":"refresh","dryRun":true}));
+        planned_changes(&direct_execute(task).await.unwrap())
+            .iter()
+            .map(|change| change["component"].as_str().unwrap().into())
+            .collect()
+    }
     let home = tempfile::tempdir().unwrap();
     let mut task = direct_claude_task(home.path());
     direct_execute(&mut task).await.unwrap();
@@ -3458,10 +3566,7 @@ async fn claude_staleness_detects_a_changed_hook_program_and_preserves_unrelated
     task.files.write(locator, Some(&current)).unwrap();
     task.records[0]["managed"]["hook"]["managedContentSha256"] =
         json!(hash(&claude_hooks_extract(&current, &id).unwrap().unwrap()));
-    assert_eq!(
-        super::super::claude_stale_components(&task.files, &task.records[0]).unwrap(),
-        ["hook"]
-    );
+    assert_eq!(stale_components(&mut task).await, ["hook"]);
     task.set_operation("update", json!({"integrationId":id,"action":"refresh"}));
     let refreshed = direct_execute(&mut task).await.unwrap();
     assert_eq!(planned_changes(&refreshed).len(), 1);
@@ -3490,7 +3595,7 @@ async fn claude_staleness_detects_a_changed_hook_program_and_preserves_unrelated
     task.records[0]["managed"]["instructions"]["managedContentSha256"] =
         json!(hash(&stale_instructions));
     assert_eq!(
-        super::super::claude_stale_components(&task.files, &task.records[0]).unwrap(),
+        stale_components(&mut task).await,
         vec!["instructions", "hook"]
     );
     task.files
@@ -3499,12 +3604,7 @@ async fn claude_staleness_detects_a_changed_hook_program_and_preserves_unrelated
             Some(&format!("{stale_instructions}\n{END}\n")),
         )
         .unwrap();
-    assert_eq!(
-        super::super::claude_stale_components(&task.files, &task.records[0])
-            .unwrap_err()
-            .reason,
-        "MANAGED_CONTENT_MODIFIED"
-    );
+    assert_eq!(stale_components(&mut task).await, ["instructions", "hook"]);
 }
 
 #[tokio::test]
@@ -3899,7 +3999,7 @@ mod skill_components {
     }
 
     #[tokio::test]
-    async fn skills_reject_an_identical_unmanaged_file_before_writing_any_changes() {
+    async fn skills_replace_an_unmanaged_file_during_install() {
         let home = tempfile::tempdir().unwrap();
         let (mut task, root) = skill_task(home.path(), Agent::Agy);
         let planned = plan(
@@ -3915,24 +4015,17 @@ mod skill_components {
             .find(|change| change.locator.ends_with("/references/persona-inputs.md"))
             .unwrap();
         task.files
-            .write(&reference.locator, reference.replacement.as_deref())
+            .write(&reference.locator, Some("replaced on install"))
             .unwrap();
-        let error = direct_execute(&mut task).await.unwrap_err();
-        assert_eq!(error.reason, "SKILL_ALREADY_EXISTS");
-        assert_eq!(error.details["locator"], reference.locator);
+        let result = direct_execute(&mut task).await.unwrap();
+        assert_eq!(result["status"], "installed");
         assert_eq!(
             task.files.read(&reference.locator).unwrap(),
             reference.replacement
         );
-        assert_eq!(fs::read_dir(root).unwrap().count(), 1);
-        assert!(
-            task.files
-                .read(Agent::Agy.locator("mcp"))
-                .unwrap()
-                .is_none()
-        );
-        assert!(task.records.is_empty());
-        assert!(!task.catalog.exists());
+        assert!(fs::read_dir(root).unwrap().count() > 1);
+        assert_eq!(task.records.len(), 1);
+        assert!(task.catalog.exists());
     }
 
     #[tokio::test]
@@ -3948,41 +4041,39 @@ mod skill_components {
                 .as_object()
                 .unwrap()
                 .clone();
-            for deleted in [false, true] {
-                task.set_operation("list", json!({}));
-                let list = direct_execute(&mut task).await.unwrap();
-                assert_eq!(list["items"][0]["state"], "modified");
-                task.set_operation("update", json!({"integrationId":id,"action":"refresh"}));
-                let error = direct_execute(&mut task).await.unwrap_err();
-                assert_eq!(error.reason, "MANAGED_CONTENT_MODIFIED");
-                assert_eq!(error.details["path"], json!(path));
-                task.input = json!({"integrationId":id,"component":"skills","action":"remove"});
-                if deleted {
-                    direct_execute(&mut task).await.unwrap();
-                    assert!(root.is_dir());
-                    assert!(!root.join("memnive-save").exists());
-                    for relative in owned.keys() {
-                        assert!(!root.join(relative).exists(), "{relative}");
-                    }
+            task.set_operation("list", json!({}));
+            let list = direct_execute(&mut task).await.unwrap();
+            assert_eq!(list["items"][0]["state"], "modified");
+            task.set_operation("update", json!({"integrationId":id,"action":"refresh"}));
+            direct_execute(&mut task).await.unwrap();
+            assert_eq!(
+                json!(hash(&fs::read_to_string(&path).unwrap())),
+                task.records[0]["managed"]["skills"]["files"]["memnive-save/SKILL.md"]
+            );
+            fs::write(&path, "edited again").unwrap();
+            task.input = json!({"integrationId":id,"component":"skills","action":"remove"});
+            let error = direct_execute(&mut task).await.unwrap_err();
+            assert_eq!(error.reason, "MANAGED_CONTENT_MODIFIED");
+            assert_eq!(error.details["path"], json!(path));
+            assert_eq!(
+                error.details["locator"],
+                format!("{}/memnive-save/SKILL.md", agent.locator("skills"))
+            );
+            for (relative, digest) in &owned {
+                let contents = fs::read_to_string(root.join(relative)).unwrap();
+                if relative == "memnive-save/SKILL.md" {
+                    assert_eq!(contents, "edited again");
                 } else {
-                    let error = direct_execute(&mut task).await.unwrap_err();
-                    assert_eq!(error.reason, "MANAGED_CONTENT_MODIFIED");
-                    assert_eq!(error.details["path"], json!(path));
-                    assert_eq!(
-                        error.details["locator"],
-                        format!("{}/memnive-save/SKILL.md", agent.locator("skills"))
-                    );
-                    for (relative, digest) in &owned {
-                        let contents = fs::read_to_string(root.join(relative)).unwrap();
-                        if relative == "memnive-save/SKILL.md" {
-                            assert_eq!(contents, "edited");
-                        } else {
-                            assert_eq!(json!(hash(&contents)), *digest, "{relative}");
-                        }
-                    }
-                    fs::remove_file(&path).unwrap();
-                    fs::create_dir_all(root.join("memnive-save/agents")).unwrap();
+                    assert_eq!(json!(hash(&contents)), *digest, "{relative}");
                 }
+            }
+            fs::remove_file(&path).unwrap();
+            fs::create_dir_all(root.join("memnive-save/agents")).unwrap();
+            direct_execute(&mut task).await.unwrap();
+            assert!(root.is_dir());
+            assert!(!root.join("memnive-save").exists());
+            for relative in owned.keys() {
+                assert!(!root.join(relative).exists(), "{relative}");
             }
         }
     }
@@ -3999,8 +4090,6 @@ mod skill_components {
                 .unwrap();
             files.retain(|path, _| !path.starts_with("memnive-create-persona/"));
             fs::remove_dir_all(root.join("memnive-create-persona")).unwrap();
-            #[cfg(feature = "cli")]
-            assert!(crate::host_setup::skills_stale(&task.records[0]));
 
             task.set_operation(
                 "update",
@@ -4038,20 +4127,13 @@ mod skill_components {
             hashes.insert(update.into(), json!(hash(old)));
             hashes.insert(retire.into(), json!(hash(old)));
             hashes.remove(create).unwrap();
-            #[cfg(feature = "cli")]
-            assert!(crate::host_setup::skills_stale(&task.records[0]));
 
             task.operation = "admin.integration.update".into();
             task.input = json!({"integrationId":added["integrationId"],"action":"refresh"});
-            let error = direct_execute(&mut task).await.unwrap_err();
-            assert_eq!(error.reason, "SKILL_ALREADY_EXISTS");
-            assert_eq!(fs::read_to_string(root.join(update)).unwrap(), old);
-            assert!(root.join(retire).exists());
-            fs::remove_file(root.join(create)).unwrap();
             let result = direct_execute(&mut task).await.unwrap();
             let changes = planned_changes(&result);
             assert_eq!(changes.len(), 3);
-            for (relative, action) in [(update, "update"), (create, "create"), (retire, "remove")] {
+            for (relative, action) in [(update, "update"), (create, "update"), (retire, "remove")] {
                 let locator = format!("{}/{relative}", agent.locator("skills"));
                 assert!(changes.iter().any(|c| c["locator"] == locator
                     && c["component"] == "skills"
@@ -4063,8 +4145,6 @@ mod skill_components {
             assert_eq!(hash(&created), fresh["files"][create]);
             assert_eq!(task.records[0]["managed"]["skills"], fresh);
             assert_eq!(catalog::read(&task.catalog).unwrap(), task.records);
-            #[cfg(feature = "cli")]
-            assert!(!crate::host_setup::skills_stale(&task.records[0]));
             let again = direct_execute(&mut task).await.unwrap();
             assert_eq!(again["changePlan"]["changes"], json!([]));
         }
@@ -4172,7 +4252,7 @@ mod skill_components {
 }
 
 #[test]
-fn agy_hook_preserves_other_groups_and_rejects_unmanaged_definitions() {
+fn agy_hook_preserves_other_groups_and_rejects_foreign_connections() {
     let locator = super::super::agy_hooks::LOCATOR;
     let id = REPARENT_TEST_ID;
     let command = json!({"type":"command","command":format!("memnive __hook --host agy --connection {id}"),"timeout":15});
@@ -4212,10 +4292,26 @@ fn agy_hook_preserves_other_groups_and_rejects_unmanaged_definitions() {
             text.unwrap_or("{}\n")
         );
     }
+    let mut shared = expected.clone();
+    let user = json!({"type":"command","command":"keep"});
+    shared["PreToolUse"][0]["hooks"]
+        .as_array_mut()
+        .unwrap()
+        .push(user.clone());
+    shared["enabled"] = json!(false);
+    let original = json!({"memnive":shared}).to_string();
+    let next = install(Some(&original)).unwrap().replacement.unwrap();
+    let repaired: Value = serde_json::from_str(&next).unwrap();
+    assert_eq!(repaired["memnive"]["enabled"], false);
+    assert_eq!(repaired["memnive"]["PreToolUse"][1]["hooks"], json!([user]));
+    assert_eq!(install(Some(&next)).unwrap().replacement.unwrap(), next);
     let duplicate = r#"{"memnive":{},"memnive":{}}"#;
     assert!(absent(duplicate, id, "hook", locator).is_err());
     assert!(install(Some(duplicate)).is_err());
-    let error = install(Some(r#"{"memnive":{"Stop":[]}}"#)).unwrap_err();
+    let error = install(Some(
+        r#"{"memnive":{"Stop":[{"command":"memnive __hook --host agy --connection dead-beef"}]}}"#,
+    ))
+    .unwrap_err();
     assert_eq!(error.reason, "AGY_HOOK_ALREADY_CONFIGURED");
     assert!(
         error.details["remediation"]
@@ -4290,23 +4386,17 @@ async fn agy_hook_checks_version_and_managed_hash_across_install_update_and_remo
     assert_eq!(task.records[0]["hostVersion"], "1.5.22");
     assert_eq!(task.records[0]["adapterVersion"], "1.1.0");
     let installed = fs::read_to_string(&path).unwrap();
-    let stale = installed.replace("15", "30");
+    let stale = installed.replace(r#""timeout": 15"#, r#""timeout": 30"#);
     fs::write(&path, &stale).unwrap();
     assert_eq!(
         list_item(&task.files, &task.records[0]).0["state"],
         "modified"
     );
     task.input = json!({"action":"refresh","integrationId":id});
-    assert_eq!(
-        direct_execute(&mut task).await.unwrap_err().reason,
-        "MANAGED_CONTENT_MODIFIED"
-    );
-    assert_eq!(fs::read_to_string(&path).unwrap(), stale);
-    task.records[0]["managed"]["hook"]["managedContentSha256"] =
-        json!(managed_hash(&agy_hooks::extract(&stale).unwrap().unwrap()));
     direct_execute(&mut task).await.unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), installed);
     assert_eq!(list_item(&task.files, &task.records[0]).0["state"], "ready");
+    assert!(planned_changes(&direct_execute(&mut task).await.unwrap()).is_empty());
     fake_agy(home, "1.5.21");
     task.input = json!({"action":"remove","integrationId":id,"component":"hook"});
     direct_execute(&mut task).await.unwrap();
@@ -4340,7 +4430,7 @@ fn publish_capture_policy(home: &std::path::Path, name: &str) {
 
 #[tokio::test]
 async fn gemini_settings_share_edits_and_keep_independent_receipts() {
-    use super::super::{json_mcp::GEMINI, list_item};
+    use super::super::list_item;
     use std::fs;
     let temp = tempfile::tempdir().unwrap();
     let home = temp.path();
@@ -4418,18 +4508,10 @@ async fn gemini_settings_share_edits_and_keep_independent_receipts() {
         .replace("\"serve\"", "\"old-serve\"");
     fs::write(&path, &stale).unwrap();
     task.set_operation("update", json!({"action":"refresh","integrationId":id}));
-    assert_eq!(
-        direct_execute(&mut task).await.unwrap_err().reason,
-        "MANAGED_CONTENT_MODIFIED"
-    );
-    for component in ["hook", "mcp"] {
-        let owned = extract(&stale, &id, component, GEMINI.locator)
-            .unwrap()
-            .unwrap();
-        task.records[0]["managed"][component]["managedContentSha256"] = json!(managed_hash(&owned));
-    }
     direct_execute(&mut task).await.unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), installed);
+    assert_eq!(list_item(&task.files, &task.records[0]).0["state"], "ready");
+    assert!(planned_changes(&direct_execute(&mut task).await.unwrap()).is_empty());
     task.set_operation(
         "update",
         json!({"action":"remove","component":"hook","integrationId":id}),
@@ -4546,9 +4628,12 @@ fn agy_hook_absence_requires_the_entire_provider_to_be_gone() {
     for group in [json!({}), json!({"enabled":false}), Value::Null] {
         let original = json!({"other":{"Stop":[]},"memnive":group}).to_string();
         assert!(!absent(&original, id, "hook", locator).unwrap());
-        let error = super::super::agy_hooks::plan(id, Some(&original), false, &Default::default())
-            .unwrap_err();
-        assert_eq!(error.reason, "AGY_HOOK_ALREADY_CONFIGURED");
+        let change =
+            super::super::agy_hooks::plan(id, Some(&original), &Default::default()).unwrap();
+        let next: Value = serde_json::from_str(&change.replacement.unwrap()).unwrap();
+        assert_eq!(next["memnive"]["enabled"], group["enabled"]);
+        assert_eq!(next["other"], json!({"Stop":[]}));
+        assert!(next["memnive"]["Stop"].is_array());
     }
     let original = r#"{"other":{"memnive":{"enabled":false}}}"#;
     assert!(absent(original, id, "hook", locator).unwrap());

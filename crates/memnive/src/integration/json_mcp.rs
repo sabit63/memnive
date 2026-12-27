@@ -11,7 +11,6 @@ pub(super) const GEMINI: Config = Config {
     locator: "user:.gemini/settings.json",
     args: mcp_config::GEMINI_ARGS,
     invalid_reason: "GEMINI_SETTINGS_INVALID",
-    conflict_reason: "GEMINI_MCP_ALREADY_CONFIGURED",
 };
 
 pub(super) const AGY: Config = Config {
@@ -19,7 +18,6 @@ pub(super) const AGY: Config = Config {
     locator: "user:.gemini/config/mcp_config.json",
     args: mcp_config::AGY_ARGS,
     invalid_reason: "AGY_SETTINGS_INVALID",
-    conflict_reason: "AGY_MCP_ALREADY_CONFIGURED",
 };
 
 pub(super) struct Config {
@@ -27,7 +25,6 @@ pub(super) struct Config {
     pub(super) locator: &'static str,
     pub(super) args: [&'static str; 3],
     invalid_reason: &'static str,
-    conflict_reason: &'static str,
 }
 
 fn comments(nodes: &[CstNode]) -> usize {
@@ -64,20 +61,9 @@ impl Config {
             .map_err(|error| self.invalid(error))
     }
 
-    fn property(&self, object: &CstObject, name: &str) -> Result<Option<CstObjectProp>> {
-        let mut matches = object
-            .properties()
-            .into_iter()
-            .filter(|property| property.decoded_name().as_deref() == Some(name));
-        let first = matches.next();
-        if matches.next().is_some() {
-            return Err(self.invalid(format!("Duplicate JSON key: {name}")));
-        }
-        Ok(first)
-    }
-
     fn servers(&self, object: &CstObject) -> Result<Option<(CstObjectProp, CstObject)>> {
-        self.property(object, SERVERS)?
+        object
+            .get(SERVERS)
             .map(|property| {
                 let servers = property
                     .object_value()
@@ -105,14 +91,9 @@ impl Config {
         let Some((_, servers)) = self.servers(&object)? else {
             return Ok(None);
         };
-        let Some(entry) = self.property(&servers, mcp_config::NAME)? else {
+        let Some(entry) = servers.get(mcp_config::NAME) else {
             return Ok(None);
         };
-        if let Some(object) = entry.object_value() {
-            for name in ["command", "args"] {
-                self.property(&object, name)?;
-            }
-        }
         let value = entry
             .to_serde_value()
             .ok_or_else(|| self.invalid("Invalid Memnive MCP entry."))?;
@@ -128,7 +109,7 @@ impl Config {
         let Some((property, servers)) = self.servers(&object)? else {
             return Ok(text.into());
         };
-        let Some(entry) = self.property(&servers, mcp_config::NAME)? else {
+        let Some(entry) = servers.get(mcp_config::NAME) else {
             return Ok(text.into());
         };
         entry.remove();
@@ -145,19 +126,12 @@ impl Config {
         })
     }
 
-    /// Replaces the entry's value where it stands.
-    fn replace(&self, text: &str, selection: &PersonaSelection) -> Result<String> {
-        let (root, object) = self.document(text)?;
-        let entry = match self.servers(&object)? {
-            Some((_, servers)) => self.property(&servers, mcp_config::NAME)?,
-            None => None,
-        }
-        .ok_or_else(|| self.invalid("The Memnive MCP entry is missing."))?;
-        entry.set_value(self.entry(selection));
-        Ok(root.to_string())
-    }
-
-    fn add(&self, text: Option<&str>, selection: &PersonaSelection) -> Result<(String, String)> {
+    /// Writes the entry, replacing one with the same name where it stands.
+    pub(super) fn write(
+        &self,
+        text: Option<&str>,
+        selection: &PersonaSelection,
+    ) -> Result<(String, String)> {
         let (root, object) = self.document(text.unwrap_or("{}\n"))?;
         let servers = match self.servers(&object)? {
             Some((_, servers)) => servers,
@@ -165,17 +139,12 @@ impl Config {
                 .object_value_or_create(SERVERS)
                 .ok_or_else(|| self.invalid("Could not create mcpServers."))?,
         };
-        if self.property(&servers, mcp_config::NAME)?.is_some() {
-            return Err(Error::with(
-                self.conflict_reason,
-                format!(
-                    "{} already has an unmanaged MCP server named memnive.",
-                    self.agent.label()
-                ),
-                json!({"locator":self.locator}),
-            ));
+        match servers.get(mcp_config::NAME) {
+            Some(entry) => entry.set_value(self.entry(selection)),
+            None => {
+                servers.append(mcp_config::NAME, self.entry(selection));
+            }
         }
-        servers.append(mcp_config::NAME, self.entry(selection));
         let next = root.to_string();
         let owned = self
             .extract(&next)?
@@ -196,26 +165,9 @@ impl Config {
                 let locator = self.agent.locator(component);
                 let current = existing.get(locator).and_then(Option::as_deref);
                 let (next, managed) = if component == "mcp" {
-                    self.add(current, selection)?
+                    self.write(current, selection)?
                 } else {
-                    let retained =
-                        adapters::previous(current, component, locator).map_err(|error| {
-                            Error::with(
-                                "INTEGRATION_APPLY_FAILED",
-                                "GEMINI.md contains incomplete or ambiguous Memnive markers.",
-                                error.details,
-                            )
-                        })?;
-                    let style = current.unwrap_or_default();
-                    let managed = adapters::block_newlines(style, &adapters::instructions());
-                    (
-                        adapters::append(
-                            retained.as_deref(),
-                            &managed,
-                            super::toml::newline(style),
-                        ),
-                        managed,
-                    )
+                    adapters::replace_instructions(current)
                 };
                 Ok(Change {
                     component: component.into(),
@@ -233,41 +185,6 @@ impl Config {
             })
             .collect()
     }
-
-    pub(super) fn refresh(
-        &self,
-        component: &str,
-        text: &str,
-        installed: &str,
-        selection: &PersonaSelection,
-    ) -> Result<Option<Change>> {
-        let managed = if component == "mcp" {
-            let mut args = self.args.to_vec();
-            args.extend(mcp_config::persona_args(selection));
-            String::from_utf8(crate::canonical::canonical_bytes(
-                &mcp_config::directory_entry(&args),
-            ))
-            .map_err(|error| self.invalid(error))?
-        } else {
-            adapters::block_newlines(text, &adapters::instructions())
-        };
-        if installed == managed {
-            return Ok(None);
-        }
-        let next = if component == "mcp" {
-            self.replace(text, selection)?
-        } else {
-            text.replacen(installed, &managed, 1)
-        };
-        Ok(Some(Change {
-            component: component.into(),
-            locator: self.agent.locator(component).into(),
-            action: "update".into(),
-            expected: Some(text.into()),
-            replacement: Some(next),
-            managed,
-        }))
-    }
 }
 
 #[cfg(test)]
@@ -281,7 +198,7 @@ mod tests {
             "{\n  \"theme\": \"dark\"\n}\n",
             "{\n  // Keep this comment\n  \"theme\": \"dark\"\n}\n",
         ] {
-            let (installed, _) = GEMINI.add(Some(original), &Default::default()).unwrap();
+            let (installed, _) = GEMINI.write(Some(original), &Default::default()).unwrap();
             assert_eq!(GEMINI.remove(&installed).unwrap(), original);
         }
         for (commented, comment) in [
@@ -302,32 +219,27 @@ mod tests {
                 "// trailing note",
             ),
         ] {
-            let (installed, _) = GEMINI.add(Some(commented), &Default::default()).unwrap();
+            let (installed, _) = GEMINI.write(Some(commented), &Default::default()).unwrap();
             let removed = GEMINI.remove(&installed).unwrap();
             assert!(removed.contains(comment), "{removed}");
             assert_eq!(GEMINI.extract(&removed).unwrap(), None);
         }
-        let (installed, _) = AGY.add(None, &Default::default()).unwrap();
+        let (installed, _) = AGY.write(None, &Default::default()).unwrap();
         assert_eq!(AGY.remove(&installed).unwrap(), "{}\n");
     }
 
     #[test]
     fn removal_keeps_other_servers() {
         let original = "{\n  \"mcpServers\": {\n    \"other\": {\"command\":\"other\"}\n  }\n}\n";
-        let (installed, _) = AGY.add(Some(original), &Default::default()).unwrap();
+        let (installed, _) = AGY.write(Some(original), &Default::default()).unwrap();
         assert_eq!(AGY.remove(&installed).unwrap(), original);
     }
 
     #[test]
-    fn refresh_replaces_the_entry_in_place() {
+    fn an_existing_entry_is_replaced_in_place() {
         let stale = "{\n  \"mcpServers\": {\n    \"memnive\": {\"command\":\"memnive\",\"args\":[\"serve\"]},\n    \"other\": {\"command\":\"other\"}\n  },\n  \"theme\": \"dark\"\n}\n";
-        let installed = GEMINI.extract(stale).unwrap().unwrap();
-        let change = GEMINI
-            .refresh("mcp", stale, &installed, &Default::default())
-            .unwrap()
-            .unwrap();
-        let next = change.replacement.unwrap();
-        assert_eq!(GEMINI.extract(&next).unwrap().unwrap(), change.managed);
+        let (next, managed) = GEMINI.write(Some(stale), &Default::default()).unwrap();
+        assert_eq!(GEMINI.extract(&next).unwrap().unwrap(), managed);
         let memnive = next.find("\"memnive\"").unwrap();
         assert!(memnive < next.find("\"other\"").unwrap());
         assert!(next.find("\"other\"").unwrap() < next.find("\"theme\"").unwrap());

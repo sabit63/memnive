@@ -2,22 +2,6 @@
 use super::*;
 use crate::{directory_settings, integration};
 
-/// Called only after the Worker reports that the integration is ready.
-pub fn stale_components(
-    home: &Path,
-    record: &Value,
-    environment: &BTreeMap<String, String>,
-) -> Result<Vec<String>, Value> {
-    integration::claude_stale_components(
-        &integration::Files {
-            home: home.into(),
-            environment: environment.clone(),
-        },
-        record,
-    )
-    .map_err(|error| error.envelope(uuid::Uuid::now_v7()))
-}
-
 pub async fn status(
     home: &Path,
     directory: &Path,

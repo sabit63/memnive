@@ -10,6 +10,10 @@ pub(super) fn document(
     text: &str,
     allow_comments: bool,
 ) -> std::result::Result<(CstRootNode, CstObject), String> {
+    if !allow_comments {
+        // The CST token stream can retain comments even with allow_comments disabled.
+        serde_json::from_str::<Value>(text).map_err(|error| error.to_string())?;
+    }
     let root = CstRootNode::parse(
         text,
         &ParseOptions {
@@ -26,6 +30,22 @@ pub(super) fn document(
         },
     )
     .map_err(|error| error.to_string())?;
+    fn check_keys(node: &CstNode) -> std::result::Result<(), String> {
+        if let Some(object) = node.as_object() {
+            let mut names = std::collections::BTreeSet::new();
+            for property in object.properties() {
+                let name = property.decoded_name().ok_or("Invalid JSON key")?;
+                if !names.insert(name) {
+                    return Err("Duplicate JSON key".into());
+                }
+            }
+        }
+        for child in node.children_exclude_trivia_and_tokens() {
+            check_keys(&child)?;
+        }
+        Ok(())
+    }
+    check_keys(&root.clone().into())?;
     let object = root
         .object_value()
         .ok_or_else(|| "The root must be a JSON object.".to_owned())?;
@@ -34,19 +54,6 @@ pub(super) fn document(
 
 pub(super) fn settings(text: &str) -> Result<(CstRootNode, CstObject)> {
     document(text, false).map_err(Error::io)
-}
-
-pub(super) fn unique_property(object: &CstObject, name: &str) -> Result<()> {
-    if object
-        .properties()
-        .iter()
-        .filter(|p| p.decoded_name().as_deref() == Some(name))
-        .count()
-        > 1
-    {
-        return Err(Error::io(format!("Duplicate settings property: {name}")));
-    }
-    Ok(())
 }
 
 pub(super) fn input(value: Value) -> CstInputValue {
@@ -62,24 +69,23 @@ pub(super) fn input(value: Value) -> CstInputValue {
     }
 }
 
-/// Replace owned groups at their original position. Preserve all other groups
-/// and the source representation of properties outside the edits.
+/// Replace owned Hooks at the position of their group. Preserve all other Hooks,
+/// also in a shared group, and the source representation outside the edits.
 pub(super) fn edit_hooks(
     text: &str,
-    owned: impl Fn(&str, &Value) -> bool,
+    owned: impl Fn(&Value) -> bool,
     fresh: Map<String, Value>,
 ) -> Result<String> {
     let (root, object) = settings(text)?;
-    edit_hook_groups(&object, |event, group| Ok(owned(event, group)), fresh)?;
+    edit_hook_groups(&object, |hook| Ok(owned(hook)), fresh)?;
     Ok(root.to_string())
 }
 
 pub(super) fn edit_hook_groups(
     object: &CstObject,
-    owned: impl Fn(&str, &Value) -> Result<bool>,
+    owned: impl Fn(&Value) -> Result<bool>,
     mut fresh: Map<String, Value>,
 ) -> Result<()> {
-    unique_property(object, "hooks")?;
     if fresh.is_empty() && object.get("hooks").is_none() {
         return Ok(());
     }
@@ -90,7 +96,6 @@ pub(super) fn edit_hook_groups(
         let event = property
             .decoded_name()
             .ok_or_else(|| Error::io("Invalid Hook event name"))?;
-        unique_property(&hooks, &event)?;
         let groups = property
             .array_value()
             .ok_or_else(|| Error::io("Invalid Hook groups"))?;
@@ -99,9 +104,34 @@ pub(super) fn edit_hook_groups(
             let value = group
                 .to_serde_value()
                 .ok_or_else(|| Error::io("Invalid Hook group"))?;
-            if owned(&event, &value)? {
+            if fresh
+                .get(&event)
+                .and_then(Value::as_array)
+                .is_some_and(|new| new.as_slice() == std::slice::from_ref(&value))
+            {
+                fresh.shift_remove(&event);
+                continue;
+            }
+            let hooks = value["hooks"]
+                .as_array()
+                .ok_or_else(|| Error::io("Invalid Hook group"))?;
+            let ours = hooks.iter().map(&owned).collect::<Result<Vec<_>>>()?;
+            if !ours.contains(&true) {
+                continue;
+            }
+            if !ours.contains(&false) {
                 removed_at.get_or_insert(index);
                 group.remove();
+                continue;
+            }
+            let hooks = group
+                .as_object()
+                .and_then(|group| group.array_value("hooks"))
+                .ok_or_else(|| Error::io("Invalid Hook group"))?;
+            for (hook, ours) in hooks.elements().into_iter().zip(ours) {
+                if ours {
+                    hook.remove();
+                }
             }
         }
         if let Some(Value::Array(new)) = fresh.shift_remove(&event) {
