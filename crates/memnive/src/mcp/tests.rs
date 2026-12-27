@@ -506,11 +506,9 @@ async fn search_get_sources_and_scalar_budget_follow_real_worker_refs() {
     )
     .await;
     assert!(continued);
-    assert!(
-        history.contains("Published:")
-            && history.contains("Validity:")
-            && history.contains("Latest evidence:")
-    );
+    assert!(history.contains("Published:") && history.contains("Latest evidence:"));
+    // The Claim has no known validity bound, and its sources are listed.
+    assert!(!history.contains("Validity:") && !history.contains("Evidence spans:"));
     assert!(history.contains(&format!("Source: `{}` [0, 11)", ref_for(memory))));
     assert!(history.matches("# Policy timeline").count() >= 2);
 

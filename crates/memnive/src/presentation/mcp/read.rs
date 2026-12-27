@@ -64,10 +64,13 @@ pub(crate) fn page(action: &str, value: &Value, words: Option<&str>) -> Page {
     }
     diagnostics(&mut heading, &value["diagnostics"]);
     let shared = shared_metadata(result_shape, value, &mut heading);
+    let mut times = Vec::new();
     let segments = match result_shape {
         "search" if value["timeline"] == true => {
-            heading.push_str("Oldest events first. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n");
-            timeline(value, &shared)
+            heading.push_str("Each page: oldest first. Later pages: weaker matches. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n");
+            let entries = timeline(value, &shared);
+            times = entries.iter().map(|(at, _)| *at).collect();
+            entries.into_iter().map(|(_, section)| section).collect()
         }
         "search" | "find" | "related" => value["hits"]
             .as_array()
@@ -75,7 +78,7 @@ pub(crate) fn page(action: &str, value: &Value, words: Option<&str>) -> Page {
             .iter()
             .flat_map(|item| {
                 let nearby = extra_turns(item).map(|turn| nearby_turn(turn, item, &shared));
-                std::iter::once(hit(item, words, &shared)).chain(nearby)
+                std::iter::once(hit(item, words, &shared, false)).chain(nearby)
             })
             .collect(),
         "context" => context(&value["context"], &mut heading, &shared),
@@ -118,6 +121,7 @@ pub(crate) fn page(action: &str, value: &Value, words: Option<&str>) -> Page {
         heading,
         segments,
         closing: closing(result_shape, value),
+        times,
     }
 }
 
@@ -213,10 +217,13 @@ fn has_newer_memory(hits: &[Value]) -> bool {
     })
 }
 
-fn timeline(page: &Value, shared: &Shared) -> Vec<Segment> {
+// Entries keep the search rank, so a page that cannot hold them all leaves the
+// weakest matches for later pages, not the newest events. Each rendered page
+// shows its own entries by time.
+fn timeline(page: &Value, shared: &Shared) -> Vec<(Option<i64>, Segment)> {
     let mut entries = Vec::new();
     for item in page["hits"].as_array().expect("validated hits") {
-        let mut section = hit(item, None, shared);
+        let mut section = hit(item, None, shared, true);
         let record = &item["record"];
         if let Some(claim) = record.get("claim") {
             field(&mut section.metadata, "Published", &claim["knownFrom"]);
@@ -247,8 +254,7 @@ fn timeline(page: &Value, shared: &Shared) -> Vec<Segment> {
             entries.push((crate::api::timestamp(at), nearby_turn(turn, item, shared)));
         }
     }
-    entries.sort_by_key(|(at, _)| *at);
-    entries.into_iter().map(|(_, section)| section).collect()
+    entries
 }
 
 fn nearby_turn(turn: &Value, anchor: &Value, shared: &Shared) -> Segment {
@@ -392,7 +398,7 @@ fn focused_excerpt(value: &Value, words: &str) -> Option<Value> {
     Some(focused)
 }
 
-fn hit(hit: &Value, words: Option<&str>, shared: &Shared) -> Segment {
+fn hit(hit: &Value, words: Option<&str>, shared: &Shared, timeline: bool) -> Segment {
     let record = &hit["record"];
     let record_kind = text(&record["kind"]);
     let reference_value = &hit["ref"];
@@ -450,8 +456,13 @@ fn hit(hit: &Value, words: Option<&str>, shared: &Shared) -> Segment {
     } else {
         match record_kind {
             "claim" => {
-                claim_details(&mut metadata, &record["claim"]);
-                text(&record["claim"]["text"]).into()
+                let claim = &record["claim"];
+                claim_times(&mut metadata, claim, false);
+                // A timeline lists the sources themselves.
+                if !timeline {
+                    evidence_count(&mut metadata, claim);
+                }
+                text(&claim["text"]).into()
             }
             "topic" => {
                 field(&mut metadata, "Category", &record["category"]);
@@ -501,7 +512,8 @@ fn record(value: &Value) -> Vec<Segment> {
             text(&record["body"]).to_owned()
         }
         "claim" => {
-            claim_details(&mut metadata, record);
+            claim_times(&mut metadata, record, true);
+            evidence_count(&mut metadata, record);
             text(&record["text"]).into()
         }
         "topic" => {
@@ -540,7 +552,9 @@ fn field(output: &mut String, label: &str, value: &Value) {
     }
 }
 
-fn claim_details(output: &mut String, claim: &Value) {
+// `unknown_validity` shows a validity with no known bound. A search hit leaves
+// that line out. It says nothing and repeats on every Claim.
+fn claim_times(output: &mut String, claim: &Value, unknown_validity: bool) {
     field(output, "Position", &claim["position"]);
     // A time bound may contain a model-generated absolute value. Bound its
     // display length so record metadata leaves room for text on small pages.
@@ -554,12 +568,17 @@ fn claim_details(output: &mut String, claim: &Value) {
     };
     let from = display_bound(&claim["validFrom"]);
     let to = display_bound(&claim["validTo"]);
-    writeln!(output, "Validity: [{from}, {to})").expect("String write");
+    if unknown_validity || from != "unknown" || to != "unknown" {
+        writeln!(output, "Validity: [{from}, {to})").expect("String write");
+    }
     if let Some(occurred) = claim.get("occurred") {
         let from = display_bound(&occurred["from"]);
         let to = display_bound(&occurred["to"]);
         writeln!(output, "Occurrence: [{from}, {to})").expect("String write");
     }
+}
+
+fn evidence_count(output: &mut String, claim: &Value) {
     if let Some(evidence) = claim["evidence"].as_array() {
         writeln!(output, "Evidence spans: {}", evidence.len()).expect("String write");
     }
@@ -616,6 +635,8 @@ impl Page {
             (text, next)
         };
         let mut previous = None;
+        let first = position.number;
+        let mut whole = Vec::new();
         while let Some(segment) = self.segments.get(position.item) {
             let mut boundaries: Vec<_> =
                 segment.body.char_indices().map(|(byte, _)| byte).collect();
@@ -624,17 +645,7 @@ impl Page {
             if position.offset > 0 && position.offset >= total {
                 return Err(RenderError::InvalidPosition);
             }
-            let heading = format!(
-                "## {}. {}{}\n\n{}\n",
-                position.number,
-                segment.heading,
-                if position.offset > 0 {
-                    " (continued)"
-                } else {
-                    ""
-                },
-                segment.metadata,
-            );
+            let heading = section_heading(position.number, segment, position.offset > 0);
             let fixed = used + heading.chars().count() + 1;
             let body = &segment.body[boundaries[position.offset]..];
             let after = Position {
@@ -646,15 +657,14 @@ impl Page {
             let full = quote(body);
             let needed = fixed + full.chars().count() + tail.chars().count();
             if needed <= budget {
-                output.push_str(&heading);
-                output.push_str(&full);
-                output.push('\n');
                 used += heading.chars().count() + full.chars().count() + 1;
+                whole.push((position.item, position.offset > 0, full));
                 previous = Some((tail, next));
                 position = after;
                 continue;
             }
             if let Some((tail, next)) = previous {
+                self.write_sections(&mut output, first, whole);
                 output.push_str(&tail);
                 return Ok((output, next));
             }
@@ -711,9 +721,42 @@ impl Page {
         if required > budget {
             return Err(RenderError::Budget { required });
         }
+        self.write_sections(&mut output, first, whole);
         output.push_str(&tail);
         Ok((output, next))
     }
+
+    // Numbers follow the shown order. They are the same numbers in any order, so
+    // the length measured while filling the page still holds.
+    fn write_sections(
+        &self,
+        output: &mut String,
+        first: usize,
+        mut whole: Vec<(usize, bool, String)>,
+    ) {
+        if !self.times.is_empty() {
+            // The rest of a section cut on the previous page stays first.
+            whole.sort_by_key(|(item, continued, _)| (!continued, self.times[*item]));
+        }
+        for (index, (item, continued, body)) in whole.into_iter().enumerate() {
+            output.push_str(&section_heading(
+                first + index,
+                &self.segments[item],
+                continued,
+            ));
+            output.push_str(&body);
+            output.push('\n');
+        }
+    }
+}
+
+fn section_heading(number: usize, segment: &Segment, continued: bool) -> String {
+    format!(
+        "## {number}. {}{}\n\n{}\n",
+        segment.heading,
+        if continued { " (continued)" } else { "" },
+        segment.metadata,
+    )
 }
 
 #[cfg(test)]
@@ -946,7 +989,7 @@ mod tests {
                 "excerpt":{"text":"提案"}},
             "neighbours":{"items":[],"laterTurns":0,"moreAfter":false}
         });
-        let empty = hit(&result, None, &Shared::default());
+        let empty = hit(&result, None, &Shared::default(), false);
         assert!(
             empty
                 .metadata
@@ -1109,6 +1152,7 @@ mod tests {
                 body,
             }],
             closing: COMPLETE.into(),
+            times: Vec::new(),
         };
         let mut position = Position::start(1);
         let mut shown = String::new();
@@ -1163,6 +1207,129 @@ mod tests {
         for hidden in ["0.24", "0.76", "01900000-0000-4000"] {
             assert!(!text.contains(hidden), "{text}");
         }
+    }
+
+    fn timeline_claim(id: &str, day: u8, text: &str) -> Value {
+        serde_json::json!({"at":format!("2026-01-{day:02}T00:00:00Z"),
+            "ref":{"id":id, "knownAt":"2026-02-01T00:00:00Z"},
+            "record":{"kind":"claim", "claim":{"text":text}}})
+    }
+
+    // Claim texts of each rendered page, in the order shown.
+    fn shown(output: &str) -> Vec<&str> {
+        output
+            .lines()
+            .filter_map(|line| line.strip_prefix("> "))
+            .collect()
+    }
+
+    fn numbers(output: &str) -> Vec<&str> {
+        output
+            .lines()
+            .filter_map(|line| line.strip_prefix("## "))
+            .collect()
+    }
+
+    #[test]
+    fn timeline_pages_keep_the_best_matches_and_show_each_page_oldest_first() {
+        // Search rank: the newest correction first, older and weaker matches after it.
+        let value = serde_json::json!({"timeline":true, "hits":[
+            timeline_claim("a", 5, "correction"),
+            timeline_claim("b", 1, "decision"),
+            timeline_claim("c", 3, "weak"),
+            timeline_claim("d", 2, "weaker"),
+        ]});
+        let page = page("search", &value, None);
+        let render = |position, budget| page.render(position, budget, false, |_| "More\n".into());
+
+        let (whole, next) = render(Position::start(1), 4000).unwrap();
+        assert_eq!(shown(&whole), ["decision", "weaker", "weak", "correction"]);
+        assert_eq!(next, None);
+
+        let (first, next) = (1..4000)
+            .filter_map(|budget| render(Position::start(1), budget).ok())
+            .find(|(output, _)| shown(output).len() == 2)
+            .expect("a budget that holds two Claims");
+        assert_eq!(shown(&first), ["decision", "correction"]);
+        assert_eq!(numbers(&first), ["1. Claim", "2. Claim"]);
+        let Some(Next::Here(position)) = next else {
+            panic!("the weaker matches remain");
+        };
+
+        // The continuation may use another budget.
+        let (rest, next) = render(position, 4000).unwrap();
+        assert_eq!(shown(&rest), ["weaker", "weak"]);
+        assert_eq!(numbers(&rest), ["3. Claim", "4. Claim"]);
+        assert_eq!(next, None);
+    }
+
+    #[test]
+    fn timeline_section_cut_on_the_previous_page_stays_first() {
+        let long = "long ".repeat(200);
+        let value = serde_json::json!({"timeline":true, "hits":[
+            timeline_claim("a", 5, &long),
+            timeline_claim("b", 1, "older"),
+            timeline_claim("c", 2, "old"),
+        ]});
+        let page = page("search", &value, None);
+        let render = |position, budget| page.render(position, budget, false, |_| "More\n".into());
+
+        let (first, next) = render(Position::start(1), 600).unwrap();
+        assert_eq!(numbers(&first), ["1. Claim"]);
+        let Some(Next::Here(position)) = next else {
+            panic!("the long Claim continues");
+        };
+        assert!(position.offset > 0);
+
+        let (rest, next) = render(position, 4000).unwrap();
+        assert_eq!(
+            numbers(&rest),
+            ["1. Claim (continued)", "2. Claim", "3. Claim"]
+        );
+        assert_eq!(shown(&rest)[1..], ["older", "old"]);
+        assert_eq!(next, None);
+    }
+
+    #[test]
+    fn search_hits_leave_out_an_unknown_validity_and_timelines_the_evidence_count() {
+        use serde_json::json;
+        let unknown = json!({"kind":"unknown"});
+        let claim = |valid_from: Value| {
+            json!({"text":"policy", "validFrom":valid_from, "validTo":unknown,
+                "evidence":[{"inputId":"01900000-0000-4000-8000-000000000001","startChar":0,"endChar":6}]})
+        };
+        let render = |claim: Value, timeline: bool| {
+            let hit = json!({"at":"2026-01-02T00:00:00Z",
+                "ref":{"id":"c", "knownAt":"2026-02-01T00:00:00Z"},
+                "record":{"kind":"claim", "claim":claim}});
+            page("search", &json!({"hits":[hit], "timeline":timeline}), None)
+                .render(Position::start(1), 4000, false, |_| "More".into())
+                .unwrap()
+                .0
+        };
+        let dated = json!({"kind":"absolute","value":"2026-01-01"});
+        for timeline in [false, true] {
+            assert!(!render(claim(unknown.clone()), timeline).contains("Validity:"));
+            assert!(
+                render(claim(dated.clone()), timeline)
+                    .contains("Validity: [`2026-01-01`, unknown)\n")
+            );
+        }
+        let search = render(claim(unknown.clone()), false);
+        assert!(search.contains("Evidence spans: 1\n") && !search.contains("Source:"));
+        let timeline = render(claim(unknown.clone()), true);
+        assert!(!timeline.contains("Evidence spans:") && timeline.contains("Source: `m_"));
+
+        let mut record_value = claim(unknown.clone());
+        record_value["kind"] = json!("claim");
+        let detail = &record(
+            &json!({"ref":{"id":"c"}, "knownAt":"2026-02-01T00:00:00Z", "record":record_value}),
+        )[0]
+        .metadata;
+        assert!(
+            detail.contains("Validity: [unknown, unknown)\n")
+                && detail.contains("Evidence spans: 1\n")
+        );
     }
 
     #[test]

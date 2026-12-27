@@ -34,6 +34,9 @@ pub(crate) struct Page {
     pub segments: Vec<Segment>,
     /// Shown after the last segment in place of a continuation.
     pub closing: String,
+    /// One time per segment. Segments that fit on a rendered page are shown in
+    /// this order. Empty keeps the segment order.
+    pub times: Vec<Option<i64>>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
