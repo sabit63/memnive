@@ -85,13 +85,15 @@ impl Snapshot {
 
     fn enabled_key(&self, home: &Path, key: &str) -> io::Result<bool> {
         let registered = CodexDirectoryStore::for_home(home)?.read()?;
+        // init records the spelling it was given, which can be an 8.3 name
+        // or a mapped drive. The keys below are match keys.
         #[cfg(windows)]
         let registered: Vec<_> = registered
             .iter()
             .map(|dir| {
-                PathBuf::from(normalize_windows_match_key(
-                    dir.to_str().expect("validated path"),
-                ))
+                PathBuf::from(match_key(dir).unwrap_or_else(|_| {
+                    normalize_windows_match_key(dir.to_str().expect("validated path"))
+                }))
             })
             .collect();
         for path in Path::new(key).ancestors() {
