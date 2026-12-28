@@ -70,15 +70,12 @@ export function SettingsView({
 }) {
   const [list, setList] = useState<JsonRecord>();
   const [credentials, setCredentials] = useState<JsonRecord>();
-  const [inventory, setInventory] = useState<JsonRecord>();
-  const [personaError, setPersonaError] = useState<string>();
   const [revision, setRevision] = useState<number>();
   // What is chosen on screen and not applied yet: the key of an entry, and
   // null for Off.
   const [draft, setDraft] = useState<{
     vector?: string | null;
     model?: string | null;
-    persona?: string | null;
   }>({});
   // What is typed into the settings and not applied yet, by the edit's key.
   const [edits, setEdits] = useState<Edits>({});
@@ -103,31 +100,16 @@ export function SettingsView({
     credentials,
     edits,
   );
-  const personas = new Map(
-    itemsValue(inventory?.personas).map((item) => [
-      stringValue(item.personaId),
-      item.available === true ? stringValue(item.seedName) : undefined,
-    ]),
-  );
-  const personaLabel = (id: string | null) => {
-    if (id === null) return "Off";
-    const name = personas.get(id);
-    return name === undefined ? id : `${name} (${id})`;
-  };
   const entries = [...vectorEntries, ...modelEntries];
   const entryOf = (key?: string | null) =>
     entries.find((entry) => entry.key === key);
   const isInUse = (entry: Entry) => isSelected(entry, current);
   const inUse = {
-    persona: stringValue(inventory?.personaId, "") || null,
     vector: current.vector === null ? null : vectorKey(current.vector),
     model:
       modelEntries.find((entry) => current.generation && isInUse(entry))?.key ??
       null,
   };
-  if (inUse.persona !== null && !personas.has(inUse.persona)) {
-    personas.set(inUse.persona, undefined);
-  }
   // A choice of a Provider that is gone falls back to the one in use.
   const chosen = {
     vector:
@@ -135,39 +117,20 @@ export function SettingsView({
         ? (draft.vector as string | null)
         : inUse.vector,
     model: draft.model === undefined ? inUse.model : draft.model,
-    persona:
-      draft.persona === null ||
-      (draft.persona !== undefined && personas.get(draft.persona) !== undefined)
-        ? draft.persona
-        : inUse.persona,
   };
   const vectorChanged = chosen.vector !== inUse.vector;
   const modelChanged = chosen.model !== inUse.model;
-  const personaChanged = chosen.persona !== inUse.persona;
-  // Without the inventory nothing tells whether the choice still is one, so
-  // it is kept until the personas are read again.
-  const personaKept =
-    personaChanged || (draft.persona !== undefined && inventory === undefined);
   const changedEntries = entries.filter((entry) => changes(entry).length > 0);
-  const changed =
-    vectorChanged ||
-    modelChanged ||
-    personaChanged ||
-    changedEntries.length > 0;
+  const changed = vectorChanged || modelChanged || changedEntries.length > 0;
   // A choice that is the one in use is no choice: kept, it would turn into
   // a change once the Worker's selection moved.
   useEffect(() => {
-    if (
-      draft.vector === inUse.vector ||
-      draft.model === inUse.model ||
-      (draft.persona !== undefined && !personaKept)
-    )
+    if (draft.vector === inUse.vector || draft.model === inUse.model)
       setDraft({
         ...(draft.vector !== inUse.vector && { vector: draft.vector }),
         ...(draft.model !== inUse.model && { model: draft.model }),
-        ...(personaKept && { persona: draft.persona }),
       });
-  }, [draft, inUse.vector, inUse.model, personaKept]);
+  }, [draft, inUse.vector, inUse.model]);
   /** The entry whose settings are open. */
   const subject =
     dialog?.kind === "settings"
@@ -188,8 +151,6 @@ export function SettingsView({
     setDraft((before) => ({ ...before, vector }));
   const chooseModel = (model: string | null) =>
     setDraft((before) => ({ ...before, model }));
-  const choosePersona = (persona: string | null) =>
-    setDraft((before) => ({ ...before, persona }));
   const type = (entry: Entry, change: Edit) =>
     setEdits((before) => ({
       ...before,
@@ -221,8 +182,6 @@ export function SettingsView({
         setRevision(loaded.revision);
         setList(loaded.list);
         setCredentials(loaded.credentials);
-        setInventory(loaded.inventory);
-        setPersonaError(loaded.personaError);
         setUnread(undefined);
         setRead({ api, wanted });
       } catch (failure: unknown) {
@@ -282,7 +241,6 @@ export function SettingsView({
               ? (entryOf(chosen.vector) ?? null)
               : undefined,
             model: modelChanged ? (entryOf(chosen.model) ?? null) : undefined,
-            persona: personaChanged ? chosen.persona : undefined,
           },
           {
             onSaved: (entry, summary) => {
@@ -315,13 +273,6 @@ export function SettingsView({
                 // it again.
                 setList((shown) => ({ ...shown, selection }));
               }
-              setDraft({ persona: draft.persona });
-            },
-            onPersona: (result) => {
-              setInventory((shown) => ({ ...shown, ...result }));
-              if (typeof result?.configRevision === "number")
-                setRevision(result.configRevision);
-              setDraft({});
             },
           },
         );
@@ -469,65 +420,6 @@ export function SettingsView({
               </table>
             </div>
           </section>
-          {personaError && (
-            <section className="panel" aria-label="Persona">
-              <PanelHeading title="Persona" />
-              <ErrorState
-                message={personaError}
-                onRetry={() => setReads((count) => count + 1)}
-              />
-            </section>
-          )}
-          {personas.size > 0 && (
-            <section className="panel" aria-label="Persona">
-              <PanelHeading title="Persona" />
-              <div className="table-wrap">
-                <table className="list data-table stack-table provider-table">
-                  <thead>
-                    <tr>
-                      <th className="fit">Use</th>
-                      <th>Name</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <ChoiceRow
-                      group="persona"
-                      label="Persona off"
-                      chosen={chosen.persona === null}
-                      disabled={waiting}
-                      onChoose={() => choosePersona(null)}
-                    >
-                      <td>Off</td>
-                    </ChoiceRow>
-                    {[...personas].map(([id, name]) => (
-                      <ChoiceRow
-                        key={id}
-                        group="persona"
-                        label={`Use ${personaLabel(id)}`}
-                        inUse={id === inUse.persona}
-                        chosen={id === chosen.persona}
-                        disabled={
-                          waiting ||
-                          (name === undefined && id !== inUse.persona)
-                        }
-                        onChoose={() => choosePersona(id)}
-                      >
-                        <td>
-                          <strong>
-                            {name ?? id}
-                            {id === inUse.persona && <Mark>In use</Mark>}
-                          </strong>
-                          <small>
-                            {name === undefined ? "Unavailable" : id}
-                          </small>
-                        </td>
-                      </ChoiceRow>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          )}
           <div className="panel-footer">
             <IconButton
               icon="save"
@@ -616,14 +508,6 @@ export function SettingsView({
               effect={
                 modelChanged ? modelEffect(entryOf(chosen.model)) : undefined
               }
-            />
-            <Changes
-              title="Persona"
-              choice={
-                personaChanged &&
-                `${personaLabel(inUse.persona)} → ${personaLabel(chosen.persona)}`
-              }
-              entries={[]}
             />
           </dl>
           <div className="button-row dialog-actions">

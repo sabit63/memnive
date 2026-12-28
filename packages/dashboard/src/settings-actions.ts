@@ -1,5 +1,4 @@
 import {
-  DashboardApiError,
   adminResultValue,
   asRecord,
   invokeAllPages,
@@ -26,10 +25,6 @@ export interface LoadedSettings {
   readonly revision: number;
   readonly list: JsonRecord;
   readonly credentials?: JsonRecord;
-  /** Absent when it could not be read: the rest stays usable without it. */
-  readonly inventory?: JsonRecord;
-  /** Why the personas could not be read, unless access to them is denied. */
-  readonly personaError?: string;
 }
 
 export async function loadSettings(api: DashboardApi): Promise<LoadedSettings> {
@@ -42,18 +37,10 @@ export async function loadSettings(api: DashboardApi): Promise<LoadedSettings> {
   const credentials = asRecord(
     await invokeValue(api, "admin.provider.credentials", {}),
   );
-  let inventory: JsonRecord | undefined;
-  let personaError: string | undefined;
-  try {
-    inventory = asRecord(await invokeValue(api, "admin.persona.inventory", {}));
-  } catch (error: unknown) {
-    if (!(error instanceof DashboardApiError && error.code === "SCOPE_DENIED"))
-      personaError = dashboardErrorMessage(error);
-  }
   const revision = config?.value;
   if (typeof revision !== "number" || !Number.isSafeInteger(revision))
     throw new Error("Current configuration revision is unavailable.");
-  return { revision, list, credentials, inventory, personaError };
+  return { revision, list, credentials };
 }
 
 async function write(
@@ -187,7 +174,6 @@ export interface SettingsChanges {
   /** What is chosen anew: null is Off, and absent keeps what is in use. */
   readonly vector?: Entry | null;
   readonly model?: Entry | null;
-  readonly persona?: string | null;
 }
 
 /** Told of each change as soon as the Worker holds it, so that the page can
@@ -197,7 +183,6 @@ export interface SettingsProgress {
   readonly onSaved: (entry: Entry, summary: JsonRecord) => void;
   /** Without a selection, the Worker already held the chosen one. */
   readonly onSelected: (selection?: Selection) => void;
-  readonly onPersona: (result?: JsonRecord) => void;
 }
 
 /** Applies the changes one after another, each from the revision the one
@@ -207,7 +192,7 @@ export async function applySettings(
   request: SettingsChanges,
   progress: SettingsProgress,
 ): Promise<void> {
-  const { current, entries, vector, model, persona } = request;
+  const { current, entries, vector, model } = request;
   if (request.revision === undefined)
     throw new Error("Current configuration revision is unavailable.");
   let held = request.revision;
@@ -260,13 +245,4 @@ export async function applySettings(
     progress.onSelected(plan?.selection);
   }
   for (const change of afterwards) await change();
-  if (persona !== undefined)
-    progress.onPersona(
-      await write(
-        api,
-        "admin.persona.select",
-        { personaId: persona, dryRun: false, expectedConfigRevision: held },
-        held,
-      ),
-    );
 }

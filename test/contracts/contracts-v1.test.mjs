@@ -857,6 +857,7 @@ test("persona IDs use the same bounds in requests and replies", () => {
     personaId,
     configRevision: 0,
     personas: [],
+    personaDirectories: { "/work": personaId },
   });
   check(
     "admin.persona.inventory",

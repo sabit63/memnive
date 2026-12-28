@@ -127,15 +127,13 @@ async fn directory_selection(
     inherit: bool,
     change: Change,
 ) -> Result<Value> {
+    // The Worker turns the path into the key that is stored and matched.
     let directory = std::env::current_dir()?.join(directory.unwrap_or(Path::new(".")));
-    // Only a selection being removed may name a directory that no longer exists.
-    let key = if inherit {
-        memnive::platform::directories::match_key_allow_missing(&directory)?
-    } else {
-        memnive::platform::directories::match_key(&directory)?
-    };
+    let directory = directory
+        .to_str()
+        .ok_or_else(|| Error::usage("Directory path must be UTF-8."))?;
     let method = "admin.persona.select";
-    let mut input = json!({"directory":key,"dryRun":true});
+    let mut input = json!({"directory":directory,"dryRun":true});
     if let Some(id) = persona_id {
         input["personaId"] = json!(id);
     } else if !inherit {
@@ -155,7 +153,6 @@ async fn directory_selection(
         data = request(home, method, input).await?;
     }
     data["outcome"] = json!(if change.dry_run { "planned" } else { "applied" });
-    data["directory"] = json!(key);
     if inherit {
         // Removed, as opposed to a null ID, which turns the persona off there.
         data.as_object_mut().expect("selection").remove("personaId");
@@ -237,9 +234,7 @@ async fn apply(home: &Path, action: Persona, change: Change) -> Result<Value> {
             }
             let mut inventory = request(home, "admin.persona.inventory", json!({})).await?;
             let mut value = json!({"personas":inventory["personas"].take()});
-            value["personaDirectories"] =
-                serde_json::to_value(persona::directory_selections(&paths)?)
-                    .map_err(|_| Error::state("Cannot format persona directory settings."))?;
+            value["personaDirectories"] = inventory["personaDirectories"].take();
             return Ok(value);
         }
         Persona::Embedding(action) => {

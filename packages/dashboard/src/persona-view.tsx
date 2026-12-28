@@ -7,12 +7,14 @@ import {
   adminResultValue,
   DashboardApiError,
   type DashboardApi,
+  type JsonRecord,
 } from "./api.js";
 import { usePaneSize } from "./detail-pane.js";
 import { IconButton } from "./icon-button.js";
 import { ModelDialog } from "./model-dialog.js";
 import { PanelHeading } from "./panel-heading.js";
 import { Beliefs, Memories } from "./persona-memories.js";
+import { PersonaUse } from "./persona-use.js";
 import {
   Choices,
   readPersona,
@@ -22,7 +24,13 @@ import {
 } from "./persona-read.js";
 import { Mark } from "./provider-dialog.js";
 import { dashboardErrorMessage } from "./read-messages.js";
-import { capitalize, EmptyState, ErrorState, InfoItem } from "./view-shared.js";
+import {
+  capitalize,
+  EmptyState,
+  ErrorState,
+  InfoItem,
+  PageHeader,
+} from "./view-shared.js";
 
 async function inventory(api: DashboardApi, signal: AbortSignal) {
   try {
@@ -37,15 +45,120 @@ async function inventory(api: DashboardApi, signal: AbortSignal) {
   }
 }
 
-export function PersonaView({ api }: { api: DashboardApi }) {
-  const { data, run, status } = usePersonaRequest((signal) =>
+/** What the page shows: the personas themselves, or where each is used. */
+const views = ["Personas", "Use"] as const;
+
+export function PersonaView({
+  api,
+  scopes,
+  refresh,
+}: {
+  api: DashboardApi;
+  scopes: readonly JsonRecord[];
+  /** Counts up to read the personas again. */
+  refresh: number;
+}) {
+  // The view outlives a refresh, which reads everything in it again.
+  const [view, setView] = useState<(typeof views)[number]>("Personas");
+  return (
+    <PersonaPage
+      key={refresh}
+      api={api}
+      scopes={scopes}
+      view={view}
+      setView={setView}
+    />
+  );
+}
+
+function PersonaPage({
+  api,
+  scopes,
+  view,
+  setView,
+}: {
+  api: DashboardApi;
+  scopes: readonly JsonRecord[];
+  view: (typeof views)[number];
+  setView: (view: (typeof views)[number]) => void;
+}) {
+  const { data, run, status, busy } = usePersonaRequest((signal) =>
     inventory(api, signal),
   );
+  // Held here, so that a save stays in progress, and the persona and the tab
+  // that were open stay open, while the other view shows.
+  const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState<(typeof tabs)[number]>("Seed");
   const [opened, setOpened] = useState<string>();
+  return (
+    <>
+      <PageHeader title="Persona">
+        {data && (
+          <Choices
+            label="Persona"
+            options={views}
+            value={view}
+            onChange={setView}
+          />
+        )}
+      </PageHeader>
+      {!data || (!busy && status) ? (
+        // A read that failed leaves nothing to change: what was read before
+        // it may be out of date.
+        (status ?? <EmptyState title="No personas" />)
+      ) : view === "Use" ? (
+        <PersonaUse
+          api={api}
+          inventory={data}
+          scopes={scopes}
+          busy={busy || saving}
+          onSaving={setSaving}
+          reload={() =>
+            run(
+              (signal) =>
+                readPersona(api, "admin.persona.inventory", {}, signal),
+              true,
+            )
+          }
+        />
+      ) : (
+        <Personas
+          api={api}
+          data={data}
+          run={run}
+          tab={tab}
+          setTab={setTab}
+          opened={opened}
+          setOpened={setOpened}
+        />
+      )}
+    </>
+  );
+}
+
+function Personas({
+  api,
+  data,
+  run,
+  tab,
+  setTab,
+  opened,
+  setOpened,
+}: {
+  api: DashboardApi;
+  data: AdminOperationOutput<"admin.persona.inventory">;
+  run: (
+    read: (
+      signal: AbortSignal,
+    ) => Promise<AdminOperationOutput<"admin.persona.inventory"> | null>,
+  ) => Promise<void>;
+  tab: (typeof tabs)[number];
+  setTab: (tab: (typeof tabs)[number]) => void;
+  opened: string | undefined;
+  setOpened: (id: string) => void;
+}) {
   const [notice, setNotice] = useState<string>();
-  if (!data?.personas.length)
-    return status ?? <EmptyState title="No personas" />;
+  if (!data.personas.length) return <EmptyState title="No personas" />;
   const selected =
     data.personas.find((item) => item.personaId === opened) ??
     data.personas.find((item) => item.personaId === data.personaId) ??
@@ -117,7 +230,7 @@ function PersonaPanes({
             key={item.personaId}
             aria-label={[
               item.seedName,
-              item.personaId === current ? "In use" : null,
+              item.personaId === current ? "Default" : null,
               item.personaId,
               item.available ? null : "Unavailable",
             ]
@@ -128,7 +241,7 @@ function PersonaPanes({
           >
             <strong>
               {item.seedName ?? item.personaId}
-              {item.personaId === current && <Mark>In use</Mark>}
+              {item.personaId === current && <Mark>Default</Mark>}
             </strong>
             <small className="muted">
               {item.available ? item.personaId : "Unavailable"}
@@ -165,7 +278,7 @@ function Details({
       <div className="persona-heading">
         <h2>
           {item.seedName ?? item.personaId}
-          {inUse && <Mark>In use</Mark>}
+          {inUse && <Mark>Default</Mark>}
         </h2>
         <PersonaSwitches
           configRevision={configRevision}
@@ -344,12 +457,12 @@ function Seed({ api, item }: { api: DashboardApi; item: Persona }) {
     <>
       <div className="info-grid">
         <InfoItem
-          label="Learning"
-          value={item.learningEnabled ? "On" : "Off"}
-        />
-        <InfoItem
           label="Embedding"
           value={item.embeddingEnabled ? "On" : "Off"}
+        />
+        <InfoItem
+          label="Learning"
+          value={item.learningEnabled ? "On" : "Off"}
         />
         <InfoItem label="Background" value={data.backgroundCount} />
       </div>

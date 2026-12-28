@@ -2767,6 +2767,18 @@ fieldset:where(.detail-stack, .form-grid) {
   .data-table.stack-table td:has(> .state-button) {
     flex: 0 1 auto;
   }
+  /* A directory takes a line, and its persona shares the next with the
+     row's action. */
+  .data-table.use-table td:first-child {
+    flex: 1 1 100%;
+  }
+  .data-table.use-table td:nth-child(2) {
+    flex: 1 1 0;
+  }
+  /* The default has no action, and its choice ends where the others do. */
+  .data-table.use-table td.row-action:empty {
+    flex: 0 0 var(--control-height);
+  }
   .stack-table td[data-label]:empty {
     display: none;
   }
@@ -3402,6 +3414,26 @@ fieldset:where(.detail-stack, .form-grid) {
   white-space: nowrap;
 }
 
+/* A directory takes the width, and its persona is as wide as a name. */
+.use-table th:nth-child(2) {
+  width: 18rem;
+}
+.use-table select {
+  width: 100%;
+  text-overflow: ellipsis;
+}
+.use-table input {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--compact-height);
+  padding: 0 0.5rem;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-control);
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
 .persona-panes {
   align-items: start;
   overflow-wrap: anywhere;

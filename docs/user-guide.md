@@ -466,6 +466,7 @@ memnive persona use --inherit --directory ./private
 - **優先順位**: 連携や接続で明示した人格（`--persona`・`--no-persona`・`MEMNIVE_PERSONA`）、ディレクトリの指定、ホームの既定の順です。`memnive uninit` で止めたディレクトリでは、どの指定があっても人格は働きません。
 - **指定できる人格**: 作成済みの人格だけです。指定した人格を開けないときも、ホームの既定には切り替わりません。
 - **確認**: 指定の一覧は `memnive persona list`、いまのディレクトリで効いている指定は `memnive persona status` で確認できます。
+- **Dashboard**: **Persona** 画面の **Use** の表でも、指定の追加・変更・削除ができます。追加するディレクトリは絶対パスで入力します。このマシンの Scope に登録したパスは、候補から選べます。行を変えると、その場で保存します。
 - **会話の途中で指定の違うディレクトリへ移った場合**: Hook は発言ごとにそのときのディレクトリで人格を選び、MCP は接続のディレクトリで選びます。そのため、文脈と会話の保存は移動先の人格、覚え書き・検索・忘却は元の人格になることがあります。配下のディレクトリへ移るだけなら、同じ人格のままです。
 - **`memnive remote` でつないでいる端末では、ディレクトリの指定は効きません。** サーバーの既定の人格に従います。人格を使わないと指定したディレクトリでも、サーバーの人格に会話が残ります。止めるには `memnive uninit` か、連携・接続の `--no-persona` を使います。サーバー自身のマシンでは、ディレクトリの指定が効きます。
 
@@ -477,7 +478,7 @@ memnive persona use --inherit --directory ./private
 - **新しい人格を作ると、確認中だった設定の変更はやり直しになります。** 作る前に出した下見（人格の切替え、学び、埋め込みなど）を、作ったあとで確定しようとすると、設定が変わったと表示されます。もう一度下見から行ってください。
 - **`persona use`** は、ホームの既定の人格を切り替えます。`memnive init` していないディレクトリでも、ホームの外でも働きます。作業の Scope がなくても使えます。ディレクトリの設定は変えません。`--directory` を付けると、ホームの既定ではなく[ディレクトリの指定](#ディレクトリごとに人格を固定する)を変えます。
 - **`memnive uninit`** で止めたディレクトリと、独自の設定がない配下では、人格も止まります。その下で独自に `init` した子ディレクトリでは働きます。止めたディレクトリで再び `init` すると戻ります。
-- **選ぶ入口**は、`persona use` のほかに 2 つあります。`memnive install` の選択画面と、Dashboard の **Settings** の **Persona** です。どれで選んでも同じ設定（`config.json` の `personaId`）を書き換えます。Dashboard では **Off** を選ぶと外せます。`install` の選択画面では外せません。
+- **選ぶ入口**は、`persona use` のほかに 2 つあります。`memnive install` の選択画面と、Dashboard の **Persona** 画面の **Use** の表（**Default** の行）です。どれで選んでも同じ設定（`config.json` の `personaId`）を書き換えます。Dashboard では **Off** を選ぶと外せます。ディレクトリの指定は、`persona use`・`persona off` の `--directory` と Dashboard から変えられます。`install` の選択画面では外せません。
 - **`persona off`** はホームの既定の人格だけを外します。`--directory` を付けると、ホームの既定は変えず、そのディレクトリと配下で人格を使わない指定にします。連携や接続で明示した人格、作業の権限、保存済みの記憶はそのままです。`use` と `off` は、`uninit` で止めたディレクトリからも実行できます。
 - **`persona list`**（`persona ls`）は、作った人格ごとに、ID、Seed の名前、学びの設定、背景の埋め込みの設定、開けるかどうかを表示します。作成が途中で止まった人格は出ません。ディレクトリの指定の一覧（`personaDirectories`。パスごとの人格 ID、人格を使わない指定は `null`）も表示します。
 - **`persona status`** は、`MEMNIVE_PERSONA` を反映した選択（`selected`）、いまのディレクトリで働く手元の人格（`effective`）、その理由（`reason`）、ディレクトリの利用が有効か（`directoryEnabled`）、選択の出所（`source`）、効いている指定のディレクトリ（`personaDirectory`）、人格 ID を明示した連携一覧（`explicitIntegrations`）を返します。出所は、接続の明示（`connection`）、ディレクトリの指定（`directory`）、ホームの既定（`home`）のどれかです。`personaDirectory` は、ディレクトリの指定が効いていないときは `null` です。`--json` では `data` の中にあり、各連携には `adapterId`・`integrationId`・`personaId` が入ります。連携別の指定は `effective` には反映されません。理由は、働いている（`active`）、選んでいない（`unselected`）、このディレクトリで停止中、人格を使わない指定、または環境変数が空（`disabled`）、サーバーにつないでいて手元の人格が止まっている（`remote`）のどれかです。
@@ -718,8 +719,8 @@ Desktop アプリは、`memnive install` が作ったアプリ一覧のショー
 | **Graph**    | 知識グラフに検索結果の順位を表示します。結果から詳細を開き、前後の結果へ移れます。スライダーで過去時点の関係もたどれます（検索は常に最新データで実行されます）                                                                                                                                |
 | **Usage**    | 7・30・90 日の期間を選び、入力・出力トークン数と呼び出し回数、日別のグラフ、ステージ・モデル別の内訳を確認します                                                                                                                                                                              |
 | **Scope**    | Scope の一覧から対象を選び、Knowledge・Log ごとの送信許可、知識の作り直し、Entity の再比較、JSONL の書き出し、履歴の取込み、データや Scope の削除を行います                                                                                                                                   |
-| **Persona**  | 作った人格の Seed、会話・覚え書き・背景、学んだ考えと根拠、価値観と変化の履歴を読みます。問いを入力して応答に入る文脈を確認し、人格ごとに学びと背景の埋め込みのオン・オフを切り替えられます                                                                                                   |
-| **Settings** | Vector（Embedding）と AI（生成）の Provider を設定します。作った人格があれば、使う人格も選べます                                                                                                                                                                                              |
+| **Persona**  | 作った人格の Seed、会話・覚え書き・背景、学んだ考えと根拠、価値観と変化の履歴を読みます。問いを入力して応答に入る文脈を確認し、人格ごとに学びと背景の埋め込みのオン・オフを切り替えられます。**Use** では、既定の人格とディレクトリごとの人格を選びます                                       |
+| **Settings** | Vector（Embedding）と AI（生成）の Provider を設定します                                                                                                                                                                                                                                      |
 | **Backups**  | ローカルでは DB とすべての人格を一緒に保存し、復元前に人格や許可の変更を確認できます                                                                                                                                                                                                          |
 
 Memory の本文は Markdown として整形して表示します（**Sessions** の会話、**Records** と **Graph** の詳細、**Persona** の会話・覚え書き・背景）。本文の中のリンクと画像は文字として表示し、開きません。本文が 100,000 UTF-16 コード単位を超える場合や、表の推定セル数が 20,000 を超える場合は、整形せずにそのまま表示します。
@@ -756,9 +757,9 @@ Scope で生成を許可すると、その Scope に保存した Memory から *
 
 使用中の Vector の URL・モデル ID・入力文字数上限を変えると、保存済みの Vector を削除し、新しい設定で作り直します。**Apply** の確認にその旨が出ます。
 
-[人格](#人格と話すmemnive-persona)を作ってあると、同じ画面に **Persona** の表が出ます。使う人格の行か **Off** を選び、**Apply** を押して確認すると、次の発言から切り替わります。開けない人格は ID と **Unavailable** で表示します。`memnive remote` でつないでいる端末には、この表は出ません。人格の作成は CLI で行います。
+**Persona** 画面は、見出しの横で **Personas** と **Use** を切り替えます。**Use** の表では、**Default** の行で既定の人格を、その下の行で[ディレクトリごとの人格](#ディレクトリごとに人格を固定する)を選びます。行の人格か **Off** を選ぶとその場で保存し、次の発言から切り替わります。新しいディレクトリは、パスと人格を入れて追加のボタンを押すと保存します。開けない人格は ID と **Unavailable** で表示します。人格の作成は CLI で行います。
 
-**Persona** 画面では、左の一覧から別の人格を開いても、使う人格は変わりません。サイドバーの Scope の選択はこの画面には効きません。`memnive remote` でつないでいる端末では、人格は表示されません。
+**Personas** では、左の一覧から別の人格を開いても、使う人格は変わりません。既定の人格には **Default** の印が付きます。サイドバーの Scope の選択はこの画面には効きません。`memnive remote` でつないでいる端末では、人格は表示されません。
 
 - **Memories** と **Beliefs** で長い本文の続きを見るには、**Load more text** を押します。応答には、人格の文脈を渡せたときは **Persona**、渡せなかったときは **Host** と表示します。
 - **Beliefs** の **Direct support** と **Direct counter** は、その考えを直接支持する発言と反証する発言の件数です。考えを開くと、まとめの元になった考えの分も含めて、根拠を 20 件ずつ読めます。続きは **Load more** で読みます。
@@ -843,7 +844,7 @@ memnive config reset                            # 公開設定を既定値に戻
 | `generationConcurrency` | `4`    | 作業の抽出と人格の学びを合わせて Worker が同時に進める生成呼び出し数（`1`〜`8`）。料金はモデルや実際の利用量に応じて変わります。Provider のレート制限（HTTP 429）に当たる場合は `2` などに下げてください（再起動不要で即反映） |
 | `queryVectorCache`      | `true` | 同じ検索語の Vector をメモリ上で使い回すか（`true` / `false`）。キャッシュだけ消したい場合は `memnive worker clear-cache` を実行します（保存済み記録と Vector は保持）                                                         |
 
-ホームの既定の人格は `config.json` の `personaId` に、ディレクトリの指定は `personaDirectories` に記録します。`MEMNIVE_PERSONA` を解除して `memnive persona status` で確認し、`use`・`off` で変更します。`memnive install` の選択画面と Dashboard の **Settings** からも変えられます。人格ごとの学びの設定は `personaLearning` に記録します。たとえば `{"mira": true}` なら mira の学びはオンで、記載のない人格はオフです。確認と変更には `memnive persona learning` または Dashboard の **Persona** を使います。背景の埋め込みの設定は、同じ形で `personaEmbedding` に記録します。確認と変更には `memnive persona embedding` または Dashboard の **Persona** を使います。`memnive config reset` でも、選んだ人格、ディレクトリの指定、学びの設定、背景の埋め込みの設定は残ります。
+ホームの既定の人格は `config.json` の `personaId` に、ディレクトリの指定は `personaDirectories` に記録します。`MEMNIVE_PERSONA` を解除して `memnive persona status` で確認し、`use`・`off` で変更します。`memnive install` の選択画面と Dashboard の **Persona** 画面からも変えられます。人格ごとの学びの設定は `personaLearning` に記録します。たとえば `{"mira": true}` なら mira の学びはオンで、記載のない人格はオフです。確認と変更には `memnive persona learning` または Dashboard の **Persona** を使います。背景の埋め込みの設定は、同じ形で `personaEmbedding` に記録します。確認と変更には `memnive persona embedding` または Dashboard の **Persona** を使います。`memnive config reset` でも、選んだ人格、ディレクトリの指定、学びの設定、背景の埋め込みの設定は残ります。
 
 ### 送信される内容
 

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   applySettings,
-  loadSettings,
   type SettingsChanges,
   type SettingsProgress,
 } from "../../packages/dashboard/src/settings-actions.js";
@@ -71,14 +70,13 @@ function apply(
     onSaved: (entry, summary) =>
       told.push(["saved", entry.name, summary.providerId]),
     onSelected: (selection) => told.push(["selected", selection]),
-    onPersona: (result) => told.push(["persona", result?.personaId]),
   };
   return { calls, told, done: applySettings(api, request, progress) };
 }
 
 const step = ({ operation, input, expectedConfigRevision }: Call) => [
   operation.replace("admin.", ""),
-  input.mode ?? input.providerId ?? input.personaId,
+  input.mode ?? input.providerId,
   expectedConfigRevision,
 ];
 
@@ -112,7 +110,7 @@ void test("Each change is sent with the revision the one before it left", async 
               }
             : { status: "applied", configRevision: 11 };
         default:
-          return { personaId: input.personaId, configRevision: 30 };
+          return input;
       }
     },
     {
@@ -121,7 +119,6 @@ void test("Each change is sent with the revision the one before it left", async 
       entries,
       vector: entry("spare"),
       model: entry("synthetic-model"),
-      persona: "sky",
     },
   );
   await done;
@@ -133,17 +130,15 @@ void test("Each change is sent with the revision the one before it left", async 
     ["provider.select", "apply", 5],
     // What was in use changes last.
     ["provider.update", "in-use", 11],
-    ["persona.select", "sky", 20],
   ]);
   assert.equal(calls[3]?.input.confirmedPlanHash, "plan");
   assert.equal(calls[3]?.input.expectedConfigRevision, 5);
-  assert.equal(calls[5]?.input.expectedConfigRevision, 20);
+  assert.equal(calls[4]?.expectedConfigRevision, 11);
   assert.deepEqual(told, [
     ["saved", "spare", "spare"],
     ["saved", "synthetic-model", "synthetic-model"],
     ["selected", { vector: "spare", generation: "synthetic-model" }],
     ["saved", "in-use", "in-use"],
-    ["persona", "sky"],
   ]);
 });
 
@@ -163,7 +158,7 @@ void test("A failure stops the rest and leaves told what was already applied", a
       input.providerId === "second"
         ? failure("CONFLICT", 409)
         : { provider: input, configRevision: 7 },
-    { revision: 2, current, entries, vector: entry("third"), persona: null },
+    { revision: 2, current, entries, vector: entry("third") },
   );
   await assert.rejects(done, /^Error: second: This changed/u);
   assert.deepEqual(calls.map(step), [
@@ -182,18 +177,12 @@ void test("A selection the Worker already holds is not applied again, and the re
     ({ operation, input }) =>
       operation === "admin.provider.select"
         ? { status: "already_selected", configRevision: 2 }
-        : { personaId: input.personaId, configRevision: 3 },
-    { revision: 2, current, entries, vector: null, persona: null },
+        : input,
+    { revision: 2, current, entries, vector: null },
   );
   await done;
-  assert.deepEqual(calls.map(step), [
-    ["provider.select", "preview", 2],
-    ["persona.select", null, 2],
-  ]);
-  assert.deepEqual(told, [
-    ["selected", undefined],
-    ["persona", null],
-  ]);
+  assert.deepEqual(calls.map(step), [["provider.select", "preview", 2]]);
+  assert.deepEqual(told, [["selected", undefined]]);
 });
 
 void test("A selection is not applied without a plan made from the one on screen", async () => {
@@ -271,37 +260,9 @@ void test("Nothing is sent without the revision the page was read at", async () 
   const { calls, done } = apply(() => undefined, {
     current,
     entries,
-    persona: null,
   });
   await assert.rejects(done, /revision is unavailable/u);
   assert.equal(calls.length, 0);
-});
-
-void test("Settings load without personas, and say why unless access is denied", async () => {
-  const load = (inventory: unknown, revision: unknown = 2) =>
-    loadSettings(
-      stub(({ operation }) => {
-        if (operation === "admin.config.get")
-          return { key: "revision", value: revision };
-        if (operation === "admin.provider.credentials") return credentials;
-        return operation === "admin.persona.inventory" ? inventory : undefined;
-      }).api,
-    );
-  const read = await load({ personas: [], personaId: null });
-  assert.equal(read.revision, 2);
-  assert.deepEqual(read.credentials, credentials);
-  assert.deepEqual(read.inventory, { personas: [], personaId: null });
-  assert.equal(read.personaError, undefined);
-
-  const denied = await load(failure("SCOPE_DENIED", 403));
-  assert.equal(denied.inventory, undefined);
-  assert.equal(denied.personaError, undefined);
-
-  const failed = await load(failure("STORAGE_UNAVAILABLE", 503));
-  assert.equal(failed.inventory, undefined);
-  assert.ok(failed.personaError);
-
-  await assert.rejects(load({ personas: [] }, "2"), /revision is unavailable/u);
 });
 
 void test("The effect of a Vector change limits what personas send to those with embedding enabled", () => {

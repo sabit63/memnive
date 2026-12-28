@@ -480,7 +480,9 @@ export function App({
         aria-labelledby="page-title"
       >
         <ScopeNamesProvider value={nameScope}>
-          {!["usage", "graph", "sessions", "records"].includes(view) && (
+          {!["usage", "graph", "sessions", "records", "persona"].includes(
+            view,
+          ) && (
             <PageHeader title={tab.label} hidden={selectedDetail}>
               {view === "backups" && (
                 <IconButton
@@ -549,7 +551,9 @@ export function App({
             {view === "usage" && (
               <UsageView api={api} scopeId={selectedId} refresh={refresh} />
             )}
-            {view === "persona" && <PersonaView key={refresh} api={api} />}
+            {view === "persona" && (
+              <PersonaView api={api} scopes={scopes} refresh={refresh} />
+            )}
             {view === "settings" && (
               <SettingsView
                 api={api}

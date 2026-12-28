@@ -18,6 +18,23 @@
         "minimum": 0,
         "type": "integer"
       },
+      "personaDirectories": {
+        "additionalProperties": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "propertyNames": {
+          "type": "string"
+        },
+        "type": "object"
+      },
       "personaId": {
         "anyOf": [
           {
@@ -68,7 +85,8 @@
     "required": [
       "personaId",
       "configRevision",
-      "personas"
+      "personas",
+      "personaDirectories"
     ],
     "type": "object"
   }

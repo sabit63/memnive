@@ -235,7 +235,21 @@ impl CoreDispatcher<'_> {
         let mut config = self.persona_config(input, apply)?;
         let id = input["personaId"].as_str();
         if let Some(directory) = input["directory"].as_str() {
-            crate::platform::directories::validate_stored_key(directory)
+            let path = Path::new(directory);
+            if !path.is_absolute() {
+                return Err(invalid("Persona directory must be an absolute path"));
+            }
+            let key = if input.get("personaId").is_none()
+                && config.persona_directories.contains_key(directory)
+            {
+                Ok(directory.to_owned())
+            } else if input.get("personaId").is_none() {
+                crate::platform::directories::match_key_allow_missing(path)
+            } else {
+                crate::platform::directories::match_key(path)
+            }
+            .map_err(|_| invalid("Invalid persona directory"))?;
+            crate::platform::directories::validate_stored_key(&key)
                 .map_err(|_| invalid("Invalid persona directory"))?;
             if let Some(id) = id {
                 if apply {
@@ -249,7 +263,7 @@ impl CoreDispatcher<'_> {
                     )?;
                 }
             }
-            let previous = config.persona_directories.get(directory).cloned();
+            let previous = config.persona_directories.get(&key).cloned();
             let next = if input.get("personaId").is_none() {
                 None
             } else {
@@ -257,15 +271,13 @@ impl CoreDispatcher<'_> {
             };
             if apply && previous != next {
                 if let Some(value) = next {
-                    config
-                        .persona_directories
-                        .insert(directory.to_owned(), value);
+                    config.persona_directories.insert(key.clone(), value);
                 } else {
-                    config.persona_directories.remove(directory);
+                    config.persona_directories.remove(&key);
                 }
                 drop(self.commit_persona_config(Some(&mut config))?);
             }
-            return Ok(json!({"personaId":id,"configRevision":config.revision}));
+            return Ok(json!({"personaId":id,"configRevision":config.revision,"directory":key}));
         }
         if let Some(id) = id {
             if apply {
@@ -359,6 +371,7 @@ impl CoreDispatcher<'_> {
         Ok(json!({
             "personaId":config.persona_id,
             "configRevision":config.revision,
+            "personaDirectories":config.persona_directories,
             "personas":personas
         }))
     }

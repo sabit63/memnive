@@ -2287,19 +2287,26 @@ fn persona_uses_one_nearest_entry_and_releases_the_borrowed_database() {
     let pin = dispatcher.call(
         &mut admin,
         "admin.persona.select",
-        json!({"personaId":"second","directory":parent_key,"dryRun":true}),
+        json!({"personaId":"second","directory":parent,"dryRun":true}),
+    );
+    assert_eq!(pin["directory"], parent_key);
+    dispatcher.expect_error(
+        "INVALID_ARGUMENT",
+        &mut admin,
+        "admin.persona.select",
+        json!({"personaId":"second","directory":"relative/path","dryRun":true}),
     );
     assert_eq!(resolve(&dispatcher, &nested).as_deref(), Some("first"));
     dispatcher.expect_error(
         "NOT_FOUND",
         &mut admin,
         "admin.persona.select",
-        json!({"personaId":"missing","directory":parent_key,"dryRun":true}),
+        json!({"personaId":"missing","directory":parent,"dryRun":true}),
     );
     dispatcher.call(
         &mut admin,
         "admin.persona.select",
-        json!({"personaId":"second","directory":parent_key,"dryRun":false,"expectedConfigRevision":pin["configRevision"]}),
+        json!({"personaId":"second","directory":parent,"dryRun":false,"expectedConfigRevision":pin["configRevision"]}),
     );
     assert_eq!(
         dispatcher.config().unwrap().persona_id.as_deref(),
@@ -2308,12 +2315,13 @@ fn persona_uses_one_nearest_entry_and_releases_the_borrowed_database() {
     let off = dispatcher.call(
         &mut admin,
         "admin.persona.select",
-        json!({"personaId":null,"directory":child_key,"dryRun":true}),
+        json!({"personaId":null,"directory":child,"dryRun":true}),
     );
+    assert_eq!(off["directory"], child_key);
     dispatcher.call(
         &mut admin,
         "admin.persona.select",
-        json!({"personaId":null,"directory":child_key,"dryRun":false,"expectedConfigRevision":off["configRevision"]}),
+        json!({"personaId":null,"directory":child,"dryRun":false,"expectedConfigRevision":off["configRevision"]}),
     );
     assert_eq!(resolve(&dispatcher, &nested), None);
     assert_eq!(resolve(&dispatcher, &child), None);
@@ -2321,12 +2329,13 @@ fn persona_uses_one_nearest_entry_and_releases_the_borrowed_database() {
     let clear = dispatcher.call(
         &mut admin,
         "admin.persona.select",
-        json!({"directory":child_key,"dryRun":true}),
+        json!({"directory":child,"dryRun":true}),
     );
+    assert_eq!(clear["directory"], child_key);
     dispatcher.call(
         &mut admin,
         "admin.persona.select",
-        json!({"directory":child_key,"dryRun":false,"expectedConfigRevision":clear["configRevision"]}),
+        json!({"directory":child,"dryRun":false,"expectedConfigRevision":clear["configRevision"]}),
     );
     for dir in [parent.as_path(), &child, &nested] {
         assert_eq!(resolve(&dispatcher, dir).as_deref(), Some("second"));
@@ -2334,6 +2343,38 @@ fn persona_uses_one_nearest_entry_and_releases_the_borrowed_database() {
     assert_eq!(
         resolve(&dispatcher, outside.path()).as_deref(),
         Some("first")
+    );
+    let inventory = dispatcher.call(&mut admin, "admin.persona.inventory", json!({}));
+    assert_eq!(
+        inventory["personaDirectories"],
+        json!({&parent_key:"second"})
+    );
+    // A directory that is gone can lose its selection, but not gain one.
+    let gone = temp.path().join("gone");
+    fs::create_dir(&gone).unwrap();
+    let gone_key = crate::platform::directories::match_key(&gone).unwrap();
+    let pinned = dispatcher.call(
+        &mut admin,
+        "admin.persona.select",
+        json!({"personaId":null,"directory":gone,"dryRun":false,"expectedConfigRevision":inventory["configRevision"]}),
+    );
+    fs::remove_dir(&gone).unwrap();
+    dispatcher.expect_error(
+        "INVALID_ARGUMENT",
+        &mut admin,
+        "admin.persona.select",
+        json!({"personaId":"second","directory":gone_key,"dryRun":true}),
+    );
+    let removed = dispatcher.call(
+        &mut admin,
+        "admin.persona.select",
+        json!({"directory":gone_key,"dryRun":false,"expectedConfigRevision":pinned["configRevision"]}),
+    );
+    assert_eq!(removed["directory"], gone_key);
+    let inventory = dispatcher.call(&mut admin, "admin.persona.inventory", json!({}));
+    assert_eq!(
+        inventory["personaDirectories"],
+        json!({&parent_key:"second"})
     );
     let revision = store
         .upsert(None, &parent, false, &MemoryAccess::default())

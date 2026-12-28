@@ -35,6 +35,7 @@ const inventory = {
     person("sky", "Sky"),
     person("lost", null),
   ],
+  personaDirectories: {},
 };
 const seed = (personaId: unknown) => ({
   personaId,
@@ -91,7 +92,7 @@ function click(name: string | RegExp) {
   fireEvent.click(screen.getByRole("button", { name }));
 }
 
-void test("Persona opens the one in use, keeps unavailable IDs and drops the previous text and late replies", async () => {
+void test("Persona opens the default, keeps unavailable IDs and drops the previous text and late replies", async () => {
   const pending = Promise.withResolvers<unknown>();
   const sent = show(({ operation }) =>
     operation === "admin.persona.conversations" ? pending.promise : undefined,
@@ -99,7 +100,7 @@ void test("Persona opens the one in use, keeps unavailable IDs and drops the pre
   await screen.findByText("Profile of sky");
   const list = within(screen.getByRole("group", { name: "Personas" }));
   assert.ok(
-    list.getByRole("button", { name: /Sky In use sky/, pressed: true }),
+    list.getByRole("button", { name: /Sky Default sky/, pressed: true }),
   );
   assert.ok(
     !list
@@ -123,7 +124,7 @@ void test("Persona opens the one in use, keeps unavailable IDs and drops the pre
   assert.ok(screen.getByText("Profile of mira"));
   click("Memories");
   await waitFor(() => assert.equal(sent("conversations").length, 1));
-  click(/Sky In use sky/);
+  click(/Sky Default sky/);
   await screen.findByText("Profile of sky");
   await act(async () =>
     pending.resolve({
@@ -745,13 +746,235 @@ void test("Closing a learning off preview keeps the setting and the next preview
   }
 });
 
+/** A Worker that keeps the default and the directory selections the way
+ *  the real one does: it refuses a stale revision and a directory that is
+ *  not there, and stores a directory without the slash at its end. */
+function places(start: {
+  personas?: ReturnType<typeof person>[];
+  personaId?: string | null;
+  directories?: Record<string, string | null>;
+}) {
+  const state = {
+    personaId: start.personaId ?? null,
+    directories: new Map(Object.entries(start.directories ?? {})),
+    revision: 3,
+  };
+  const sent = show(({ operation, input }) => {
+    if (operation === "admin.persona.inventory")
+      return {
+        personaId: state.personaId,
+        configRevision: state.revision,
+        personas: start.personas ?? inventory.personas,
+        personaDirectories: Object.fromEntries(
+          [...state.directories].sort(([a], [b]) => a.localeCompare(b)),
+        ),
+      };
+    if (operation !== "admin.persona.select") return undefined;
+    if (input.expectedConfigRevision !== state.revision)
+      return failure("CONFLICT", 409);
+    const chosen = input.personaId as string | null | undefined;
+    if (typeof input.directory !== "string") {
+      state.personaId = chosen ?? null;
+      state.revision += 1;
+      return { personaId: state.personaId, configRevision: state.revision };
+    }
+    const directory = input.directory.replace(/\/$/u, "");
+    if (!directory.startsWith("/") || directory.includes("missing"))
+      return failure("INVALID_ARGUMENT", 400);
+    if (chosen === undefined) state.directories.delete(directory);
+    else state.directories.set(directory, chosen);
+    state.revision += 1;
+    return {
+      personaId: chosen ?? null,
+      configRevision: state.revision,
+      directory,
+    };
+  });
+  return {
+    state,
+    sent,
+    selections: () => sent("select").map((call) => call.input),
+  };
+}
+const choice = (name: string) =>
+  screen.getByRole<HTMLSelectElement>("combobox", { name });
+// With its list of directories, the field reads as a combobox.
+const typed = () => choice("Directory");
+/** Waits until the table has read the Worker again and takes a change. */
+const settled = () => waitFor(() => assert.equal(typed().disabled, false));
+
+void test("Use saves the default and each directory as its row changes", async () => {
+  const { state, selections } = places({
+    personaId: "sky",
+    directories: { "/work/old": "lost", "/work/quiet": null },
+  });
+  await screen.findByText("Profile of sky");
+  click(/Mira mira/);
+  click("Memories");
+  click("Use");
+  assert.ok(!screen.queryByRole("group", { name: "Personas" }));
+  assert.equal(choice("Default persona").value, "sky");
+  assert.deepEqual(
+    [...choice("Default persona").options].map((option) => option.text),
+    ["Off", "Mira", "Sky"],
+  );
+  assert.equal(choice("Persona in /work/quiet").value, "");
+  // A persona that cannot be opened stays what the directory names.
+  assert.equal(choice("Persona in /work/old").value, "lost");
+  within(choice("Persona in /work/old").closest("tr")!).getByText(
+    "Unavailable",
+  );
+  // The directories of the Scopes on this device are offered.
+  assert.deepEqual(
+    [...typed().list!.options].map((option) => option.value),
+    ["/sample"],
+  );
+
+  fireEvent.change(choice("Default persona"), { target: { value: "mira" } });
+  await waitFor(() => assert.equal(choice("Default persona").value, "mira"));
+  await settled();
+  fireEvent.change(choice("Persona in /work/quiet"), {
+    target: { value: "sky" },
+  });
+  await waitFor(() =>
+    assert.equal(choice("Persona in /work/quiet").value, "sky"),
+  );
+  await settled();
+  click("Remove /work/old");
+  await waitFor(() =>
+    assert.ok(
+      !screen.queryByRole("combobox", { name: "Persona in /work/old" }),
+    ),
+  );
+  await settled();
+  assert.deepEqual(selections(), [
+    { personaId: "mira", dryRun: false, expectedConfigRevision: 3 },
+    {
+      directory: "/work/quiet",
+      personaId: "sky",
+      dryRun: false,
+      expectedConfigRevision: 4,
+    },
+    { directory: "/work/old", dryRun: false, expectedConfigRevision: 5 },
+  ]);
+
+  const add = () =>
+    screen.getByRole<HTMLButtonElement>("button", { name: "Add directory" });
+  assert.equal(add().disabled, true);
+  fireEvent.change(typed(), { target: { value: "/work/missing" } });
+  click("Add directory");
+  // A refused directory stays typed, and what went wrong shows by the table.
+  await screen.findByRole("alert");
+  await settled();
+  assert.equal(typed().value, "/work/missing");
+  fireEvent.change(typed(), { target: { value: "/sample/" } });
+  fireEvent.change(choice("Persona in the directory"), {
+    target: { value: "" },
+  });
+  click("Add directory");
+  await waitFor(() => assert.equal(choice("Persona in /sample").value, ""));
+  await settled();
+  assert.equal(typed().value, "");
+  assert.ok(!screen.queryByRole("alert"));
+  assert.deepEqual(selections().at(-1), {
+    directory: "/sample/",
+    personaId: null,
+    dryRun: false,
+    expectedConfigRevision: 6,
+  });
+  // A selected directory is no longer offered.
+  assert.equal(typed().list!.options.length, 0);
+
+  fireEvent.change(choice("Default persona"), { target: { value: "" } });
+  await waitFor(() => assert.equal(state.personaId, null));
+  await settled();
+  assert.deepEqual(selections().at(-1), {
+    personaId: null,
+    dryRun: false,
+    expectedConfigRevision: 7,
+  });
+  // The persona and the tab that were open come back, without the mark.
+  click("Personas");
+  const list = within(screen.getByRole("group", { name: "Personas" }));
+  assert.ok(list.getByRole("button", { name: /^Mira mira$/, pressed: true }));
+  assert.ok(list.getByRole("button", { name: /^Sky sky$/ }));
+  assert.ok(screen.getByRole("button", { name: "Memories", pressed: true }));
+});
+
+void test("Use takes a directory without a persona, and a stale change reads the table again", async () => {
+  const { state, sent, selections } = places({
+    personas: [],
+    directories: { "/work/quiet": null },
+  });
+  await screen.findByText("No personas");
+  click("Use");
+  assert.deepEqual(
+    [...choice("Default persona").options].map((option) => option.text),
+    ["Off"],
+  );
+  // Another change reaches the Worker first.
+  state.directories.set("/work/other", null);
+  state.revision += 1;
+  click("Remove /work/quiet");
+  await screen.findByRole("alert");
+  await settled();
+  assert.ok(choice("Persona in /work/other"));
+  assert.ok(choice("Persona in /work/quiet"));
+  assert.equal(sent("inventory").length, 2);
+  click("Remove /work/quiet");
+  await waitFor(() =>
+    assert.ok(
+      !screen.queryByRole("combobox", { name: "Persona in /work/quiet" }),
+    ),
+  );
+  assert.deepEqual(selections().at(-1), {
+    directory: "/work/quiet",
+    dryRun: false,
+    expectedConfigRevision: 4,
+  });
+  // Reading everything again stays in Use.
+  await settled();
+  click("Refresh");
+  await waitFor(() => assert.equal(sent("inventory").length, 4));
+  await waitFor(() => assert.ok(choice("Persona in /work/other")));
+});
+
+void test("Use keeps a save in progress across the views, and shows no table after a failed read", async () => {
+  const saved = Promise.withResolvers<unknown>();
+  let reads = 0;
+  const sent = show(({ operation }) => {
+    if (operation === "admin.persona.inventory" && ++reads > 1)
+      return failure("INTERNAL", 500);
+    return operation === "admin.persona.select" ? saved.promise : undefined;
+  });
+  await screen.findByText("Profile of sky");
+  click("Use");
+  fireEvent.change(choice("Default persona"), { target: { value: "mira" } });
+  await waitFor(() => assert.equal(sent("select").length, 1));
+  click("Personas");
+  click("Use");
+  assert.equal(choice("Default persona").disabled, true);
+  await act(async () =>
+    saved.resolve({ personaId: "mira", configRevision: 4 }),
+  );
+  // What was read before the save may be out of date.
+  await screen.findByRole("alert");
+  assert.ok(!screen.queryByRole("table"));
+  assert.ok(screen.getByRole("button", { name: "Use", pressed: true }));
+});
+
 for (const denied of [false, true]) {
   void test(`Persona remains in navigation when ${denied ? "access is denied" : "the list is empty"}`, async () => {
     const sent = show(({ operation }) =>
       operation === "admin.persona.inventory"
         ? denied
           ? failure("SCOPE_DENIED", 403)
-          : { personaId: null, personas: [], configRevision: 0 }
+          : {
+              personaId: null,
+              personas: [],
+              configRevision: 0,
+              personaDirectories: {},
+            }
         : undefined,
     );
     await screen.findByText("No personas");

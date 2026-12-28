@@ -436,6 +436,8 @@ export const adminOperationSchemas = {
           available: z.boolean(),
         }),
       ),
+      // Each selected directory with its persona. Null uses none there.
+      personaDirectories: z.record(z.string(), PersonaIdSchema.nullable()),
     }),
   },
   "admin.persona.usage.show": {
@@ -469,7 +471,11 @@ export const adminOperationSchemas = {
       }),
       z.strictObject({
         personaId: PersonaIdSchema.nullable().optional(),
-        directory: z.string().min(1),
+        directory: z
+          .string()
+          .min(1)
+          .max(4096)
+          .describe("Absolute path on the Worker's machine."),
         dryRun: z.boolean(),
         expectedConfigRevision: CountSchema.optional(),
       }),
@@ -477,6 +483,8 @@ export const adminOperationSchemas = {
     output: z.strictObject({
       personaId: PersonaIdSchema.nullable(),
       configRevision: CountSchema,
+      // The selected directory as it is stored and matched.
+      directory: z.string().optional(),
     }),
   },
   "admin.persona.discard": {

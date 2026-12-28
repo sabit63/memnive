@@ -58,16 +58,8 @@ const embedding = (providerId: string, changes: Json = {}) => ({
   createdAt: knownAt,
   ...changes,
 });
-const persona = (personaId: string, seedName: string | null) => ({
-  personaId,
-  seedName,
-  available: seedName !== null,
-  learningEnabled: false,
-  embeddingEnabled: false,
-});
 /** The operations the Worker takes only with the current revision. */
 const writes = new Set([
-  "admin.persona.select",
   "admin.provider.add",
   "admin.provider.remove",
   "admin.provider.select",
@@ -87,8 +79,6 @@ function settingsWorker(
   start: {
     items?: Json[];
     selection?: Json;
-    personas?: Json[];
-    personaId?: string;
     keys?: Record<string, readonly [string, KeyState]>;
     saved?: Record<string, string>;
     /** How many conversations of the sample Scope are outdated. */
@@ -99,7 +89,6 @@ function settingsWorker(
 ) {
   const state = {
     items: start.items ?? [],
-    personaId: start.personaId ?? null,
     selection: { generation: null, vector: null, ...start.selection } as Json,
     keys: new Map(Object.entries(start.keys ?? {})),
     /** The API keys saved with a Provider, by its ID. */
@@ -155,20 +144,6 @@ function settingsWorker(
     switch (operation) {
       case "admin.config.get":
         return { key: "revision", value: state.revision };
-      case "admin.persona.inventory":
-        return {
-          personas: start.personas ?? [],
-          personaId: state.personaId,
-          configRevision: state.revision,
-        };
-      case "admin.persona.select":
-        if (input.expectedConfigRevision !== state.revision)
-          return failure("CONFLICT", 409);
-        if (input.dryRun === false && state.personaId !== input.personaId) {
-          state.personaId = input.personaId as string | null;
-          state.revision += 1;
-        }
-        return { personaId: input.personaId, configRevision: state.revision };
       case "admin.scope.list":
         return {
           items: [
@@ -355,10 +330,7 @@ function settingsWorker(
         Record<string, (typeof adminOperationSchemas)["admin.provider.list"]>
       >
     )[call.operation];
-    if (
-      !schema ||
-      !/^admin\.(provider|knowledge|persona)\./u.test(call.operation)
-    )
+    if (!schema || !/^admin\.(provider|knowledge)\./u.test(call.operation))
       return reply;
     assert.ok(
       schema.input.safeParse(call.input).success,
@@ -722,295 +694,6 @@ void test("One save applies the Vector and the AI choice together", async () => 
     worker.sent("admin.provider.select").map((call) => call.input.mode),
     ["preview", "apply"],
   );
-});
-
-void test("Personas with the same name are selected by ID after the Provider change and can be turned off", async () => {
-  const worker = settingsWorker({
-    items: [embedding("first")],
-    personas: [
-      persona("sky", "Mira"),
-      persona("snow", "Mira"),
-      persona("broken", null),
-    ],
-    personaId: "sky",
-  });
-  await launch(worker);
-  await chosen("Persona", "Use Mira (sky)");
-  within(row("Mira (sky)")).getByText("sky");
-  within(row("Mira (sky)")).getByText("In use");
-  assert.deepEqual(
-    area("Persona")
-      .getAllByRole("radio")
-      .map((item) => item.getAttribute("aria-label")),
-    ["Persona off", "Use Mira (sky)", "Use Mira (snow)", "Use broken"],
-  );
-  fireEvent.click(radio("Persona", "Use Mira (snow)"));
-  fireEvent.click(radio("Vector", "Use first"));
-  fireEvent.click(apply());
-  dialog().getByText("Off → first");
-  dialog().getByText("Mira (sky) → Mira (snow)");
-  assert.equal(worker.sent("admin.persona.select").length, 0);
-  press("Apply");
-  await closed();
-  await chosen("Persona", "Use Mira (snow)");
-  within(row("Mira (snow)")).getByText("In use");
-  const [select] = worker.sent("admin.persona.select");
-  assert.equal(select?.expectedConfigRevision, 3);
-  assert.deepEqual(select?.input, {
-    personaId: "snow",
-    dryRun: false,
-    expectedConfigRevision: 3,
-  });
-  assert.equal(apply().disabled, true);
-  fireEvent.click(radio("Persona", "Persona off"));
-  fireEvent.click(apply());
-  dialog().getByText("Mira (snow) → Off");
-  press("Apply");
-  await closed();
-  await chosen("Persona", "Persona off");
-  assert.equal(worker.state.personaId, null);
-  assert.equal(worker.state.revision, 5);
-});
-
-void test("A saved Persona stays in use when the following settings read fails", async () => {
-  let down = false;
-  const worker = settingsWorker(
-    { personas: [persona("sky", "Mira")] },
-    ({ operation }) =>
-      down && operation === "admin.provider.list"
-        ? failure("INTERNAL", 500)
-        : undefined,
-  );
-  await launch(worker);
-  await chosen("Persona", "Persona off");
-  fireEvent.click(radio("Persona", "Use Mira (sky)"));
-  fireEvent.click(apply());
-  down = true;
-  press("Apply");
-  await screen.findByRole("alert");
-  assert.equal(worker.state.personaId, "sky");
-  assert.equal(radio("Persona", "Use Mira (sky)").checked, true);
-  within(row("Mira (sky)")).getByText("In use");
-  assert.equal(radio("Persona", "Persona off").checked, false);
-});
-
-void test("A failed Persona change keeps only the unapplied choice for retry", async () => {
-  let fail = true;
-  const worker = settingsWorker(
-    { items: [embedding("first")], personas: [persona("sky", "Mira")] },
-    ({ operation }) =>
-      operation === "admin.persona.select" && fail
-        ? failure("CONFLICT", 409)
-        : undefined,
-  );
-  await launch(worker);
-  fireEvent.click(radio("Vector", "Use first"));
-  fireEvent.click(radio("Persona", "Use Mira (sky)"));
-  fireEvent.click(apply());
-  press("Apply");
-  await dialog().findByRole("alert");
-  await chosen("Vector", "Use first");
-  assert.equal(worker.state.selection.vector, "first");
-  assert.equal(worker.state.personaId, null);
-  assert.ok(!dialog().queryByText("Off → first"));
-  dialog().getByText("Off → Mira (sky)");
-  fail = false;
-  press("Apply");
-  await closed();
-  await chosen("Persona", "Use Mira (sky)");
-  assert.equal(worker.state.personaId, "sky");
-  assert.equal(worker.sent("admin.provider.select").length, 2);
-});
-
-for (const [choice, start, target] of [
-  ["Use Mira (sky)", null, "sky"],
-  ["Persona off", "sky", null],
-] as const)
-  void test(`An unapplied Persona choice (${choice}) outlives a failed read of the personas`, async () => {
-    let fail = false;
-    const worker = settingsWorker(
-      {
-        items: [embedding("first")],
-        personas: [persona("sky", "Mira")],
-        ...(start && { personaId: start }),
-      },
-      ({ operation }) =>
-        fail &&
-        ["admin.persona.select", "admin.persona.inventory"].includes(operation)
-          ? failure("INTERNAL", 500)
-          : undefined,
-    );
-    await launch(worker);
-    fireEvent.click(radio("Vector", "Use first"));
-    fireEvent.click(radio("Persona", choice));
-    fireEvent.click(apply());
-    fail = true;
-    press("Apply");
-    await chosen("Vector", "Use first");
-    await closed();
-    area("Persona").getByRole("alert");
-    assert.equal(worker.state.selection.vector, "first");
-    assert.equal(worker.state.personaId, start);
-    // Nothing can be applied while the personas are unknown.
-    assert.equal(apply().disabled, true);
-
-    fail = false;
-    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-    await waitFor(() => assert.equal(radio("Persona", choice).checked, true));
-    await waitFor(() => assert.equal(apply().disabled, false));
-    await applyChanges();
-    assert.equal(worker.state.personaId, target);
-    assert.equal(worker.sent("admin.persona.select").length, 2);
-    assert.equal(apply().disabled, true);
-  });
-
-void test("A kept Persona choice is dropped when the personas read again already have it in use", async () => {
-  let fail = false;
-  const worker = settingsWorker(
-    { personas: [persona("sky", "Mira"), persona("snow", "Yuki")] },
-    ({ operation }) =>
-      fail && operation === "admin.persona.inventory"
-        ? failure("INTERNAL", 500)
-        : undefined,
-  );
-  await launch(worker);
-  const refresh = () =>
-    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-  fireEvent.click(radio("Persona", "Use Mira (sky)"));
-  fail = true;
-  refresh();
-  await waitFor(() => area("Persona").getByRole("alert"));
-  fail = false;
-  worker.state.personaId = "sky";
-  refresh();
-  await waitFor(() => within(row("Mira (sky)")).getByText("In use"));
-  assert.equal(apply().disabled, true);
-  // Dropped, it does not return once another persona is in use.
-  worker.state.personaId = "snow";
-  refresh();
-  await waitFor(() => within(row("Yuki (snow)")).getByText("In use"));
-  assert.equal(radio("Persona", "Use Yuki (snow)").checked, true);
-  assert.equal(apply().disabled, true);
-});
-
-void test("A stale Persona choice is refused and the new selection is read before retry", async () => {
-  const worker = settingsWorker({
-    personas: [persona("sky", "Mira"), persona("snow", "Yuki")],
-  });
-  await launch(worker);
-  fireEvent.click(radio("Persona", "Use Yuki (snow)"));
-  fireEvent.click(apply());
-  dialog().getByText("Off → Yuki (snow)");
-  worker.state.personaId = "sky";
-  worker.state.revision += 1;
-  press("Apply");
-  await dialog().findByRole("alert");
-  await dialog().findByText("Mira (sky) → Yuki (snow)");
-  assert.equal(worker.state.personaId, "sky");
-  press("Apply");
-  await closed();
-  await chosen("Persona", "Use Yuki (snow)");
-  assert.equal(worker.state.personaId, "snow");
-});
-
-void test("Vector and AI remain usable when Persona access is denied", async () => {
-  const worker = settingsWorker(
-    { items: [embedding("first")], personaId: "sky" },
-    ({ operation }) =>
-      operation === "admin.persona.inventory"
-        ? failure("SCOPE_DENIED", 403)
-        : undefined,
-  );
-  await launch(worker);
-  assert.ok(!screen.queryByRole("region", { name: "Persona" }));
-  assert.ok(!screen.queryByRole("alert"));
-  fireEvent.click(radio("Vector", "Use first"));
-  fireEvent.click(radio("AI", "Use gpt-6-luna"));
-  await applyChanges();
-  assert.deepEqual(worker.state.selection, {
-    vector: "first",
-    generation: "gpt-6-luna",
-  });
-  assert.equal(worker.sent("admin.persona.select").length, 0);
-  assert.ok(!screen.queryByRole("alert"));
-});
-
-void test("Persona inventory errors stay in Persona while Vector and AI edits apply", async () => {
-  const worker = settingsWorker(
-    { items: [embedding("first")], personaId: "sky" },
-    ({ operation }) =>
-      operation === "admin.persona.inventory"
-        ? failure("INTERNAL", 500)
-        : undefined,
-  );
-  await launch(worker);
-  assert.equal(
-    area("Persona").getByRole("alert").textContent,
-    "The Worker encountered an error. Check Worker logs and try again.",
-  );
-  for (const [place, name] of [
-    ["Vector", "first"],
-    ["AI", "gpt-6-luna"],
-  ] as const) {
-    open(place, name);
-    fill({ "API key": "synthetic-key" });
-    press("Close dialog");
-    fireEvent.click(radio(place, `Use ${name}`));
-  }
-  await applyChanges();
-  assert.deepEqual(worker.state.selection, {
-    vector: "first",
-    generation: "gpt-6-luna",
-  });
-  assert.equal(worker.state.saved.get("first"), "synthetic-key");
-  assert.equal(worker.state.saved.get("gpt-6-luna"), "synthetic-key");
-  assert.equal(worker.sent("admin.persona.select").length, 0);
-  await chosen("Vector", "Use first");
-  await chosen("AI", "Use gpt-6-luna");
-  area("Persona").getByRole("alert");
-});
-
-void test("Unavailable personas show only their ID and cannot be selected", async () => {
-  const worker = settingsWorker({
-    personas: [{ ...persona("lost", null), seedName: "Private name" }],
-  });
-  await launch(worker);
-  await chosen("Persona", "Persona off");
-  assert.equal(radio("Persona", "Use lost").disabled, true);
-  within(row("lost")).getByText("lost");
-  within(row("lost")).getByText("Unavailable");
-  assert.ok(!screen.queryByText(/Private name/u));
-  fireEvent.click(row("lost"));
-  assert.equal(apply().disabled, true);
-  assert.equal(worker.sent("admin.persona.select").length, 0);
-});
-
-void test("Persona is hidden when empty, but a lost selection can be cleared", async () => {
-  await launch(settingsWorker({ personas: [] }));
-  assert.ok(!screen.queryByRole("region", { name: "Persona" }));
-  cleanup();
-  const worker = settingsWorker({
-    personaId: "lost",
-    personas: [persona("lost", null)],
-  });
-  await launch(worker);
-  await chosen("Persona", "Use lost");
-  area("Persona").getByText("In use");
-  area("Persona").getByText("Unavailable");
-  fireEvent.click(radio("Persona", "Persona off"));
-  assert.equal(apply().disabled, false);
-  fireEvent.click(radio("Persona", "Use lost"));
-  assert.equal(apply().disabled, true);
-  assert.equal(worker.sent("admin.persona.select").length, 0);
-  fireEvent.click(radio("Persona", "Persona off"));
-  fireEvent.click(apply());
-  dialog().getByText("lost → Off");
-  press("Apply");
-  await closed();
-  await ready("AI", "AI off");
-  assert.equal(worker.state.personaId, null);
-  assert.equal(radio("Persona", "Use lost").disabled, true);
-  assert.ok(!area("Persona").queryByText("In use"));
 });
 
 void test("Settings that could not be read take no change until they are read again", async () => {
