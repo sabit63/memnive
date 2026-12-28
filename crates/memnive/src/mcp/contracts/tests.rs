@@ -1,6 +1,6 @@
 use super::diagnostic_branches;
 use crate::mcp::{tests, tools};
-use serde_json::json;
+use serde_json::{Value, json};
 
 #[tokio::test]
 async fn http_capture_requires_a_conversation_id_before_contacting_the_worker() {
@@ -21,44 +21,116 @@ async fn http_capture_requires_a_conversation_id_before_contacting_the_worker() 
 async fn times_before_the_epoch_report_the_argument_before_contacting_the_worker() {
     let home = tempfile::tempdir().unwrap();
     let mut server = tests::server_without_worker(home.path());
-    for (tool, field, mut arguments) in [
-        ("memory_read", "knownAt", json!({"action":"remembered"})),
+    let id = "01900000-0000-4000-8000-000000000001";
+    let epoch = "1969-12-31T23:00:00-01:00";
+    let preview = json!({"action":"memory.forget","mode":"preview","targets":[
+        {"ref":{"kind":"claim","id":id,"knownAt":epoch}},
+        {"ref":{"kind":"topic","id":id,"knownAt":epoch}}
+    ]});
+    for (contract, path, field, mut arguments) in [
+        (
+            "memory_read",
+            "/knownAt",
+            "knownAt",
+            json!({"action":"remembered","knownAt":epoch}),
+        ),
+        (
+            "memory_read_http",
+            "/knownAt",
+            "knownAt",
+            json!({"action":"remembered","knownAt":epoch}),
+        ),
         (
             "memory_write",
+            "/observedAt",
             "observedAt",
-            json!({"action":"remember","content":"x"}),
+            json!({"action":"remember","content":"x","observedAt":epoch}),
+        ),
+        (
+            "memory_write_capture",
+            "/observedAt",
+            "observedAt",
+            json!({"action":"capture","speaker":"user","content":"x","conversationId":"chat","observedAt":epoch}),
+        ),
+        (
+            "memory_write_http",
+            "/observedAt",
+            "observedAt",
+            json!({"action":"persona_turn","prompt":"x","reply":"y","conversationId":"chat","turnId":"turn","observedAt":epoch}),
+        ),
+        (
+            "memory_admin",
+            "/knownAt",
+            "knownAt",
+            json!({"action":"export","ids":[id],"knownAt":epoch}),
+        ),
+        (
+            "memory_admin",
+            "/targets/0/ref/knownAt",
+            "targets[0].ref.knownAt",
+            preview.clone(),
+        ),
+        (
+            "memory_admin",
+            "/targets/1/ref/knownAt",
+            "targets[1].ref.knownAt",
+            preview,
         ),
     ] {
-        arguments[field] = json!("1969-12-31T23:00:00-01:00");
-        assert!(super::valid(tool, &arguments));
+        server.http = contract.ends_with("_http") || contract.ends_with("_capture");
+        server.hello = if contract.ends_with("_http") {
+            json!({"client":{"kind":"mcp"},"personaSelection":{"mode":"explicit"}})
+        } else {
+            Value::Null
+        };
+        let tool = contract
+            .trim_end_matches("_http")
+            .trim_end_matches("_capture");
+        for at in [
+            epoch,
+            "1970-01-01T23:59:00+23:59",
+            "1970-01-01T00:00:00Z",
+            "1970-01-02T00:00:00+23:59",
+            "1971-01-01T00:00:00Z",
+            "1999-01-01T00:00:00Z",
+            "9999-12-31T00:00:00Z",
+        ] {
+            *arguments.pointer_mut(path).unwrap() = json!(at);
+            assert!(super::valid(contract, &arguments), "{contract} {arguments}");
+        }
         for before in [
+            "0000-01-01T23:59:59-23:59",
+            "1969-12-30T23:59:59-23:59",
             "1970-01-01T00:00:00+00:01",
             "1969-12-31T23:59:59.999999999Z",
         ] {
-            arguments[field] = json!(before);
+            *arguments.pointer_mut(path).unwrap() = json!(before);
             let result = server.call_tool(tool, arguments.clone()).await;
             let text = tests::text(&result);
             assert!(
-                result["isError"] == true && text.contains("INVALID_ARGUMENT"),
-                "{text}"
-            );
-            assert!(
-                text.contains(field) && text.contains("Unix epoch"),
-                "{text}"
+                result["isError"] == true
+                    && text.contains("INVALID_ARGUMENT")
+                    && text.contains(&format!("{field}: time must be at or after the Unix epoch")),
+                "{contract} {arguments} {text}"
             );
         }
     }
-    let mut preview = json!({"action":"memory.forget","mode":"preview","targets":[{"ref":{
-        "kind":"claim","id":"01900000-0000-4000-8000-000000000001","knownAt":"1969-12-31T23:00:00-01:00"
-    }}]});
-    assert!(super::valid("memory_admin", &preview));
-    preview["targets"][0]["ref"]["knownAt"] = json!("1969-12-31T23:59:59Z");
-    let result = server.call_tool("memory_admin", preview).await;
-    let text = tests::text(&result);
+}
+
+#[test]
+fn epoch_errors_keep_other_field_diagnostics_and_allow_historical_filters() {
+    let before = "1969-12-31T23:59:59Z";
+    let input = json!({"action":"remember","content":"","observedAt":before});
+    let message = super::argument_error("memory_write", &input);
     assert!(
-        text.contains("INVALID_ARGUMENT") && text.contains("targets[0].ref.knownAt"),
-        "{text}"
+        message.starts_with("content: ")
+            && message.contains("; observedAt: time must be at or after the Unix epoch"),
+        "{message}"
     );
+    assert!(super::valid(
+        "memory_read",
+        &json!({"action":"search","query":"x","validAt":before,"nearTime":before,"knownSince":before,"observedPeriod":{"from":before}})
+    ));
 }
 
 #[tokio::test]
@@ -163,8 +235,19 @@ fn diagnostics_resolve_referenced_branches() {
 }
 
 #[test]
-fn listed_input_and_output_schemas_omit_the_lone_surrogate_pattern() {
-    let forbidden = json!(r"^[^\uD800-\uDFFF]*$").to_string();
+fn listed_input_and_output_schemas_use_portable_patterns() {
+    fn check_patterns(node: &Value) {
+        match node {
+            Value::Object(map) => {
+                if let Some(pattern) = map.get("pattern") {
+                    regex::Regex::new(pattern.as_str().unwrap()).unwrap();
+                }
+                map.values().for_each(check_patterns);
+            }
+            Value::Array(items) => items.iter().for_each(check_patterns),
+            _ => {}
+        }
+    }
     for (admin, http, persona) in [
         (false, false, false),
         (false, true, false),
@@ -175,7 +258,7 @@ fn listed_input_and_output_schemas_omit_the_lone_surrogate_pattern() {
         for tool in list["tools"].as_array().unwrap() {
             for schema in ["inputSchema", "outputSchema"] {
                 if let Some(schema) = tool.get(schema) {
-                    assert!(!schema.to_string().contains(&forbidden), "{}", tool["name"]);
+                    check_patterns(schema);
                 }
             }
             if tool["name"] == "memory_write" {

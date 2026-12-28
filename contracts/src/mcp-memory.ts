@@ -7,7 +7,6 @@ import {
 import { CountSchema, ExcerptSchema, PeriodSchema } from "./core-records.js";
 import { MemoryDateSchema, MemoryKindSchema } from "./memory-types.js";
 import { CaptureSkippedSchema, CaptureSpeakerSchema } from "./memory-write.js";
-import { McpRecordedDateSchema } from "./mcp-epoch.js";
 import {
   TopicRebuildInputSchema,
   TopicRebuildOutputSchema,
@@ -66,9 +65,9 @@ const scopes = z
   )
   .optional();
 const kinds = z.array(MemoryKindSchema).min(1).max(4).optional();
-const knownAt = McpRecordedDateSchema.describe(
+const knownAt = MemoryDateSchema.optional().describe(
   "Recorded-history cutoff in RFC 3339, at or after the Unix epoch.",
-).optional();
+);
 const period = z
   .union([
     PeriodSchema.required({ from: true }),
@@ -273,7 +272,7 @@ export const MemoryReadInputSchema = z.union([
 export const MemoryWriteInputSchema = z.strictObject({
   action: z.literal("remember").describe("Save an original Memory."),
   content: text(1, 1_048_576),
-  observedAt: McpRecordedDateSchema.describe(
+  observedAt: MemoryDateSchema.describe(
     "When the content was said or observed, in RFC 3339, at or after the Unix epoch. Omit it for content from this conversation: the save time is used.",
   ).optional(),
   speaker: SpeakerSchema.describe(
@@ -383,8 +382,8 @@ const adminForgetTarget = z.union([
   refTarget.extend({
     ref: z.discriminatedUnion("kind", [
       memoryTarget,
-      claimTarget.extend({ knownAt: McpRecordedDateSchema }),
-      topicTarget.extend({ knownAt: McpRecordedDateSchema }),
+      claimTarget.extend({ knownAt: knownAt.nonoptional() }),
+      topicTarget.extend({ knownAt: knownAt.nonoptional() }),
     ]),
   }),
   ...idTargets,

@@ -299,10 +299,22 @@ fn field_error(name: &str, value: &Value, candidates: &[&DiagnosticBranch<'_>]) 
     let mut validators = candidates
         .iter()
         .filter_map(|branch| branch.properties.get(name));
-    let first_error = validators.next()?.validate(value).err()?;
+    let first = validators.next()?;
+    if let Some(error) = epoch_error(name, value) {
+        return Some(error);
+    }
+    let first_error = first.validate(value).err()?;
     if validators.any(|validator| validator.validate(value).is_ok()) {
         return None;
     }
+    Some(format!(
+        "{name}{}: {}",
+        first_error.instance_path(),
+        first_error.masked()
+    ))
+}
+
+fn epoch_error(name: &str, value: &Value) -> Option<String> {
     let before_epoch = |at: &Value| api::timestamp(at).is_some_and(|millis| millis < 0);
     if matches!(name, "observedAt" | "knownAt") && before_epoch(value) {
         return Some(format!("{name}: time must be at or after the Unix epoch"));
@@ -318,11 +330,7 @@ fn field_error(name: &str, value: &Value, candidates: &[&DiagnosticBranch<'_>]) 
             "targets[{index}].ref.knownAt: time must be at or after the Unix epoch"
         ));
     }
-    Some(format!(
-        "{name}{}: {}",
-        first_error.instance_path(),
-        first_error.masked()
-    ))
+    None
 }
 
 fn argument_names<'a>(label: &str, mut names: impl Iterator<Item = &'a str>) -> Option<String> {
@@ -358,5 +366,11 @@ fn generic_argument_error() -> String {
 }
 
 pub(crate) fn valid(name: &str, input: &Value) -> bool {
-    SCHEMAS.iter().any(|s| s.0 == name && s.2.is_valid(input)) && api::invalid_time(input).is_none()
+    SCHEMAS.iter().any(|s| s.0 == name && s.2.is_valid(input))
+        && api::invalid_time(input).is_none()
+        && input.as_object().is_some_and(|arguments| {
+            arguments
+                .iter()
+                .all(|(name, value)| epoch_error(name, value).is_none())
+        })
 }

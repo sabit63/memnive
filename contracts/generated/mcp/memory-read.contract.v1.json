@@ -24,17 +24,7 @@
         ]
       },
       "d11": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/d13"
-          },
-          {
-            "$ref": "#/$defs/d14"
-          },
-          {
-            "$ref": "#/$defs/d15"
-          }
-        ],
+        "$ref": "#/$defs/d12",
         "description": "Recorded-history cutoff in RFC 3339, at or after the Unix epoch."
       },
       "d12": {
@@ -57,25 +47,21 @@
         "type": "string"
       },
       "d15": {
-        "pattern": "^(?:(?:19(?:7[1-9]|[89]\\d)|[2-9]\\d{3})-|1970-(?!01-01T)|1970-01-01T(?:.{8,18}[Z-]|(?:(?:01.{0,16}\\+00|02.{0,16}\\+0[01]|03.{0,16}\\+0[012]|04.{0,16}\\+0[0123]|05.{0,16}\\+0[01234]|06.{0,16}\\+0[012345]|07.{0,16}\\+0[0123456]|08.{0,16}\\+0[01234567]|09.{0,16}\\+0[012345678]|10.{0,16}\\+0[0123456789]|11.{0,16}\\+(?:0[0123456789]|10)|12.{0,16}\\+(?:0[0123456789]|1[01])|13.{0,16}\\+(?:0[0123456789]|1[012])|14.{0,16}\\+(?:0[0123456789]|1[0123])|15.{0,16}\\+(?:0[0123456789]|1[01234])|16.{0,16}\\+(?:0[0123456789]|1[012345])|17.{0,16}\\+(?:0[0123456789]|1[0123456])|18.{0,16}\\+(?:0[0123456789]|1[01234567])|19.{0,16}\\+(?:0[0123456789]|1[012345678])|20.{0,16}\\+(?:0[0123456789]|1[0123456789])|21.{0,16}\\+(?:0[0123456789]|1[0123456789]|20)|22.{0,16}\\+(?:0[0123456789]|1[0123456789]|2[01])|23.{0,16}\\+(?:0[0123456789]|1[0123456789]|2[012]))|(?=(?:00.{0,16}\\+00|01.{0,16}\\+01|02.{0,16}\\+02|03.{0,16}\\+03|04.{0,16}\\+04|05.{0,16}\\+05|06.{0,16}\\+06|07.{0,16}\\+07|08.{0,16}\\+08|09.{0,16}\\+09|10.{0,16}\\+10|11.{0,16}\\+11|12.{0,16}\\+12|13.{0,16}\\+13|14.{0,16}\\+14|15.{0,16}\\+15|16.{0,16}\\+16|17.{0,16}\\+17|18.{0,16}\\+18|19.{0,16}\\+19|20.{0,16}\\+20|21.{0,16}\\+21|22.{0,16}\\+22|23.{0,16}\\+23))\\d\\d:(?:(?:1.{0,16}\\+\\d\\d:0|2.{0,16}\\+\\d\\d:[01]|3.{0,16}\\+\\d\\d:[012]|4.{0,16}\\+\\d\\d:[0123]|5.{0,16}\\+\\d\\d:[01234])|(?=(?:0.{0,16}\\+\\d\\d:0|1.{0,16}\\+\\d\\d:1|2.{0,16}\\+\\d\\d:2|3.{0,16}\\+\\d\\d:3|4.{0,16}\\+\\d\\d:4|5.{0,16}\\+\\d\\d:5))\\d(?:0.{0,16}\\+\\d\\d:\\d0|1.{0,16}\\+\\d\\d:\\d[01]|2.{0,16}\\+\\d\\d:\\d[012]|3.{0,16}\\+\\d\\d:\\d[0123]|4.{0,16}\\+\\d\\d:\\d[01234]|5.{0,16}\\+\\d\\d:\\d[012345]|6.{0,16}\\+\\d\\d:\\d[0123456]|7.{0,16}\\+\\d\\d:\\d[01234567]|8.{0,16}\\+\\d\\d:\\d[012345678]|9.{0,16}\\+\\d\\d:\\d[0123456789]))))|1969-12-31T(?:(?:01.{0,16}-23|02.{0,16}-2[23]|03.{0,16}-2[123]|04.{0,16}-2[0123]|05.{0,16}-(?:19|2[0123])|06.{0,16}-(?:1[89]|2[0123])|07.{0,16}-(?:1[789]|2[0123])|08.{0,16}-(?:1[6789]|2[0123])|09.{0,16}-(?:1[56789]|2[0123])|10.{0,16}-(?:1[456789]|2[0123])|11.{0,16}-(?:1[3456789]|2[0123])|12.{0,16}-(?:1[23456789]|2[0123])|13.{0,16}-(?:1[123456789]|2[0123])|14.{0,16}-(?:1[0123456789]|2[0123])|15.{0,16}-(?:09|1[0123456789]|2[0123])|16.{0,16}-(?:0[89]|1[0123456789]|2[0123])|17.{0,16}-(?:0[789]|1[0123456789]|2[0123])|18.{0,16}-(?:0[6789]|1[0123456789]|2[0123])|19.{0,16}-(?:0[56789]|1[0123456789]|2[0123])|20.{0,16}-(?:0[456789]|1[0123456789]|2[0123])|21.{0,16}-(?:0[3456789]|1[0123456789]|2[0123])|22.{0,16}-(?:0[23456789]|1[0123456789]|2[0123])|23.{0,16}-(?:0[123456789]|1[0123456789]|2[0123]))|(?=(?:00.{0,16}-23|01.{0,16}-22|02.{0,16}-21|03.{0,16}-20|04.{0,16}-19|05.{0,16}-18|06.{0,16}-17|07.{0,16}-16|08.{0,16}-15|09.{0,16}-14|10.{0,16}-13|11.{0,16}-12|12.{0,16}-11|13.{0,16}-10|14.{0,16}-09|15.{0,16}-08|16.{0,16}-07|17.{0,16}-06|18.{0,16}-05|19.{0,16}-04|20.{0,16}-03|21.{0,16}-02|22.{0,16}-01|23.{0,16}-00))\\d\\d:(?:(?:1.{0,16}-\\d\\d:5|2.{0,16}-\\d\\d:[45]|3.{0,16}-\\d\\d:[345]|4.{0,16}-\\d\\d:[2345]|5.{0,16}-\\d\\d:[12345])|(?=(?:0.{0,16}-\\d\\d:5|1.{0,16}-\\d\\d:4|2.{0,16}-\\d\\d:3|3.{0,16}-\\d\\d:2|4.{0,16}-\\d\\d:1|5.{0,16}-\\d\\d:0))\\d(?:1.{0,16}-\\d\\d:\\d9|2.{0,16}-\\d\\d:\\d[89]|3.{0,16}-\\d\\d:\\d[789]|4.{0,16}-\\d\\d:\\d[6789]|5.{0,16}-\\d\\d:\\d[56789]|6.{0,16}-\\d\\d:\\d[456789]|7.{0,16}-\\d\\d:\\d[3456789]|8.{0,16}-\\d\\d:\\d[23456789]|9.{0,16}-\\d\\d:\\d[123456789]))))",
-        "type": "string"
-      },
-      "d16": {
         "default": 20,
         "maximum": 100,
         "minimum": 1,
         "type": "integer"
       },
-      "d17": {
-        "$ref": "#/$defs/d18",
+      "d16": {
+        "$ref": "#/$defs/d17",
         "description": "Complete Markdown budget in Unicode scalars. Default 6000."
       },
-      "d18": {
+      "d17": {
         "maximum": 32000,
         "minimum": 1000,
         "type": "integer"
       },
-      "d19": {
+      "d18": {
         "$ref": "#/$defs/d12",
         "allOf": [
           {
@@ -87,11 +73,7 @@
         ],
         "description": "Recorded after this RFC 3339 time, through knownAt."
       },
-      "d2": {
-        "$ref": "#/$defs/d3",
-        "description": "Only Memories in this Memory ref's conversation and Scope. Omit for cross-conversation search."
-      },
-      "d20": {
+      "d19": {
         "description": "Rank newest first without filtering. observed uses utterance or save time, latest Claim evidence or Topic/Entity publication. recorded uses record time. validFrom/validTo use Claim applicability bounds, with open ends newest for validTo.",
         "enum": [
           "observed",
@@ -101,7 +83,11 @@
         ],
         "type": "string"
       },
-      "d21": {
+      "d2": {
+        "$ref": "#/$defs/d3",
+        "description": "Only Memories in this Memory ref's conversation and Scope. Omit for cross-conversation search."
+      },
+      "d20": {
         "$ref": "#/$defs/d12",
         "allOf": [
           {
@@ -113,18 +99,18 @@
         ],
         "description": "Prefer records close to this RFC 3339 time without filtering."
       },
-      "d22": {
+      "d21": {
         "anyOf": [
           {
-            "$ref": "#/$defs/d23"
+            "$ref": "#/$defs/d22"
           },
           {
-            "$ref": "#/$defs/d24"
+            "$ref": "#/$defs/d23"
           }
         ],
         "description": "Utterance time range with at least one RFC 3339 bound."
       },
-      "d23": {
+      "d22": {
         "additionalProperties": false,
         "properties": {
           "from": {
@@ -139,7 +125,7 @@
         ],
         "type": "object"
       },
-      "d24": {
+      "d23": {
         "additionalProperties": false,
         "properties": {
           "from": {
@@ -154,7 +140,7 @@
         ],
         "type": "object"
       },
-      "d25": {
+      "d24": {
         "additionalProperties": false,
         "description": "When an event occurred. Memories are unverified. See includeUnknown.",
         "properties": {
@@ -171,23 +157,23 @@
         ],
         "type": "object"
       },
-      "d26": {
-        "$ref": "#/$defs/d27",
+      "d25": {
+        "$ref": "#/$defs/d26",
         "description": "Follow the knowledge graph one step from this ref."
       },
-      "d27": {
+      "d26": {
         "description": "Pass the returned ref unchanged, including its timestamp if present.",
         "maxLength": 128,
         "pattern": "^(?:m_[0-9a-fA-F]{32}|[cte]_[0-9a-fA-F]{32}_[0-9]+)$",
         "type": "string"
       },
-      "d28": {
+      "d27": {
         "description": "Restrict by applicability to this Entity. Memories are unverified. See includeUnknown.",
         "maxLength": 128,
         "pattern": "^e_[0-9a-fA-F]{32}_[0-9]+$",
         "type": "string"
       },
-      "d29": {
+      "d28": {
         "description": "Claim position. Memories are unverified. See includeUnknown.",
         "enum": [
           "asserted",
@@ -200,6 +186,10 @@
         ],
         "type": "string"
       },
+      "d29": {
+        "description": "Include unverified matches. Set false to exclude Memories from graph conditions.",
+        "type": "boolean"
+      },
       "d3": {
         "description": "Pass the returned ref unchanged, including its timestamp if present.",
         "maxLength": 128,
@@ -207,54 +197,50 @@
         "type": "string"
       },
       "d30": {
-        "description": "Include unverified matches. Set false to exclude Memories from graph conditions.",
-        "type": "boolean"
-      },
-      "d31": {
         "description": "Memory condition. Include Memories already represented by Claims.",
         "type": "boolean"
       },
-      "d32": {
+      "d31": {
         "enum": [
           "overlap",
           "covers"
         ],
         "type": "string"
       },
-      "d33": {
+      "d32": {
         "default": 5,
         "maximum": 50,
         "minimum": 0,
         "type": "integer"
       },
-      "d34": {
-        "$ref": "#/$defs/d18",
+      "d33": {
+        "$ref": "#/$defs/d17",
         "description": "Complete Markdown budget in Unicode scalars. Default 12000."
       },
-      "d35": {
+      "d34": {
         "const": "recent",
         "description": "Newest conversations before connection start. Show first and last excerpts or search their utterances with query, newest preferred.",
         "type": "string"
       },
-      "d36": {
+      "d35": {
         "default": 10,
         "description": "How many of the newest conversations to read.",
         "maximum": 100,
         "minimum": 1,
         "type": "integer"
       },
-      "d37": {
+      "d36": {
         "anyOf": [
           {
-            "$ref": "#/$defs/d38"
+            "$ref": "#/$defs/d37"
           },
           {
-            "$ref": "#/$defs/d39"
+            "$ref": "#/$defs/d38"
           }
         ],
         "description": "All words or identifiers must match in full. Japanese inflections match dictionary forms."
       },
-      "d38": {
+      "d37": {
         "allOf": [
           {
             "$ref": "#/$defs/d5"
@@ -266,12 +252,24 @@
           }
         ]
       },
-      "d39": {
+      "d38": {
         "items": {
-          "$ref": "#/$defs/d40"
+          "$ref": "#/$defs/d39"
         },
         "minItems": 1,
         "type": "array"
+      },
+      "d39": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/d5"
+          },
+          {
+            "minLength": 1,
+            "pattern": "^[^\\x00]+$",
+            "type": "string"
+          }
+        ]
       },
       "d4": {
         "allOf": [
@@ -285,18 +283,6 @@
         "description": "Natural language query."
       },
       "d40": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/d5"
-          },
-          {
-            "minLength": 1,
-            "pattern": "^[^\\x00]+$",
-            "type": "string"
-          }
-        ]
-      },
-      "d41": {
         "const": "find",
         "description": "Exact words, identifiers or utterance times, newest first.",
         "type": "string"
@@ -345,19 +331,19 @@
             "$ref": "#/$defs/d0"
           },
           "appliesTo": {
-            "$ref": "#/$defs/d28"
+            "$ref": "#/$defs/d27"
           },
           "charBudget": {
-            "$ref": "#/$defs/d17"
+            "$ref": "#/$defs/d16"
           },
           "conversationOf": {
             "$ref": "#/$defs/d2"
           },
           "includeRepresented": {
-            "$ref": "#/$defs/d31"
+            "$ref": "#/$defs/d30"
           },
           "includeUnknown": {
-            "$ref": "#/$defs/d30"
+            "$ref": "#/$defs/d29"
           },
           "kinds": {
             "$ref": "#/$defs/d7"
@@ -366,31 +352,31 @@
             "$ref": "#/$defs/d11"
           },
           "knownSince": {
-            "$ref": "#/$defs/d19"
+            "$ref": "#/$defs/d18"
           },
           "limit": {
-            "$ref": "#/$defs/d16"
+            "$ref": "#/$defs/d15"
           },
           "nearTime": {
-            "$ref": "#/$defs/d21"
+            "$ref": "#/$defs/d20"
           },
           "observedPeriod": {
-            "$ref": "#/$defs/d22"
+            "$ref": "#/$defs/d21"
           },
           "occurredPeriod": {
-            "$ref": "#/$defs/d25"
+            "$ref": "#/$defs/d24"
           },
           "position": {
-            "$ref": "#/$defs/d29"
+            "$ref": "#/$defs/d28"
           },
           "query": {
             "$ref": "#/$defs/d4"
           },
           "recency": {
-            "$ref": "#/$defs/d20"
+            "$ref": "#/$defs/d19"
           },
           "relatedTo": {
-            "$ref": "#/$defs/d26"
+            "$ref": "#/$defs/d25"
           },
           "scopes": {
             "$ref": "#/$defs/d9"
@@ -424,19 +410,19 @@
             "$ref": "#/$defs/d0"
           },
           "appliesTo": {
-            "$ref": "#/$defs/d28"
+            "$ref": "#/$defs/d27"
           },
           "charBudget": {
-            "$ref": "#/$defs/d17"
+            "$ref": "#/$defs/d16"
           },
           "conversationOf": {
             "$ref": "#/$defs/d2"
           },
           "includeRepresented": {
-            "$ref": "#/$defs/d31"
+            "$ref": "#/$defs/d30"
           },
           "includeUnknown": {
-            "$ref": "#/$defs/d30"
+            "$ref": "#/$defs/d29"
           },
           "kinds": {
             "$ref": "#/$defs/d7"
@@ -445,31 +431,31 @@
             "$ref": "#/$defs/d11"
           },
           "knownSince": {
-            "$ref": "#/$defs/d19"
+            "$ref": "#/$defs/d18"
           },
           "limit": {
-            "$ref": "#/$defs/d16"
+            "$ref": "#/$defs/d15"
           },
           "nearTime": {
-            "$ref": "#/$defs/d21"
+            "$ref": "#/$defs/d20"
           },
           "observedPeriod": {
-            "$ref": "#/$defs/d22"
+            "$ref": "#/$defs/d21"
           },
           "occurredPeriod": {
-            "$ref": "#/$defs/d25"
+            "$ref": "#/$defs/d24"
           },
           "position": {
-            "$ref": "#/$defs/d29"
+            "$ref": "#/$defs/d28"
           },
           "query": {
             "$ref": "#/$defs/d4"
           },
           "recency": {
-            "$ref": "#/$defs/d20"
+            "$ref": "#/$defs/d19"
           },
           "relatedTo": {
-            "$ref": "#/$defs/d26"
+            "$ref": "#/$defs/d25"
           },
           "scopes": {
             "$ref": "#/$defs/d9"
@@ -485,7 +471,7 @@
                 "$ref": "#/$defs/d12"
               },
               "mode": {
-                "$ref": "#/$defs/d32"
+                "$ref": "#/$defs/d31"
               },
               "to": {
                 "$ref": "#/$defs/d12"
@@ -514,13 +500,13 @@
             "type": "string"
           },
           "after": {
-            "$ref": "#/$defs/d33"
+            "$ref": "#/$defs/d32"
           },
           "before": {
-            "$ref": "#/$defs/d33"
+            "$ref": "#/$defs/d32"
           },
           "charBudget": {
-            "$ref": "#/$defs/d34"
+            "$ref": "#/$defs/d33"
           },
           "knownAt": {
             "$ref": "#/$defs/d11"
@@ -542,13 +528,13 @@
         "additionalProperties": false,
         "properties": {
           "action": {
-            "$ref": "#/$defs/d35"
+            "$ref": "#/$defs/d34"
           },
           "charBudget": {
-            "$ref": "#/$defs/d17"
+            "$ref": "#/$defs/d16"
           },
           "conversations": {
-            "$ref": "#/$defs/d36"
+            "$ref": "#/$defs/d35"
           }
         },
         "required": [
@@ -560,16 +546,16 @@
         "additionalProperties": false,
         "properties": {
           "action": {
-            "$ref": "#/$defs/d35"
+            "$ref": "#/$defs/d34"
           },
           "charBudget": {
-            "$ref": "#/$defs/d17"
+            "$ref": "#/$defs/d16"
           },
           "conversations": {
-            "$ref": "#/$defs/d36"
+            "$ref": "#/$defs/d35"
           },
           "limit": {
-            "$ref": "#/$defs/d16"
+            "$ref": "#/$defs/d15"
           },
           "query": {
             "$ref": "#/$defs/d4"
@@ -590,16 +576,16 @@
             "type": "string"
           },
           "charBudget": {
-            "$ref": "#/$defs/d17"
+            "$ref": "#/$defs/d16"
           },
           "knownAt": {
             "$ref": "#/$defs/d11"
           },
           "limit": {
-            "$ref": "#/$defs/d16"
+            "$ref": "#/$defs/d15"
           },
           "words": {
-            "$ref": "#/$defs/d37"
+            "$ref": "#/$defs/d36"
           }
         },
         "required": [
@@ -611,10 +597,10 @@
         "additionalProperties": false,
         "properties": {
           "action": {
-            "$ref": "#/$defs/d41"
+            "$ref": "#/$defs/d40"
           },
           "charBudget": {
-            "$ref": "#/$defs/d17"
+            "$ref": "#/$defs/d16"
           },
           "kinds": {
             "$ref": "#/$defs/d7"
@@ -623,16 +609,16 @@
             "$ref": "#/$defs/d11"
           },
           "limit": {
-            "$ref": "#/$defs/d16"
+            "$ref": "#/$defs/d15"
           },
           "observedPeriod": {
-            "$ref": "#/$defs/d22"
+            "$ref": "#/$defs/d21"
           },
           "scopes": {
             "$ref": "#/$defs/d9"
           },
           "words": {
-            "$ref": "#/$defs/d37"
+            "$ref": "#/$defs/d36"
           }
         },
         "required": [
@@ -645,10 +631,10 @@
         "additionalProperties": false,
         "properties": {
           "action": {
-            "$ref": "#/$defs/d41"
+            "$ref": "#/$defs/d40"
           },
           "charBudget": {
-            "$ref": "#/$defs/d17"
+            "$ref": "#/$defs/d16"
           },
           "kinds": {
             "$ref": "#/$defs/d7"
@@ -657,16 +643,16 @@
             "$ref": "#/$defs/d11"
           },
           "limit": {
-            "$ref": "#/$defs/d16"
+            "$ref": "#/$defs/d15"
           },
           "observedPeriod": {
-            "$ref": "#/$defs/d22"
+            "$ref": "#/$defs/d21"
           },
           "scopes": {
             "$ref": "#/$defs/d9"
           },
           "words": {
-            "$ref": "#/$defs/d37"
+            "$ref": "#/$defs/d36"
           }
         },
         "required": [
@@ -684,7 +670,7 @@
             "type": "string"
           },
           "charBudget": {
-            "$ref": "#/$defs/d17"
+            "$ref": "#/$defs/d16"
           },
           "kinds": {
             "$ref": "#/$defs/d7"
@@ -693,10 +679,10 @@
             "$ref": "#/$defs/d11"
           },
           "limit": {
-            "$ref": "#/$defs/d16"
+            "$ref": "#/$defs/d15"
           },
           "ref": {
-            "$ref": "#/$defs/d27"
+            "$ref": "#/$defs/d26"
           },
           "scopes": {
             "$ref": "#/$defs/d9"
@@ -717,10 +703,10 @@
             "type": "string"
           },
           "charBudget": {
-            "$ref": "#/$defs/d34"
+            "$ref": "#/$defs/d33"
           },
           "ref": {
-            "$ref": "#/$defs/d27"
+            "$ref": "#/$defs/d26"
           },
           "scopes": {
             "$ref": "#/$defs/d9"
@@ -741,7 +727,7 @@
             "type": "string"
           },
           "charBudget": {
-            "$ref": "#/$defs/d34"
+            "$ref": "#/$defs/d33"
           },
           "ref": {
             "description": "Pass the returned ref unchanged, including its timestamp if present.",
@@ -790,7 +776,7 @@
             "type": "string"
           },
           "charBudget": {
-            "$ref": "#/$defs/d18",
+            "$ref": "#/$defs/d17",
             "description": "Omit to inherit the previous Markdown budget."
           },
           "cursor": {
