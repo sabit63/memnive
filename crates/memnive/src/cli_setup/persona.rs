@@ -72,7 +72,7 @@ pub(super) async fn run(home: &Path, action: Persona) -> u8 {
         Persona::Export { change, .. } => ("persona export", *change),
         Persona::Create { change, .. } => ("persona create", *change),
         Persona::Use { change, .. } => ("persona use", *change),
-        Persona::Off(change) => ("persona off", *change),
+        Persona::Off { change, .. } => ("persona off", *change),
     };
     let result = match cli_ui::start(command, change.confirm) {
         Ok(()) => apply(home, action, change).await,
@@ -120,6 +120,50 @@ pub(super) async fn request(home: &Path, method: &'static str, input: Value) -> 
     }
 }
 
+async fn directory_selection(
+    home: &Path,
+    directory: Option<&Path>,
+    persona_id: Option<&str>,
+    inherit: bool,
+    change: Change,
+) -> Result<Value> {
+    let directory = std::env::current_dir()?.join(directory.unwrap_or(Path::new(".")));
+    // Only a selection being removed may name a directory that no longer exists.
+    let key = if inherit {
+        memnive::platform::directories::match_key_allow_missing(&directory)?
+    } else {
+        memnive::platform::directories::match_key(&directory)?
+    };
+    let method = "admin.persona.select";
+    let mut input = json!({"directory":key,"dryRun":true});
+    if let Some(id) = persona_id {
+        input["personaId"] = json!(id);
+    } else if !inherit {
+        input["personaId"] = Value::Null;
+    }
+    let mut data = request(home, method, input.clone()).await?;
+    if !change.dry_run {
+        if !confirm(
+            change.confirm,
+            "Set the persona selection for this directory?",
+            false,
+        )? {
+            return Ok(json!({"outcome":"cancelled"}));
+        }
+        input["dryRun"] = json!(false);
+        input["expectedConfigRevision"] = data["configRevision"].take();
+        data = request(home, method, input).await?;
+    }
+    data["outcome"] = json!(if change.dry_run { "planned" } else { "applied" });
+    data["directory"] = json!(key);
+    if inherit {
+        // Removed, as opposed to a null ID, which turns the persona off there.
+        data.as_object_mut().expect("selection").remove("personaId");
+        data["inherit"] = json!(true);
+    }
+    Ok(data)
+}
+
 async fn apply(home: &Path, action: Persona, change: Change) -> Result<Value> {
     let paths = PlatformPaths::for_home(home)?;
     if !matches!(action, Persona::Status(_)) && persona::remote(&paths)? {
@@ -157,7 +201,8 @@ async fn apply(home: &Path, action: Persona, change: Change) -> Result<Value> {
             });
             let mut data = json!({
                 "selected":status.selected, "effective":status.effective(), "reason":status.reason,
-                "directoryEnabled":status.directory_enabled(), "explicitIntegrations":explicit
+                "directoryEnabled":status.directory_enabled(), "explicitIntegrations":explicit,
+                "source":status.source, "personaDirectory":status.directory
             });
             if status.reason == persona::Reason::Remote {
                 data["serverConversation"] = json!(
@@ -185,10 +230,17 @@ async fn apply(home: &Path, action: Persona, change: Change) -> Result<Value> {
         }
         Persona::List(_) => {
             if !host_setup::initialized(home)? && !paths.has_personas() {
-                return Ok(json!({"personas":[]}));
+                return Ok(json!({
+                    "personas":[],
+                    "personaDirectories":persona::directory_selections(&paths)?
+                }));
             }
             let mut inventory = request(home, "admin.persona.inventory", json!({})).await?;
-            return Ok(json!({"personas":inventory["personas"].take()}));
+            let mut value = json!({"personas":inventory["personas"].take()});
+            value["personaDirectories"] =
+                serde_json::to_value(persona::directory_selections(&paths)?)
+                    .map_err(|_| Error::state("Cannot format persona directory settings."))?;
+            return Ok(value);
         }
         Persona::Embedding(action) => {
             let (action, id) = match action {
@@ -305,8 +357,30 @@ async fn apply(home: &Path, action: Persona, change: Change) -> Result<Value> {
             };
             return Ok(data);
         }
-        Persona::Use { persona, .. } => Some(persona),
-        Persona::Off(_) => None,
+        Persona::Use {
+            persona,
+            inherit,
+            directory,
+            ..
+        } => {
+            if directory.is_some() {
+                return directory_selection(
+                    home,
+                    directory.as_deref(),
+                    persona.as_deref(),
+                    inherit,
+                    change,
+                )
+                .await;
+            }
+            persona
+        }
+        Persona::Off { directory, .. } => {
+            if directory.is_some() {
+                return directory_selection(home, directory.as_deref(), None, false, change).await;
+            }
+            None
+        }
     };
     let method = "admin.persona.select";
     let mut input = json!({"personaId":id,"dryRun":true});

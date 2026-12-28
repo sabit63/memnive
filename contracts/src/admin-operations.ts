@@ -459,11 +459,21 @@ export const adminOperationSchemas = {
     }),
   },
   "admin.persona.select": {
-    input: z.strictObject({
-      personaId: PersonaIdSchema.nullable(),
-      dryRun: z.boolean(),
-      expectedConfigRevision: CountSchema.optional(),
-    }),
+    // The home default always names its value. A directory selection is
+    // removed by leaving the ID out, and null turns the persona off there.
+    input: z.union([
+      z.strictObject({
+        personaId: PersonaIdSchema.nullable(),
+        dryRun: z.boolean(),
+        expectedConfigRevision: CountSchema.optional(),
+      }),
+      z.strictObject({
+        personaId: PersonaIdSchema.nullable().optional(),
+        directory: z.string().min(1),
+        dryRun: z.boolean(),
+        expectedConfigRevision: CountSchema.optional(),
+      }),
+    ]),
     output: z.strictObject({
       personaId: PersonaIdSchema.nullable(),
       configRevision: CountSchema,

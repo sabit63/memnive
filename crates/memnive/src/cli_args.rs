@@ -428,9 +428,17 @@ pub(super) enum Persona {
     /// Show the selection here (including MEMNIVE_PERSONA) and explicit integration overrides.
     Status(Output),
     /// Use an existing persona across directories, except where memory is stopped.
+    /// With --directory, use it in that directory and below instead of the home default.
     /// All directories using this persona share its conversation history.
     Use {
-        persona: String,
+        #[arg(required_unless_present = "inherit")]
+        persona: Option<String>,
+        /// Remove the directory selection. The nearest parent selection or the home default applies.
+        #[arg(long, conflicts_with = "persona", requires = "directory")]
+        inherit: bool,
+        /// Select for this directory and below (defaults to the current directory).
+        #[arg(long, num_args = 0..=1, default_missing_value = ".", value_name = "PATH")]
+        directory: Option<PathBuf>,
         #[command(flatten)]
         change: Change,
     },
@@ -441,7 +449,14 @@ pub(super) enum Persona {
     #[command(subcommand)]
     Embedding(Embedding),
     /// Clear the home default. Explicit integration and connection selections still apply.
-    Off(Change),
+    /// With --directory, use no persona in that directory and below instead.
+    Off {
+        #[command(flatten)]
+        change: Change,
+        /// Use no persona in this directory and below (defaults to the current directory).
+        #[arg(long, num_args = 0..=1, default_missing_value = ".", value_name = "PATH")]
+        directory: Option<PathBuf>,
+    },
 }
 
 #[derive(Args)]

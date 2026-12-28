@@ -317,6 +317,19 @@ mod tests {
         input["confirmedManifestDigest"] = json!("f".repeat(64));
         assert!(super::operation_input("admin.backup.restore", &input));
         assert!(!super::operation_input("admin.persona.discard", &input));
+        let select = "admin.persona.select";
+        for (valid, input) in [
+            (true, json!({"personaId":null,"dryRun":true})),
+            (true, json!({"directory":"/work","dryRun":true})),
+            (
+                true,
+                json!({"personaId":null,"directory":"/work","dryRun":true}),
+            ),
+            (false, json!({"dryRun":true})),
+            (false, json!({"directory":"","dryRun":true})),
+        ] {
+            assert_eq!(super::operation_input(select, &input), valid, "{input}");
+        }
         let mut restored = json!({
             "status":"restored", "preRestoreBackupId":id,
             "backup":{"backupId":id,"applicationVersion":"1","kind":"manual","bytes":42,

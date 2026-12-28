@@ -501,7 +501,7 @@ impl CodexDirectoryStore {
     }
 }
 
-pub(super) fn validate_stored_key(key: &str) -> io::Result<()> {
+pub(crate) fn validate_stored_key(key: &str) -> io::Result<()> {
     let path = Path::new(key);
     // Entries may outlive their directories; validate the lexical key without
     // requiring every stored directory to still exist.
@@ -544,6 +544,13 @@ pub fn match_key(directory: &Path) -> io::Result<String> {
     {
         windows_long_path(&real).map(|path| normalize_windows_match_key(&path))
     }
+}
+
+/// Build the stored key for a path that may have been removed since selection.
+pub fn match_key_allow_missing(directory: &Path) -> io::Result<String> {
+    let key = directory_key(directory)?;
+    validate_stored_key(&key)?;
+    Ok(key)
 }
 
 pub(crate) fn directory_key(path: &Path) -> io::Result<String> {

@@ -23,6 +23,9 @@ to it.
   - If a persona is effective, name it. If the shell has a non-empty
     `MEMNIVE_PERSONA`, report its exact persona ID and advise clearing the
     variable. For a home default, advise running `memnive persona off`.
+    If `data.source` is `directory`, report `data.personaDirectory` and advise
+    removing that selection by running
+    `memnive persona use --inherit --directory <PATH>` with that path.
   - For every explicit integration, report its `adapterId`, `integrationId`
     and exact `--persona <personaId>` override. Advise updating that setting
     even if the home default is off.
@@ -215,8 +218,8 @@ Once the author accepts the inspection, ask whether to use this persona now.
 Say what switching does: the persona applies in every directory except
 those stopped with `memnive uninit`. In Claude Code, Codex, Gemini CLI and
 Antigravity CLI, the Agent speaks as the persona there and the conversations are saved
-to its memory. Switching changes the home default. An explicit integration
-setting or `MEMNIVE_PERSONA` can still override it.
+to its memory. Switching changes the home default. A directory selection, an
+explicit integration setting or `MEMNIVE_PERSONA` can still override it.
 
 ```sh
 memnive persona use aoi --dry-run --json

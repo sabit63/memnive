@@ -234,6 +234,39 @@ impl CoreDispatcher<'_> {
         let apply = input["dryRun"] == false;
         let mut config = self.persona_config(input, apply)?;
         let id = input["personaId"].as_str();
+        if let Some(directory) = input["directory"].as_str() {
+            crate::platform::directories::validate_stored_key(directory)
+                .map_err(|_| invalid("Invalid persona directory"))?;
+            if let Some(id) = id {
+                if apply {
+                    self.initialize_persona(id)?;
+                } else {
+                    self.with_bound_persona(
+                        &PersonaBinding {
+                            persona_id: id.into(),
+                        },
+                        |_, _| Ok(()),
+                    )?;
+                }
+            }
+            let previous = config.persona_directories.get(directory).cloned();
+            let next = if input.get("personaId").is_none() {
+                None
+            } else {
+                Some(id.map(str::to_owned))
+            };
+            if apply && previous != next {
+                if let Some(value) = next {
+                    config
+                        .persona_directories
+                        .insert(directory.to_owned(), value);
+                } else {
+                    config.persona_directories.remove(directory);
+                }
+                drop(self.commit_persona_config(Some(&mut config))?);
+            }
+            return Ok(json!({"personaId":id,"configRevision":config.revision}));
+        }
         if let Some(id) = id {
             if apply {
                 self.initialize_persona(id)?;

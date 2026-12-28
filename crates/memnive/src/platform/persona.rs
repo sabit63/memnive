@@ -27,6 +27,16 @@ pub struct Status {
     pub selected: Option<String>,
     pub reason: Reason,
     pub(crate) directory_enabled: bool,
+    pub source: Source,
+    pub directory: Option<String>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Source {
+    Connection,
+    Directory,
+    Home,
 }
 
 impl Status {
@@ -260,6 +270,19 @@ pub fn resolve(paths: &PlatformPaths, directory: &Path) -> io::Result<Status> {
     resolve_with_selection(paths, directory, &PersonaSelection::Inherit)
 }
 
+pub fn directory_selections(
+    paths: &PlatformPaths,
+) -> io::Result<std::collections::BTreeMap<String, Option<String>>> {
+    config::read_optional(&paths.root.join("config.json"))
+        .map(|config| config.map_or_else(Default::default, |config| config.persona_directories))
+        .map_err(|error| match error {
+            config::Error::Io(error) => error,
+            config::Error::Invalid { .. } => {
+                io::Error::new(io::ErrorKind::InvalidData, "Invalid config.json")
+            }
+        })
+}
+
 #[derive(Debug)]
 pub(crate) struct ArchivalPending;
 
@@ -278,21 +301,55 @@ pub fn resolve_with_selection(
     selection: &PersonaSelection,
 ) -> io::Result<Status> {
     let directory_enabled = directory_enabled(&paths.home, directory)?;
+    let remote = remote(paths)?;
+    let mut source = Source::Home;
+    let mut selected_directory = None;
     let selected = match selection {
-        PersonaSelection::Disabled => None,
-        PersonaSelection::Explicit(id) => Some(id.clone()),
-        PersonaSelection::Inherit => config::read_optional(&paths.root.join("config.json"))
-            .map_err(|err| match err {
-                config::Error::Io(error) => error,
-                config::Error::Invalid { .. } => {
-                    io::Error::new(io::ErrorKind::InvalidData, "Invalid config.json")
+        PersonaSelection::Disabled => {
+            source = Source::Connection;
+            None
+        }
+        PersonaSelection::Explicit(id) => {
+            source = Source::Connection;
+            Some(id.clone())
+        }
+        PersonaSelection::Inherit => {
+            let config = config::read_optional(&paths.root.join("config.json"))
+                .map_err(|err| match err {
+                    config::Error::Io(error) => error,
+                    config::Error::Invalid { .. } => {
+                        io::Error::new(io::ErrorKind::InvalidData, "Invalid config.json")
+                    }
+                })?
+                .unwrap_or_default();
+            // A terminal follows its server, which cannot see these paths.
+            let pinned = if remote || config.persona_directories.is_empty() {
+                None
+            } else {
+                let key = super::directories::match_key(directory)?;
+                Path::new(&key).ancestors().find_map(|ancestor| {
+                    let (path, id) = config
+                        .persona_directories
+                        .get_key_value(ancestor.to_str()?)?;
+                    Some((path.clone(), id.clone()))
+                })
+            };
+            match pinned {
+                Some((path, id)) => {
+                    source = Source::Directory;
+                    selected_directory = Some(path);
+                    id
                 }
-            })?
-            .and_then(|config| config.persona_id),
+                None => config.persona_id,
+            }
+        }
     };
-    let reason = if remote(paths)? {
+    let reason = if remote {
         Reason::Remote
-    } else if !directory_enabled || *selection == PersonaSelection::Disabled {
+    } else if !directory_enabled
+        || *selection == PersonaSelection::Disabled
+        || (selected.is_none() && source == Source::Directory)
+    {
         Reason::Disabled
     } else if selected.is_none() {
         Reason::Unselected
@@ -305,7 +362,111 @@ pub fn resolve_with_selection(
         selected,
         reason,
         directory_enabled,
+        source,
+        directory: selected_directory,
     })
+}
+
+#[cfg(test)]
+mod directory_selection_tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn nearest_directory_selection_overrides_home_and_inherits_parent() {
+        let home = tempfile::tempdir().unwrap();
+        let project = home.path().join("project");
+        let nested = project.join("nested");
+        fs::create_dir_all(&nested).unwrap();
+        let paths = PlatformPaths::for_home(home.path()).unwrap();
+        let root = super::super::directories::match_key(&project).unwrap();
+        let child = super::super::directories::match_key(&nested).unwrap();
+        let mut config = config::Config {
+            persona_id: Some("home".into()),
+            ..Default::default()
+        };
+        config.persona_directories = BTreeMap::from([(root.clone(), Some("parent".into()))]);
+        config::save(&paths.root.join("config.json"), &config).unwrap();
+        let status = resolve(&paths, &nested).unwrap();
+        assert_eq!(status.effective(), Some("parent"));
+        assert_eq!(status.source, Source::Directory);
+        assert_eq!(status.directory.as_deref(), Some(root.as_str()));
+
+        config.persona_directories.insert(child.clone(), None);
+        config::save(&paths.root.join("config.json"), &config).unwrap();
+        let status = resolve(&paths, &nested).unwrap();
+        assert_eq!(status.effective(), None);
+        assert_eq!(status.reason, Reason::Disabled);
+        assert_eq!(status.directory.as_deref(), Some(child.as_str()));
+    }
+
+    #[test]
+    fn explicit_connection_selection_precedes_directory_selection() {
+        let home = tempfile::tempdir().unwrap();
+        let project = home.path().join("project");
+        fs::create_dir(&project).unwrap();
+        let paths = PlatformPaths::for_home(home.path()).unwrap();
+        let key = super::super::directories::match_key(&project).unwrap();
+        let config = config::Config {
+            persona_directories: BTreeMap::from([(key, None)]),
+            ..Default::default()
+        };
+        config::save(&paths.root.join("config.json"), &config).unwrap();
+        let status = resolve_with_selection(
+            &paths,
+            &project,
+            &PersonaSelection::Explicit("chosen".into()),
+        )
+        .unwrap();
+        assert_eq!(status.selected.as_deref(), Some("chosen"));
+        assert_eq!(status.source, Source::Connection);
+        let status = resolve_with_selection(&paths, &project, &PersonaSelection::Disabled).unwrap();
+        assert_eq!(status.reason, Reason::Disabled);
+        assert_eq!(status.source, Source::Connection);
+    }
+
+    #[test]
+    fn stopped_directories_and_terminals_ignore_directory_selections() {
+        let home = tempfile::tempdir().unwrap();
+        let project = home.path().join("project");
+        fs::create_dir(&project).unwrap();
+        let paths = PlatformPaths::for_home(home.path()).unwrap();
+        let key = super::super::directories::match_key(&project).unwrap();
+        let config = config::Config {
+            persona_id: Some("home".into()),
+            persona_directories: BTreeMap::from([(key, Some("pinned".into()))]),
+            ..Default::default()
+        };
+        config::save(&paths.root.join("config.json"), &config).unwrap();
+        let status = resolve(&paths, home.path()).unwrap();
+        assert_eq!(status.effective(), Some("home"));
+        assert_eq!((status.source, status.directory), (Source::Home, None));
+
+        let directories = DirectoryStore::for_home(home.path()).unwrap();
+        let revision = directories
+            .upsert(None, &project, false, &Default::default())
+            .unwrap();
+        let status = resolve(&paths, &project).unwrap();
+        assert_eq!(status.effective(), None);
+        assert_eq!(status.reason, Reason::Disabled);
+        directories
+            .upsert(Some(&revision), &project, true, &Default::default())
+            .unwrap();
+        assert_eq!(
+            resolve(&paths, &project).unwrap().effective(),
+            Some("pinned")
+        );
+
+        let terminal = serde_json::from_value(serde_json::json!({"schemaVersion":1,"upstream":{
+            "registrationId":uuid::Uuid::now_v7(),"token":"a".repeat(64),"host":"localhost","port":1
+        }}))
+        .unwrap();
+        crate::WorkerSettings::replace(&paths, Some(&terminal)).unwrap();
+        let status = resolve(&paths, &project).unwrap();
+        assert_eq!(status.selected.as_deref(), Some("home"));
+        assert_eq!(status.reason, Reason::Remote);
+        assert_eq!((status.source, status.directory), (Source::Home, None));
+    }
 }
 
 #[test]

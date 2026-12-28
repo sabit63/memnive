@@ -54,6 +54,15 @@ fn check_previous_persona(store: &Store, id: &str) -> DispatchResult<config::Con
             "ExistingPersonaSelection",
             "Clear the previous persona selection first",
         )
+    } else if config
+        .persona_directories
+        .values()
+        .any(|selected| selected.as_deref() == Some(id))
+    {
+        (
+            "ExistingPersonaDirectorySelection",
+            "Clear the previous persona's directory selection first",
+        )
     } else if store
         .has_pending_persona_turn(id)
         .map_err(DispatchError::internal_with_cause)?

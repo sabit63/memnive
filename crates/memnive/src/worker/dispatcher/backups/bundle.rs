@@ -89,6 +89,8 @@ struct Binding {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct PersonaConfig {
     persona_id: Option<String>,
+    #[serde(default)]
+    persona_directories: BTreeMap<String, Option<String>>,
     persona_learning: BTreeMap<String, bool>,
     persona_embedding: BTreeMap<String, bool>,
     scope_permissions: BTreeMap<String, ScopePermission>,
@@ -359,6 +361,7 @@ impl CoreDispatcher<'_> {
             &stage.join(CONFIG),
             &PersonaConfig {
                 persona_id: config.persona_id,
+                persona_directories: config.persona_directories,
                 persona_learning: config.persona_learning,
                 persona_embedding: config.persona_embedding,
                 scope_permissions: config.scope_permissions,
@@ -566,8 +569,9 @@ fn copy_checked(
     )?;
     if config
         .persona_id
-        .as_ref()
-        .is_some_and(|id| !layout.ids.contains(id))
+        .iter()
+        .chain(config.persona_directories.values().flatten())
+        .any(|id| !layout.ids.contains(id))
     {
         return Err(invalid("Selected persona is missing"));
     }

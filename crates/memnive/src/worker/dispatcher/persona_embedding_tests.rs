@@ -425,11 +425,23 @@ fn a_missing_persona_cannot_pass_its_settings_to_a_new_creation() {
         ("ExistingEmbeddingPermission", METHOD),
         ("ExistingLearningPermission", "admin.persona.learning"),
         ("ExistingPersonaSelection", "admin.persona.select"),
+        ("ExistingPersonaDirectorySelection", "admin.persona.select"),
     ] {
         let (_temp, paths) = home();
         let (mut d, mut admin) = admin_worker(&paths, None, None);
         create(&mut d, &mut admin, "sky", &json!([{"text":MANUAL}]));
-        let mut off = if method == "admin.persona.select" {
+        let mut off = if kind == "ExistingPersonaDirectorySelection" {
+            config::select_persona(&paths, None);
+            let directory = crate::platform::directories::match_key(&paths.home).unwrap();
+            let revision = d.config().unwrap().revision;
+            d.call(
+                &mut admin,
+                method,
+                json!({"personaId":"sky","directory":directory,"dryRun":false,"expectedConfigRevision":revision}),
+            );
+            // Omitting the ID removes the selection. Null would turn the persona off there.
+            json!({"directory":directory})
+        } else if method == "admin.persona.select" {
             json!({"personaId":null})
         } else {
             config::select_persona(&paths, None);
@@ -471,6 +483,7 @@ fn a_missing_persona_cannot_pass_its_settings_to_a_new_creation() {
         assert!(!config.embeds("sky"));
         assert!(!config.learns("sky"));
         assert!(config.persona_id.is_none());
+        assert!(config.persona_directories.is_empty());
     }
 }
 

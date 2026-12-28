@@ -101,6 +101,9 @@ fn failure(method: &str, error: &Value, source: ErrorSource) -> Option<AdminRepl
             (Some("ExistingPersonaSelection"), Some(id)) => format!(
                 "{id} is still selected as the global persona. Run memnive persona off before creating a new persona."
             ),
+            (Some("ExistingPersonaDirectorySelection"), Some(id)) => format!(
+                "{id} is still selected for a directory. Find it with memnive persona list and run memnive persona use --inherit --directory <PATH> before creating a new persona."
+            ),
             (Some("PendingPersonaTurns"), Some(id)) => format!(
                 "Use a different persona ID because conversations are still pending for {id}."
             ),

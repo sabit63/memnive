@@ -123,6 +123,10 @@ fn persona_backup_requires_local_discard_and_never_replays_into_recreated_id() {
     let mut config = d.config().unwrap();
     config.persona_learning.insert("mira".into(), true);
     config.persona_embedding.insert("mira".into(), true);
+    config.persona_directories.insert(
+        crate::platform::directories::match_key(&paths.home).unwrap(),
+        Some("mira".into()),
+    );
     config::save(&paths.root.join("config.json"), &config).unwrap();
     let mut admin = cli(&mut d, "global-admin");
     let input = backup(&mut d, &mut admin);
@@ -170,6 +174,7 @@ fn persona_backup_requires_local_discard_and_never_replays_into_recreated_id() {
     assert!(has_text(&original));
     assert!(d.config().unwrap().persona_learning.is_empty());
     assert!(d.config().unwrap().persona_embedding.is_empty());
+    assert!(d.config().unwrap().persona_directories.is_empty());
     let entry = DirectoryStore::for_home(&paths.home)
         .unwrap()
         .lookup(&paths.home)

@@ -73,6 +73,7 @@ impl BackupV2 {
             .filter(|revision| *revision <= config::MAX_REVISION)
             .ok_or_else(|| conflict("Configuration revision is exhausted"))?;
         config.persona_id = saved.persona_id;
+        config.persona_directories = saved.persona_directories;
         config.persona_learning = saved.persona_learning;
         config.persona_embedding = saved.persona_embedding;
         config.scope_permissions = saved.scope_permissions;

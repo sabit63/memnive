@@ -221,10 +221,7 @@ impl CoreDispatcher<'_> {
     ) -> DispatchResult<Uuid> {
         let ids = self.paths.persona_ids().map_err(|e| backup_io(&e))?;
         let config = self.config()?;
-        let missing = config
-            .persona_id
-            .as_ref()
-            .is_some_and(|id| !ids.contains(id));
+        let missing = config.selected_personas().any(|id| !ids.contains(id));
         if missing
             || (ids.is_empty()
                 && self

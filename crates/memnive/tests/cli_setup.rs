@@ -5338,7 +5338,7 @@ async fn persona_commands_preserve_work_access_and_allow_a_persona_alone() {
     assert_eq!(read()["personaId"], "first");
     assert_eq!(
         persona_status(home, &child).await,
-        json!({"selected":"first","effective":null,"directoryEnabled":false,"explicitIntegrations":[],"reason":"disabled"})
+        json!({"selected":"first","effective":null,"directoryEnabled":false,"explicitIntegrations":[],"reason":"disabled","source":"home","personaDirectory":null})
     );
     assert_eq!(persona_status(home, home).await["effective"], "first");
     assert_eq!(fs::read(&file).unwrap(), before);
@@ -5567,7 +5567,7 @@ async fn persona_status_resolves_environment_without_a_home_default() {
     assert_eq!(
         document(&status("mira".as_ref()).await, 0)["data"],
         json!({"selected":"mira","effective":"mira","reason":"active",
-            "directoryEnabled":true,"explicitIntegrations":[]})
+            "directoryEnabled":true,"explicitIntegrations":[],"source":"connection","personaDirectory":null})
     );
     assert_status(&status("invalid id".as_ref()).await, 64);
     #[cfg(unix)]
@@ -5612,7 +5612,8 @@ async fn persona_status_distinguishes_disabled_selection_from_uninit_with_overri
         "explicitIntegrations":[
             {"integrationId":first,"adapterId":"codex","personaId":"mira"},
             {"integrationId":second,"adapterId":"codex","personaId":"yuki"}
-        ]
+        ],
+        "source":"connection","personaDirectory":null
     });
     assert_eq!(
         document(&command_output(command).await, 0)["data"],
@@ -5636,6 +5637,8 @@ async fn persona_status_distinguishes_disabled_selection_from_uninit_with_overri
         .upsert(None, home, false, &Default::default())
         .unwrap();
     expected["directoryEnabled"] = json!(false);
+    // Without the empty variable, the home default decides.
+    expected["source"] = json!("home");
     assert_eq!(persona_status(home, home).await, expected);
     write_inventory(&inventory, "{");
     assert!(
@@ -5647,13 +5650,107 @@ async fn persona_status_distinguishes_disabled_selection_from_uninit_with_overri
 }
 
 #[tokio::test]
+async fn persona_directory_selections_pin_turn_off_and_inherit_below_the_home_default() {
+    use memnive::platform::directories::{DirectoryStore, match_key};
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let project = home.join("project");
+    let private = project.join("private");
+    fs::create_dir_all(&private).unwrap();
+    create_mira(home).await;
+    let create = ["persona", "create", "yuki", "--seed", "seed.json"];
+    cli(home, &[&create[..], &["--yes", "--json"]].concat()).await;
+    cli(home, &["persona", "use", "mira", "--yes", "--json"]).await;
+    let run = async |cwd: &Path, args: &[&str]| {
+        document(
+            &invoke(home, cwd, &[args, &["--yes", "--json"]].concat()).await,
+            0,
+        );
+    };
+    let status = |selected: Value, reason: &str, source: &str, directory: Value| {
+        let effective = if reason == "active" {
+            selected.clone()
+        } else {
+            Value::Null
+        };
+        json!({"selected":selected,"effective":effective,"reason":reason,"directoryEnabled":true,
+            "explicitIntegrations":[],"source":source,"personaDirectory":directory})
+    };
+    let pinned = match_key(&project).unwrap();
+    let off = match_key(&private).unwrap();
+    let from_home = status(json!("mira"), "active", "home", Value::Null);
+    let from_project = status(json!("yuki"), "active", "directory", json!(pinned));
+
+    // The path defaults to the current directory. A relative one starts there.
+    run(&project, &["persona", "use", "yuki", "--directory"]).await;
+    for directory in [&project, &private] {
+        assert_eq!(persona_status(home, directory).await, from_project);
+    }
+    assert_eq!(persona_status(home, home).await, from_home);
+    run(home, &["persona", "off", "--directory", "project/private"]).await;
+    assert_eq!(
+        persona_status(home, &private).await,
+        status(Value::Null, "disabled", "directory", json!(off))
+    );
+    assert_eq!(persona_status(home, &project).await, from_project);
+    assert_eq!(persona_status(home, home).await, from_home);
+    let mut explicit = isolated_command(home, &private, &["persona", "status", "--json"]);
+    explicit.env("MEMNIVE_PERSONA", "mira");
+    assert_eq!(
+        document(&command_output(explicit).await, 0)["data"],
+        status(json!("mira"), "active", "connection", Value::Null)
+    );
+    let selections =
+        async || cli(home, &["persona", "list", "--json"]).await["personaDirectories"].take();
+    assert_eq!(selections().await, json!({&pinned:"yuki", &off:null}));
+
+    // Neither a missing persona nor a missing ID changes a selection.
+    for args in [
+        &["persona", "use", "ghost", "--directory"][..],
+        &["persona", "use"],
+        &["persona", "use", "--inherit"],
+        &["persona", "use", "yuki", "--inherit", "--directory"],
+    ] {
+        let output = invoke(home, &project, &[args, &["--yes", "--json"]].concat()).await;
+        assert!(!output.status.success(), "{args:?}");
+    }
+    assert_eq!(selections().await, json!({&pinned:"yuki", &off:null}));
+    assert_eq!(persona_status(home, home).await, from_home);
+
+    // A selection outlives its directory and can still be removed.
+    fs::remove_dir(&private).unwrap();
+    run(
+        home,
+        &[
+            "persona",
+            "use",
+            "--inherit",
+            "--directory",
+            "project/private",
+        ],
+    )
+    .await;
+    assert_eq!(selections().await, json!({&pinned:"yuki"}));
+    fs::create_dir(&private).unwrap();
+    assert_eq!(persona_status(home, &private).await, from_project);
+
+    DirectoryStore::for_home(home)
+        .unwrap()
+        .upsert(None, &project, false, &Default::default())
+        .unwrap();
+    let mut stopped = status(json!("yuki"), "disabled", "directory", json!(pinned));
+    stopped["directoryEnabled"] = json!(false);
+    assert_eq!(persona_status(home, &private).await, stopped);
+}
+
+#[tokio::test]
 async fn persona_status_uses_only_settings_and_off_survives_a_broken_database() {
     let temp = tempfile::tempdir().unwrap();
     let home = temp.path();
     let outside = tempfile::tempdir().unwrap();
     assert_eq!(
         persona_status(home, home).await,
-        json!({"selected":null,"effective":null,"directoryEnabled":true,"explicitIntegrations":[],"reason":"unselected"})
+        json!({"selected":null,"effective":null,"directoryEnabled":true,"explicitIntegrations":[],"reason":"unselected","source":"home","personaDirectory":null})
     );
     assert!(!home.join(".memnive").exists());
     create_mira(home).await;
@@ -5662,14 +5759,14 @@ async fn persona_status_uses_only_settings_and_off_survives_a_broken_database() 
     fs::write(&db, b"broken").unwrap();
     assert_eq!(
         persona_status(home, outside.path()).await,
-        json!({"selected":"mira","effective":"mira","directoryEnabled":true,"explicitIntegrations":[],"reason":"active"})
+        json!({"selected":"mira","effective":"mira","directoryEnabled":true,"explicitIntegrations":[],"reason":"active","source":"home","personaDirectory":null})
     );
     let paths = PlatformPaths::for_home(home).unwrap();
     let server = memnive::WorkerSettings::serve(12345).unwrap();
     memnive::WorkerSettings::replace(&paths, Some(&server)).unwrap();
     assert_eq!(
         persona_status(home, home).await,
-        json!({"selected":"mira","effective":"mira","directoryEnabled":true,"explicitIntegrations":[],"reason":"active"})
+        json!({"selected":"mira","effective":"mira","directoryEnabled":true,"explicitIntegrations":[],"reason":"active","source":"home","personaDirectory":null})
     );
     let terminal = serde_json::from_value(json!({"schemaVersion":1,"upstream":{
         "registrationId":uuid::Uuid::now_v7(),"token":"a".repeat(64),"host":"localhost","port":1
@@ -5678,7 +5775,7 @@ async fn persona_status_uses_only_settings_and_off_survives_a_broken_database() 
     memnive::WorkerSettings::replace(&paths, Some(&terminal)).unwrap();
     assert_eq!(
         persona_status(home, home).await,
-        json!({"selected":"mira","effective":null,"directoryEnabled":true,"explicitIntegrations":[],"reason":"remote","serverConversation":null})
+        json!({"selected":"mira","effective":null,"directoryEnabled":true,"explicitIntegrations":[],"reason":"remote","serverConversation":null,"source":"home","personaDirectory":null})
     );
     for args in [
         &["ls"][..],
@@ -5750,7 +5847,7 @@ async fn persona_follows_nearest_init_for_shared_and_codex_only_setups() {
         );
         assert_eq!(
             persona_status(home, &nested).await,
-            json!({"selected":"mira","effective":null,"directoryEnabled":false,"explicitIntegrations":[],"reason":"disabled"})
+            json!({"selected":"mira","effective":null,"directoryEnabled":false,"explicitIntegrations":[],"reason":"disabled","source":"home","personaDirectory":null})
         );
         document(&invoke(home, &nested, &init).await, 0);
         assert_eq!(persona_status(home, &nested).await["reason"], "active");

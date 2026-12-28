@@ -3,33 +3,70 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "inputSchema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "additionalProperties": false,
-    "properties": {
-      "dryRun": {
-        "type": "boolean"
+    "anyOf": [
+      {
+        "additionalProperties": false,
+        "properties": {
+          "dryRun": {
+            "type": "boolean"
+          },
+          "expectedConfigRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "personaId": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "personaId",
+          "dryRun"
+        ],
+        "type": "object"
       },
-      "expectedConfigRevision": {
-        "maximum": 9007199254740991,
-        "minimum": 0,
-        "type": "integer"
-      },
-      "personaId": {
-        "anyOf": [
-          {
-            "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+      {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "minLength": 1,
             "type": "string"
           },
-          {
-            "type": "null"
+          "dryRun": {
+            "type": "boolean"
+          },
+          "expectedConfigRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "personaId": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
-        ]
+        },
+        "required": [
+          "directory",
+          "dryRun"
+        ],
+        "type": "object"
       }
-    },
-    "required": [
-      "personaId",
-      "dryRun"
-    ],
-    "type": "object"
+    ]
   },
   "kind": "operation",
   "operationId": "admin.persona.select",

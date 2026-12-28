@@ -81,6 +81,7 @@ fn archive_locked(paths: &PlatformPaths) -> io::Result<PathBuf> {
     // Invalidate outstanding confirmations even when there was no binding
     // or persona permission at the time of discard.
     settings.persona_id = None;
+    settings.persona_directories.clear();
     settings.persona_learning.clear();
     settings.persona_embedding.clear();
     settings.revision = settings

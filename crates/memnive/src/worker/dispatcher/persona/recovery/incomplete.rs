@@ -220,7 +220,7 @@ impl Journal {
         for id in self.targets.keys() {
             // The learning guard also checks signed forget intents, quarantined
             // requests and urgent markers published outside the queue lock.
-            if settings.persona_id.as_ref() == Some(id)
+            if settings.selected_personas().any(|selected| selected == id)
                 || settings.persona_learning.contains_key(id)
                 || settings.persona_embedding.contains_key(id)
                 || store.has_pending_persona_turn(id).map_err(disk)?

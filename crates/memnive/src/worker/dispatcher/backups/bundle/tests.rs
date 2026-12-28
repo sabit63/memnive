@@ -826,6 +826,10 @@ fn restore_preserves_persona_scopes_and_rotates_home_identities() {
     config.persona_id = Some("mira".into());
     config.persona_learning.insert("mira".into(), true);
     config.persona_embedding.insert("mira".into(), true);
+    config.persona_directories.insert(
+        crate::platform::directories::match_key(&paths.home).unwrap(),
+        Some("mira".into()),
+    );
     let config_path = paths.root.join("config.json");
     config::save(&config_path, &config).unwrap();
     let (summary, _) = create(&mut d);
@@ -835,6 +839,7 @@ fn restore_preserves_persona_scopes_and_rotates_home_identities() {
     current.persona_id = Some("yuki".into());
     current.persona_learning.clear();
     current.persona_embedding.clear();
+    current.persona_directories.clear();
     current.wait_hours = Some(4);
     current.revision = 21;
     config::save(&config_path, &current).unwrap();

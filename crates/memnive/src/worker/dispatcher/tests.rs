@@ -2267,15 +2267,74 @@ fn persona_uses_one_nearest_entry_and_releases_the_borrowed_database() {
         "admin.persona.select",
         json!({"personaId":"first","dryRun":false,"expectedConfigRevision":preview["configRevision"]}),
     );
-    let outside = tempfile::tempdir().unwrap();
     let resolve = |dispatcher: &CoreDispatcher<'_>, dir: &Path| {
         dispatcher
             .with_directory_persona(dir, |_, binding| Ok(binding.persona_id.clone()))
             .unwrap()
     };
+    let outside = tempfile::tempdir().unwrap();
     for dir in [parent.as_path(), &child, &nested, outside.path()] {
         assert_eq!(resolve(&dispatcher, dir).as_deref(), Some("first"));
     }
+    // A directory selection replaces the home default below it only.
+    dispatcher.call(
+        &mut admin,
+        "admin.persona.create",
+        json!({"personaId":"second","seedJson":seed.to_string(),"dryRun":false}),
+    );
+    let parent_key = crate::platform::directories::match_key(&parent).unwrap();
+    let child_key = crate::platform::directories::match_key(&child).unwrap();
+    let pin = dispatcher.call(
+        &mut admin,
+        "admin.persona.select",
+        json!({"personaId":"second","directory":parent_key,"dryRun":true}),
+    );
+    assert_eq!(resolve(&dispatcher, &nested).as_deref(), Some("first"));
+    dispatcher.expect_error(
+        "NOT_FOUND",
+        &mut admin,
+        "admin.persona.select",
+        json!({"personaId":"missing","directory":parent_key,"dryRun":true}),
+    );
+    dispatcher.call(
+        &mut admin,
+        "admin.persona.select",
+        json!({"personaId":"second","directory":parent_key,"dryRun":false,"expectedConfigRevision":pin["configRevision"]}),
+    );
+    assert_eq!(
+        dispatcher.config().unwrap().persona_id.as_deref(),
+        Some("first")
+    );
+    let off = dispatcher.call(
+        &mut admin,
+        "admin.persona.select",
+        json!({"personaId":null,"directory":child_key,"dryRun":true}),
+    );
+    dispatcher.call(
+        &mut admin,
+        "admin.persona.select",
+        json!({"personaId":null,"directory":child_key,"dryRun":false,"expectedConfigRevision":off["configRevision"]}),
+    );
+    assert_eq!(resolve(&dispatcher, &nested), None);
+    assert_eq!(resolve(&dispatcher, &child), None);
+    assert_eq!(resolve(&dispatcher, &parent).as_deref(), Some("second"));
+    let clear = dispatcher.call(
+        &mut admin,
+        "admin.persona.select",
+        json!({"directory":child_key,"dryRun":true}),
+    );
+    dispatcher.call(
+        &mut admin,
+        "admin.persona.select",
+        json!({"directory":child_key,"dryRun":false,"expectedConfigRevision":clear["configRevision"]}),
+    );
+    for dir in [parent.as_path(), &child, &nested] {
+        assert_eq!(resolve(&dispatcher, dir).as_deref(), Some("second"));
+    }
+    assert_eq!(
+        resolve(&dispatcher, outside.path()).as_deref(),
+        Some("first")
+    );
     let revision = store
         .upsert(None, &parent, false, &MemoryAccess::default())
         .unwrap();
@@ -2283,7 +2342,7 @@ fn persona_uses_one_nearest_entry_and_releases_the_borrowed_database() {
     store
         .upsert(Some(&revision), &child, true, &MemoryAccess::default())
         .unwrap();
-    assert_eq!(resolve(&dispatcher, &nested).as_deref(), Some("first"));
+    assert_eq!(resolve(&dispatcher, &nested).as_deref(), Some("second"));
     assert_eq!(resolve(&dispatcher, &parent), None);
     dispatcher.close_core();
     assert!(weak.upgrade().is_none());
@@ -2294,7 +2353,7 @@ fn persona_uses_one_nearest_entry_and_releases_the_borrowed_database() {
         json!({"personaId":"first","dryRun":true}),
     );
     dispatcher.reopen_core();
-    assert_eq!(resolve(&dispatcher, &child).as_deref(), Some("first"));
+    assert_eq!(resolve(&dispatcher, &child).as_deref(), Some("second"));
 }
 
 #[test]

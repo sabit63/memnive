@@ -83,6 +83,8 @@ pub(crate) struct Config {
     pub generation_concurrency: Option<usize>,
     pub query_vector_cache: Option<bool>,
     pub persona_id: Option<String>,
+    /// Canonical directory match key to persona ID; None explicitly disables persona.
+    pub persona_directories: BTreeMap<String, Option<String>>,
     pub persona_embedding: BTreeMap<String, bool>,
     pub persona_learning: BTreeMap<String, bool>,
     pub provider_selection: ProviderSelection,
@@ -99,6 +101,13 @@ impl Config {
         self.scope_permissions.retain(|id, p| {
             work.contains(id) && p.log_of.is_none_or(|main| work.contains(&main.to_string()))
         });
+    }
+
+    /// The personas that the home default and the directory selections name.
+    pub(crate) fn selected_personas(&self) -> impl Iterator<Item = &String> {
+        self.persona_id
+            .iter()
+            .chain(self.persona_directories.values().flatten())
     }
 
     pub(crate) fn embeds(&self, id: &str) -> bool {
@@ -151,6 +160,9 @@ impl Config {
         }
         if let Some(id) = &self.persona_id {
             value["personaId"] = json!(id);
+        }
+        if !self.persona_directories.is_empty() {
+            value["personaDirectories"] = json!(self.persona_directories);
         }
         if !self.persona_embedding.is_empty() {
             value["personaEmbedding"] = json!(self.persona_embedding);
@@ -230,6 +242,7 @@ pub(crate) fn parse(path: &Path, value: &Value) -> Result<Config> {
                 | "queryVectorCache"
                 | "scopePermissions"
                 | "personaId"
+                | "personaDirectories"
                 | "personaEmbedding"
                 | "personaLearning"
                 | "providerSelection"
@@ -287,6 +300,25 @@ pub(crate) fn parse(path: &Path, value: &Value) -> Result<Config> {
     if value.get("personaId").is_some() && persona_id.is_none() {
         issues.push(issue("INVALID_VALUE", "personaId"));
     }
+    let persona_directories = match value.get("personaDirectories") {
+        None => BTreeMap::new(),
+        Some(map) => {
+            match serde_json::from_value::<BTreeMap<String, Option<String>>>(map.clone()) {
+                Ok(entries)
+                    if entries.iter().all(|(path, id)| {
+                        super::directories::validate_stored_key(path).is_ok()
+                            && id.as_deref().is_none_or(super::persona::valid_id)
+                    }) =>
+                {
+                    entries
+                }
+                _ => {
+                    issues.push(issue("INVALID_VALUE", "personaDirectories"));
+                    BTreeMap::new()
+                }
+            }
+        }
+    };
     let mut permissions = |key: &'static str| match value.get(key) {
         None => BTreeMap::new(),
         Some(map) => {
@@ -332,6 +364,7 @@ pub(crate) fn parse(path: &Path, value: &Value) -> Result<Config> {
         generation_concurrency,
         query_vector_cache,
         persona_id: persona_id.map(str::to_owned),
+        persona_directories,
         persona_learning,
         persona_embedding,
         provider_selection,

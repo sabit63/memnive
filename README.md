@@ -91,7 +91,7 @@ memnive init
 - **知識の保存（`memory_write`）**: エージェントは、このセッションを超えて役立つ決定とその理由・教訓・好みなどを知識用の Scope に保存します。「これを覚えておいて」と頼むこともできます。
 - **忘却（`memory_forget`）**: 削除対象をプレビューで確認してから安全に削除できます。
 
-人格を選ぶと `init` していない場所でも会話と覚え書きを使えます。`memnive uninit` で止めた場所では明示した人格も働きません。`memnive persona status --json` の `data` には、`MEMNIVE_PERSONA` を反映した選択（`selected`）、現在地で有効な手元の人格（`effective`）、理由（`reason`）、ディレクトリの有効状態（`directoryEnabled`）、人格 ID を明示した連携（`explicitIntegrations`）が出ます。
+人格を選ぶと `init` していない場所でも会話と覚え書きを使えます。`memnive uninit` で止めた場所では明示した人格も働きません。`memnive persona use <ID> --directory [PATH]` でディレクトリと配下を 1 つの人格に固定でき、`memnive persona off --directory [PATH]` で人格だけを止められます。`memnive persona status --json` の `data` には、`MEMNIVE_PERSONA` を反映した選択（`selected`）、現在地で有効な手元の人格（`effective`）、理由（`reason`）、ディレクトリの有効状態（`directoryEnabled`）、選択の出所（`source`）、効いている指定のディレクトリ（`personaDirectory`）、人格 ID を明示した連携（`explicitIntegrations`）が出ます。`memnive remote` でつないでいる端末ではディレクトリの指定は効かず、サーバーの既定に従います。
 
 [人格作成 Skill](docs/user-guide.md#ai-と話しながら人格を作る) は `directoryEnabled` が `true` で、かつ（`effective` が `null` 以外、または `explicitIntegrations` が空でない）ときに停止します。確認に失敗した場合、必要な項目が欠けた場合、`reason` が `remote` の場合も停止します。ホームの既定は `memnive persona off` で外し、環境変数は解除し、連携別の指定は `memnive install --agent <agent> --inherit-persona` で外します。状態を再確認し、新しい会話で呼び直してください。
 

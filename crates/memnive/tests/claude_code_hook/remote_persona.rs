@@ -267,7 +267,7 @@ async fn unselected_policy_and_disabled_directory_skip_hook_context_entirely() {
         if selected {
             assert_eq!(
                 status().await,
-                json!({"selected":"local","effective":null,"reason":"remote","directoryEnabled":true,"explicitIntegrations":[],"serverConversation":"active"})
+                json!({"selected":"local","effective":null,"reason":"remote","directoryEnabled":true,"explicitIntegrations":[],"serverConversation":"active","source":"home","personaDirectory":null})
             );
             DirectoryStore::for_home(&home)
                 .unwrap()
