@@ -273,14 +273,79 @@ pub fn resolve(paths: &PlatformPaths, directory: &Path) -> io::Result<Status> {
 pub fn directory_selections(
     paths: &PlatformPaths,
 ) -> io::Result<std::collections::BTreeMap<String, Option<String>>> {
+    Ok(read_config(paths)?.persona_directories)
+}
+
+fn config_error(error: config::Error) -> io::Error {
+    match error {
+        config::Error::Io(error) => error,
+        config::Error::Invalid { .. } => {
+            io::Error::new(io::ErrorKind::InvalidData, "Invalid config.json")
+        }
+    }
+}
+
+fn read_config(paths: &PlatformPaths) -> io::Result<config::Config> {
     config::read_optional(&paths.root.join("config.json"))
-        .map(|config| config.map_or_else(Default::default, |config| config.persona_directories))
-        .map_err(|error| match error {
-            config::Error::Io(error) => error,
-            config::Error::Invalid { .. } => {
-                io::Error::new(io::ErrorKind::InvalidData, "Invalid config.json")
-            }
-        })
+        .map(Option::unwrap_or_default)
+        .map_err(config_error)
+}
+
+fn missing_local_persona(paths: &PlatformPaths, id: &str) -> bool {
+    check_created(paths, id).is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
+}
+
+/// Drop directory pins that have no local persona when returning to local use.
+#[cfg(feature = "cli")]
+pub fn remove_missing_directory_selections(
+    paths: &PlatformPaths,
+    _stopped: &super::WorkerLease,
+) -> io::Result<()> {
+    let mut config = read_config(paths)?;
+    let before = config.persona_directories.len();
+    config.persona_directories.retain(|_, id| {
+        id.as_deref()
+            .is_none_or(|id| !missing_local_persona(paths, id))
+    });
+    if config.persona_directories.len() != before {
+        config.revision += 1;
+        config::save(&paths.root.join("config.json"), &config).map_err(config_error)?;
+    }
+    Ok(())
+}
+
+fn directory_selection(
+    config: &config::Config,
+    directory: &Path,
+) -> io::Result<Option<(String, Option<String>)>> {
+    if config.persona_directories.is_empty() {
+        return Ok(None);
+    }
+    let key = super::directories::match_key(directory)?;
+    Ok(Path::new(&key).ancestors().find_map(|ancestor| {
+        let (path, id) = config
+            .persona_directories
+            .get_key_value(ancestor.to_str()?)?;
+        Some((path.clone(), id.clone()))
+    }))
+}
+
+/// Leave an unmatched selection to the server. The terminal's home default
+/// belongs only to local sessions, including explicit remote offline mode.
+pub(crate) fn remote_selection(
+    paths: &PlatformPaths,
+    directory: &Path,
+    selection: &PersonaSelection,
+) -> io::Result<PersonaSelection> {
+    if *selection != PersonaSelection::Inherit {
+        return Ok(selection.clone());
+    }
+    let config = read_config(paths)?;
+    Ok(match directory_selection(&config, directory)? {
+        Some((_, Some(id))) => PersonaSelection::Explicit(id),
+        Some((_, None)) => PersonaSelection::Disabled,
+        None => PersonaSelection::Inherit,
+    })
 }
 
 #[derive(Debug)]
@@ -314,26 +379,8 @@ pub fn resolve_with_selection(
             Some(id.clone())
         }
         PersonaSelection::Inherit => {
-            let config = config::read_optional(&paths.root.join("config.json"))
-                .map_err(|err| match err {
-                    config::Error::Io(error) => error,
-                    config::Error::Invalid { .. } => {
-                        io::Error::new(io::ErrorKind::InvalidData, "Invalid config.json")
-                    }
-                })?
-                .unwrap_or_default();
-            // A terminal follows its server, which cannot see these paths.
-            let pinned = if remote || config.persona_directories.is_empty() {
-                None
-            } else {
-                let key = super::directories::match_key(directory)?;
-                Path::new(&key).ancestors().find_map(|ancestor| {
-                    let (path, id) = config
-                        .persona_directories
-                        .get_key_value(ancestor.to_str()?)?;
-                    Some((path.clone(), id.clone()))
-                })
-            };
+            let config = read_config(paths)?;
+            let pinned = directory_selection(&config, directory)?;
             match pinned {
                 Some((path, id)) => {
                     source = Source::Directory;
@@ -348,7 +395,10 @@ pub fn resolve_with_selection(
         Reason::Remote
     } else if !directory_enabled
         || *selection == PersonaSelection::Disabled
-        || (selected.is_none() && source == Source::Directory)
+        || (source == Source::Directory
+            && selected
+                .as_deref()
+                .is_none_or(|id| missing_local_persona(paths, id)))
     {
         Reason::Disabled
     } else if selected.is_none() {
@@ -388,7 +438,9 @@ mod directory_selection_tests {
         config.persona_directories = BTreeMap::from([(root.clone(), Some("parent".into()))]);
         config::save(&paths.root.join("config.json"), &config).unwrap();
         let status = resolve(&paths, &nested).unwrap();
-        assert_eq!(status.effective(), Some("parent"));
+        assert_eq!(status.selected.as_deref(), Some("parent"));
+        assert_eq!(status.effective(), None);
+        assert_eq!(status.reason, Reason::Disabled);
         assert_eq!(status.source, Source::Directory);
         assert_eq!(status.directory.as_deref(), Some(root.as_str()));
 
@@ -426,7 +478,7 @@ mod directory_selection_tests {
     }
 
     #[test]
-    fn stopped_directories_and_terminals_ignore_directory_selections() {
+    fn stopped_directories_disable_personas_and_terminals_resolve_server_ids() {
         let home = tempfile::tempdir().unwrap();
         let project = home.path().join("project");
         fs::create_dir(&project).unwrap();
@@ -434,7 +486,7 @@ mod directory_selection_tests {
         let key = super::super::directories::match_key(&project).unwrap();
         let config = config::Config {
             persona_id: Some("home".into()),
-            persona_directories: BTreeMap::from([(key, Some("pinned".into()))]),
+            persona_directories: BTreeMap::from([(key.clone(), Some("pinned".into()))]),
             ..Default::default()
         };
         config::save(&paths.root.join("config.json"), &config).unwrap();
@@ -452,10 +504,10 @@ mod directory_selection_tests {
         directories
             .upsert(Some(&revision), &project, true, &Default::default())
             .unwrap();
-        assert_eq!(
-            resolve(&paths, &project).unwrap().effective(),
-            Some("pinned")
-        );
+        let status = resolve(&paths, &project).unwrap();
+        assert!(status.directory_enabled());
+        assert_eq!(status.selected.as_deref(), Some("pinned"));
+        assert_eq!(status.effective(), None);
 
         let terminal = serde_json::from_value(serde_json::json!({"schemaVersion":1,"upstream":{
             "registrationId":uuid::Uuid::now_v7(),"token":"a".repeat(64),"host":"localhost","port":1
@@ -463,9 +515,17 @@ mod directory_selection_tests {
         .unwrap();
         crate::WorkerSettings::replace(&paths, Some(&terminal)).unwrap();
         let status = resolve(&paths, &project).unwrap();
-        assert_eq!(status.selected.as_deref(), Some("home"));
+        assert_eq!(status.selected.as_deref(), Some("pinned"));
         assert_eq!(status.reason, Reason::Remote);
-        assert_eq!((status.source, status.directory), (Source::Home, None));
+        assert_eq!(status.effective(), None);
+        assert_eq!(
+            (status.source, status.directory),
+            (Source::Directory, Some(key))
+        );
+        assert_eq!(
+            remote_selection(&paths, home.path(), &PersonaSelection::Inherit).unwrap(),
+            PersonaSelection::Inherit
+        );
     }
 }
 

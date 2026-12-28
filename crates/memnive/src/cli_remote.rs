@@ -366,6 +366,18 @@ async fn finish_switch(
         Some(_) => "offline",
     };
     let committed = WorkerSettings::read(paths).map(|actual| actual.as_ref() == next);
+    // A device that was already local keeps its Worker running: it has nothing to drop.
+    if matches!(committed, Ok(true))
+        && !next.is_some_and(WorkerSettings::is_client)
+        && let Some(stopped) = &lease
+        && let Err(e) =
+            memnive::platform::persona::remove_missing_directory_selections(paths, stopped)
+    {
+        let _ = writeln!(
+            io::stderr(),
+            "Could not remove missing directory persona selections: {e}"
+        );
+    }
     // Going offline leaves no registration that could resume a partial download.
     if let Err(e) = memnive::Download::cleanup(paths) {
         let _ = writeln!(io::stderr(), "Could not remove partial downloads: {e}");

@@ -845,9 +845,10 @@ impl Store {
         {
             return Ok(None);
         }
+        let selection = platform::persona::remote_selection(&self.paths, directory, selection)?;
         Ok(match selection {
             PersonaSelection::Disabled => None,
-            PersonaSelection::Explicit(id) => Some(Target::Explicit(id.clone())),
+            PersonaSelection::Explicit(id) => Some(Target::Explicit(id)),
             PersonaSelection::Inherit => self
                 .read_policy(Some(registration))?
                 .persona_generation

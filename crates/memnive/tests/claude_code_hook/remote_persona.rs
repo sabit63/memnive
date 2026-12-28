@@ -537,3 +537,58 @@ async fn relay_persona_isolates_default_explicit_disabled_and_missing() {
     );
     terminal.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn terminal_directory_cli_switches_the_next_hook_prompt_and_reports_its_source() {
+    let a = temporary_home();
+    let (server, port) = serve(a.path()).await;
+    persona::create(&server, "yuki").await;
+    let b = temporary_home();
+    let home = fs::canonicalize(b.path()).unwrap();
+    let id = register(&home, Host::ClaudeCode);
+    join(&home, &server, port).await;
+    let terminal = worker(&home).await;
+    let cli = async |args: &[&str]| {
+        let args = [&["persona"][..], args, &["--json"]].concat();
+        let output = crate::cli_invoke::invoke(&home, &args, None).await;
+        assert!(output.status.success(), "{args:?} {output:?}");
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()["data"].take()
+    };
+    let send = async |turn: &str, stop| submit(&home, Host::ClaudeCode, &id, turn, stop).await;
+    cli(&["use", "yuki", "--directory", "--yes"]).await;
+    let path = memnive::platform::directories::match_key(&home).unwrap();
+    let list = cli(&["list"]).await;
+    assert_eq!(list["personaDirectories"], json!({(path.clone()):"yuki"}));
+    assert_eq!(list["personas"].as_array().unwrap().len(), 2);
+    assert_eq!(list["personaId"], "mira");
+    let status = cli(&["status"]).await;
+    assert_eq!(status["selected"], "yuki");
+    assert_eq!(status["source"], "directory");
+    assert_eq!(status["personaDirectory"], path);
+    assert_eq!(status["serverConversation"], "active");
+    assert!(
+        send("selected", false)
+            .await
+            .to_string()
+            .contains("星空の案内人 yuki")
+    );
+    send("selected", true).await;
+    delivered(&home, a.path(), "yuki", 1).await;
+    cli(&["off", "--directory", ".", "--yes"]).await;
+    assert_eq!(cli(&["status"]).await["serverConversation"], "disabled");
+    assert_eq!(send("disabled", false).await, json!({}));
+    send("disabled", true).await;
+    cli(&["use", "--inherit", "--directory", "--yes"]).await;
+    assert_eq!(cli(&["list"]).await["personaDirectories"], json!({}));
+    assert!(
+        send("default", false)
+            .await
+            .to_string()
+            .contains("星空の案内人 mira")
+    );
+    send("default", true).await;
+    delivered(&home, a.path(), "mira", 1).await;
+    assert_eq!(persona::supplied_turns(a.path(), "yuki"), 1);
+    terminal.shutdown().await.unwrap();
+    server.shutdown().await.unwrap();
+}

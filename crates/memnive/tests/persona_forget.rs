@@ -1407,12 +1407,13 @@ fn disabled_peer_cannot_access_server_personas_or_cancel_them_through_capture() 
         "persona.context",
         json!({"turnKey":key}),
     );
-    d.expect_error(
-        "SCOPE_DENIED",
-        &mut admin,
-        "admin.persona.inventory",
-        json!({}),
-    );
+    let mut config = d.config().unwrap();
+    let path = crate::platform::directories::match_key(&paths.home).unwrap();
+    config.persona_directories.insert(path, None);
+    crate::platform::config::save(&paths.root.join("config.json"), &config).unwrap();
+    let inventory = d.call(&mut admin, "admin.persona.inventory", json!({}));
+    assert_eq!(inventory["personaId"], "mira");
+    assert_eq!(inventory["personaDirectories"], json!({}));
     d.expect_error(
         "SCOPE_DENIED",
         &mut admin,

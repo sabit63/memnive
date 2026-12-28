@@ -230,6 +230,23 @@ impl CoreDispatcher<'_> {
         Ok(self.work.lock())
     }
 
+    // The relay fetches the server list for this request only. A failed
+    // lookup must never fall through to the terminal's own persona store.
+    fn terminal_inventory(&self) -> DispatchResult<Option<&Value>> {
+        let super::relay::Context::Terminal {
+            persona_inventory,
+            status,
+            ..
+        } = &self.context
+        else {
+            return Ok(None);
+        };
+        let inventory = persona_inventory
+            .as_ref()
+            .ok_or_else(|| super::relay::failure(status))?;
+        Ok(Some(inventory))
+    }
+
     pub(super) fn select_persona(&self, input: &Value) -> DispatchResult {
         let apply = input["dryRun"] == false;
         let mut config = self.persona_config(input, apply)?;
@@ -252,7 +269,14 @@ impl CoreDispatcher<'_> {
             crate::platform::directories::validate_stored_key(&key)
                 .map_err(|_| invalid("Invalid persona directory"))?;
             if let Some(id) = id {
-                if apply {
+                if let Some(inventory) = self.terminal_inventory()? {
+                    if !inventory["personas"].as_array().is_some_and(|rows| {
+                        rows.iter()
+                            .any(|row| row["personaId"] == id && row["available"] == true)
+                    }) {
+                        return Err(missing());
+                    }
+                } else if apply {
                     self.initialize_persona(id)?;
                 } else {
                     self.with_bound_persona(
@@ -326,7 +350,20 @@ impl CoreDispatcher<'_> {
     }
 
     pub(super) fn list_personas(&self, connection: &Connection) -> DispatchResult {
-        let config = self.config()?;
+        let mut config = self.config()?;
+        if let Some(inventory) = self.terminal_inventory()? {
+            return Ok(json!({
+                "personaId":inventory["personaId"],
+                "personas":inventory["personas"],
+                "configRevision":config.revision,
+                "personaDirectories":config.persona_directories,
+            }));
+        }
+        // The peer supplies its own paths and revision after the relay hop.
+        if connection.peer.is_some() {
+            config.persona_directories.clear();
+            config.revision = 0;
+        }
         let ids = self.paths.persona_ids().map_err(|error| {
             let mut result = DispatchError::internal_with_cause(&error);
             if let Some(entry) = crate::platform::persona::unexpected_entry(&error) {
@@ -334,9 +371,9 @@ impl CoreDispatcher<'_> {
             }
             result
         })?;
-        // A live persona checks its bindings on open. Dashboard reads must
+        // A live persona checks its bindings on open. Dashboard and relay reads must
         // perform the same check without resuming forgetting or releases.
-        let host_scopes = if connection.global_admin {
+        let host_scopes = if connection.global_admin && connection.peer.is_none() {
             None
         } else {
             Some(

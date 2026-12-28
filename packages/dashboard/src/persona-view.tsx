@@ -52,11 +52,15 @@ export function PersonaView({
   api,
   scopes,
   refresh,
+  terminal,
 }: {
   api: DashboardApi;
   scopes: readonly JsonRecord[];
   /** Counts up to read the personas again. */
   refresh: number;
+  /** Connected to a server, which keeps the personas: only where each is
+   *  used in this device's directories is chosen here. */
+  terminal: boolean;
 }) {
   // The view outlives a refresh, which reads everything in it again.
   const [view, setView] = useState<(typeof views)[number]>("Personas");
@@ -65,8 +69,9 @@ export function PersonaView({
       key={refresh}
       api={api}
       scopes={scopes}
-      view={view}
+      view={terminal ? "Use" : view}
       setView={setView}
+      terminal={terminal}
     />
   );
 }
@@ -76,9 +81,11 @@ function PersonaPage({
   scopes,
   view,
   setView,
+  terminal,
 }: {
   api: DashboardApi;
   scopes: readonly JsonRecord[];
+  terminal: boolean;
   view: (typeof views)[number];
   setView: (view: (typeof views)[number]) => void;
 }) {
@@ -93,7 +100,7 @@ function PersonaPage({
   return (
     <>
       <PageHeader title="Persona">
-        {data && (
+        {data && !terminal && (
           <Choices
             label="Persona"
             options={views}
@@ -111,6 +118,7 @@ function PersonaPage({
           api={api}
           inventory={data}
           scopes={scopes}
+          fixedDefault={terminal}
           busy={busy || saving}
           onSaving={setSaving}
           reload={() =>

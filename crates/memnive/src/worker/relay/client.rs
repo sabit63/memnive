@@ -7,6 +7,10 @@ use super::{
 };
 use crate::{
     error::{DispatchError, DispatchResult},
+    platform::{
+        PlatformPaths,
+        persona::{self, PersonaSelection},
+    },
     scope_host::Metadata,
     worker::WorkerResponse,
 };
@@ -120,6 +124,40 @@ pub(in crate::worker) struct Client {
 }
 
 impl Client {
+    async fn terminal_hello(&self, request: &Value) -> DispatchResult<Value> {
+        let params = &request["params"];
+        // Check the original adapter before turning inheritance into an explicit ID.
+        let mut wire = request.clone();
+        if crate::hook::Host::is_mcp(&params["client"])
+            && params
+                .get("personaSelection")
+                .is_none_or(|s| s["mode"] == "inherit")
+            && let Some(project) = params["projectPath"].as_str()
+            && std::path::Path::new(project).is_absolute()
+        {
+            let home = self.home.clone();
+            let project = std::path::PathBuf::from(project);
+            let selection = tokio::task::spawn_blocking(move || -> io::Result<_> {
+                let paths = PlatformPaths::for_home(&home)?;
+                let selection =
+                    persona::remote_selection(&paths, &project, &PersonaSelection::Inherit)?;
+                if matches!(selection, PersonaSelection::Explicit(_))
+                    && !persona::directory_enabled(&home, &project).unwrap_or(false)
+                {
+                    return Ok(PersonaSelection::Disabled);
+                }
+                Ok(selection)
+            })
+            .await
+            .map_err(DispatchError::internal_with_cause)?
+            .map_err(DispatchError::internal_with_cause)?;
+            if selection != PersonaSelection::Inherit {
+                wire["params"]["personaSelection"] = json!(selection);
+            }
+        }
+        Ok(wire)
+    }
+
     pub(super) async fn connect(&self) -> io::Result<Box<dyn Stream>> {
         #[cfg(test)]
         if let Some((worker, registry)) = &self.transport {
@@ -263,7 +301,7 @@ impl Link {
         let mut link = Self::new(client);
         let request = json!({"jsonrpc":"2.0","id":1,"requestId":Uuid::now_v7(),"method":"system.hello",
             "params":{"protocolVersion":1,"connectionKind":"global-admin","client":{"kind":"cli"}}});
-        let reply = timeout(HANDSHAKE, link.hello(&request, None))
+        let reply = timeout(HANDSHAKE, link.hello(request, None))
             .await??
             .filter(|_| link.stream.is_some())
             .ok_or_else(|| match link.status["state"].as_str() {
@@ -284,7 +322,7 @@ impl Link {
 
     async fn hello(
         &mut self,
-        request: &Value,
+        mut wire: Value,
         host: Option<&Metadata>,
     ) -> io::Result<Option<WorkerResponse>> {
         let upstream = &self.client.upstream;
@@ -311,7 +349,6 @@ impl Link {
             self.status["state"] = json!("rejected");
             return Ok(None);
         }
-        let mut wire = request.clone();
         self.external = wire["params"]
             .as_object_mut()
             .expect("validated hello")
@@ -322,6 +359,7 @@ impl Link {
             path: host.and_then(|m| m.path.clone()),
             remote: host.and_then(|m| m.remote.clone()),
         };
+        let request = &hello.request;
         let reply = exchange(&mut stream, request, &encode(&hello)?).await?;
         if reply.value["id"] != request["id"] {
             return Err(invalid());
@@ -571,6 +609,38 @@ impl Link {
         }
     }
 
+    // A Dashboard write uses global-admin, whose Dashboard grant does not
+    // include inventory. Use the Worker's own admin session for that check.
+    async fn selection_inventory(&mut self, request: &Value) -> Option<Value> {
+        let (method, input) = operation(request);
+        let params = &self.hello.as_ref()?.request["params"];
+        if method != "admin.persona.select"
+            || !input["directory"].is_string()
+            || !input["personaId"].is_string()
+            || params["connectionKind"] != "global-admin"
+            || self.stream.is_none()
+            || !contract::operation_input(method, input)
+        {
+            return None;
+        }
+        let method = "admin.persona.inventory";
+        let query =
+            json!({"jsonrpc":"2.0","id":1,"requestId":Uuid::now_v7(),"method":method,"params":{}});
+        let mut reply = match (
+            params["client"]["kind"].as_str()?,
+            request["method"].as_str()?,
+        ) {
+            ("cli", "admin.persona.select") => self.forward(&query, method).await?,
+            ("dashboard", "dashboard.admin.execute.v1") => {
+                let mut admin = Self::admin(self.client.clone()).await.ok()?;
+                admin.forward(&query, method).await?
+            }
+            _ => return None,
+        };
+        (!reply.closed && reply.value["result"]["ok"] == true)
+            .then(|| reply.value["result"]["value"].take())
+    }
+
     pub(in crate::worker) async fn prepare(
         &mut self,
         request: &Value,
@@ -578,8 +648,10 @@ impl Link {
     ) -> DispatchResult<super::Context> {
         if let Some(generation) = &self.generation {
             if local(request) {
+                let persona_inventory = self.selection_inventory(request).await;
                 return Ok(super::Context::Terminal {
                     hello: None,
+                    persona_inventory,
                     status: self.status.clone(),
                     stale: false,
                 });
@@ -611,8 +683,23 @@ impl Link {
                 && remote
                 && connected
                 && !lost
-                && let Some(reply) = self.forward(request, method).await
+                && let Some(mut reply) = self.forward(request, method).await
             {
+                if !reply.closed && operation(request).0 == "admin.persona.inventory" {
+                    let result = if method == "dashboard.admin.execute.v1" {
+                        &mut reply.value["result"]["result"]
+                    } else {
+                        &mut reply.value["result"]
+                    };
+                    if result["ok"] == true {
+                        return Ok(super::Context::Terminal {
+                            hello: None,
+                            persona_inventory: Some(result["value"].take()),
+                            status: self.status.clone(),
+                            stale: false,
+                        });
+                    }
+                }
                 return Ok(super::Context::Reply(reply));
             }
             if lost {
@@ -625,6 +712,7 @@ impl Link {
             }
             return Ok(super::Context::Terminal {
                 hello: None,
+                persona_inventory: None,
                 status,
                 stale: stale || (lost && !fallback),
             });
@@ -637,6 +725,9 @@ impl Link {
         {
             return Ok(super::Context::Local);
         }
+        // Resolve before dialing, even when a recent failure skips the dial.
+        let wire = self.client.terminal_hello(request).await?;
+        let explicit = params["personaSelection"]["mode"] == "explicit";
         let hook = params["client"]["kind"] == "hook";
         let cached = self
             .client
@@ -653,11 +744,26 @@ impl Link {
         } else if !hook {
             attempted = true;
             self.status = status("unreachable");
-            response = timeout(HANDSHAKE, self.hello(request, host))
-                .await
-                .ok()
-                .and_then(Result::ok)
-                .flatten();
+            response = timeout(HANDSHAKE, async {
+                let directory_id =
+                    !explicit && wire["params"]["personaSelection"]["mode"] == "explicit";
+                let reply = self.hello(wire, host).await?;
+                // A missing directory persona must leave work scopes usable.
+                if directory_id
+                    && reply.as_ref().is_some_and(|r| {
+                        r.closed && r.value["error"]["data"]["code"] == "NOT_FOUND"
+                    })
+                {
+                    let mut retry = request.clone();
+                    retry["params"]["personaSelection"] = json!(PersonaSelection::Disabled);
+                    return self.hello(retry, host).await;
+                }
+                Ok(reply)
+            })
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .flatten();
         }
         let response = match response {
             Some(reply) if reply.closed && params["connectionKind"] == "scoped" => {
@@ -695,7 +801,7 @@ impl Link {
                 state.failed = Some((Instant::now(), self.status.clone()));
             }
             // Only the upstream can validate an explicitly requested persona.
-            if params["personaSelection"]["mode"] == "explicit"
+            if explicit
                 || (params["client"]["kind"] == "dashboard" && params.get("scopeId").is_some())
             {
                 return Err(failure(&self.status));
@@ -715,6 +821,7 @@ impl Link {
         self.generation = hello["generation"].as_str().map(str::to_owned);
         Ok(super::Context::Terminal {
             hello: Some(hello),
+            persona_inventory: None,
             status: self.status.clone(),
             stale: false,
         })

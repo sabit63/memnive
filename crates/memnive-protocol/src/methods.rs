@@ -92,7 +92,7 @@ operations! {
     ("admin.persona.export", [G, 0, 0, 0], G | S, Local, Never),
     ("admin.persona.history", [0, 0, G, 0], G | S, Local, Never, Replay),
     ("admin.persona.inspect", [G, 0, G, 0], G | S, Local, Never, Replay),
-    ("admin.persona.inventory", [G, 0, R, 0], G | S, Local, Never, Replay),
+    ("admin.persona.inventory", [G, 0, R, 0], G | S, Both, Never, Replay),
     ("admin.persona.learning", [G, 0, G, 0], G | S, Local, Always, Revision, PersonaToggle),
     ("admin.persona.memories", [0, 0, G, 0], G | S, Local, Never, Replay),
     ("admin.persona.memory", [0, 0, G, 0], G | S, Local, Never, Replay),

@@ -163,8 +163,22 @@ async fn directory_selection(
 
 async fn apply(home: &Path, action: Persona, change: Change) -> Result<Value> {
     let paths = PlatformPaths::for_home(home)?;
-    if !matches!(action, Persona::Status(_)) && persona::remote(&paths)? {
-        let message = "Personas are available only in local mode.";
+    let terminal_action = matches!(
+        action,
+        Persona::Status(_)
+            | Persona::List(_)
+            | Persona::Use {
+                directory: Some(_),
+                ..
+            }
+            | Persona::Off {
+                directory: Some(_),
+                ..
+            }
+    );
+    let remote = persona::remote(&paths)?;
+    if remote && !terminal_action {
+        let message = "This persona operation is available only in local mode.";
         return Err(Error {
             message: message.into(),
             status: 2,
@@ -226,7 +240,7 @@ async fn apply(home: &Path, action: Persona, change: Change) -> Result<Value> {
             .await;
         }
         Persona::List(_) => {
-            if !host_setup::initialized(home)? && !paths.has_personas() {
+            if !remote && !host_setup::initialized(home)? && !paths.has_personas() {
                 return Ok(json!({
                     "personas":[],
                     "personaDirectories":persona::directory_selections(&paths)?
@@ -235,6 +249,9 @@ async fn apply(home: &Path, action: Persona, change: Change) -> Result<Value> {
             let mut inventory = request(home, "admin.persona.inventory", json!({})).await?;
             let mut value = json!({"personas":inventory["personas"].take()});
             value["personaDirectories"] = inventory["personaDirectories"].take();
+            if remote {
+                value["personaId"] = inventory["personaId"].take();
+            }
             return Ok(value);
         }
         Persona::Embedding(action) => {

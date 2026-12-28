@@ -5744,6 +5744,105 @@ async fn persona_directory_selections_pin_turn_off_and_inherit_below_the_home_de
 }
 
 #[tokio::test]
+async fn remote_offline_and_leave_remove_only_missing_local_persona_selections() {
+    use memnive::{WorkerSettings, platform::directories::match_key};
+    for args in [
+        &["remote", "offline", "--no-download", "--yes", "--json"][..],
+        &["remote", "leave", "--yes", "--json"],
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path();
+        let paths = PlatformPaths::for_home(home).unwrap();
+        create_mira(home).await;
+        cli(home, &["persona", "use", "mira", "--yes", "--json"]).await;
+        let server = home.join("server");
+        let shared = home.join("shared");
+        let off = home.join("off");
+        for dir in [&server, &shared, &off] {
+            fs::create_dir(dir).unwrap();
+        }
+        let file = paths.root.join("config.json");
+        let read = || serde_json::from_slice::<Value>(&fs::read(&file).unwrap()).unwrap();
+        let kept = json!({(match_key(&shared).unwrap()):"mira", (match_key(&off).unwrap()):null});
+        let terminal = serde_json::from_value(json!({"schemaVersion":1,"upstream":{
+            "registrationId":uuid::Uuid::now_v7(),"token":"a".repeat(64),"host":"127.0.0.1","port":1
+        }}))
+        .unwrap();
+        let mut config = read();
+        let revision = config["revision"].as_i64().unwrap();
+        config["personaDirectories"] = kept.clone();
+        config["personaDirectories"][match_key(&server).unwrap()] = json!("yuki");
+        fs::write(&file, serde_json::to_vec(&config).unwrap()).unwrap();
+        WorkerSettings::replace(&paths, Some(&terminal)).unwrap();
+        cli(home, args).await;
+        cli(home, &["worker", "stop", "--yes", "--json"]).await;
+        let after = read();
+        assert_eq!(after["personaDirectories"], kept);
+        assert_eq!(after["revision"], revision + 1);
+        let inherited = persona_status(home, &server).await;
+        assert_eq!(inherited["source"], "home");
+        assert_eq!(inherited["effective"], "mira");
+        assert_eq!(persona_status(home, &shared).await["source"], "directory");
+        assert_eq!(persona_status(home, &off).await["reason"], "disabled");
+    }
+}
+
+#[tokio::test]
+async fn persona_directory_off_and_inherit_work_while_the_server_is_unreachable() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    create_mira(home).await;
+    cli(
+        home,
+        &["persona", "use", "mira", "--directory", "--yes", "--json"],
+    )
+    .await;
+    let paths = PlatformPaths::for_home(home).unwrap();
+    let terminal = serde_json::from_value(json!({"schemaVersion":1,"upstream":{
+        "registrationId":uuid::Uuid::now_v7(),"token":"a".repeat(64),"host":"localhost","port":1
+    }}))
+    .unwrap();
+    memnive::WorkerSettings::replace(&paths, Some(&terminal)).unwrap();
+    let status = persona_status(home, home).await;
+    assert_eq!(status["source"], "directory");
+    assert_eq!(
+        status["personaDirectory"],
+        memnive::platform::directories::match_key(home).unwrap()
+    );
+    assert_eq!(status["serverConversation"], "active");
+    for args in [
+        &["persona", "ls", "--json"][..],
+        &["persona", "use", "mira", "--directory", "--yes", "--json"],
+    ] {
+        let output = invoke(home, home, args).await;
+        assert!(!output.status.success(), "{output:?}");
+        let body: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(
+            body["issues"][0]["category"], "STORAGE_UNAVAILABLE",
+            "{body}"
+        );
+    }
+    cli(home, &["persona", "off", "--directory", "--yes", "--json"]).await;
+    assert_eq!(
+        persona_status(home, home).await["serverConversation"],
+        "disabled"
+    );
+    cli(
+        home,
+        &[
+            "persona",
+            "use",
+            "--inherit",
+            "--directory",
+            "--yes",
+            "--json",
+        ],
+    )
+    .await;
+    assert_eq!(persona_status(home, home).await["source"], "home");
+}
+
+#[tokio::test]
 async fn persona_status_uses_only_settings_and_off_survives_a_broken_database() {
     let temp = tempfile::tempdir().unwrap();
     let home = temp.path();
@@ -5778,8 +5877,7 @@ async fn persona_status_uses_only_settings_and_off_survives_a_broken_database() 
         json!({"selected":"mira","effective":null,"directoryEnabled":true,"explicitIntegrations":[],"reason":"remote","serverConversation":null,"source":"home","personaDirectory":null})
     );
     for args in [
-        &["ls"][..],
-        &["inspect", "mira"],
+        &["inspect", "mira"][..],
         &["use", "mira"],
         &["off"],
         &["embedding", "status", "mira"],

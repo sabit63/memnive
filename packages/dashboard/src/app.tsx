@@ -551,9 +551,24 @@ export function App({
             {view === "usage" && (
               <UsageView api={api} scopeId={selectedId} refresh={refresh} />
             )}
-            {view === "persona" && (
-              <PersonaView api={api} scopes={scopes} refresh={refresh} />
-            )}
+            {/* A terminal cannot open what the page reads elsewhere: without
+                knowing which this device is, the page shows nothing of it. */}
+            {view === "persona" &&
+              (remote.state ? (
+                <PersonaView
+                  api={api}
+                  scopes={scopes}
+                  refresh={refresh}
+                  terminal={remote.state.mode === "online"}
+                />
+              ) : (
+                remote.error && (
+                  <>
+                    <PageHeader title="Persona" />
+                    <ErrorState message={remote.error} />
+                  </>
+                )
+              ))}
             {view === "settings" && (
               <SettingsView
                 api={api}

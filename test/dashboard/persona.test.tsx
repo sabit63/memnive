@@ -6,6 +6,7 @@ import { id, knownAt, scopeId } from "./knowledge-fixtures.js";
 import {
   act,
   cleanup,
+  destination,
   failure,
   fireEvent,
   render,
@@ -961,6 +962,87 @@ void test("Use keeps a save in progress across the views, and shows no table aft
   await screen.findByRole("alert");
   assert.ok(!screen.queryByRole("table"));
   assert.ok(screen.getByRole("button", { name: "Use", pressed: true }));
+});
+
+void test("A terminal chooses its directories, and shows the server's default without a way to change it", async () => {
+  const directories = new Map<string, string | null>([["/work/quiet", null]]);
+  let revision = 3;
+  const worker = stub(
+    ({ operation, input }) => {
+      if (operation === "admin.persona.inventory")
+        return {
+          ...inventory,
+          configRevision: revision,
+          personaDirectories: Object.fromEntries(directories),
+        };
+      if (operation !== "admin.persona.select") return undefined;
+      directories.set(String(input.directory), input.personaId as string);
+      revision += 1;
+      return {
+        directory: input.directory,
+        personaId: input.personaId,
+        configRevision: revision,
+      };
+    },
+    (path) =>
+      path === "/api/dashboard/remote"
+        ? Response.json({
+            schemaVersion: 1,
+            destination,
+            mode: "online",
+          })
+        : undefined,
+  );
+  window.location.hash = `#/persona?scope=${scopeId}`;
+  render(<App dashboardApi={worker.api} />);
+  const sent = (name: string) =>
+    worker.calls.filter((call) => call.operation === `admin.persona.${name}`);
+  const fixed = await screen.findByRole("combobox", {
+    name: "Default persona",
+  });
+  assert.equal((fixed as HTMLSelectElement).value, "sky");
+  assert.equal((fixed as HTMLSelectElement).disabled, true);
+  // The server keeps the personas themselves.
+  assert.ok(!screen.queryByRole("button", { name: "Personas" }));
+  assert.ok(!screen.queryByRole("button", { name: "Use" }));
+  assert.equal(sent("seed").length, 0);
+  fireEvent.change(choice("Persona in /work/quiet"), {
+    target: { value: "mira" },
+  });
+  await waitFor(() =>
+    assert.deepEqual(sent("select").at(-1)?.input, {
+      directory: "/work/quiet",
+      personaId: "mira",
+      dryRun: false,
+      expectedConfigRevision: 3,
+    }),
+  );
+  await waitFor(() =>
+    assert.equal(choice("Persona in /work/quiet").value, "mira"),
+  );
+  assert.equal(choice("Default persona").disabled, true);
+  assert.ok(!screen.queryByRole("alert"));
+});
+
+void test("Persona shows neither view while this device's mode cannot be read", async () => {
+  const worker = stub(
+    () => undefined,
+    (path) =>
+      path === "/api/dashboard/remote"
+        ? Response.json({ error: { message: "Unavailable" } }, { status: 500 })
+        : undefined,
+  );
+  window.location.hash = `#/persona?scope=${scopeId}`;
+  render(<App dashboardApi={worker.api} />);
+  await screen.findByRole("alert");
+  assert.ok(screen.getByRole("heading", { name: "Persona" }));
+  assert.ok(!screen.queryByRole("button", { name: "Use" }));
+  assert.ok(!screen.queryByRole("combobox", { name: "Default persona" }));
+  assert.equal(
+    worker.calls.filter((call) => call.operation?.startsWith("admin.persona."))
+      .length,
+    0,
+  );
 });
 
 for (const denied of [false, true]) {

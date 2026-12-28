@@ -146,6 +146,7 @@ pub(super) enum Context {
     },
     Terminal {
         hello: Option<serde_json::Value>,
+        persona_inventory: Option<serde_json::Value>,
         status: serde_json::Value,
         stale: bool,
     },

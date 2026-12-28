@@ -453,6 +453,10 @@ mod tests {
         ] {
             assert!(!allowed(&json!({"method":method})));
         }
+        assert!(allowed(&json!({"method":"admin.persona.inventory"})));
+        assert!(allowed(
+            &json!({"method":"dashboard.admin.execute.v1","params":{"operation":"admin.persona.inventory"}})
+        ));
         for operation in [
             "admin.remote.code",
             "admin.remote.devices",
@@ -470,7 +474,6 @@ mod tests {
             "admin.persona.seed",
             "admin.persona.state",
             "admin.persona.inspect",
-            "admin.persona.inventory",
             "admin.persona.usage.intervals",
             "admin.persona.usage.show",
             "admin.persona.learning",

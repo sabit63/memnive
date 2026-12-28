@@ -333,12 +333,11 @@ impl<'a> CoreDispatcher<'a> {
             .ok_or_else(DispatchError::internal)?;
         // The authenticated origin stays on the connection across requests.
         if method.starts_with("admin.persona.") || method == "persona.context" {
-            if connection.peer.is_some() {
+            if connection.peer.is_some() && method != "admin.persona.inventory" {
                 return Err(denied());
             }
-            if method == "persona.context"
-                && matches!(self.context, relay::Context::Terminal { .. })
-            {
+            let terminal = matches!(self.context, relay::Context::Terminal { .. });
+            if method == "persona.context" && terminal {
                 let (Some(session), Some(project)) =
                     (&connection.external_session, &connection.project_path)
                 else {
@@ -353,7 +352,15 @@ impl<'a> CoreDispatcher<'a> {
                 }
                 return Self::operation_result(method, &json!({"context":null}), request_id);
             }
-            self.require_local_personas()?;
+            if terminal {
+                if method != "admin.persona.inventory"
+                    && !(method == "admin.persona.select" && input["directory"].is_string())
+                {
+                    return Err(denied());
+                }
+            } else {
+                self.require_local_personas()?;
+            }
             if method == "persona.context" && input.get("remote").is_some() {
                 return Err(denied());
             }
@@ -686,8 +693,13 @@ impl Dispatcher for CoreDispatcher<'_> {
                 .transfer(request, hello, &generation, *action)
                 .map_err(RpcError::from);
         }
-        let terminal = if let relay::Context::Terminal { status, .. } = &self.context {
-            if !relay::local(request) {
+        let terminal = if let relay::Context::Terminal {
+            status,
+            persona_inventory,
+            ..
+        } = &self.context
+        {
+            if !relay::local(request) && persona_inventory.is_none() {
                 if methods::diagnostic(method) && status["state"] != "connected" {
                     if !operation_input(method, &request["params"]) {
                         return Err(invalid("Invalid method parameters").into());
@@ -715,7 +727,9 @@ impl Dispatcher for CoreDispatcher<'_> {
         let result = if method == "dashboard.admin.execute.v1" {
             // Dashboard's envelope validates the operation and the Scope before dispatch.
             let stages = self.stages.clone();
-            let revision = if terminal {
+            let directory_selection = request["params"]["operation"] == "admin.persona.select"
+                && request["params"]["input"]["directory"].is_string();
+            let revision = if terminal && !directory_selection {
                 Err(denied())
             } else {
                 self.config().map(|config| config.revision)

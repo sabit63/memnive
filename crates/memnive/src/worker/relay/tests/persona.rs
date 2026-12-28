@@ -242,6 +242,280 @@ async fn relay_mcp_explicit_selection_survives_switches_and_requires_a_live_hell
     device.shutdown().await.unwrap();
 }
 
+#[tokio::test]
+async fn terminal_directory_inventory_and_selection_use_local_revisions_and_server_ids() {
+    let (_a, a) = home();
+    let (_b, b) = home();
+    let (_lease, registry) = registry_for(&a);
+    let server = capture::embedded(&a, registry.clone());
+    let mut owner = personas(&server).await;
+    let device = capture::embedded_terminal(&b, terminal(&b, &server, &registry));
+    let mut admin = open(&device, "global-admin").await;
+    let inventory = "admin.persona.inventory";
+    let select = "admin.persona.select";
+    let initial = call(&mut owner, inventory, json!({})).await;
+    call(
+        &mut owner,
+        select,
+        json!({"directory":a.home,"personaId":null,
+        "dryRun":false,"expectedConfigRevision":initial["configRevision"]}),
+    )
+    .await;
+    let server_list = call(&mut owner, inventory, json!({})).await;
+    // A peer listing must still see the seeds when forgetting cannot resume.
+    let forgetting = a.root.join("capture/persona/forgetting");
+    if forgetting.is_dir() {
+        std::fs::remove_dir(&forgetting).unwrap();
+    }
+    platform::config::write_secure(&forgetting, b"obstruction").unwrap();
+    let local = call(&mut admin, inventory, json!({})).await;
+    std::fs::remove_file(&forgetting).unwrap();
+    assert_eq!(local["personas"], server_list["personas"]);
+    assert_eq!(local["personaId"], "mira");
+    assert_eq!(local["personaDirectories"], json!({}));
+    assert_ne!(local["configRevision"], server_list["configRevision"]);
+    for (method, input, code) in [
+        (
+            select,
+            json!({"personaId":null,"dryRun":true}),
+            "SCOPE_DENIED",
+        ),
+        (
+            "admin.persona.inspect",
+            json!({"personaId":"mira"}),
+            "SCOPE_DENIED",
+        ),
+        (
+            select,
+            json!({"directory":b.home,"personaId":"missing","dryRun":false,
+          "expectedConfigRevision":local["configRevision"]}),
+            "NOT_FOUND",
+        ),
+    ] {
+        let reply = admin.request(request(method, input)).await.unwrap();
+        assert_eq!(
+            reply.value["error"]["data"]["code"], code,
+            "{}",
+            reply.value
+        );
+    }
+    let dashboard = async |kind: &str| {
+        let mut connection = device.connect().await.unwrap();
+        let hello =
+            json!({"protocolVersion":1,"connectionKind":kind,"client":{"kind":"dashboard"}});
+        let reply = connection
+            .request(request("system.hello", hello))
+            .await
+            .unwrap();
+        assert!(!reply.closed, "{}", reply.value);
+        connection
+    };
+    let envelope = "dashboard.admin.execute.v1";
+    let mut writer = dashboard("global-admin").await;
+    let revision = &local["configRevision"];
+    let input = json!({"schemaVersion":1,"operation":select,"expectedConfigRevision":revision,
+        "input":{"directory":b.home,"personaId":"yuki","dryRun":false,"expectedConfigRevision":revision}});
+    let saved = writer
+        .request(request(envelope, input.clone()))
+        .await
+        .unwrap()
+        .value;
+    assert_eq!(saved["result"]["result"]["ok"], true, "{saved}");
+    let stale = writer.request(request(envelope, input)).await.unwrap();
+    assert_eq!(stale.value["error"]["data"]["code"], "CONFLICT");
+    let mut reader = dashboard("system-read").await;
+    let answer = reader
+        .request(request(
+            envelope,
+            json!({"schemaVersion":1,"operation":inventory,"input":{}}),
+        ))
+        .await
+        .unwrap()
+        .value;
+    assert_eq!(answer["result"]["result"]["ok"], true, "{answer}");
+    let updated = &answer["result"]["result"]["value"];
+    let path = platform::directories::match_key(&b.home).unwrap();
+    assert_eq!(
+        updated["configRevision"],
+        saved["result"]["result"]["value"]["configRevision"]
+    );
+    assert_eq!(updated["personaDirectories"], json!({(path):"yuki"}));
+    assert_eq!(*updated, call(&mut admin, inventory, json!({})).await);
+    assert_eq!(server_list, call(&mut owner, inventory, json!({})).await);
+    assert!(!b.root.join("personas").exists());
+    device.shutdown().await.unwrap();
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn terminal_directory_is_resolved_for_each_known_mcp_hello_and_each_hook_prompt() {
+    let (_a, a) = home();
+    let (_b, b) = home();
+    let (_lease, registry) = registry_for(&a);
+    let server = capture::embedded(&a, registry.clone());
+    let mut owner = personas(&server).await;
+    call(&mut owner, "admin.scope.create", json!({"name":"work"})).await;
+    let client = terminal(&b, &server, &registry);
+    let device = capture::embedded_terminal(&b, client.clone());
+    let queue = start_capture(&b, client.clone()).unwrap();
+    refresh(&client).await;
+    drop(queue);
+    let store = Arc::new(Store::for_home(&b.home).unwrap());
+    let mut admin = open(&device, "global-admin").await;
+    let inventory = call(&mut admin, "admin.persona.inventory", json!({})).await;
+    let set = |id: Value, revision: &Value| {
+        json!({"directory":b.home,
+        "personaId":id,"dryRun":false,"expectedConfigRevision":revision})
+    };
+    let select = "admin.persona.select";
+    let saved = call(
+        &mut admin,
+        select,
+        set(json!("yuki"), &inventory["configRevision"]),
+    )
+    .await;
+    let child = b.home.join("child");
+    std::fs::create_dir(&child).unwrap();
+    let connect = async |adapter: &str, id: Option<&str>| {
+        let mut hello = scoped("mcp");
+        hello["params"]["client"]["adapterId"] = json!(adapter);
+        hello["params"]["projectPath"] = json!(child);
+        hello["params"]["memoryAccess"] = json!(MemoryAccess {
+            read_scopes: vec!["work".into()],
+            ..Default::default()
+        });
+        if let Some(id) = id {
+            hello["params"]["personaSelection"] = json!({"mode":"explicit","personaId":id});
+        }
+        let mut connection = device.connect().await.unwrap();
+        let reply = connection.request(hello).await.unwrap();
+        (connection, reply)
+    };
+    let notes = async |conn: &mut WorkerConnection| {
+        call(conn, "session.get", json!({})).await["writeScopes"].take()
+    };
+    let dirs = DirectoryStore::for_home(&b.home).unwrap();
+    let revision = dirs
+        .upsert(None, &child, false, &MemoryAccess::default())
+        .unwrap();
+    let (mut stopped, _) = connect("codex", None).await;
+    dirs.upsert(Some(&revision), &child, true, &MemoryAccess::default())
+        .unwrap();
+    assert_eq!(notes(&mut stopped).await, json!([]));
+    let (mut pinned, _) = connect("codex", None).await;
+    let (mut explicit, _) = connect("codex", Some("yuki")).await;
+    let (mut generic, _) = connect("personal:directory", None).await;
+    let yuki = notes(&mut explicit).await;
+    assert!(yuki[0]["id"].is_string());
+    assert_eq!(notes(&mut pinned).await, yuki);
+    assert_eq!(notes(&mut generic).await, json!([]));
+    let ask = async |key: &str| {
+        client
+            .persona_context(query(
+                store.clone(),
+                &child,
+                &key.repeat(64),
+                &"d".repeat(64),
+                "private",
+                deadline(),
+            ))
+            .await
+    };
+    let (context, _) = ask("a").await.unwrap().unwrap();
+    assert!(context.contains("Respond as yuki."), "{context}");
+    let off = call(
+        &mut admin,
+        select,
+        set(Value::Null, &saved["configRevision"]),
+    )
+    .await;
+    let (mut disabled, _) = connect("codex", None).await;
+    assert_eq!(notes(&mut pinned).await, yuki);
+    assert_eq!(notes(&mut disabled).await, json!([]));
+    let (mut override_off, _) = connect("codex", Some("yuki")).await;
+    assert_eq!(notes(&mut override_off).await, yuki);
+    assert!(store.policy().unwrap().persona_generation.is_some());
+    client.context.lock().await.stream = None;
+    assert!(ask("b").await.unwrap().is_none());
+    assert!(client.context.lock().await.stream.is_none());
+    let saved = call(
+        &mut admin,
+        select,
+        set(json!("yuki"), &off["configRevision"]),
+    )
+    .await;
+    std::fs::remove_dir_all(a.root.join("personas/yuki")).unwrap();
+    assert_eq!(ask("c").await.unwrap_err().code, "NOT_FOUND");
+    let (mut missing, reply) = connect("codex", None).await;
+    assert!(!reply.closed, "{}", reply.value);
+    let session = call(&mut missing, "session.get", json!({})).await;
+    assert_eq!(session["readScopes"].as_array().unwrap().len(), 1);
+    assert_eq!(session["readScopes"][0]["name"], "work");
+    assert_eq!(session["writeScopes"], json!([]));
+    assert!(session.get("personaConversation").is_none());
+    let (_, explicit) = connect("codex", Some("yuki")).await;
+    assert!(explicit.closed);
+    assert_eq!(explicit.value["error"]["data"]["code"], "NOT_FOUND");
+    server.shutdown().await.unwrap();
+    let (_, unavailable) = connect("codex", None).await;
+    assert!(!unavailable.closed, "{}", unavailable.value);
+    assert_eq!(
+        unavailable.value["result"]["capabilities"]["fts"],
+        "unavailable"
+    );
+    let mut disconnected = open(&device, "global-admin").await;
+    let change = set(json!("mira"), &saved["configRevision"]);
+    let reply = disconnected.request(request(select, change)).await.unwrap();
+    assert_eq!(reply.value["error"]["data"]["code"], "STORAGE_UNAVAILABLE");
+    let off = call(
+        &mut disconnected,
+        select,
+        set(Value::Null, &saved["configRevision"]),
+    )
+    .await;
+    call(
+        &mut disconnected,
+        select,
+        json!({"directory":b.home,"dryRun":false,
+        "expectedConfigRevision":off["configRevision"]}),
+    )
+    .await;
+    assert!(
+        platform::persona::directory_selections(&b)
+            .unwrap()
+            .is_empty()
+    );
+    device.shutdown().await.unwrap();
+}
+
+#[test]
+fn offline_missing_directory_persona_leaves_no_pending_turn() {
+    let (_home, paths) = home();
+    cached_selection(&paths);
+    let online = Settings::read(&paths).unwrap().unwrap();
+    Settings::replace(&paths, Some(&online.offline())).unwrap();
+    let store = Store::for_home(&paths.home).unwrap();
+    let mut config = platform::config::Config {
+        persona_id: Some("mira".into()),
+        ..Default::default()
+    };
+    let key = platform::directories::match_key(&paths.home).unwrap();
+    config.persona_directories.insert(key, Some("yuki".into()));
+    platform::config::save(&paths.root.join("config.json"), &config).unwrap();
+    for kind in ["UserPromptSubmit", "Stop"] {
+        let input = event(&paths, "missing", kind);
+        let event = crate::hook::capture_event(crate::hook::Host::ClaudeCode, &input)
+            .unwrap()
+            .unwrap();
+        assert!(matches!(
+            store.stage_persona(&event).unwrap(),
+            crate::capture::persona::Action::None
+        ));
+    }
+    assert!(!store.has_pending_persona_turn("yuki").unwrap());
+    assert!(!store.has_pending_persona_turn("mira").unwrap());
+}
+
 async fn refresh(client: &Client) {
     let (done, wait) = tokio::sync::oneshot::channel();
     client.refresh.get().unwrap().send(Some(done)).unwrap();

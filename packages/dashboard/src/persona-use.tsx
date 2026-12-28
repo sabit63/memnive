@@ -14,6 +14,7 @@ export function PersonaUse({
   api,
   inventory,
   scopes,
+  fixedDefault,
   busy,
   onSaving,
   reload,
@@ -22,6 +23,8 @@ export function PersonaUse({
   readonly inventory: AdminOperationOutput<"admin.persona.inventory">;
   /** Their directories on this device are offered to a new selection. */
   readonly scopes: readonly JsonRecord[];
+  /** The default is the server's, shown and not chosen here. */
+  readonly fixedDefault: boolean;
   /** A row is being saved, or the inventory is being read again. */
   readonly busy: boolean;
   /** Told while a row is being saved, until the inventory is read again. */
@@ -106,14 +109,19 @@ export function PersonaUse({
 
   /** The choice of one place. A persona that cannot be opened stays what
    *  the place names. */
-  const choice = (label: string, id: string | null, path?: string) => {
+  const choice = (
+    label: string,
+    id: string | null,
+    path?: string,
+    fixed = false,
+  ) => {
     const gone = id !== null && !open.some((item) => item.id === id);
     return (
       <>
         <select
           aria-label={label}
           value={id ?? ""}
-          disabled={busy}
+          disabled={busy || fixed}
           onChange={(event) => void select(event.target.value || null, path)}
         >
           {options}
@@ -138,7 +146,14 @@ export function PersonaUse({
           <tbody>
             <tr>
               <td>Default</td>
-              <td>{choice("Default persona", inventory.personaId)}</td>
+              <td>
+                {choice(
+                  "Default persona",
+                  inventory.personaId,
+                  undefined,
+                  fixedDefault,
+                )}
+              </td>
               <td className="row-action fit" />
             </tr>
             {directories.map(([path, id]) => (

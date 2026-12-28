@@ -102,6 +102,15 @@ impl Store {
         if !platform::persona::directory_enabled(&self.paths.home, directory)? {
             return Ok(Some(Reason::Disabled));
         }
+        match platform::persona::remote_selection(
+            &self.paths,
+            directory,
+            &PersonaSelection::Inherit,
+        )? {
+            PersonaSelection::Explicit(_) => return Ok(Some(Reason::Active)),
+            PersonaSelection::Disabled => return Ok(Some(Reason::Disabled)),
+            PersonaSelection::Inherit => {}
+        }
         match self.read_policy(Some(registration)) {
             Ok(policy) => Ok(Some(if policy.persona_generation.is_some() {
                 Reason::Active
