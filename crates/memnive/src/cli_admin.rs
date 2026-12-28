@@ -361,10 +361,12 @@ pub(super) async fn run(prepared: invocation::Prepared) -> u8 {
     if !contract::operation_input(&invocation.method, &invocation.input) {
         return invocation.invalid_arguments(&request);
     }
-    if matches!(
+    let integration = matches!(
         invocation.method.as_str(),
         "admin.integration.update" | "admin.integration.remove"
-    ) && let Ok(records) = memnive::host_setup::integrations(&invocation.home)
+    );
+    if integration
+        && let Ok(records) = memnive::host_setup::integrations(&invocation.home)
         && let Some(record) = records
             .iter()
             .find(|record| record["integrationId"] == invocation.input["integrationId"])
@@ -376,14 +378,38 @@ pub(super) async fn run(prepared: invocation::Prepared) -> u8 {
         if let Err(error) =
             cli_setup::check_integration_recorded_paths(&invocation.home, record, &environment)
         {
+            if !invocation.dry_run
+                && let Ok(Some(mut client)) = cli_setup::existing_admin(&invocation.home).await
+                && let Ok(paths) = PlatformPaths::for_home(&invocation.home)
+                && let Err(mismatch) = cli_setup::check_integration_home(&mut client, &paths).await
+            {
+                return setup_failure(&invocation, &request, &mismatch);
+            }
             return setup_failure(&invocation, &request, &error);
         }
     }
-    let result = async |request: &mut String| {
+    let mut integration_client = None;
+    if integration && !invocation.dry_run {
+        let mut client = match cli_worker::connect_admin(&invocation.home).await {
+            Ok(client) => client,
+            Err(error) => return worker_failure(&invocation, &request, &error),
+        };
+        let paths = match PlatformPaths::for_home(&invocation.home) {
+            Ok(paths) => paths,
+            Err(error) => return setup_failure(&invocation, &request, &error.into()),
+        };
+        if let Err(error) = cli_setup::check_integration_home(&mut client, &paths).await {
+            return setup_failure(&invocation, &request, &error);
+        }
+        integration_client = Some(client);
+    }
+    let mut result = async |request: &mut String| {
         if invocation.follow_logs {
             return follow_worker_logs(&invocation, request).await;
         }
-        let mut client = if invocation.method.starts_with("system.") {
+        let mut client = if let Some(client) = integration_client.take() {
+            client
+        } else if invocation.method.starts_with("system.") {
             super::cli_worker::connect_system(&invocation.home).await?
         } else if matches!(
             invocation.method.as_str(),
@@ -1684,7 +1710,8 @@ async fn run_system(invocation: &mut Invocation, request: &str) -> u8 {
             .map_err(io::Error::from)
             .and_then(|env| Paths::new(&invocation.home, &env))
             .and_then(|paths| paths.status())
-            .unwrap_or_else(|error| json!({"state":"unavailable","reason":error.to_string()}));
+            .unwrap_or_else(|error| json!({"state":"unavailable","reason":error.to_string(),
+                "preservedData":PlatformPaths::for_home(&invocation.home).ok().map(|paths| paths.root)}));
     }
     if status == 0 {
         if let Ok(Some(settings)) = memnive::platform::PlatformPaths::for_home(&invocation.home)

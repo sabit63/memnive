@@ -106,7 +106,7 @@ pub(super) fn collect(
         }
         Ok(None) => json!({"initialized":false}),
         Err(error) => {
-            checks.push(json!({"id":"claude-code.directory","state":"error","message":error.to_string(),"path":home.join(".memnive/directories.v1.json")}));
+            checks.push(json!({"id":"claude-code.directory","state":"error","message":error.to_string(),"path":platform::directories::DirectoryStore::for_home(home)?.path()}));
             json!({"initialized":null,"state":"invalid"})
         }
     };

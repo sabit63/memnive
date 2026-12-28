@@ -73,7 +73,8 @@ fn path_text(path: &Path) -> io::Result<&str> {
 
 impl Shortcut {
     pub fn new(home: &Path, env: &BTreeMap<String, String>) -> io::Result<Self> {
-        let home = PlatformPaths::for_home(home)?.home;
+        PlatformPaths::validate_home(home)?;
+        let home = home.to_owned();
         #[cfg(target_os = "macos")]
         let path = {
             let _ = env;

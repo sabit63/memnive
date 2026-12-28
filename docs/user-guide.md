@@ -31,7 +31,7 @@ Memnive は、AI エージェントとの会話を手元の端末に保存し、
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **対応 Agent**     | Codex 0.154.0 以降、Claude Code 2.1.163 以降、Gemini CLI、Antigravity CLI（`agy`）1.5.22 以降                                                                         |
 | **対応 OS**        | macOS（Apple Silicon）、Linux（x64・arm64）、Windows x64                                                                                                              |
-| **データの保存先** | `~/.memnive/`（Windows は `%USERPROFILE%\.memnive\`）。DB は `data/memory.sqlite3`                                                                                    |
+| **データの保存先** | 既定は `~/.memnive/`（Windows は `%USERPROFILE%\.memnive\`）。DB は `data/memory.sqlite3`                                                                             |
 | **外部への送信**   | 既定では Off。Provider を選択し、作業の Scope ごとに送信を許可した場合や、人格の学びや背景の埋め込みをオンにした場合に送信します（[送信される内容](#送信される内容)） |
 
 ### 基本用語
@@ -119,7 +119,7 @@ memnive install --agent gemini
 memnive install --agent agy
 ```
 
-`memnive install` は `~/.memnive/` に設定と保護鍵を用意したうえで、MCP 接続・利用指示・会話自動保存 Hook・SKILL を登録します（SKILL は [SKILL で記憶を確実に使う](#skill-で記憶を確実に使う) を参照）。端末の選択画面では、接続済みのエージェントと PATH から見つかったエージェントが初めから選択されています。`--dry-run` を付けると、Worker を起動せずファイルも変更せずに変更予定を確認できます。
+`memnive install` はデータフォルダ（既定は `~/.memnive/`）に設定と保護鍵を用意したうえで、MCP 接続・利用指示・会話自動保存 Hook・SKILL を登録します（SKILL は [SKILL で記憶を確実に使う](#skill-で記憶を確実に使う) を参照）。端末の選択画面では、接続済みのエージェントと PATH から見つかったエージェントが初めから選択されています。`--dry-run` を付けると、Worker を起動せずファイルも変更せずに変更予定を確認できます。
 
 [人格](#人格と話すmemnive-persona)を作ってあると、端末の選択画面は、エージェントの連携のあとに、人格を使うかを聞きます。「はい」を選ぶと、作った人格の一覧から 1 つ選べます。すでに人格を選んであるときは、その名前と ID を示して、変えるかを聞きます。「いいえ」なら何も変わりません。`--yes`・`--json`・`--dry-run`・`--refresh` を付けたときと、`memnive remote` でサーバーにつないでいる端末では聞かず、人格を変えません。
 
@@ -148,6 +148,43 @@ memnive install --agent agy
 
 > [!IMPORTANT]
 > `memnive install` が終わった直後は、新規導入ではまだ作業用 Scope の読み書きは有効になっていません。選んだ人格は未初期化のディレクトリでも働きます。次の `memnive init` で使用するプロジェクトを指定してください。
+
+#### データだけを別の場所に置く
+
+記憶や設定だけを別のディスクなどに置くには、`install` で親フォルダを絶対パスで指定します。次の例では、データは `/srv/memnive/.memnive/` に入ります。
+
+```sh
+memnive install --data-home /srv/memnive --dry-run
+memnive install --data-home /srv/memnive
+```
+
+指定は 1 回だけです。場所はホームの `~/.memnive/location.v1.json` に記録され、以後は CLI・Dashboard・エージェントの MCP と Hook が、同じユーザーで動くかぎり自動で同じデータを使います。使用中の場所は `memnive status` の `Data directory` で確かめられます。
+
+- エージェントの連携・本体・ショートカットは、ホーム側のままです。ホームごと変える `--home` とは役割が違います。
+- 本書で `~/.memnive/` と書いているデータの場所は、指定先の `.memnive/` に読み替えてください。
+- ディスクが外れているなどでデータが見つからないときは、新しいデータを作らずにエラーで止まります。ディスクをつなぎ直してください。
+- 0.2.1 以前へは戻せません（[更新・ロールバック](#memnive-の更新ロールバック復旧)を参照）。
+
+**すでにある `~/.memnive/` を移す**
+
+データの移動は自動では行いません。エージェントとサービスを止め、フォルダごと移してから場所を指定します。登録済みの連携はそのまま使えます。macOS・Linux の例です。
+
+```sh
+memnive worker stop --yes
+mv ~/.memnive /srv/memnive/
+memnive install --data-home /srv/memnive
+```
+
+移動先にすでに `.memnive` があるときは、上書きや統合をせず、どちらを使うかを決めてもう一方を退避してください。
+
+**`--home /srv/memnive` で導入した環境から切り替える**
+
+`--home` で登録した連携は `/srv/memnive/.claude/` などに入り、普段のエージェントからは見えません。データは動かさずに、連携だけを登録し直します。
+
+1. `memnive --home /srv/memnive connect ls` で登録を確かめ、それぞれを `memnive --home /srv/memnive connect remove <agent>` で外します。登録時に `CODEX_HOME` などを指定していたら、同じ値を付けます。
+2. エージェントとサービスを止め、`memnive --home /srv/memnive worker stop --yes` を実行します。ラッパーやサービスの設定からは `--home /srv/memnive` を外します。
+3. `memnive install --data-home /srv/memnive` を実行します。
+4. `memnive install --agent <agent>` で連携を登録し直します。人格を指定していた場合は `--persona` も付け直します。
 
 #### Claude Code で読み取り（`memory_read`）を自動許可する
 
@@ -1056,6 +1093,8 @@ memnive update --recover --yes # 途中で中断された入れ替えを元の�
 - **中断からの復旧**: 更新の中断記録がある場合は `memnive update --recover --yes` で元の状態へ戻します。
 - **本体の欠損・破損時**: 中断記録がなく本体が欠けている・破損している場合は、配布インストーラーを同じ版で再実行すると検証済みの本体を置き直します。
 
+`--data-home` の利用中は、`memnive update <版>` や `memnive update --rollback` で 0.2.1 以前へは戻せません。これらの版は保存先の記録を読めず、ホーム側のデータを使おうとします。
+
 **v0.2.0 から v0.1.1 へ戻す前の確認**
 
 戻し先が v0.2.0 未満のときは、先にリモート構成を解除し（サーバーは `memnive remote serve --off`、端末は `remote offline` / `remote leave`）、そのうえで v0.1.1 が読めない設定・連携（人格設定・Gemini Hook・追加 SKILL 等）が残っていると入れ替え前に停止して具体的な解除コマンドを案内します。案内に従って解消してから再実行してください。
@@ -1190,15 +1229,15 @@ tailscale serve --https=443 off
 | 認証ヘッダー | `Authorization: Bearer <トークン>`。トークンは `~/.memnive/mcp.token` の中身です |
 
 > [!CAUTION]
-> **同じホームで起動したすべての `memnive serve --http` が、1 つの Bearer トークンを共有します。** ホームは 1 人で使う前提です。ポートごとに異なる Scope を指定しても、同じトークンで各ポートに接続し、それぞれの権限で記憶を読み、保存し、忘却できます。信頼できないアプリやクライアントにトークンを渡さず、許可する Scope は必要なものだけにしてください。
+> **同じデータフォルダを使うすべての `memnive serve --http` が、1 つの Bearer トークンを共有します。** ホームは 1 人で使う前提です。ポートごとに異なる Scope を指定しても、同じトークンで各ポートに接続し、それぞれの権限で記憶を読み、保存し、忘却できます。信頼できないアプリやクライアントにトークンを渡さず、許可する Scope は必要なものだけにしてください。
 
 - `memnive serve --http` はフォアグラウンドで動き続けます。常駐させるときは、systemd などで管理してください。
-- トークンを替えるには、同じホームの `memnive serve --http` をすべて止め、`~/.memnive/mcp.token` を消してから起動し直します。最初の起動時に新しいトークンが作られます。
+- トークンを替えるには、同じデータフォルダを使う `memnive serve --http` をすべて止め、`~/.memnive/mcp.token` を消してから起動し直します。最初の起動時に新しいトークンが作られます。
 - 許可する Scope は起動時に名前で指定し、Worker への接続ごとにその名前の Scope を探します。許可した Scope を改名・削除するときは、先に止めて、指定した名前を確かめてから起動し直してください。
 - Memnive を更新したときも、起動し直してください。
 - Tailscale Serve の公開は、Memnive を止めても残ります。使わなくなったら公開もやめてください。
 - `remember` の応答が届かなかったときも、保存は済んでいることがあります。つなぎ直して送り直すと二重に保存されるので、先に `memory_read`（`action: "remembered"`）で確かめてください。
-- 専用の場所にデータを置くときは、`--home /srv/memnive` のように絶対パスで指定します。`~/.memnive` をシンボリックリンクにすると、起動時の検査で失敗します。
+- 専用の場所にデータを置くときは、先に `memnive install --data-home /srv/memnive` を実行します。トークンは `/srv/memnive/.memnive/mcp.token` にあります。`~/.memnive` をシンボリックリンクにすると、起動時の検査で失敗します。
 - 起動時の更新の確認を止めるには、環境変数 `MEMNIVE_NO_UPDATE_CHECK=1` を設定します。
 
 #### HTTP で人格と話す
@@ -1241,7 +1280,7 @@ memnive serve --http --port 47400 --read-scopes muse,muse-log-a1b2c3 --write-sco
 
 `ExecStart` の `/usr/local/bin/memnive` は例です。サービスの実行ユーザーで `command -v memnive` を実行し、実際の絶対パスに置き換えてください。標準の導入先は `~/.local/bin/memnive` です。
 
-先に同じユーザーで `memnive install --home /srv/memnive` と `memnive admin scope create --name muse --home /srv/memnive` を実行しておきます。
+先に、`User=` に指定するユーザー（例では `memnive`）で `memnive install --data-home /srv/memnive` と `memnive admin scope create --name muse` を実行しておきます。普段のエージェントと同じデータを使うときは、`User=` にも普段のユーザーを指定してください。
 
 ```ini
 [Unit]
@@ -1251,7 +1290,7 @@ After=network.target
 [Service]
 User=memnive
 Environment=MEMNIVE_NO_UPDATE_CHECK=1
-ExecStart=/usr/local/bin/memnive serve --http --port 47400 --home /srv/memnive --read-scopes muse --write-scopes muse
+ExecStart=/usr/local/bin/memnive serve --http --port 47400 --read-scopes muse --write-scopes muse
 Restart=on-failure
 
 [Install]
@@ -1298,7 +1337,7 @@ memnive uninstall
 対話では、削除予定の一覧（Agent ごとに外す連携、Codex のプロジェクト設定、本体のコマンド）のあとに、次の 3 つから選びます。Enter のみでは何も変更しません。
 
 - **`Cancel`**（既定）: 何も変更せずに終了します。
-- **`Uninstall and keep data in ~/.memnive`**: 設定と DB を残してアンインストールします。残したデータは、あとからそのフォルダを削除すれば消せます。
+- **`Uninstall and keep data in ~/.memnive`**: 設定と DB を残してアンインストールします。残したデータは、あとからデータのフォルダを削除すれば消せます（`--data-home` を使っていた場合は、場所の記録 `~/.memnive/location.v1.json` も削除します）。
 - **`Uninstall and delete all data`**: 設定と DB も削除します。元に戻せないことをもう一度確認します。
 
 完了すると、データを残した場所（または削除したこと）と、動作中のエージェントの再起動が必要なことが表示されます。エージェントが起動した Memnive の MCP サーバーは、そのセッションを閉じるまで動き続けます。
@@ -1306,7 +1345,7 @@ memnive uninstall
 設定・DB・鍵・バックアップ・ログも含めて完全に消去することを先に決めている場合は `--purge` を付けます（対話では確認を 1 回だけ行います）。確認なしで実行するには `--yes` を付けます（`--yes` だけならデータを残し、`--purge --yes` ならデータも削除します）。
 
 > [!CAUTION]
-> **`memnive uninstall --purge` は `~/.memnive/` をバックアップなしで完全に削除します。** 元に戻せません。
+> **`memnive uninstall --purge` は表示されたデータフォルダをバックアップなしで完全に削除します。指定先を記録している場合はホーム側の記録と更新確認のキャッシュも削除します。** 元に戻せません。
 
 ```sh
 memnive uninstall --purge

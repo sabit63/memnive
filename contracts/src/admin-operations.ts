@@ -636,7 +636,7 @@ export const adminOperationSchemas = {
     output: z.strictObject({ registrationId: PublicIdSchema }),
   },
   "admin.worker.status": {
-    input: EmptyInputSchema,
+    input: z.strictObject({ expectedHome: z.string().min(1).optional() }),
     output: WorkerStatusOutputSchema,
   },
   "admin.worker.start": {

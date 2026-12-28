@@ -4,7 +4,12 @@
   "inputSchema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "additionalProperties": false,
-    "properties": {},
+    "properties": {
+      "expectedHome": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
     "type": "object"
   },
   "kind": "operation",

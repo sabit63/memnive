@@ -63,7 +63,7 @@ impl Hosts {
             .join(", ")
     }
     pub fn storage_paths(&self) -> Vec<PathBuf> {
-        let mut paths = vec![self.home.join(".memnive/directories.v1.json")];
+        let mut paths = vec![self.shared.0.path()];
         if let Some(codex) = &self.codex {
             paths.push(codex.path.clone());
         }

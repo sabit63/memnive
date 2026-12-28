@@ -489,19 +489,17 @@ pub fn integration_recorded_path_error(
 /// Plan an integration operation as a dry run, without starting a Worker or
 /// creating local storage. Changes carry the absolute path of their file.
 pub async fn integration_plan(
-    home: &Path,
+    paths: &PlatformPaths,
     operation: &str,
     mut input: Value,
     environment: &BTreeMap<String, String>,
 ) -> io::Result<Value> {
     input["dryRun"] = json!(true);
     let files = crate::integration::Files {
-        home: home.into(),
+        home: paths.home.clone(),
         environment: environment.clone(),
     };
-    let catalog = PlatformPaths::for_home(home)?
-        .root
-        .join("integrations.v1.json");
+    let catalog = paths.root.join("integrations.v1.json");
     let mut reply = run_integration(files.clone(), &catalog, operation, input).await?;
     if reply["ok"] == true {
         for change in reply["value"]["changePlan"]["changes"]

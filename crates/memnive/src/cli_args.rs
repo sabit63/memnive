@@ -82,7 +82,7 @@ fn grouped_help(command: clap::Command) -> clap::Command {
 }
 
 fn home_path(home: PathBuf) -> Result<PathBuf, std::io::Error> {
-    PlatformPaths::for_home(&home)?;
+    PlatformPaths::validate_home(&home)?;
     Ok(home)
 }
 
@@ -499,6 +499,9 @@ Remove it with memnive connect update claude-code --remove-component permissions
 /// Run memnive init in a directory to enable memories there.
 /// When installing with --agent and --json, add --yes to confirm.
 pub(super) struct Install {
+    /// Remember an absolute parent for .memnive data. Agent settings stay under the user home.
+    #[arg(long, value_name = "PATH", conflicts_with = "refresh", value_parser = clap::builder::PathBufValueParser::new().try_map(home_path))]
+    pub data_home: Option<PathBuf>,
     #[command(flatten)]
     pub selection: PersonaArgs,
     /// Clear this Agent's saved persona override and follow the home default.
@@ -529,7 +532,7 @@ Gemini defaults to mcp,hook,instructions. Agy defaults to mcp,hook,skills"
 /// Set the memory Scope and paired conversation log for this directory.
 ///
 /// Requires a registered user MCP connection. Init writes directory permissions
-/// to .codex/config.toml for Codex and ~/.memnive/directories.v1.json for
+/// to .codex/config.toml for Codex and directories.v1.json in the data directory for
 /// Claude Code, Gemini CLI, and Antigravity CLI.
 ///
 /// Work capture saves user messages and final Agent responses to the paired log.
@@ -586,7 +589,7 @@ pub(super) struct InitAccess {
 /// claude mcp remove memnive --scope user. Integration cleanup failures are warnings.
 pub(super) struct Uninstall {
     /// Permanently delete settings, DB, keys, backups, logs and integration records
-    /// in ~/.memnive without creating a backup.
+    /// in the data directory without creating a backup.
     #[arg(long)]
     pub purge: bool,
     /// Show removal paths without stopping the Worker or deleting files.
@@ -770,7 +773,7 @@ pub(super) enum ConfigKey {
 pub(super) struct Serve {
     #[command(flatten)]
     pub selection: PersonaArgs,
-    /// Serve /mcp on 127.0.0.1 with a Bearer token from <home>/.memnive/mcp.token.
+    /// Serve /mcp on 127.0.0.1 with a Bearer token from mcp.token in the data directory.
     /// All sessions share permissions, including the optional capture Scope.
     #[arg(long, requires = "port", conflicts_with_all = ["admin", "host", "session"])]
     pub http: bool,

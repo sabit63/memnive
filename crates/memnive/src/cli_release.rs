@@ -105,7 +105,7 @@ pub(super) async fn run(home: &Path, action: Runtime) -> u8 {
         && let Some(summary) = installation_summary(
             data,
             &std::env::var_os("PATH").unwrap_or_default(),
-            release::explicit_home(),
+            release::explicit_home().then_some(home),
         )
     {
         print!("{summary}");
@@ -125,7 +125,11 @@ pub(super) async fn run(home: &Path, action: Runtime) -> u8 {
 fn quote(value: &str) -> String {
     super::cli_ui::shell_quote(&text(value))
 }
-fn installation_summary(data: &Value, search_path: &OsStr, explicit_home: bool) -> Option<String> {
+fn installation_summary(
+    data: &Value,
+    search_path: &OsStr,
+    explicit_home: Option<&Path>,
+) -> Option<String> {
     let outcome = data["outcome"].as_str()?;
     if outcome == "cancelled" {
         return Some("Installation cancelled.\n".into());
@@ -217,7 +221,7 @@ fn installation_summary(data: &Value, search_path: &OsStr, explicit_home: bool) 
     }
     // The bare name works once PATH finds this installation, as the lines above
     // ask. An alternate home is not put on PATH, so name it in full.
-    let next = if explicit_home || shadowed {
+    let next = if explicit_home.is_some() || shadowed {
         #[cfg(windows)]
         let prefix = "& ";
         #[cfg(unix)]
@@ -226,8 +230,8 @@ fn installation_summary(data: &Value, search_path: &OsStr, explicit_home: bool) 
     } else {
         "memnive".into()
     };
-    let home = if explicit_home {
-        format!(" --home {}", quote(&memory.parent()?.to_string_lossy()))
+    let home = if let Some(home) = explicit_home {
+        format!(" --home {}", quote(&home.to_string_lossy()))
     } else {
         String::new()
     };
@@ -346,6 +350,7 @@ async fn execute(home: &Path, command: &Runtime, warnings: &mut Vec<Value>) -> R
     let env = release::installer_environment()?;
     let paths = Paths::new(home, &env).map_err(|error| runtime_error(&error, None))?;
     let runtime_error = |error| runtime_error(&error, Some(&paths));
+    let memory = memnive::platform::PlatformPaths::for_home(home)?.root;
     let (action, release, change) = match command {
         Runtime::Install(args) => ("install", Some(args), &args.change),
         Runtime::Rollback(change) => ("rollback", None, change),
@@ -357,7 +362,7 @@ async fn execute(home: &Path, command: &Runtime, warnings: &mut Vec<Value>) -> R
         };
         if change.dry_run {
             return Ok(
-                json!({"outcome":"planned","restore":journal.before,"preservedData":paths.home.join(".memnive")}),
+                json!({"outcome":"planned","restore":journal.before,"preservedData":memory}),
             );
         }
         if !cli_setup::confirm(
@@ -457,13 +462,14 @@ async fn execute(home: &Path, command: &Runtime, warnings: &mut Vec<Value>) -> R
     if damaged && same_slot.is_none() && !change.confirm.json {
         eprintln!("The installed runtime is damaged and cannot be used for rollback.");
     }
-    let unchanged_result = |receipt: &Receipt| json!({"outcome":"unchanged","receipt":receipt,"preservedData":paths.home.join(".memnive")});
+    let unchanged_result =
+        |receipt: &Receipt| json!({"outcome":"unchanged","receipt":receipt,"preservedData":memory});
     if change.dry_run {
         if let Some(receipt) = unchanged {
             return Ok(unchanged_result(receipt));
         }
         return Ok(
-            json!({"outcome":"planned","operation":action,"version":planned.version,"command":paths.shim,"preservedData":paths.home.join(".memnive")}),
+            json!({"outcome":"planned","operation":action,"version":planned.version,"command":paths.shim,"preservedData":memory}),
         );
     }
     if unchanged.is_none()
@@ -539,7 +545,7 @@ async fn execute(home: &Path, command: &Runtime, warnings: &mut Vec<Value>) -> R
         record_source(receipt);
         paths.clean_install(receipt);
         return Ok(
-            json!({"outcome":"applied","receipt":receipt,"workerRestarted":was_running,"preservedData":paths.home.join(".memnive")}),
+            json!({"outcome":"applied","receipt":receipt,"workerRestarted":was_running,"preservedData":memory}),
         );
     }
     let after = Receipt {
@@ -630,7 +636,7 @@ async fn execute(home: &Path, command: &Runtime, warnings: &mut Vec<Value>) -> R
         paths.clean_install(&journal.after);
     }
     Ok(
-        json!({"outcome":"applied","receipt":journal.after,"workerRestarted":was_running,"preservedData":paths.home.join(".memnive")}),
+        json!({"outcome":"applied","receipt":journal.after,"workerRestarted":was_running,"preservedData":memory}),
     )
 }
 
@@ -746,14 +752,17 @@ mod tests {
                 std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).unwrap();
             }
         }
-        let mut data = json!({"outcome":"applied","receipt":{"shim":command,"current":{"version":"0.1.0"}},"preservedData":home.path().join(".memnive")});
-        let summary = |data: &Value, path: &OsStr| installation_summary(data, path, false).unwrap();
+        let mut data = json!({"outcome":"applied","receipt":{"shim":command,"current":{"version":"0.1.0"}},"preservedData":other.join(".memnive")});
+        let summary = |data: &Value, path: &OsStr| installation_summary(data, path, None).unwrap();
         let full = cli_ui::shell_quote(&command.to_string_lossy());
         let missing = summary(&data, OsStr::new(""));
         assert!(missing.contains("not on this terminal's PATH"));
         assert!(missing.contains("Next: memnive install\n"));
-        let alternate = installation_summary(&data, OsStr::new(""), true).unwrap();
-        assert!(alternate.contains(&format!("{full} install --home ")));
+        let alternate = installation_summary(&data, OsStr::new(""), Some(home.path())).unwrap();
+        assert!(alternate.contains(&format!(
+            "{full} install --home {}",
+            quote(&home.path().to_string_lossy())
+        )));
         data["onUserPath"] = json!(true);
         let added = summary(&data, OsStr::new(""));
         assert!(added.contains("Open a new terminal or run:"));

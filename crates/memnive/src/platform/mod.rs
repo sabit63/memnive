@@ -2,6 +2,8 @@
 pub mod capture_since;
 pub(crate) mod config;
 pub mod directories;
+mod location;
+pub(crate) use location::same_directory;
 #[cfg(unix)]
 #[path = "environment_unix.rs"]
 pub(crate) mod environment;
@@ -313,8 +315,7 @@ impl PlatformPaths {
         self.persona_ids().map(drop)
     }
 
-    /// Resolve an explicitly selected home. Does not read or change host settings.
-    pub fn for_home(home: &Path) -> io::Result<Self> {
+    pub fn validate_home(home: &Path) -> io::Result<()> {
         if !home.is_absolute()
             || home
                 .components()
@@ -325,7 +326,10 @@ impl PlatformPaths {
                 "home must be an absolute path without parent traversal",
             ));
         }
-        let root = home.join(".memnive");
+        Ok(())
+    }
+
+    fn with_root(home: &Path, root: PathBuf) -> io::Result<Self> {
         let worker_lock = root.join("run").join("worker.lock");
         #[cfg(unix)]
         let worker_endpoint = root.join("run/worker.sock");

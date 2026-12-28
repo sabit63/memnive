@@ -520,7 +520,7 @@ pub struct Journal {
 }
 impl Paths {
     pub fn new(home: &Path, environment: &BTreeMap<String, String>) -> io::Result<Self> {
-        PlatformPaths::for_home(home)?;
+        PlatformPaths::validate_home(home)?;
         let (data, bin) = installer_directories(home, environment)?;
         let shim = bin.join(if cfg!(windows) {
             "memnive.cmd"
@@ -1040,16 +1040,19 @@ impl Paths {
     }
     pub fn status(&self) -> io::Result<Value> {
         Ok(
-            json!({"receipt":self.load()?,"recoveryRequired":self.pending()?.is_some(),"command":self.shim,"preservedData":self.home.join(".memnive")}),
+            json!({"receipt":self.load()?,"recoveryRequired":self.pending()?.is_some(),"command":self.shim,"preservedData":PlatformPaths::for_home(&self.home)?.root}),
         )
     }
     pub fn lock(&self) -> io::Result<WorkerLease> {
         self.check_paths()?;
         directories(&self.data)?;
-        let mut p = PlatformPaths::for_home(&self.home)?;
-        p.root = self.data.clone();
-        p.worker_lock = self.data.join("run/runtime-installer.lock");
-        p.worker_endpoint = self.data.join("run/runtime-installer.sock");
+        let p = PlatformPaths {
+            home: self.home.clone(),
+            root: self.data.clone(),
+            database: PathBuf::new(),
+            worker_lock: self.data.join("run/runtime-installer.lock"),
+            worker_endpoint: self.data.join("run/runtime-installer.sock"),
+        };
         #[cfg(windows)]
         let lease = WorkerLease::acquire(&p);
         #[cfg(unix)]

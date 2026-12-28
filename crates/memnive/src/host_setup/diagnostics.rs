@@ -75,7 +75,7 @@ pub(super) fn rejection_checks(home: &Path, agent: Agent, now: i64) -> Vec<Value
     let rejections = match Store::for_home(home).and_then(|store| store.rejections(agent.name())) {
         Ok(rejections) => rejections,
         Err(error) => {
-            checks.push(json!({"id":id,"state":"warning","path":home.join(".memnive/capture/rejections.json"),"message":format!("Could not read dropped {label} Hook input counts: {error}")}));
+            checks.push(json!({"id":id,"state":"warning","path":PlatformPaths::for_home(home).ok().map(|paths| paths.root.join("capture/rejections.json")),"message":format!("Could not read dropped {label} Hook input counts: {error}")}));
             Default::default()
         }
     };

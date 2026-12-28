@@ -152,20 +152,47 @@ async fn run() -> Result<ExitCode, Box<dyn std::error::Error>> {
             Ok(ExitCode::SUCCESS)
         }
         command => {
+            #[cfg(unix)]
+            let explicit = cli.home.is_some();
             let home = match cli.home.map_or_else(cli_args::default_home, Ok) {
                 Ok(home) => home,
                 Err(error) => return Ok(ExitCode::from(home_failure(&args, &command, error)?)),
             };
+            // install --data-home resolves its own paths: the default ones may be unusable.
+            let data_home = matches!(&command, Command::Setup(cli_args::Setup::Install(options)) if options.data_home.is_some());
             #[cfg(unix)]
-            if matches!(
-                command,
-                Command::Setup(_)
-                    | Command::UninstallHandoff(_)
-                    | Command::InstallRuntime(_)
-                    | Command::Update(cli_args::Update { rollback: true, .. })
-            ) && !args.iter().skip(1).any(|arg| arg == "--dry-run")
-                && let Err(error) = memnive::host_setup::prepare_existing_settings(&home)
+            let repaired = if !data_home
+                && matches!(
+                    command,
+                    Command::Setup(_)
+                        | Command::UninstallHandoff(_)
+                        | Command::InstallRuntime(_)
+                        | Command::Update(cli_args::Update { rollback: true, .. })
+                )
+                && !args.iter().skip(1).any(|arg| arg == "--dry-run")
             {
+                memnive::host_setup::prepare_existing_settings(&home)
+            } else {
+                Ok(())
+            };
+            #[cfg(windows)]
+            let repaired = io::Result::Ok(());
+            if !data_home
+                && let Err(error) =
+                    repaired.and_then(|()| memnive::platform::PlatformPaths::for_home(&home))
+            {
+                #[cfg(unix)]
+                if explicit
+                    && socket_path_error(&error).is_some()
+                    && !matches!(command, Command::Hook(_))
+                {
+                    return Ok(ExitCode::from(cli_admin::argument_failure(
+                        &cli_args::recognized_command(&args),
+                        &uuid::Uuid::now_v7().to_string(),
+                        &cli_setup::Error::usage(error.to_string()),
+                        args.iter().any(|arg| arg == "--json"),
+                    )));
+                }
                 return Ok(ExitCode::from(home_failure(&args, &command, error)?));
             }
             dispatch(&home, command).await.map(ExitCode::from)
@@ -187,13 +214,7 @@ fn parse_failure(args: &[OsString], error: &clap::Error) -> io::Result<u8> {
             if args.get(1).is_some_and(|arg| arg == "__hook") {
                 return Ok(cli_personal::print_hook(&serde_json::json!({})));
             }
-            let message = "Invalid command arguments.";
-            #[cfg(unix)]
-            let message = std::error::Error::source(error)
-                .and_then(|source| source.downcast_ref::<io::Error>())
-                .and_then(socket_path_error)
-                .map_or_else(|| message.into(), ToString::to_string);
-            let usage = cli_setup::Error::usage(message);
+            let usage = cli_setup::Error::usage("Invalid command arguments.");
             if args.iter().skip(1).any(|arg| arg == "--json") {
                 Ok(cli_admin::argument_failure(
                     &cli_args::recognized_command(args),

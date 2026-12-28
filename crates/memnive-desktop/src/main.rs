@@ -310,16 +310,16 @@ async fn dashboard_save_export(
     .map_err(|_| "Export could not be saved")?
 }
 
-fn paths(args: impl Iterator<Item = OsString>) -> Result<PlatformPaths, &'static str> {
+fn paths(args: impl Iterator<Item = OsString>) -> Result<PlatformPaths, String> {
     let mut args = args;
     if args.next().as_deref() != Some(std::ffi::OsStr::new("--home")) {
-        return Err("Usage: memnive-desktop --home <absolute-home>");
+        return Err("Usage: memnive-desktop --home <absolute-home>".into());
     }
     let home = args.next().ok_or("Missing Worker home")?;
     if args.next().is_some() {
-        return Err("Unknown Desktop option");
+        return Err("Unknown Desktop option".into());
     }
-    PlatformPaths::for_home(&PathBuf::from(home)).map_err(|_| "Invalid Worker home")
+    PlatformPaths::for_home(&PathBuf::from(home)).map_err(|error| error.to_string())
 }
 
 fn context() -> tauri::Context {

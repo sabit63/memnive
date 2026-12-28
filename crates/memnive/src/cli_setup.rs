@@ -9,8 +9,8 @@ mod worker;
 pub(super) use directory::create_log_scope;
 pub(super) use uninstall::run_uninstall;
 pub(super) use worker::{
-    acquire_worker_lease, existing_admin, list_scopes, request, request_on, scopes, stop_worker,
-    stopped_worker, wait_for_worker_exit, worker_process, worker_status_reply,
+    acquire_worker_lease, check_integration_home, existing_admin, list_scopes, request, request_on,
+    scopes, stop_worker, stopped_worker, wait_for_worker_exit, worker_process, worker_status_reply,
 };
 
 use crate::{

@@ -485,6 +485,17 @@ impl<'a> CoreDispatcher<'a> {
                     DispatchError::new("FAILED_PRECONDITION", -32002, "Worker is not serving TCP")
                 })?
                 .admin(method, input)?,
+            "admin.worker.status"
+                if input["expectedHome"].as_str().is_some_and(|home| {
+                    !crate::platform::same_directory(&self.paths.home, std::path::Path::new(home))
+                }) =>
+            {
+                return Err(DispatchError::new(
+                    "FAILED_PRECONDITION",
+                    -32002,
+                    "Worker home differs from the requested Agent home.",
+                ));
+            }
             "admin.worker.status" | "admin.worker.start" | "admin.worker.stop" => json!({
                 "state": if method == "admin.worker.stop" { "stopping" } else { "ready" },
                 "processId": std::process::id(),

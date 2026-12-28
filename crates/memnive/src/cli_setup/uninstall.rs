@@ -189,6 +189,11 @@ async fn uninstall(
             Choice::Delete => {
                 options.purge = true;
                 plan = host_setup::UninstallFiles::plan(home, &installer_env, true)?;
+                if plan.root != paths.root {
+                    return Err(Error::state(
+                        "The data directory changed during review. Nothing was removed.",
+                    ));
+                }
             }
         }
     }
@@ -325,7 +330,8 @@ async fn uninstall(
     released?;
     if options.purge {
         std::fs::remove_dir(paths.root.join("run"))?;
-        std::fs::remove_dir(paths.root)?;
+        std::fs::remove_dir(&paths.root)?;
+        paths.purge_location()?;
     }
     locked.remove_empty_runtime_dirs();
     if !mode.json {
@@ -333,6 +339,10 @@ async fn uninstall(
         let mut details = Vec::new();
         if options.purge {
             summary = format!("{summary} All data in {root} was deleted.");
+        } else if paths.separate_data() {
+            details.push(format!(
+                "Data kept in {root}. Its location remains recorded in your home directory."
+            ));
         } else {
             details.push(format!(
                 "Data kept in {root}. Delete that folder to remove it."

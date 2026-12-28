@@ -184,6 +184,10 @@ impl DirectoryStore {
         })
     }
 
+    pub fn path(&self) -> PathBuf {
+        self.root.join("directories.v1.json")
+    }
+
     pub fn snapshot(&self) -> io::Result<Snapshot> {
         let snapshot = self.inventory()?;
         for entry in &snapshot.entries {
@@ -195,7 +199,7 @@ impl DirectoryStore {
     /// Read directory metadata for editing. A stored grant must pass validation before use.
     pub fn inventory(&self) -> io::Result<Snapshot> {
         let mut file = match validate_private_directory(&self.root)
-            .and_then(|()| read_private_file(&self.root.join("directories.v1.json")))
+            .and_then(|()| read_private_file(&self.path()))
         {
             Ok(file) => file,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {

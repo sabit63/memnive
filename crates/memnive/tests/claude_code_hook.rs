@@ -40,7 +40,7 @@ pub(super) fn access() -> MemoryAccess {
 }
 pub(super) fn register(home: &Path, host: Host) -> String {
     let id = Uuid::now_v7().to_string();
-    let root = home.join(".memnive");
+    let root = PlatformPaths::for_home(home).unwrap().root;
     std::fs::create_dir_all(&root).unwrap();
     let (host_name, adapter_version, host_version, file) = match host {
         Host::Gemini => ("gemini", "1.0.0", "unknown", ".gemini/settings.json"),
@@ -698,3 +698,58 @@ async fn serve_rejects_access_flags_without_reading_environment_or_starting_work
 
 pub(super) mod persona;
 mod remote_persona;
+
+#[tokio::test]
+async fn data_home_rejects_foreign_hooks_and_routes_registered_events_to_the_data_directory() {
+    let user = temporary_home();
+    let data = temporary_home();
+    let (home, target) = (user.path(), data.path());
+    let root = target.join(".memnive");
+    let inventory = root.join("integrations.v1.json");
+    register(target, Host::ClaudeCode);
+    let before = fs::read(&inventory).unwrap();
+    let command = || {
+        let mut cmd = tokio::process::Command::new(env!("CARGO_BIN_EXE_memnive"));
+        cmd.env_clear()
+            .env("HOME", home)
+            .env("USERPROFILE", home)
+            .env("PATH", home.join("bin"))
+            .current_dir(home)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        cmd
+    };
+    let install = async || {
+        command()
+            .args(["install", "--json", "--data-home"])
+            .arg(target)
+            .output()
+            .await
+            .unwrap()
+    };
+    let refused = install().await;
+    assert_eq!(refused.status.code(), Some(78));
+    assert!(String::from_utf8_lossy(&refused.stdout).contains("connect remove claude-code"));
+    assert_eq!(fs::read(&inventory).unwrap(), before);
+    assert!(!home.join(".memnive").exists());
+    fs::remove_file(&inventory).unwrap();
+    let installed = install().await;
+    assert!(installed.status.success(), "{installed:?}");
+    let id = register(home, Host::ClaudeCode);
+    DirectoryStore::for_home(home)
+        .unwrap()
+        .upsert(None, home, true, &access())
+        .unwrap();
+    let worker = embedded_worker(home).await;
+    create_common_scope(&worker).await;
+    worker.shutdown().await.unwrap();
+    let mut event = raw_event("UserPromptSubmit");
+    event.as_object_mut().unwrap().remove("prompt_id");
+    let mut hook = command();
+    hook.args(["__hook", "--host", "claude-code", "--connection", &id])
+        .env("CLAUDE_PROJECT_DIR", home);
+    assert_eq!(hook_output(hook, &event).await, json!({}));
+    assert!(root.join("capture/rejections.json").is_file());
+    assert!(!home.join(".memnive/capture").exists());
+}

@@ -31,11 +31,15 @@ fn write_private_fixture(path: &Path, contents: &[u8]) {
 }
 
 fn isolated_command(home: &Path, cwd: &Path, args: &[&str]) -> Command {
+    let mut command = default_home_command(home, cwd, args);
+    command.arg("--home").arg(home);
+    command
+}
+
+fn default_home_command(home: &Path, cwd: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_memnive"));
     command
         .args(args)
-        .arg("--home")
-        .arg(home)
         .env("HOME", home)
         .env("USERPROFILE", home)
         .env_remove("CODEX_HOME")
@@ -45,6 +49,7 @@ fn isolated_command(home: &Path, cwd: &Path, args: &[&str]) -> Command {
         .env_remove("XDG_DATA_HOME")
         .env_remove("XDG_BIN_HOME")
         .env_remove("LOCALAPPDATA")
+        .env_remove("APPDATA")
         .env_remove("MEMNIVE_NO_UPDATE_CHECK")
         .env_remove("DO_NOT_TRACK")
         .env("PATH", home.join("bin"))
@@ -622,7 +627,7 @@ async fn install(home: &Path) {
 #[cfg(unix)]
 async fn stop_worker(home: &Path) {
     cli(home, &["worker", "stop", "--yes", "--json"]).await;
-    let lock = home.join(".memnive/run/worker.lock");
+    let lock = PlatformPaths::for_home(home).unwrap().worker_lock;
     tokio::time::timeout(Duration::from_secs(10), async {
         while lock.exists() {
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -6310,4 +6315,405 @@ async fn persona_recovery_archives_only_the_confirmed_incomplete_persona() {
     let archived = Path::new(result["archivePath"].as_str().unwrap());
     assert!(archived.join("personas/mira/persona.db").is_file());
     assert!(!dir.exists());
+}
+
+#[tokio::test]
+async fn data_home_is_remembered_even_with_a_long_user_home_and_purged_last() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path().join("h".repeat(110));
+    fs::create_dir(&home).unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let root = data.path().join(".memnive");
+    let local = home.join(".memnive");
+    let location = local.join("location.v1.json");
+    let run = async |args: &[&str]| command_output(default_home_command(&home, &home, args)).await;
+    let target = data.path().to_str().unwrap();
+    for args in [
+        &["install", "--data-home", "relative"][..],
+        &["install", "--data-home", target, "--data-home", target],
+        &["status", "--data-home", target],
+    ] {
+        assert_status(&run(args).await, 64);
+    }
+    let preview = run(&["install", "--data-home", target, "--dry-run", "--json"]).await;
+    assert_eq!(document(&preview, 0)["dataDirectory"], json!(root));
+    assert!(!local.exists() && !root.exists());
+    fs::create_dir(&local).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&local, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    #[cfg(windows)]
+    test_private::protect(&local);
+    write_private_fixture(&local.join("update-check.v1.json"), b"{}");
+    write_private_fixture(&local.join("update-check.v1.lock"), b"");
+    let args = ["install", "--data-home", target, "--json"];
+    assert_eq!(
+        document(&run(&args).await, 0)["data"]["dataDirectory"],
+        json!(root)
+    );
+    let db = root.join("data/memory.sqlite3");
+    assert!(location.is_file() && db.is_file());
+    assert_eq!(
+        document(&run(&args).await, 0)["data"]["status"],
+        "unchanged"
+    );
+    let status = run(&["status", "--json"]).await;
+    assert_eq!(
+        document(&status, 0)["data"]["runtime"]["preservedData"],
+        json!(root)
+    );
+    assert!(
+        String::from_utf8_lossy(&run(&["status"]).await.stdout).contains(root.to_str().unwrap())
+    );
+    assert!(!local.join("keys").exists());
+    let sibling = data.path().join("other");
+    fs::write(&sibling, b"keep").unwrap();
+    let plan = run(&["uninstall", "--purge", "--dry-run"]).await;
+    assert!(uninstall_plan(&plan).contains(root.to_str().unwrap()));
+    assert_uninstalled(&run(&["uninstall", "--yes"]).await);
+    assert!(location.is_file() && db.is_file());
+    #[cfg(unix)]
+    {
+        let long = root.join("run").join("x".repeat(255));
+        fs::write(&long, "prevent staging").unwrap();
+        assert!(
+            !run(&["uninstall", "--purge", "--yes"])
+                .await
+                .status
+                .success()
+        );
+        assert!(location.is_file() && db.is_file());
+        fs::remove_file(long).unwrap();
+    }
+    // A cache that cannot be removed must not leave the record behind.
+    let cache = local.join("update-check.v1.lock");
+    let _ = fs::remove_file(&cache);
+    fs::create_dir(&cache).unwrap();
+    assert_uninstalled(&run(&["uninstall", "--purge", "--yes"]).await);
+    assert!(!root.exists() && !location.exists());
+    fs::remove_dir(&cache).unwrap();
+    assert_eq!(fs::read_dir(&local).unwrap().count(), 0);
+    assert_eq!(fs::read(sibling).unwrap(), b"keep");
+}
+
+#[tokio::test]
+async fn data_home_never_reinitializes_or_switches_existing_storage() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let data = tempfile::tempdir().unwrap();
+    let target = data.path().to_str().unwrap();
+    let root = data.path().join(".memnive");
+    let local = home.join(".memnive");
+    let location = local.join("location.v1.json");
+    let install_args = ["install", "--data-home", target, "--json"];
+    host_setup::bootstrap(home).unwrap();
+    let config = fs::read(local.join("config.json")).unwrap();
+    let refused = document(&invoke(home, home, &install_args).await, 78);
+    assert!(refused.to_string().contains("move"));
+    assert!(!root.exists() && !location.exists());
+    fs::rename(&local, &root).unwrap();
+    // Integrations left behind by a partial move still belong to the old location.
+    host_setup::bootstrap(home).unwrap();
+    fs::remove_file(local.join("config.json")).unwrap();
+    fs::remove_dir_all(local.join("keys")).unwrap();
+    write_private_fixture(&local.join("integrations.v1.json"), b"{}");
+    document(&invoke(home, home, &install_args).await, 78);
+    assert!(!location.exists());
+    fs::remove_dir_all(&local).unwrap();
+    cli(home, &install_args).await;
+    assert_eq!(fs::read(root.join("config.json")).unwrap(), config);
+    let saved = fs::read(&location).unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let switch = [
+        "install",
+        "--data-home",
+        other.path().to_str().unwrap(),
+        "--json",
+    ];
+    document(&invoke(home, home, &switch).await, 78);
+    assert!(!other.path().join(".memnive").exists());
+    assert_eq!(fs::read(&location).unwrap(), saved);
+    for bytes in [b"{".as_slice(), br#"{"dataHome":"relative"}"#] {
+        write_private_fixture(&location, bytes);
+        let error = document(&invoke(home, home, &["status", "--json"]).await, 78);
+        assert!(error.to_string().contains("location.v1.json"));
+        assert!(!local.join("data").exists());
+    }
+    write_private_fixture(&location, &saved);
+    fs::rename(&root, data.path().join("unmounted")).unwrap();
+    for args in [
+        &install_args[..],
+        &["install", "--json"],
+        &["status", "--json"],
+        &["worker", "start", "--json"],
+    ] {
+        let error = document(&invoke(home, home, args).await, 78);
+        assert!(
+            error["issues"][0]["message"]
+                .as_str()
+                .unwrap()
+                .contains(root.to_str().unwrap())
+        );
+    }
+    let hook = invoke(
+        home,
+        home,
+        &[
+            "__hook",
+            "--host",
+            "claude-code",
+            "--connection",
+            &uuid::Uuid::now_v7().to_string(),
+        ],
+    )
+    .await;
+    assert_status(&hook, 0);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&hook.stdout).unwrap(),
+        json!({})
+    );
+    assert!(!root.exists() && !local.join("keys").exists() && !local.join("data").exists());
+}
+
+#[tokio::test]
+async fn data_home_refuses_the_runtime_directory_that_uninstall_deletes() {
+    // A Unix socket path must stay short.
+    #[cfg(unix)]
+    let home = tempfile::tempdir_in("/tmp").unwrap();
+    #[cfg(windows)]
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let runtime = memnive::release::Paths::new(home, &BTreeMap::new()).unwrap();
+    let args = [
+        "install",
+        "--data-home",
+        runtime.versions.to_str().unwrap(),
+        "--json",
+    ];
+    assert_status(&invoke(home, home, &args).await, 64);
+    assert!(!runtime.versions.exists() && !home.join(".memnive").exists());
+}
+
+#[tokio::test]
+async fn data_home_blocks_old_update_and_rollback_before_downloading_or_switching() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let data = tempfile::tempdir().unwrap();
+    cli(
+        home,
+        &[
+            "install",
+            "--data-home",
+            data.path().to_str().unwrap(),
+            "--json",
+        ],
+    )
+    .await;
+    native_uninstall_fixture(home);
+    let paths = memnive::release::Paths::new(home, &BTreeMap::new()).unwrap();
+    let mut receipt = paths.load().unwrap().unwrap();
+    receipt.current.version = "0.2.2".into();
+    let mut previous = receipt.current.clone();
+    previous.version = "0.2.1".into();
+    receipt.previous = Some(previous);
+    let saved = serde_json::to_vec(&receipt).unwrap();
+    fs::write(&paths.receipt, &saved).unwrap();
+    for target in ["0.1.1", "v0.2.1", "--rollback"] {
+        let error = document(
+            &invoke(home, home, &["update", target, "--yes", "--json"]).await,
+            78,
+        );
+        assert!(error.to_string().contains("--data-home"), "{error}");
+        assert_eq!(fs::read(&paths.receipt).unwrap(), saved);
+    }
+    assert_eq!(
+        cli(home, &["update", "0.2.2", "--dry-run", "--json"]).await["outcome"],
+        "unchanged"
+    );
+    // A checkout build may have the version of a release without this support.
+    receipt.current.version = "0.2.1".into();
+    fs::write(&paths.receipt, serde_json::to_vec(&receipt).unwrap()).unwrap();
+    let lease = paths.lock().unwrap();
+    paths.record_checkout(&receipt.current, Some(home)).unwrap();
+    drop(lease);
+    let error = document(
+        &invoke(home, home, &["update", "0.2.1", "--yes", "--json"]).await,
+        78,
+    );
+    assert!(error.to_string().contains("--data-home"), "{error}");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn data_home_adopts_unlinked_data_and_keeps_agent_files_in_the_user_home() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let data = tempfile::tempdir().unwrap();
+    let data = data.path();
+    let root = data.join(".memnive");
+    claude(data);
+    claude(home);
+    install_agent(data, "claude-code", "mcp,hook,instructions,skills").await;
+    cli(
+        data,
+        &["config", "set", "waitHours", "6", "--yes", "--json"],
+    )
+    .await;
+    stop_worker(data).await;
+    let args = [
+        "install",
+        "--data-home",
+        data.to_str().unwrap(),
+        "--agent",
+        "claude-code",
+        "--yes",
+        "--json",
+    ];
+    cli(
+        data,
+        &["connect", "remove", "claude-code", "--yes", "--json"],
+    )
+    .await;
+    stop_worker(data).await;
+    let run = async |args: &[&str]| command_output(default_home_command(home, home, args)).await;
+    document(&run(&args).await, 0);
+    let config = document(&run(&["config", "get", "waitHours", "--json"]).await, 0);
+    assert_eq!(config["data"]["value"], 6);
+    for path in [".claude/skills/memnive-save/SKILL.md", ".claude/CLAUDE.md"] {
+        assert!(home.join(path).is_file() && !data.join(path).exists());
+    }
+    let id = host_setup::integrations(home).unwrap()[0]["integrationId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let settings = fs::read_to_string(home.join(".claude/settings.json")).unwrap();
+    assert!(settings.contains(&format!(
+        "memnive __hook --host claude-code --connection {id}"
+    )));
+    assert!(!settings.contains("--home"));
+    let mcp: Value = serde_json::from_slice(&fs::read(home.join(".claude.json")).unwrap()).unwrap();
+    assert_eq!(
+        mcp["mcpServers"]["memnive"],
+        host_setup::mcp_config::claude_entry()
+    );
+    let project = home.join("project");
+    fs::create_dir(&project).unwrap();
+    let init = command_output(default_home_command(
+        home,
+        &project,
+        &["init", "--yes", "--json"],
+    ))
+    .await;
+    assert!(
+        document(&init, 0)
+            .to_string()
+            .contains(root.to_str().unwrap())
+    );
+    stop_worker(home).await;
+    // Simulate an old service with --home pointing at the data parent.
+    cli(data, &["admin", "scope", "ls", "--json"]).await;
+    let call = async |method: &str, input: Value| {
+        let args = ["call", method, "--input", &input.to_string()];
+        let output = command_output(default_home_command(home, &project, &args)).await;
+        let reply = document(&output, 0);
+        assert_eq!(reply["ok"], true, "{reply}");
+        reply["value"].clone()
+    };
+    let memory = call("memory.remember", json!({"body":"shared storage"})).await;
+    let record = call(
+        "memory.get",
+        json!({"target":{"kind":"memory","id":memory["id"]}}),
+    )
+    .await;
+    assert!(record.to_string().contains("shared storage"));
+    stop_worker(home).await;
+    let message = project.join("initialize.json");
+    let initialize = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+        "protocolVersion":"2025-11-25","clientInfo":{"name":"test","version":"1"},"capabilities":{}
+    }});
+    fs::write(&message, format!("{initialize}\n")).unwrap();
+    let mut serve = default_home_command(home, &project, &["serve", "--read-scopes", "global"]);
+    serve.stdin(fs::File::open(message).unwrap());
+    let output = command_output(serve).await;
+    assert_status(&output, 0);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()["result"]["protocolVersion"],
+        "2025-11-25"
+    );
+    assert!(root.join("run/worker.lock").is_file());
+    assert!(!home.join(".memnive/run").exists());
+    stop_worker(data).await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn data_home_worker_mismatch_blocks_only_integration_changes_in_both_directions() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let data = tempfile::tempdir().unwrap();
+    let data = data.path();
+    codex(home);
+    codex(data);
+    cli(
+        home,
+        &["install", "--data-home", data.to_str().unwrap(), "--json"],
+    )
+    .await;
+    let catalog = data.join(".memnive/integrations.v1.json");
+    for (client, worker) in [(home, data), (data, home)] {
+        cli(worker, &["admin", "scope", "ls", "--json"]).await;
+        let add = [
+            "install",
+            "--agent",
+            "codex",
+            "--components",
+            "mcp,skills",
+            "--yes",
+            "--json",
+        ];
+        let error = document(&invoke(client, client, &add).await, 78);
+        assert!(error.to_string().contains("memnive worker stop"));
+        assert!(!worker.join(".agents/skills/memnive-save/SKILL.md").exists());
+        assert!(!client.join(".agents/skills/memnive-save/SKILL.md").exists());
+        stop_worker(client).await;
+        cli(client, &add).await;
+        stop_worker(data).await;
+        cli(worker, &["admin", "scope", "ls", "--json"]).await;
+        let before = fs::read(&catalog).unwrap();
+        let remove = ["connect", "remove", "codex", "--yes", "--json"];
+        for args in [
+            &remove[..],
+            &[
+                "connect",
+                "update",
+                "codex",
+                "--remove-component",
+                "skills",
+                "--yes",
+                "--json",
+            ],
+            &["install", "--refresh", "--json"],
+        ] {
+            let error = document(&invoke(client, client, args).await, 78);
+            assert!(error.to_string().contains("memnive worker stop"));
+            assert_eq!(fs::read(&catalog).unwrap(), before);
+            assert!(
+                client
+                    .join(".agents/skills/memnive-save/SKILL.md")
+                    .is_file()
+            );
+        }
+        stop_worker(data).await;
+        cli(client, &remove).await;
+        stop_worker(data).await;
+    }
+    let alias = home.join("alias");
+    std::os::unix::fs::symlink(home, &alias).unwrap();
+    cli(home, &["admin", "scope", "ls", "--json"]).await;
+    install_agent(&alias, "codex", "mcp,skills").await;
+    assert!(home.join(".agents/skills/memnive-save/SKILL.md").is_file());
+    cli(home, &["connect", "remove", "codex", "--yes", "--json"]).await;
+    stop_worker(data).await;
 }

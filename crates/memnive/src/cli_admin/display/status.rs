@@ -165,6 +165,9 @@ pub(super) fn summary(data: &Value) -> String {
     if let Some(remote) = data.get("remote") {
         rows.push(("Remote:", format!("registered, {}", field(remote, "mode"))));
     }
+    if let Some(root) = data["runtime"]["preservedData"].as_str() {
+        rows.push(("Data directory:", root.to_owned()));
+    }
     rows.push(("Runtime:", runtime(&data["runtime"])));
     rows.extend(host_rows(data));
     let reasons = entries(data, "reasons");

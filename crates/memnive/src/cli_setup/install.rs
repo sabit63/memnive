@@ -40,6 +40,59 @@ fn with_selection(mut input: Value, selection: Option<&PersonaSelection>) -> Val
     input
 }
 
+async fn prepare_install(
+    home: &Path,
+    options: &Install,
+    environment: &BTreeMap<String, String>,
+) -> Result<(PlatformPaths, bool, Vec<Value>)> {
+    let (paths, publish) = PlatformPaths::for_install(home, options.data_home.as_deref())?;
+    if publish {
+        let environment = memnive::release::installer_environment()?;
+        let runtime = memnive::release::Paths::new(home, &environment)?.versions;
+        if paths.root.starts_with(&runtime) {
+            return Err(Error::usage(format!(
+                "Choose a --data-home outside {}. Uninstall deletes that directory.",
+                runtime.display()
+            )));
+        }
+    }
+    let source = if publish { paths.data_home() } else { home };
+    // A first adoption must be checked before even repairing directory permissions.
+    let records = if options.data_home.is_some() {
+        let records = host_setup::integrations(source)?;
+        for record in &records {
+            if host_setup::integration_recorded_path_error(home, record, environment).is_some() {
+                let agent = record["adapterId"].as_str().expect("validated Agent");
+                return Err(Error::state(format!(
+                    "The {agent} integration in {} belongs to another home. Run memnive --home {} connect remove {agent}, stop services and the Worker, then retry install and register the Agent again.",
+                    paths.root.display(),
+                    cli_ui::shell_quote(&paths.data_home().to_string_lossy())
+                )));
+            }
+        }
+        Some(records)
+    } else {
+        None
+    };
+    if !options.dry_run {
+        if (options.agent.is_some()
+            || options.confirm.interactive()
+            || paths.root.join("integrations.v1.json").is_file())
+            && paths.root.join("run").is_dir()
+            && let Some(mut client) = super::existing_admin(source).await?
+        {
+            super::check_integration_home(&mut client, &paths).await?;
+        }
+        #[cfg(unix)]
+        host_setup::prepare_existing_settings(source)?;
+    }
+    let records = match records {
+        Some(records) => records,
+        None => host_setup::integrations(source)?,
+    };
+    Ok((paths, publish, records))
+}
+
 pub(super) async fn refresh_integrations(
     home: &Path,
     options: &Install,
@@ -50,16 +103,18 @@ pub(super) async fn refresh_integrations(
     let selection = selection.as_ref();
     let mut results = Vec::new();
     let mut issues = Vec::new();
-    for record in host_setup::integrations(home)? {
+    let (paths, _, records) = prepare_install(home, options, &environment).await?;
+    for record in records {
         let agent = record["adapterId"].as_str().unwrap();
         if Agent::by_name(agent).is_none() || selected.is_some_and(|s| s != agent) {
             continue;
         }
         let id = &record["integrationId"];
         let mut result = json!({"adapterId":agent,"integrationId":id});
-        let refreshed = refresh_components(home, &record, &environment, options.dry_run, selection)
-            .await
-            .map_err(RefreshSkip::from);
+        let refreshed =
+            refresh_components(&paths, &record, &environment, options.dry_run, selection)
+                .await
+                .map_err(RefreshSkip::from);
         match refreshed {
             Ok(components) if components.is_empty() => result["status"] = json!("unchanged"),
             Ok(components) => {
@@ -111,7 +166,7 @@ fn rechecks_hook_trust(record: &Value) -> bool {
 }
 
 async fn refresh_components(
-    home: &Path,
+    paths: &PlatformPaths,
     record: &Value,
     environment: &BTreeMap<String, String>,
     dry_run: bool,
@@ -122,7 +177,7 @@ async fn refresh_components(
         json!({"integrationId":record["integrationId"],"action":"refresh"}),
         selection,
     );
-    let mut plan = host_setup::integration_plan(home, UPDATE, input.clone(), environment).await?;
+    let mut plan = host_setup::integration_plan(paths, UPDATE, input.clone(), environment).await?;
     let preview = if plan["ok"] == true {
         plan["value"].take()
     } else {
@@ -136,7 +191,7 @@ async fn refresh_components(
                 .unwrap()
                 .is_empty())
     {
-        request(home, UPDATE, input, None).await?
+        request(&paths.home, UPDATE, input, None).await?
     } else {
         preview
     };
@@ -179,14 +234,14 @@ fn add_component(id: &Value, component: &str) -> Value {
 }
 
 async fn preview_new_agent(
-    home: &Path,
+    paths: &PlatformPaths,
     agent: &str,
     requested: &Value,
     environment: &BTreeMap<String, String>,
     selection: Option<&PersonaSelection>,
 ) -> Result<Value> {
     let plan = host_setup::integration_plan(
-        home,
+        paths,
         "admin.integration.add",
         with_selection(json!({"adapterId":agent,"components":requested}), selection),
         environment,
@@ -228,7 +283,7 @@ pub(super) async fn install(
 
     let requested = options.components.as_deref().map(components).transpose()?;
     let environment = memnive::process_environment::read()?;
-    let records = host_setup::integrations(home)?;
+    let (paths, publish, records) = prepare_install(home, options, &environment).await?;
     let selected = if tui && options.agent.is_none() {
         match select_install_agents(&records, options.dry_run) {
             Ok(selected) => selected,
@@ -250,17 +305,33 @@ pub(super) async fn install(
             })
             .ok()
     };
-    let paths = PlatformPaths::for_home(home)?;
     let remote = memnive::WorkerSettings::read(&paths)?.is_some_and(|s| s.is_client());
     let (initialized, action) = if options.dry_run {
         (None, checked(shortcut.plan(&desktop)))
     } else {
+        if publish {
+            // Another setup may have finished while the prompts above were open.
+            if !PlatformPaths::for_install(home, options.data_home.as_deref())?.1 {
+                return Err(Error::state(
+                    "The data directory was recorded by another setup. Retry the command.",
+                ));
+            }
+            std::fs::create_dir_all(paths.data_home())?;
+        }
         let mut initialized = if remote {
             // The upstream owns the configuration and may be unreachable here.
             json!({"status":"unchanged","changes":[]})
         } else {
-            host_setup::bootstrap(home)?
+            host_setup::bootstrap(if publish { paths.data_home() } else { home })?
         };
+        if publish {
+            if !remote {
+                install_global_scope(paths.data_home()).await?;
+            }
+            paths.save_location()?;
+            initialized["status"] = json!("applied");
+        }
+        initialized["dataDirectory"] = json!(paths.root);
         let action = checked(shortcut.install(&desktop));
         if matches!(
             action,
@@ -296,12 +367,12 @@ pub(super) async fn install(
             if !selected.contains(&target) && !options.confirm.yes {
                 return Ok(None);
             }
-            let stale = refresh_components(home, record, &environment, true, selection).await?;
+            let stale = refresh_components(&paths, record, &environment, true, selection).await?;
             let missing = missing_install_components(record, requested);
             // Check all target files before making the first change.
             for component in &missing {
                 let plan = host_setup::integration_plan(
-                    home,
+                    &paths,
                     "admin.integration.update",
                     add_component(&record["integrationId"], component),
                     &environment,
@@ -347,15 +418,24 @@ pub(super) async fn install(
                 changes.push(change);
             } else if selected_agent == Some(agent) {
                 changes.push(
-                    preview_new_agent(home, agent, &components, &environment, selection).await?,
+                    preview_new_agent(&paths, agent, &components, &environment, selection).await?,
                 );
             }
         }
         changes.push(shortcut_change(&shortcut, action));
         if tui {
-            install_preview(home, &changes, &records, requested.as_ref(), shortcut_line).await?;
+            install_preview(
+                &paths,
+                &changes,
+                &records,
+                requested.as_ref(),
+                shortcut_line,
+            )
+            .await?;
         }
-        return Ok(json!({"command":"install","outcome":"planned","changes":changes}));
+        return Ok(
+            json!({"command":"install","outcome":"planned","dataDirectory":paths.root,"changes":changes}),
+        );
     };
     let mut agent_results = Vec::new();
     let mut new_agents = Vec::new();
@@ -574,7 +654,7 @@ pub(super) async fn install(
     }
     if tui {
         install_agents(
-            home,
+            &paths,
             options,
             requested.as_ref(),
             new_agents,
@@ -583,10 +663,12 @@ pub(super) async fn install(
         )
         .await?;
     }
-    let global = install_global_scope(home).await;
-    // Agent setup on a terminal is complete even while its upstream is down.
-    if !remote {
-        global?;
+    if !publish || remote {
+        let global = install_global_scope(home).await;
+        // Agent setup on a terminal is complete even while its upstream is down.
+        if !remote {
+            global?;
+        }
     }
     if tui
         && selection.is_none()
@@ -799,10 +881,10 @@ fn install_caveats(agent: &str, components: &Value) -> Result<()> {
     Ok(())
 }
 
-fn install_summary(home: &Path, results: &[(&str, &str)]) -> Result<()> {
+fn install_summary(paths: &PlatformPaths, results: &[(&str, &str)]) -> Result<()> {
     cli_ui::success(&format!(
         "Configuration and keys ready: {}",
-        cli_ui::short_path(home, &home.join(".memnive"))
+        cli_ui::short_path(&paths.home, &paths.root)
     ))?;
     // Connected, updated and failed Agents were reported as they happened.
     for (label, state) in results
@@ -843,13 +925,14 @@ fn select_install_agents(integrations: &[Value], dry_run: bool) -> Result<Vec<Ag
 }
 
 async fn install_agents(
-    home: &Path,
+    paths: &PlatformPaths,
     options: &Install,
     requested: Option<&Value>,
     new_agents: Vec<Agent>,
     selection: Option<&PersonaSelection>,
     results: &mut Vec<(&'static str, &'static str)>,
 ) -> Result<()> {
+    let home = paths.home.as_path();
     let mut planned = Vec::new();
     let mut lines = Vec::new();
     let mut failure = None;
@@ -921,13 +1004,13 @@ async fn install_agents(
                 }
                 Err(error) => {
                     results.push((label, "failed"));
-                    install_summary(home, results)?;
+                    install_summary(paths, results)?;
                     return Err(error);
                 }
             }
         }
     }
-    install_summary(home, results)?;
+    install_summary(paths, results)?;
     if let Some(error) = failure {
         return Err(error);
     }
@@ -963,16 +1046,17 @@ fn dashboard_shortcut_line(action: Option<ShortcutAction>, preview: bool) -> Str
 }
 
 async fn install_preview(
-    home: &Path,
+    paths: &PlatformPaths,
     changes: &[Value],
     records: &[Value],
     requested: Option<&Value>,
     shortcut_line: String,
 ) -> Result<()> {
+    let home = paths.home.as_path();
     let mut lines = vec![
         format!(
             "Local storage: create or keep {}",
-            cli_ui::short_path(home, &home.join(".memnive"))
+            cli_ui::short_path(&paths.home, &paths.root)
         ),
         shortcut_line,
     ];
@@ -1000,7 +1084,7 @@ async fn install_preview(
                         ));
                     } else {
                         let plan = host_setup::integration_plan(
-                            home,
+                            paths,
                             "admin.integration.update",
                             json!({"integrationId":record["integrationId"],"action":"add","component":component}),
                             &memnive::process_environment::read()?,

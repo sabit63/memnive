@@ -35,6 +35,15 @@ Memnive の MCP サーバーと、連携する Hook・SKILL の仕様をまと�
 - **機能と初期化手順**: 初期化で通知する機能は `tools` のみです。`notifications/initialized` の後に `tools/list` と `tools/call` を使用します。`resources/list` と `resources/templates/list` を直接呼ぶと、いずれも空の一覧が返ります。
 - **スキーマと引数一覧**: `tools/list` は各 tool の `inputSchema` を返し、書込み・忘却・管理の tool には `outputSchema` も返します。`memory_read` の説明には入力契約から生成した action 別の引数一覧があり、必須・任意の引数、組み合わせ条件、`cursor` で続きを呼べる action と引数を確認できます。
 
+### データの保存先
+
+データは既定で `~/.memnive/` に入ります。`memnive install --data-home <親フォルダ>` で場所を分けると、その親フォルダを `~/.memnive/location.v1.json` に記録し、`serve`・`__hook`・Worker がホームからこの記録をたどります。登録する MCP と Hook の内容は変わりません。本書の `~/.memnive/` は、記録した場所の `.memnive/` に読み替えてください。
+
+- **データが見つからないとき**: 記録が壊れている場合や、記録した場所にデータがない場合は、新しいデータを作らずにエラーで止まります。Hook だけは、エージェントの処理を止めずに空の応答を返します。
+- **別のホームで起動した Worker**: 同じデータを使う Worker が別の `--home` で動いているときは、連携の登録・更新・解除だけを拒否します。記憶の読み書き、HTTP 接続、`worker stop` は使えます。
+
+指定と移行の手順は[ユーザーガイド](user-guide.md#データだけを別の場所に置く)を参照してください。
+
 ### 起動オプション
 
 通常は `memnive install` でホストに登録し、`memnive init` でディレクトリの権限を設定します。直接起動する例では、作成済みの Scope 名に `my-project` を使います。
@@ -75,7 +84,7 @@ memnive serve --http --port 47400 --read-scopes my-project --write-scopes my-pro
 
 - **起動の前提**: `mcp-http` feature を含むビルド（配布版・`pnpm run build:runtime` 系）とセットアップ済みのホームが必要です。`--http` と `--port` は一緒に指定します。
 - **待受け**: `http://127.0.0.1:<port>/mcp` だけで待ち受けます（アドレス・パス変更不可、TLS 非対応）。外から使うときは Tailscale Serve などのリバースプロキシを前に置きます。
-- **認証**: すべての要求に `Authorization: Bearer <トークン>` が必要です（不一致は `401`）。トークンは `~/.memnive/mcp.token` を起動時に読み込み、なければ自動生成します。同じホームで起動したすべての `serve --http` で共通のため、信頼できないクライアントに渡さないでください。
+- **認証**: すべての要求に `Authorization: Bearer <トークン>` が必要です（不一致は `401`）。トークンは `~/.memnive/mcp.token` を起動時に読み込み、なければ自動生成します。同じデータフォルダを使うすべての `serve --http` で共通のため、信頼できないクライアントに渡さないでください。
 - **`Origin`**: `Origin` ヘッダーが付いた要求は値に関係なく `403` で拒否します（`Host` は検証しません）。
 - **権限**: 1 プロセスの全セッションで、起動時に指定した Scope 名と権限を共有します。`--admin`・`--host`・`--session` は併用できません。原文用 Scope は `--capture-scope` または `MEMNIVE_CAPTURE_SCOPE` で指定します。
 - **形式と応答**: `POST`（`application/json` の JSON-RPC 2.0、本文上限 8 MiB、入出力各 30 秒上限）と `DELETE` に対応します。通知は `202`、SSE は非対応（`GET` は `405`）です。`MCP-Protocol-Version` を付ける場合は `2025-11-25` か `2025-06-18` を指定します。

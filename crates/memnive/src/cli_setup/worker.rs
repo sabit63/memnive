@@ -29,7 +29,47 @@ pub(crate) async fn request(
         return Err(Error::usage("Invalid command arguments."));
     }
     let mut client = cli_worker::connect_admin(home).await?;
+    if matches!(
+        method,
+        "admin.integration.add" | "admin.integration.update" | "admin.integration.remove"
+    ) {
+        check_integration_home(&mut client, &PlatformPaths::for_home(home)?).await?;
+    }
     request_on(&mut client, method, input, credential).await
+}
+
+pub(crate) async fn check_integration_home(
+    client: &mut WorkerIpcClient,
+    paths: &PlatformPaths,
+) -> Result<()> {
+    let result = request_on(
+        client,
+        "admin.worker.status",
+        json!({"expectedHome":paths.home}),
+        None,
+    )
+    .await;
+    confirmed_home(result, paths)
+}
+
+fn confirmed_home(result: Result<Value>, paths: &PlatformPaths) -> Result<()> {
+    if let Err(error) = result {
+        // Workers from 0.2.1 and earlier reject expectedHome, but only ever use
+        // the data directory in their own home.
+        if !paths.separate_data()
+            && error
+                .issues
+                .first()
+                .is_some_and(|issue| issue["code"] == "INVALID_ARGUMENT")
+        {
+            return Ok(());
+        }
+        return Err(Error::state(format!(
+            "The running Worker could not confirm the Agent home {}. Stop any service that uses Memnive, run memnive worker stop --yes (with the same --home, if you use one), then retry.",
+            paths.home.display()
+        )));
+    }
+    Ok(())
 }
 
 pub(crate) async fn request_on(
@@ -316,6 +356,46 @@ pub(crate) async fn acquire_worker_lease(paths: &PlatformPaths) -> io::Result<Wo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn data_home_worker_only_checks_the_home_on_request() {
+        let home = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        host_setup::bootstrap(home.path()).unwrap();
+        let worker = memnive::Worker::start_initialized(home.path(), None)
+            .await
+            .unwrap();
+        let mut client = embedded_admin(&worker).await.unwrap();
+        let mut request =
+            async |input| embedded_request(&mut client, "admin.worker.status", input).await;
+        let mismatch = request(json!({"expectedHome":other.path()}))
+            .await
+            .unwrap_err();
+        assert_eq!(mismatch.issues[0]["code"], "FAILED_PRECONDITION");
+        assert_eq!(request(json!({})).await.unwrap()["state"], "ready");
+        assert_eq!(
+            request(json!({"expectedHome":home.path()})).await.unwrap()["state"],
+            "ready"
+        );
+        // An unknown property is refused the way 0.2.1 refuses expectedHome.
+        let unknown = request(json!({"unknown":true})).await;
+        let mut paths = PlatformPaths::for_home(home.path()).unwrap();
+        confirmed_home(unknown, &paths).unwrap();
+        assert!(confirmed_home(Err(mismatch), &paths).is_err());
+        paths.home = other.path().into();
+        let unknown = request(json!({"unknown":true})).await;
+        assert!(confirmed_home(unknown, &paths).is_err());
+        #[cfg(unix)]
+        {
+            let alias = other.path().join("alias");
+            std::os::unix::fs::symlink(home.path(), &alias).unwrap();
+            assert_eq!(
+                request(json!({"expectedHome":alias})).await.unwrap()["state"],
+                "ready"
+            );
+        }
+        worker.shutdown().await.unwrap();
+    }
 
     #[tokio::test]
     async fn persona_restore_cli_receives_refusal_preview_and_archive_path() {

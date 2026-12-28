@@ -27,8 +27,20 @@ const INSTALLER: &str = if cfg!(windows) {
 };
 const CHECKSUMS: &str = "SHA256SUMS";
 
+fn require_data_home_support(paths: &memnive::platform::PlatformPaths, target: &str) -> Result<()> {
+    if paths.separate_data() && compare_versions(target, "0.2.1").is_le() {
+        return Err(Error::state(
+            "Update blocked because Memnive 0.2.1 and earlier ignore --data-home and would use the wrong data directory.",
+        ));
+    }
+    Ok(())
+}
+
 pub(super) fn require_standalone(home: &Path, target: Option<&str>) -> Result<()> {
     let paths = memnive::platform::PlatformPaths::for_home(home)?;
+    if let Some(version) = target {
+        require_data_home_support(&paths, version)?;
+    }
     let _remote_lock = if paths.root.join("remote.lock").try_exists()? {
         Some(
             memnive::WorkerSettings::lock_remote(&paths)
@@ -200,6 +212,8 @@ async fn execute(home: &Path, args: &Update) -> Result<Report> {
         }
         return Ok(report);
     }
+    // A local build can carry the same version as a release without this support.
+    require_data_home_support(&memnive::platform::PlatformPaths::for_home(home)?, &version)?;
     if order == Ordering::Less {
         require_standalone(home, Some(&version))?;
     }

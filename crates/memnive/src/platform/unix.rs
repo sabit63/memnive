@@ -138,8 +138,14 @@ pub(crate) fn ensure_private_directory(path: &Path) -> io::Result<()> {
 /// Restore the permissions on an existing settings root before applying setup changes.
 #[cfg(any(feature = "cli", test))]
 pub fn prepare_existing_settings(home: &Path) -> io::Result<()> {
-    let root = PlatformPaths::for_home(home)?.root;
-    let meta = match fs::symlink_metadata(&root) {
+    // The location record is inside this directory, so repair it before reading.
+    prepare_settings_root(&home.join(".memnive"))?;
+    prepare_settings_root(&PlatformPaths::for_home(home)?.root)
+}
+
+#[cfg(any(feature = "cli", test))]
+pub(super) fn prepare_settings_root(root: &Path) -> io::Result<()> {
+    let meta = match fs::symlink_metadata(root) {
         Ok(meta) => meta,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(error),
@@ -166,14 +172,14 @@ pub fn prepare_existing_settings(home: &Path) -> io::Result<()> {
             let directory = OpenOptions::new()
                 .read(true)
                 .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
-                .open(&root)
+                .open(root)
                 .map_err(repair_error)?;
             return directory
                 .set_permissions(fs::Permissions::from_mode(0o700))
                 .map_err(repair_error);
         }
     }
-    validate(&root, &meta, 0o700, true)
+    validate(root, &meta, 0o700, true)
 }
 
 pub(crate) fn validate_private_directory(path: &Path) -> io::Result<()> {
