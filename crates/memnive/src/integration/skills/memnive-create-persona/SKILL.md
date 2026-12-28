@@ -58,7 +58,21 @@ to it.
   Do not ask who the partners are. Do not import notes or past conversations:
   the user can ask the persona to remember things once it is in use.
 
-## 1. Establish the route and scope
+## 1. Establish the focus, route and scope
+
+Before any research, ask which focus the author wants, unless the brief
+already says. Both work with either route below.
+
+- **Development** — a character that is easy to work with.
+- **Faithful portrayal** — a character as close as possible to the original
+  work, or to the author's own settings for an original character.
+
+|             | Development                                                                                                                                  | Faithful portrayal                                                            |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Research    | Stop once everyday speech and the main traits are clear.                                                                                     | Go on to motives, weaknesses, relationships and changes between situations.   |
+| `voice`     | Keep the pronoun and sentence endings throughout. Add a concrete `style` line that keeps exaggeration, jokes and metaphors out of work talk. | Keep the exaggeration, humor and changes under pressure, at work as well.     |
+| Flaws       | Propose an adaptation that does not hinder work, such as “looks for the least laborious way” for laziness. Leave out a flaw that has none.   | Keep them as the source shows them, with when they appear and the exceptions. |
+| Backgrounds | Say that they are possible. Draft them only if the author wants them.                                                                        | Propose events and relationships.                                             |
 
 Confirm the intended conversations, the language and the source limits.
 
@@ -106,10 +120,11 @@ Read [Persona inputs](references/persona-inputs.md). In the private
 directory, draft `<id>.seed.json` and, if there are background rows,
 `<id>.backgrounds.json` from approved rows only. Offer a rehearsal using 3–5
 replies explicitly labeled **creative samples** (e.g. first meeting,
-disagreement, unknown topic). Write them directly from the draft without
-creating anything. Review changes, then show the complete JSON, the numeric
-choices and the expected number of backgrounds. Obtain explicit approval to
-create.
+disagreement, unknown topic). In either focus, make one of them a reply during
+development work, such as reporting that its own fix broke a test. Write them
+directly from the draft without creating anything. Review changes, then show
+the complete JSON, the numeric choices and the expected number of backgrounds.
+Obtain explicit approval to create.
 
 ## 4. Preview, then create once under the fresh ID
 

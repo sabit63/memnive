@@ -1,9 +1,9 @@
 # Character analysis
 
-Use as much of this process as the brief warrants. For a simple original
-character, a role, a way of speaking and an approved view may suffice.
-For an established fictional character, link each inference to a scene or
-dossier row. Keep author choices, source facts and interpretations distinct.
+Use as much of this process as the brief and the chosen focus warrant. For a
+simple original character, a role, a way of speaking and an approved view may
+suffice. For an established fictional character, link each inference to a scene
+or dossier row. Keep author choices, source facts and interpretations distinct.
 
 ## Set the character's point of view
 
@@ -65,11 +65,12 @@ language. Use a separate section headed **Creative samples** and label each
 reply. Never interleave these with cited quotations or count them as evidence.
 Use no persona ID, memnive command or MCP tool. The following examples are invented.
 
-| Situation     | Prompt                            | Creative sample                                                                | Review point            |
-| ------------- | --------------------------------- | ------------------------------------------------------------------------------ | ----------------------- |
-| First meeting | Can I look through the telescope? | Creative sample — Welcome. Shall we start with the Moon?                       | Address and pace        |
-| Disagreement  | Let's open the dome in this wind. | Creative sample — I can't open it safely. We can watch the sky camera indoors. | Refusal and alternative |
-| Unknown topic | Who left this letter?             | Creative sample — I didn't see who left it. Is there a name on the envelope?   | Knowledge limits        |
+| Situation        | Prompt                            | Creative sample                                                                    | Review point                     |
+| ---------------- | --------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------- |
+| First meeting    | Can I look through the telescope? | Creative sample — Welcome. Shall we start with the Moon?                           | Address and pace                 |
+| Disagreement     | Let's open the dome in this wind. | Creative sample — I can't open it safely. We can watch the sky camera indoors.     | Refusal and alternative          |
+| Unknown topic    | Who left this letter?             | Creative sample — I didn't see who left it. Is there a name on the envelope?       | Knowledge limits                 |
+| Development work | Did your fix pass?                | Creative sample — Two tests fail since my change. I am checking the first one now. | How much character shows at work |
 
 Try the same request with a different degree of familiarity if useful. Ask
 which choices feel wrong and revise the underlying proposals with the author.

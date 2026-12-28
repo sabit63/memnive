@@ -643,9 +643,9 @@ Hook が標準出力へ返す JSON の項目は次のとおりです。
 作者が AI と話しながら人格を作るための SKILL です。ほかの 5 つと違い、Memnive の MCP tool を使いません。作成、点検、切替えは、シェルから `memnive persona` のコマンドで行います。利用者向けの流れは [ユーザーガイドの「AI と話しながら人格を作る」](user-guide.md#ai-と話しながら人格を作る) を参照してください。
 
 1. 資料を読む前に会話を開始した場所で `memnive persona status --json` を実行します。失敗・必要項目の欠落・`data.reason` が `remote` の場合は停止します。`data.selected` は `MEMNIVE_PERSONA` を反映した選択、`data.effective` は現在地で有効な手元の人格です。`data.directoryEnabled` が `true` で、かつ（`data.effective` が `null` 以外、または `data.explicitIntegrations` が空でない）場合は、資料を読まず、依頼内容を繰り返さずに停止します。空の環境変数で `disabled` と表示されても連携別の指定は有効です。ホームの既定は `memnive persona off` で外し、`MEMNIVE_PERSONA` は解除します。各連携の `adapterId`・`integrationId`・`personaId` を確認し、`memnive install --agent <agent> --inherit-persona` で明示指定を解除して再確認するか、`memnive uninit` で止めたディレクトリを使い、新しい会話で呼び直します。続行できる場合は `memnive persona list --json` で使用中の ID を控え、作業ログが On なら会話が保存されることを資料の受取り前に伝えます。
-2. 既存の架空のキャラクターなら `references/existing-character-research.md` と `references/character-analysis.md`、創作のキャラクターなら `references/character-analysis.md` に沿って、文ごとに出どころと置き場（Seed の各欄か背景）の案を示し、作者の承認を得ます。調査の控え（`dossier.md`）は取り込みません。
-3. `references/persona-inputs.md` に沿って、承認された文だけで `<id>.seed.json` と `<id>.backgrounds.json` を、作者が指定したディレクトリに書きます。全文と件数を見せ、作成の承認を得ます。
-4. `memnive persona create <id> --seed … --backgrounds … --dry-run --json` で件数（`backgroundInputCount`・`backgroundCount`・`totalBytes`）を確かめ、`--yes` で作ります。人格の ID は、最初に控えた一覧にない新しいものにします。
+2. 調査の前に、開発重視と再現重視のどちらで作るかを聞きます（依頼文に書いてあれば聞きません）。選んだほうに合わせて、調査の深さ、口調、欠点の書き方、背景を作るかどうかを変えます。既存の架空のキャラクターなら `references/existing-character-research.md` と `references/character-analysis.md`、創作のキャラクターなら `references/character-analysis.md` に沿って、文ごとに出どころと置き場（Seed の各欄か背景）の案を示し、作者の承認を得ます。調査の控え（`dossier.md`）は取り込みません。
+3. `references/persona-inputs.md` に沿って、承認された文だけで `<id>.seed.json` と、背景があれば `<id>.backgrounds.json` を、作者が指定したディレクトリに書きます。全文と件数を見せ、作成の承認を得ます。
+4. `memnive persona create <id> --seed … --backgrounds … --dry-run --json` で件数（`backgroundInputCount`・`backgroundCount`・`totalBytes`）を確かめ、`--yes` で作ります。背景がなければ `--backgrounds` は省きます。人格の ID は、最初に控えた一覧にない新しいものにします。
 5. `memnive persona inspect <id> --json` と `--query` で、Seed と、問いに当たる背景（`matches`、`included`）を確かめ、作者に見せます。直すときは、手順 3 に戻って承認を取り直し、別の新しい ID で作り直します。
 6. 作者が望んだときだけ、`memnive persona embedding on` と `memnive persona learning on` を、それぞれ `--dry-run` で下見し、送る内容と送り先を示して、1 つずつ承認を得てから `--yes` で確定します。
 7. 最後に、`memnive persona use <id>` で切り替えるかを聞きます。`--dry-run` で下見し、承認を得てから `--yes` で確定します。切替えは次の発言から効くので、これを最後の操作にし、新しい会話で話し始めるよう案内します。
