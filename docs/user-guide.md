@@ -179,12 +179,13 @@ memnive install --data-home /srv/memnive
 
 **`--home /srv/memnive` で導入した環境から切り替える**
 
-`--home` で登録した連携は `/srv/memnive/.claude/` などに入り、普段のエージェントからは見えません。データは動かさずに、連携だけを登録し直します。
+`--home` で導入すると、連携・本体・ショートカットも `/srv/memnive/` の下に入り、普段のエージェントからは見えません。データを残してアンインストールし、普段のホームに入れ直します。
 
-1. `memnive --home /srv/memnive connect ls` で登録を確かめ、それぞれを `memnive --home /srv/memnive connect remove <agent>` で外します。登録時に `CODEX_HOME` などを指定していたら、同じ値を付けます。
-2. エージェントとサービスを止め、`memnive --home /srv/memnive worker stop --yes` を実行します。ラッパーやサービスの設定からは `--home /srv/memnive` を外します。
-3. `memnive install --data-home /srv/memnive` を実行します。
-4. `memnive install --agent <agent>` で連携を登録し直します。人格を指定していた場合は `--persona` も付け直します。
+1. エージェントとサービスを止め、`/srv/memnive/.memnive/` のバックアップを取ります。
+2. `memnive --home /srv/memnive uninstall` を実行し、データを残すほうを選びます。登録時に `CODEX_HOME` などを指定していたら、同じ値を付けます。一覧の `Codex project settings` に出たプロジェクトは、手順 5 のために控えておきます。
+3. ラッパーやサービスの設定から `--home /srv/memnive` を外し、インストーラーを `--home` なしで実行します。本体がすでに普段のホームにある場合、インストーラーは不要です。
+4. `memnive install --data-home /srv/memnive` を実行し、`memnive install --agent <agent>` で連携を登録し直します。人格を指定していた場合は `--persona` も付け直します。
+5. Codex を使っていた場合は、控えたプロジェクトで `memnive init` をもう一度実行し、同じ Scope を選びます。ほかのエージェントのプロジェクト設定は残っています。
 
 #### Claude Code で読み取り（`memory_read`）を自動許可する
 
