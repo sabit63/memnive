@@ -1024,7 +1024,7 @@ fn bundle_restore_archives_unavailable_database_and_retires_incomplete_journal_o
         let pending = paths.incomplete_journal();
         platform::ensure_private_directory(pending.parent().unwrap()).unwrap();
         let archive_id = Uuid::now_v7();
-        let namespace = paths.root.join("discarded-personas/incomplete");
+        let namespace = paths.root.join("discarded-personas").join("incomplete");
         let archive = namespace.join(archive_id.to_string());
         if interrupt_archive {
             write_json(&pending, &json!({"old":true})).unwrap();
@@ -1256,7 +1256,7 @@ fn incomplete_persona_recovery_unblocks_bundles_and_preserves_complete_personas(
         let archive = Path::new(result["archivePath"].as_str().unwrap());
         assert_eq!(
             archive.parent().unwrap(),
-            paths.root.join("discarded-personas/incomplete")
+            paths.root.join("discarded-personas").join("incomplete")
         );
         Uuid::parse_str(archive.file_name().unwrap().to_str().unwrap()).unwrap();
         assert!(archive.join("personas").join(id).is_dir());

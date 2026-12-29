@@ -158,7 +158,7 @@ impl Deletion {
         let digest = crate::encoding::sha256_hex(serde_json::to_vec(&(&deletion, &directory))?);
         let result = json!({
             "personaId":id, "configRevision":settings.revision, "deleteDigest":digest,
-            "archivePath":paths.root.join("discarded-personas/deleted/<uuid>").display().to_string(),
+            "archivePath":paths.root.join("discarded-personas").join("deleted").join("<uuid>").display().to_string(),
             "directoryPresent":directory.is_some(), "homeDefault":home, "directoryPins":pins,
             "learningPermission":learning, "embeddingPermission":embedding, "pendingTurns":deletion.turns.len(),
         });
