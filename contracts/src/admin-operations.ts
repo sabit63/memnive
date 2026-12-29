@@ -62,6 +62,7 @@ const ConfigGetInputSchema = z.strictObject({
     "schemaVersion",
     "revision",
     "waitHours",
+    "personaFullContextInterval",
     "generationConcurrency",
     "queryVectorCache",
   ]),

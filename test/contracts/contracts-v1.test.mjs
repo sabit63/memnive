@@ -107,6 +107,18 @@ function check(op, side, valid, invalid) {
   }
 }
 
+test("persona full context interval accepts only unsigned 32-bit integers", () => {
+  const key = "personaFullContextInterval";
+  check("admin.config.get", "input", [{ key }], []);
+  const patch = (value) => ({ configPatch: { [key]: value } });
+  check(
+    "admin.config.init",
+    "input",
+    [0, 1, 4_294_967_295].map(patch),
+    [-1, 0.5, 4_294_967_296, "1", null].map(patch),
+  );
+});
+
 test("query Vector cache settings and clear result use booleans", () => {
   check("admin.config.get", "input", [{ key: "queryVectorCache" }], []);
   check(

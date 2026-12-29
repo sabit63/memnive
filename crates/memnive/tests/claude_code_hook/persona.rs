@@ -280,7 +280,8 @@ async fn live_persona_only_then_work_capture_with_one_combined_nudge() {
         let text = stdout["hookSpecificOutput"]["additionalContext"]
             .as_str()
             .unwrap();
-        assert!(text.contains("星空の案内人 mira"));
+        assert!(text.contains("Respond as mira."));
+        assert_eq!(text.contains("星空の案内人 mira"), i == 1);
         let nudge = memnive::hook::NUDGE_MESSAGE;
         assert_eq!(text.contains(nudge), i == 3);
         let stderr = String::from_utf8(output.stderr).unwrap();
@@ -311,7 +312,9 @@ async fn live_persona_only_then_work_capture_with_one_combined_nudge() {
         );
         assert_eq!(metrics["totalUnits"], context_units);
         assert_eq!(metrics["nudgeReserved"], nudge.encode_utf16().count() + 2);
-        assert_eq!(metrics["sections"]["fixed"]["beliefs"], 1);
+        assert_eq!(metrics["sections"]["fixed"]["beliefs"], usize::from(i == 1));
+        assert_eq!(metrics["sections"]["beliefs"]["units"], 0);
+        assert_eq!(metrics["sections"]["notes"]["units"], 0);
         hook(home, &id, Some(home), &event("Stop", &turn)).await;
     }
     let mut reader = worker.connect().await.unwrap();

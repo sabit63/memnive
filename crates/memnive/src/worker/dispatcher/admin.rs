@@ -83,6 +83,7 @@ impl CoreDispatcher<'_> {
                     "schemaVersion": 1,
                     "revision": config.revision,
                     "waitHours": config.plan_wait_hours(),
+                    "personaFullContextInterval": config.persona_full_context_interval.unwrap_or(0),
                     "generationConcurrency": config.generation_concurrency(),
                     "queryVectorCache": config.query_vector_cache_enabled(),
                 });

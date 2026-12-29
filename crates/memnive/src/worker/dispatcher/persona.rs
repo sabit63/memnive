@@ -25,6 +25,7 @@ pub(super) mod learning;
 mod read;
 mod recovery;
 pub(in crate::worker) mod search;
+pub(super) mod session;
 pub(super) use recovery::{pending_incomplete_archive, resume_incomplete};
 mod template;
 mod usage;
@@ -551,20 +552,58 @@ impl CoreDispatcher<'_> {
                 if binding != &turn.binding {
                     return Ok(None);
                 }
-                self.render_context(&persona, binding, turn.session, &turn.prompt.text, search)
+                let request = self.persona_sessions.start(
+                    &binding.persona_id,
+                    self.generation(&persona)?,
+                    &turn.session,
+                    key,
+                    self.config()?.persona_full_context_interval,
+                );
+                let Some(rendered) = self.render_context(
+                    &persona,
+                    &binding.persona_id,
+                    &turn.session,
+                    &request.before,
+                    &turn.prompt.text,
+                    search,
+                )?
+                else {
+                    return Ok(None);
+                };
+                // The Worker cannot observe the Hook's stdout flush. Publish at
+                // final generation, never on a probe or an empty response.
+                if !search.pending() && rendered.text.is_some() {
+                    self.record_context(request, rendered.delivery, search)?;
+                }
+                Ok(Some(
+                    json!({"context":rendered.text,"metrics":rendered.metrics}),
+                ))
             },
         )?;
-        Ok(match rendered.flatten() {
-            Some(output) => json!({"context":output.text, "metrics":output.metrics}),
-            None => json!({"context":null}),
-        })
+        Ok(rendered
+            .flatten()
+            .unwrap_or_else(|| json!({"context":null})))
+    }
+
+    fn record_context(
+        &self,
+        request: session::Request,
+        delivery: session::Delivery,
+        search: &search::Search,
+    ) -> DispatchResult<()> {
+        self.cancel.check()?;
+        if Instant::now() < search.deadline {
+            self.persona_sessions.record(request, delivery);
+        }
+        Ok(())
     }
 
     fn render_context(
         &self,
         persona: &SharedPersona,
-        binding: &PersonaBinding,
-        session: String,
+        persona_id: &str,
+        session: &str,
+        history: &session::History,
         prompt: &str,
         request: &mut search::Search,
     ) -> DispatchResult<Option<context::Rendered>> {
@@ -573,19 +612,13 @@ impl CoreDispatcher<'_> {
             return Ok(None);
         }
         let mut rendered = context::with_time_limit(request.budget(), &self.cancel, |search| {
-            context::render(
+            context::render_session(
+                history,
                 persona,
-                session,
+                session.into(),
                 prompt,
                 |query| {
-                    self.background_search(
-                        &binding.persona_id,
-                        persona,
-                        query,
-                        search,
-                        &mut None,
-                        request,
-                    )
+                    self.background_search(persona_id, persona, query, search, &mut None, request)
                 },
                 search,
                 &self.cancel,
@@ -670,17 +703,30 @@ impl CoreDispatcher<'_> {
             if epoch.generation(notes) != request.generation {
                 return Ok(Reply::StaleGeneration);
             }
+            let turn = self.persona_sessions.start(
+                &binding.persona_id,
+                Some(notes),
+                &request.session,
+                &request.key,
+                self.config()?.persona_full_context_interval,
+            );
             let rendered = self.render_context(
                 &persona,
-                binding,
-                request.session.clone(),
+                &binding.persona_id,
+                &request.session,
+                &turn.before,
                 &request.query,
                 search,
             )?;
             if search.pending() {
                 return Ok(Reply::NoContext);
             }
-            let Some(context) = rendered.and_then(|output| output.text) else {
+            let Some(context::Rendered {
+                text: Some(context),
+                delivery,
+                ..
+            }) = rendered
+            else {
                 return Ok(Reply::NoContext);
             };
             let ticket = Store::local(self.paths)
@@ -697,6 +743,7 @@ impl CoreDispatcher<'_> {
                 .map_err(DispatchError::internal_with_cause)?;
             Ok(match ticket {
                 Some(ticket) if Instant::now() < deadline => {
+                    self.record_context(turn, delivery, search)?;
                     Reply::PersonaContext { context, ticket }
                 }
                 _ => Reply::NoContext,

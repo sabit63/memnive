@@ -46,17 +46,18 @@ One object. The smallest seed has `name`, `profile` and `beliefs` (possibly
 | Field               | Type and limits                                                                                                                    | What belongs here                                                                                          |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `name`              | Required nonblank string, 1–128 Unicode scalar values, no CR, LF or NUL, not `memnive-user`                                        | Speaker name                                                                                               |
-| `profile`           | Required string                                                                                                                    | Immutable identity and essential premises. The Agent receives the full text every turn.                    |
-| `voice`             | Optional JSON value. Use an object with optional string `first_person` and optional string array `style`. Only these are rendered. | Short default way of speaking, sent every turn. Include address, register and rhythm only where supported. |
-| `beliefs`           | Required array of strings without CR or LF                                                                                         | Fixed first-person views, sent every turn                                                                  |
+| `profile`           | Required string                                                                                                                    | Immutable identity and essential premises. Sent on the first turn of a session (and on full refreshes).    |
+| `voice`             | Optional JSON value. Use an object with optional string `first_person` and optional string array `style`. Only these are rendered. | Short default way of speaking. `name` and `first_person` are repeated as a short reminder on follow-up turns; `style` is sent on full turns. Include address, register and rhythm only where supported. |
+| `beliefs`           | Required array of strings without CR or LF                                                                                         | Fixed first-person views, sent on full turns                                                               |
 | `revisable_beliefs` | Optional array of strings without CR or LF, default `[]`                                                                           | Initial views that the author wants experience to challenge                                                |
 | `traits`            | Optional array of objects, default `[]`                                                                                            | Stable behavioral tendencies                                                                               |
 | `values`            | Optional array of objects, default `[]`                                                                                            | Priorities in choices and genuine boundaries                                                               |
 | `value_shift_steps` | Optional integer 0, 1 (default) or 2                                                                                               | Maximum movement in levels from seed priority in either direction                                          |
 
-The name, profile, voice, traits, values and fixed beliefs go into every turn.
-Together they must fit in about 8,400 characters. Creation refuses a seed
-that exceeds this. Move long histories and collections of lines to
+The name, profile, voice, traits, values and fixed beliefs are delivered
+together on full turns (the first turn of a session and any configured full
+refresh). Together they must fit in about 8,400 characters. Creation refuses a
+seed that exceeds this. Move long histories and collections of lines to
 backgrounds.
 
 Revisability is a design decision about learning. Keep research uncertainty

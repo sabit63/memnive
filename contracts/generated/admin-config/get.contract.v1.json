@@ -10,6 +10,7 @@
           "schemaVersion",
           "revision",
           "waitHours",
+          "personaFullContextInterval",
           "generationConcurrency",
           "queryVectorCache"
         ],
@@ -32,6 +33,7 @@
           "schemaVersion",
           "revision",
           "waitHours",
+          "personaFullContextInterval",
           "generationConcurrency",
           "queryVectorCache"
         ],

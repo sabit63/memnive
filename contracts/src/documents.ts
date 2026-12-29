@@ -6,6 +6,17 @@ const permission = z.boolean().meta({ default: false }).optional();
 export const MemniveConfigV1Schema = z.strictObject({
   schemaVersion: z.literal(1),
   queryVectorCache: z.boolean().meta({ default: true }).optional(),
+  personaFullContextInterval: z
+    .number()
+    .int()
+    .nonnegative()
+    .max(4_294_967_295)
+    .meta({
+      default: 0,
+      description:
+        "Repeat full persona context every N turns. Zero disables periodic refresh. One sends full context every turn.",
+    })
+    .optional(),
   waitHours: z
     .number()
     .int()

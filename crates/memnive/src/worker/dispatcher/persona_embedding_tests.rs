@@ -45,24 +45,30 @@ fn inspect(d: &mut CoreDispatcher<'_>, admin: &mut Session, query: &str) -> Valu
 }
 
 fn hook(d: &mut CoreDispatcher<'_>, query: &str) -> String {
+    hook_turn(d, query, false)
+}
+
+fn hook_turn(d: &mut CoreDispatcher<'_>, query: &str, save: bool) -> String {
     let input = json!({"cwd":d.paths.home,"session_id":"session","turn_id":Uuid::now_v7(),
         "hook_event_name":"UserPromptSubmit","prompt":query});
     let event = capture_event(Host::ClaudeCode, &input).unwrap().unwrap();
-    let Action::Context(request) = Capture::for_home(&d.paths.home)
-        .unwrap()
-        .stage_persona(&event)
-        .unwrap()
-    else {
+    let store = Capture::for_home(&d.paths.home).unwrap();
+    let Action::Context(request) = store.stage_persona(&event).unwrap() else {
         panic!("missing prompt")
     };
     let (mut hook, _) = hello(
         d,
         json!({"protocolVersion":1,"connectionKind":"scoped","client":{"kind":"hook"},"projectPath":d.paths.home,"externalSessionId":"session","memoryAccess":MemoryAccess::default()}),
     );
-    d.call(&mut hook, "persona.context", json!({"turnKey":request.key}))["context"]
-        .as_str()
-        .unwrap()
-        .to_owned()
+    let response = d.call(&mut hook, "persona.context", json!({"turnKey":request.key}));
+    if save {
+        store.confirm_context(&request).unwrap();
+        let stop = json!({"cwd":d.paths.home,"session_id":"session","turn_id":input["turn_id"],"hook_event_name":"Stop","last_assistant_message":"saved reply"});
+        let event = capture_event(Host::ClaudeCode, &stop).unwrap().unwrap();
+        assert!(matches!(store.stage_persona(&event).unwrap(), Action::Wake));
+        d.drain_personas();
+    }
+    response["context"].as_str().unwrap().to_owned()
 }
 
 fn ready(d: &mut CoreDispatcher<'_>, admin: &mut Session) {
@@ -174,7 +180,7 @@ fn only_granted_backgrounds_and_queries_reach_the_provider() {
     assert_eq!(permission(&mut d, &mut admin, "status")["enabled"], false);
     assert_eq!(permission(&mut d, &mut admin, "on")["enabled"], true);
     assert!(!d.config().unwrap().learns("sky"));
-    assert!(hook(&mut d, "Beacon").contains(MANUAL));
+    assert!(hook_turn(&mut d, "Beacon", true).contains(MANUAL));
     assert!(!hook(&mut d, "lighthouse").contains(MANUAL));
     configure(&mut d, &mut admin, false, true);
     let status = permission(&mut d, &mut admin, "status");
@@ -185,7 +191,7 @@ fn only_granted_backgrounds_and_queries_reach_the_provider() {
         inspect(&mut d, &mut admin, "Beacon")["backgroundSemantic"],
         "notRequested"
     );
-    assert!(hook(&mut d, "Beacon").contains(MANUAL));
+    assert!(!hook(&mut d, "Beacon").contains(MANUAL));
     assert!(!hook(&mut d, "lighthouse").contains(MANUAL));
     assert!(rx.try_recv().is_err());
     d.with_directory_persona(&paths.home, |p, _| {
@@ -219,7 +225,7 @@ fn only_granted_backgrounds_and_queries_reach_the_provider() {
     let mut sent: Vec<_> = rx.try_iter().collect();
     sent.sort();
     assert_eq!(sent, [MANUAL, "Orion chart"]);
-    assert!(hook(&mut d, "lighthouse").contains(MANUAL));
+    assert!(hook_turn(&mut d, "lighthouse", true).contains(MANUAL));
     let result = inspect(&mut d, &mut admin, "lighthouse");
     assert_eq!(result["backgroundSemantic"], "used");
     assert_eq!(result["matches"].as_array().unwrap().len(), 2);
@@ -244,7 +250,7 @@ fn only_granted_backgrounds_and_queries_reach_the_provider() {
         json!({"configPatch":{"queryVectorCache":false}}),
     );
     for _ in 0..2 {
-        assert!(hook(&mut d, "lighthouse").contains(MANUAL));
+        assert!(!hook(&mut d, "lighthouse").contains(MANUAL));
         assert_eq!(rx.recv_timeout(WAIT).unwrap(), "lighthouse");
     }
     let inventory = d.call(&mut admin, "admin.persona.inventory", json!({}));
@@ -281,7 +287,7 @@ fn only_granted_backgrounds_and_queries_reach_the_provider() {
         0
     );
     assert!(!hook(&mut d, "lighthouse").contains(MANUAL));
-    assert!(hook(&mut d, "Beacon").contains(MANUAL));
+    assert!(!hook(&mut d, "Beacon").contains(MANUAL));
     assert_eq!(
         inspect(&mut d, &mut admin, "new words")["backgroundSemantic"],
         "notRequested"
@@ -825,6 +831,10 @@ async fn blocked_persona_embeddings_leave_the_worker_responsive() {
             assert_eq!(returned(method, &cached)["backgroundSemantic"], "used");
         } else {
             assert!(
+                result["context"].as_str().unwrap().contains("profile"),
+                "{result}"
+            );
+            assert!(
                 result["context"].as_str().unwrap().contains(MANUAL),
                 "{result}"
             );
@@ -907,6 +917,60 @@ async fn blocked_persona_embeddings_leave_the_worker_responsive() {
     );
     client.stop();
     handle.join().unwrap();
+}
+
+#[test]
+fn relay_context_is_scoped_to_registration_and_requires_a_ticket() {
+    use memnive_protocol::relay::{CaptureReply, CaptureRequest};
+    let (_home, paths) = home();
+    let (mut d, mut admin) = admin_worker(&paths, None, None);
+    let _lease = serve(&mut d);
+    create(&mut d, &mut admin, "sky", &json!([{"text":MANUAL}]));
+    let (_first, a) = terminal_peer();
+    let (_second, b) = terminal_peer();
+    let generation = d.persona_generation("sky").unwrap().to_string();
+    let send = |d: &mut CoreDispatcher<'_>, peer: &relay::WorkerPeer, session: &str, turn: &str| {
+        let request = CaptureRequest::PersonaContext {
+            persona_id: None,
+            turn: turn.repeat(64),
+            identity: session.repeat(64),
+            generation: generation.clone(),
+            query: "Beacon".into(),
+            budget_ms: 1250,
+        };
+        match d
+            .relay_capture(peer, request, None, Instant::now())
+            .unwrap()
+        {
+            CaptureReply::PersonaContext { context, ticket } => Some((context, ticket)),
+            CaptureReply::NoContext => None,
+            _ => panic!("expected persona context or a ticket failure"),
+        }
+    };
+    let (full, ticket) = send(&mut d, &a, "a", "1").unwrap();
+    assert!(full.contains(MANUAL) && full.contains("profile"));
+    assert_eq!(send(&mut d, &a, "a", "1").unwrap().0, full);
+    let pair = CaptureRequest::PersonaPrompt {
+        turn: "1".repeat(64),
+        ticket,
+        text: "Beacon".into(),
+        occurred_at: 1,
+    };
+    let reply = crate::capture::persona::Message {
+        text: "saved reply".into(),
+        occurred_at: 2,
+    };
+    assert!(matches!(
+        d.relay_capture(&a, pair, Some(reply), Instant::now())
+            .unwrap(),
+        CaptureReply::PersonaStored
+    ));
+    assert_eq!(send(&mut d, &a, "a", "2").unwrap().0, "Respond as sky.");
+    let other = send(&mut d, &b, "a", "2").unwrap().0;
+    assert!(other.contains(MANUAL) && other.contains("profile"));
+    // Reusing a turn key in another session fails at ticket publication.
+    assert!(send(&mut d, &a, "b", "2").is_none());
+    assert_eq!(send(&mut d, &a, "b", "3").unwrap().0, other);
 }
 
 #[test]

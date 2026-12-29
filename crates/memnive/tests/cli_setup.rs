@@ -1239,6 +1239,12 @@ async fn install_repeats_keep_configuration_and_keys_and_purge_waits_for_exit() 
     )
     .await;
     assert_eq!(cache["value"], false);
+    let key = "personaFullContextInterval";
+    let get = ["config", "get", key, "--json"];
+    assert_eq!(cli(home.path(), &get).await["value"], 0);
+    let patch = cli(home.path(), &["config", "set", key, "3", "--yes", "--json"]).await;
+    assert_eq!(patch["status"], "applied");
+    assert_eq!(cli(home.path(), &get).await["value"], 3);
     let cleared = cli(home.path(), &["worker", "clear-cache", "--json"]).await;
     assert_eq!(cleared, json!({"cleared":true}));
     assert_ne!(fs::read(paths.root.join("config.json")).unwrap(), config);

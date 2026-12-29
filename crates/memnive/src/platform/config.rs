@@ -80,6 +80,7 @@ pub(crate) struct ProviderSelection {
 pub(crate) struct Config {
     pub revision: i64,
     pub wait_hours: Option<u64>,
+    pub persona_full_context_interval: Option<u32>,
     pub generation_concurrency: Option<usize>,
     pub query_vector_cache: Option<bool>,
     pub persona_id: Option<String>,
@@ -149,6 +150,9 @@ impl Config {
 
     pub fn value(&self) -> Value {
         let mut value = json!({"schemaVersion":1,"revision":self.revision});
+        if let Some(interval) = self.persona_full_context_interval {
+            value["personaFullContextInterval"] = json!(interval);
+        }
         if let Some(hours) = self.wait_hours {
             value["waitHours"] = json!(hours);
         }
@@ -238,6 +242,7 @@ pub(crate) fn parse(path: &Path, value: &Value) -> Result<Config> {
             "schemaVersion"
                 | "revision"
                 | "waitHours"
+                | "personaFullContextInterval"
                 | "generationConcurrency"
                 | "queryVectorCache"
                 | "scopePermissions"
@@ -249,6 +254,14 @@ pub(crate) fn parse(path: &Path, value: &Value) -> Result<Config> {
         )
     }) {
         issues.push(issue("UNKNOWN_KEY", key));
+    }
+    let persona_full_context_interval = value
+        .get("personaFullContextInterval")
+        .and_then(Value::as_u64)
+        .and_then(|n| u32::try_from(n).ok());
+    if value.get("personaFullContextInterval").is_some() && persona_full_context_interval.is_none()
+    {
+        issues.push(issue("INVALID_VALUE", "personaFullContextInterval"));
     }
     let wait_hours = value.get("waitHours").and_then(Value::as_u64);
     if value.get("waitHours").is_some() && wait_hours.is_none() {
@@ -361,6 +374,7 @@ pub(crate) fn parse(path: &Path, value: &Value) -> Result<Config> {
     Ok(Config {
         revision: revision.unwrap() as i64,
         wait_hours,
+        persona_full_context_interval,
         generation_concurrency,
         query_vector_cache,
         persona_id: persona_id.map(str::to_owned),
