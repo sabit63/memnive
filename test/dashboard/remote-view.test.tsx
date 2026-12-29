@@ -353,6 +353,10 @@ void test("Overview pauses reads while another page plans an upload", async () =
     );
     launch(home);
     await screen.findByRole("region", { name: "Connection" });
+    await screen.findByText("~/core.db");
+    await waitFor(() => {
+      assert.equal(screen.queryByText("Loading Worker data…"), null);
+    });
     const before = home.worker.calls.length;
     window.dispatchEvent(new window.Event("focus"));
     await new Promise((resolve) => setTimeout(resolve, 20));
