@@ -174,24 +174,23 @@ export function SettingsView({
     setDialog(next);
   };
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
+    const { signal } = controller;
     const load = async () => {
       try {
-        const loaded = await loadSettings(api);
-        if (cancelled) return;
+        const loaded = await loadSettings(api, signal);
+        if (signal.aborted) return;
         setRevision(loaded.revision);
         setList(loaded.list);
         setCredentials(loaded.credentials);
         setUnread(undefined);
         setRead({ api, wanted });
       } catch (failure: unknown) {
-        if (!cancelled) setUnread(dashboardErrorMessage(failure));
+        if (!signal.aborted) setUnread(dashboardErrorMessage(failure));
       }
     };
     void load();
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, [api, wanted]);
 
   function action(run: () => Promise<void>) {

@@ -409,7 +409,10 @@ void test("DashboardApi heartbeat caches its session and classifies session and 
       await assert.rejects(
         () => new DashboardApi().heartbeat(),
         (error) =>
-          error instanceof DashboardApiError && error.kind === "session",
+          error instanceof DashboardApiError &&
+          error.kind === "session" &&
+          error.message ===
+            "Restart memnive dashboard --http and open the printed URL.",
       );
     });
   }
@@ -1376,6 +1379,38 @@ void test("complete lists reject a failed later page instead of returning a part
     invokeAllPages(api, "admin.scope.list", { limit: 100 }),
     /Later page unavailable/u,
   );
+});
+
+void test("A malformed Remote response uses the recovery instructions, a refused one does not", async (t) => {
+  const own = {
+    session: "Reopen the app.",
+    invalidResponse: "Update the app.",
+  };
+  const browser =
+    "The response is invalid. Reload the Dashboard after updating the runtime.";
+  const cases = [
+    ["browser", undefined, json({ schemaVersion: 1 }), browser],
+    ["not JSON", undefined, new Response("not json"), browser],
+    ["own", own, json({ schemaVersion: 1 }), own.invalidResponse],
+    ["refused", own, json({}, 409), "Dashboard request failed", "conflict"],
+  ] as const;
+  for (const [name, recovery, reply, message, kind = "operation"] of cases) {
+    await t.test(name, async () => {
+      const api = new DashboardApi(
+        async (path) =>
+          path === "/api/session"
+            ? json({
+                schemaVersion: 1,
+                destination: "1".repeat(64),
+                csrfToken: "csrf",
+                applicationVersion: "1",
+              })
+            : reply,
+        recovery,
+      );
+      await assert.rejects(api.remote({ action: "status" }), { kind, message });
+    });
+  }
 });
 
 void test("Remote status and CSRF renewal report a switch without rebinding Worker requests", async () => {

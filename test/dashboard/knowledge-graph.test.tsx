@@ -74,6 +74,51 @@ void test("Memory details append body pages at the Worker's fixed timestamp", as
   screen.getByText("terminal");
 });
 
+void test("Another record or leaving ends a pending Memory text page", async (t) => {
+  const worker = stub(({ input }) =>
+    input.cursor
+      ? new Promise(() => {})
+      : {
+          scopeId,
+          knownAt,
+          ref: memoryRef,
+          record: {
+            kind: "memory",
+            attributes,
+            body: "First",
+            nextCursor: "next",
+          },
+        },
+  );
+  const read = t.mock.method(worker.api, "read");
+  const details = (target: string) => (
+    <KnowledgeNodeDetails
+      api={worker.api}
+      target={{ kind: "memory", id: target }}
+      scopeId={scopeId}
+    />
+  );
+  const more = async () => {
+    const button = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Load more text",
+    });
+    assert.equal(button.disabled, false);
+    fireEvent.click(button);
+    const signal = read.mock.calls.at(-1)?.arguments[3];
+    assert.equal(signal?.aborted, false);
+    return signal;
+  };
+  const view = render(details(memoryId));
+  const first = await more();
+  view.rerender(details(id(30)));
+  assert.equal(first?.aborted, true);
+  // The next record starts clean: no error, and its own text can go on.
+  const second = await more();
+  assert.equal(screen.queryByRole("alert"), null);
+  view.unmount();
+  assert.equal(second?.aborted, true);
+});
+
 void test("Topic details and a source error are independent", async () => {
   const worker = stub(({ operation }) =>
     operation === "memory.sources"

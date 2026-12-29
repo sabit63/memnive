@@ -159,7 +159,7 @@ async function search() {
 }
 
 void test("A late Memory text page leaves the newly selected Graph record alone", async () => {
-  let finish!: (response: Response) => void;
+  let finish: ((response: Response) => void) | undefined;
   graph([hitMemory, hitClaim], ({ operation, input }) => {
     if (operation !== "memory.get") return;
     if (input.cursor)
@@ -185,10 +185,11 @@ void test("A late Memory text page leaves the newly selected Graph record alone"
   fireEvent.click(
     await screen.findByRole("button", { name: "Load more text" }),
   );
+  await waitFor(() => assert.ok(finish));
   fireEvent.click(button("Next result"));
   await screen.findByRole("heading", { name: claim.text });
   await act(async () =>
-    finish(failure("INVALID_ARGUMENT", 400, undefined, "CURSOR_EXPIRED")),
+    finish?.(failure("INVALID_ARGUMENT", 400, undefined, "CURSOR_EXPIRED")),
   );
   assert.equal(screen.queryByRole("alert"), null);
 });
@@ -663,6 +664,48 @@ for (const label of ["Observed from", "Near time"]) {
     );
   });
 }
+
+void test("A search that a folded filter blocks opens the filters", async () => {
+  const worker = graphWorker(() => undefined);
+  render(<GraphView refresh={0} api={worker.api} onSave={() => undefined} />);
+  await screen.findByRole("slider");
+  const filters = screen.getByText("Search filters").closest("details")!;
+  const searches = () =>
+    worker.calls.filter((c) => c.operation === "memory.search").length;
+  fireEvent.change(screen.getByRole("searchbox", { name: "Query" }), {
+    target: { value: "Antares" },
+  });
+  change("Valid", "period");
+  assert.equal(filters.open, false);
+  fireEvent.click(button("Search"));
+  assert.equal(filters.open, true);
+  assert.equal(searches(), 0);
+
+  // A valid search leaves folded filters folded.
+  change("Valid from", "2026-11-13T12:00");
+  change("Valid before", "2026-11-14T12:00");
+  filters.open = false;
+  fireEvent.click(button("Search"));
+  await waitFor(() => assert.equal(searches(), 1));
+  assert.equal(filters.open, false);
+});
+
+void test("A period that the search refuses opens folded filters", async () => {
+  const worker = graphWorker(() => undefined);
+  render(<GraphView refresh={0} api={worker.api} onSave={() => undefined} />);
+  await screen.findByRole("slider");
+  const filters = screen.getByText("Search filters").closest("details")!;
+  fireEvent.change(screen.getByRole("searchbox", { name: "Query" }), {
+    target: { value: "Antares" },
+  });
+  // Unlike Valid, Occurred has no required fields for the browser to check.
+  change("Occurred", "period");
+  assert.equal(filters.open, false);
+  fireEvent.click(button("Search"));
+  await screen.findByText(/Enter both period boundaries/u);
+  assert.equal(filters.open, true);
+  assert.ok(!worker.calls.some((c) => c.operation === "memory.search"));
+});
 
 void test("Graph passes the full ranked filter input and reuses the selected Claim as a related record", async () => {
   const worker = graph([hitClaim], (c) =>

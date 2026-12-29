@@ -47,7 +47,8 @@ type Actions = {
   onRead: (
     method: string,
     params: JsonRecord,
-    message: string,
+    /** Announced once the reply arrives, before the caller has checked it. */
+    message?: string,
     signal?: AbortSignal,
   ) => Promise<unknown>;
 };
@@ -87,6 +88,7 @@ export function ScopeView({
   const [readError, setReadError] = useState<string>();
   const [writeError, setWriteError] = useState<{ scopeId: string; message: string }>();
   const [saving, setSaving] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -332,7 +334,10 @@ export function ScopeView({
                 )}
             </tbody>
           </table>
-          <details className="disclosure scope-delete">
+          <details
+            className="disclosure scope-delete"
+            onToggle={(event) => setDeleteOpen(event.currentTarget.open)}
+          >
             <summary>Delete</summary>
             <table className="matrix">
               <tbody>
@@ -350,10 +355,16 @@ export function ScopeView({
                   <td colSpan={pair.log ? 2 : 1}>
                     <ScopeDeletionPanel
                       scopeId={stringValue(pair.main.scopeId)}
+                      open={deleteOpen}
                       busy={busy}
-                      onRead={(...args) => {
+                      onRead={(method, params, signal) => {
                         setWriteError(undefined);
-                        return actions.onRead(...args).catch(report);
+                        return actions.onRead(
+                          method,
+                          params,
+                          undefined,
+                          signal,
+                        );
                       }}
                       onDelete={write}
                     />

@@ -1170,6 +1170,102 @@ void test("A deletion conflict requires a new preview and confirmation", async (
   assert.equal(previews, 2);
 });
 
+void test("An unusable Scope deletion preview is an error and cannot be confirmed", async () => {
+  const valid = {
+    scopeId,
+    configRevision: 2,
+    name: "Sample",
+    references: { directoryPaths: [], pendingSessionIds: [] },
+  };
+  const { references: _, ...incomplete } = valid;
+  const replies: unknown[] = [
+    incomplete,
+    { ...valid, scopeId: logId },
+    failure("DB_BUSY", 503),
+    valid,
+  ];
+  const worker = stub(({ operation }) => {
+    if (operation === "admin.scope.list") return { items: pairedScopes };
+    if (operation === "admin.scope.delete.preview") return replies.shift();
+    return undefined;
+  });
+  launch("scope", worker);
+  fireEvent.click(await screen.findByRole("row", { name: /Sample/u }));
+  fireEvent.click(screen.getByText("Delete", { selector: "summary" }));
+  const preview = screen.getByRole<HTMLButtonElement>("button", {
+    name: "Preview scope deletion",
+  });
+  const invalid = /scope deletion preview is invalid/u;
+  for (const message of [invalid, invalid, /read queue is full/u]) {
+    fireEvent.click(preview);
+    // The error of the attempt before is gone as soon as another starts.
+    assert.ok(!screen.queryByRole("alert"));
+    assert.match((await screen.findByRole("alert")).textContent, message);
+    assert.ok(!screen.queryByRole("dialog"));
+    assert.ok(!screen.queryByText(/preview ready/u));
+    await waitFor(() => assert.equal(preview.disabled, false));
+  }
+  fireEvent.click(preview);
+  await screen.findByRole("dialog", { name: "Delete scope" });
+  assert.ok(!screen.queryByRole("alert"));
+  assert.ok(
+    !worker.calls.some(({ operation }) => operation === "admin.scope.delete"),
+  );
+});
+
+for (const outcome of ["result", "error"]) {
+  void test(`Closing Delete discards a pending preview's ${outcome}`, async () => {
+    const valid = {
+      scopeId,
+      configRevision: 2,
+      name: "Sample",
+      references: { directoryPaths: [], pendingSessionIds: [] },
+    };
+    const finish: Array<(reply: unknown) => void> = [];
+    const worker = stub(({ operation }) => {
+      if (operation === "admin.scope.list") return { items: pairedScopes };
+      if (operation === "admin.scope.delete.preview")
+        return new Promise((resolve) => finish.push(resolve));
+      return undefined;
+    });
+    launch("scope", worker);
+    fireEvent.click(await screen.findByRole("row", { name: /Sample/u }));
+    const fold = screen.getByText("Delete", { selector: "summary" });
+    const folded = fold.parentElement as HTMLDetailsElement;
+    const preview = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Preview scope deletion",
+    });
+    const toggle = async () => {
+      const toggled = new Promise((resolve) =>
+        folded.addEventListener("toggle", resolve, { once: true }),
+      );
+      await act(async () => {
+        fireEvent.click(fold);
+        await toggled;
+      });
+    };
+    await toggle();
+    fireEvent.click(preview);
+    await waitFor(() => assert.equal(finish.length, 1));
+    assert.equal(preview.disabled, true);
+    await toggle();
+    assert.equal(folded.open, false);
+    // Giving it up frees the page without waiting for the reply.
+    await waitFor(() => assert.equal(preview.disabled, false));
+    await act(async () =>
+      finish[0]!(outcome === "result" ? valid : failure("DB_BUSY", 503)),
+    );
+    await toggle();
+    assert.ok(!screen.queryByRole("dialog"));
+    assert.ok(!screen.queryByRole("alert"));
+
+    fireEvent.click(preview);
+    await waitFor(() => assert.equal(finish.length, 2));
+    finish[1]!(valid);
+    await screen.findByRole("dialog", { name: "Delete scope" });
+  });
+}
+
 void test("A timed-out purge refreshes Scope permissions and the next write clears the error", async () => {
   const message =
     "Request timed out. Refresh and verify the result before retrying.";

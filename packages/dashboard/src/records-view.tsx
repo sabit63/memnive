@@ -130,6 +130,7 @@ export function RecordsView({
     completed: list,
     loading,
     error,
+    failure,
     run,
     abort,
   } = useSearchResults(saved, onSave);
@@ -216,6 +217,7 @@ export function RecordsView({
             update={(key, value) =>
               setForm((current) => ({ ...current, [key]: value }))
             }
+            failure={failure}
           />
         </form>
         {loading && <LoadingState message="Loading records…" />}

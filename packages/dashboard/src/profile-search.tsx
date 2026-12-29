@@ -31,13 +31,11 @@ export function useProfileSearch(
   },
 ) {
   const [form, setForm] = useState(saved?.form ?? defaultForm);
-  const { completed, loading, error, run, clear, abort } = useSearchResults(
-    saved,
-    (value) => {
+  const { completed, loading, error, failure, run, clear, abort } =
+    useSearchResults(saved, (value) => {
       save?.(value);
       on.results();
-    },
-  );
+    });
   useEffect(() => abort, [abort]);
 
   function search(next: SearchForm) {
@@ -71,6 +69,7 @@ export function useProfileSearch(
     completed,
     loading,
     error,
+    failure,
     update,
     subject,
     submit: () => void search(form),
@@ -108,7 +107,12 @@ export function ProfileSearchForm({
           disabled={!form.query.trim()}
         />
       </div>
-      <SearchFilters mode="graph" form={form} update={update} />
+      <SearchFilters
+        mode="graph"
+        form={form}
+        update={update}
+        failure={search.failure}
+      />
       {search.loading && <LoadingState message="Searching…" />}
       {search.error && <ErrorState message={search.error} />}
     </form>
