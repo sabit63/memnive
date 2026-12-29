@@ -58,15 +58,23 @@ impl TransferLedger {
         Ok(Self { db, database })
     }
 
+    // Uploads must not retry uncertain saves, even after a restart.
     pub fn contains(&self, original: Uuid) -> rusqlite::Result<bool> {
         self.db
             .prepare_cached("SELECT 1 FROM memories WHERE db=?1 AND original=?2 UNION ALL SELECT 1 FROM in_flight WHERE db=?1 AND original=?2")?
             .exists(params![self.database.as_bytes(), original.as_bytes()])
     }
 
+    // Only an acknowledged transfer can be discounted when replacing local data.
+    pub(crate) fn contains_confirmed(&self, original: Uuid) -> rusqlite::Result<bool> {
+        self.db
+            .prepare_cached("SELECT 1 FROM memories WHERE db=?1 AND original=?2")?
+            .exists(params![self.database.as_bytes(), original.as_bytes()])
+    }
+
     // A lost reply may hide a successful save followed by a remote forget.
     // Keep these IDs excluded across restarts until an outcome is known.
-    #[cfg(feature = "cli")]
+    #[cfg(any(feature = "cli", test))]
     pub(crate) fn begin_batch(&mut self, ids: &[Uuid]) -> rusqlite::Result<()> {
         let tx = self.db.transaction()?;
         for id in ids {

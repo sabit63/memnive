@@ -591,7 +591,7 @@ fn copy_checked(
 
 // A structurally sound SQLite file can still contain invalid SDK data.
 // Keep transient SDK failures distinct from an unusable persona snapshot.
-fn persona_error(error: psynive_core::Error) -> DispatchError {
+pub(super) fn persona_error(error: psynive_core::Error) -> DispatchError {
     use psynive_core::Error;
     match error {
         Error::Memory(memnive_core::Error::UnknownScope) => {

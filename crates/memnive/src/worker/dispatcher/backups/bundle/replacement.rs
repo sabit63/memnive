@@ -367,6 +367,7 @@ impl Journal {
                 rename(&saved, &live)?;
             }
         }
+        platform::capture_since::rollback_starts(paths, &dir)?;
         // An earlier recovery may have died inside rename, before its syncs.
         for path in [
             &paths.root,

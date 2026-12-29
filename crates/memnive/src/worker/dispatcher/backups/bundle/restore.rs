@@ -125,15 +125,15 @@ impl BackupV2 {
             .map_err(super::DispatchError::internal_with_cause)?;
         core.register_environment(local.id, &local.info, &d.cancel)?;
         d.cancel.check()?;
+        staged
+            .policy
+            .record_starts_with_undo(d.paths, None, Some(&d.paths.bundle_replacement()))
+            .map_err(|e| disk(&e))?;
         Ok(storage)
     }
 }
 
 impl CoreDispatcher<'_> {
-    pub(in crate::worker) fn bundle_recovery_pending(&self) -> bool {
-        present(&self.paths.bundle_replacement()).unwrap_or(true)
-    }
-
     pub(in crate::worker::dispatcher::backups) fn restore_bundle(
         &mut self,
         root: &Path,
@@ -235,7 +235,7 @@ impl CoreDispatcher<'_> {
         });
 
         // The queue must be unlocked before publishing policy or resuming jobs.
-        if self.bundle_recovery_pending() {
+        if self.replacement_recovery_pending() {
             self.close_core();
             self.reopened = true;
         } else if matches!(self.storage, Storage::RestorePending) {
@@ -265,10 +265,6 @@ impl CoreDispatcher<'_> {
         } else {
             None
         };
-        staged
-            .policy
-            .record_starts(self.paths, None)
-            .map_err(|e| disk(&e))?;
         self.cancel.check()?;
         self.close_core();
         let journal =

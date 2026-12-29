@@ -973,6 +973,71 @@ fn restore_preserves_persona_scopes_and_rotates_home_identities() {
 }
 
 #[test]
+fn interrupted_restore_rolls_back_capture_starts_for_both_formats() {
+    use crate::platform::{capture_since::INTERRUPT_RESTORE, directories::DirectoryStore};
+    use memnive_protocol::access::MemoryAccess;
+    for bundle in [false, true] {
+        let (_home, paths) = home();
+        let mut d = CoreDispatcher::new(&paths, Storage::open(&paths));
+        let core = d.core().unwrap();
+        let main = core.create_scope("work", &[], &[], &d.cancel).unwrap();
+        let log = core.create_scope("journal", &[], &[], &d.cancel).unwrap();
+        let mut settings = d.config().unwrap();
+        settings.scope_permissions.insert(
+            log.to_string(),
+            ScopePermission {
+                log_of: Some(main),
+                allow_capture: true,
+                ..Default::default()
+            },
+        );
+        let config = paths.root.join("config.json");
+        config::save(&config, &settings).unwrap();
+        let input = if bundle {
+            let (summary, _) = create(&mut d);
+            restore_input(&d, &summary)
+        } else {
+            let saved =
+                super::super::backup_with_permissions(core, &paths, &d.cancel, &settings).unwrap();
+            json!({"backupId":saved.backup_id,"confirmedBackupId":saved.backup_id})
+        };
+        settings.scope_permissions.clear();
+        config::save(&config, &settings).unwrap();
+        let file = ".claude/settings.json";
+        write_json(&paths.root.join("integrations.v1.json"), &json!({
+            "schemaVersion":1,"records":[{
+                "integrationId":Uuid::now_v7(),"adapterId":"claude-code","adapterVersion":"1",
+                "adapterApiVersion":1,"host":"claude_code","hostVersion":"1","target":"user",
+                "components":["hook"],"createdAt":"2026-11-12T00:00:00Z",
+                "managed":{"hook":{"locator":format!("user:{file}"),"path":paths.home.join(file),
+                    "fileExisted":false,"managedContentSha256":"a".repeat(64)}}
+            }]
+        })).unwrap();
+        let access = MemoryAccess {
+            read_scopes: vec!["journal".into()],
+            capture_scope: Some("journal".into()),
+            ..Default::default()
+        };
+        DirectoryStore::for_home(&paths.home)
+            .unwrap()
+            .upsert(None, &paths.home, true, &access)
+            .unwrap();
+        let starts = paths.root.join("capture-since.v1.json");
+        INTERRUPT_RESTORE.set(true);
+        assert!(d.backups(RESTORE, &input, false).is_err());
+        assert!(!INTERRUPT_RESTORE.get());
+        assert!(!starts.exists());
+        assert!(d.config().unwrap().scope_permissions.is_empty());
+        assert!(!d.replacement_recovery_pending());
+        assert_eq!(
+            d.backups(RESTORE, &input, false).unwrap()["status"],
+            "restored"
+        );
+        assert_eq!(read(&starts)["entries"].as_array().unwrap().len(), 1);
+    }
+}
+
+#[test]
 fn bundle_restore_after_commit_reports_cleanup_without_losing_the_pre_restore_backup() {
     // The commit marker, pending journal removal and scratch directory removal.
     for step in 0..3 {
@@ -1217,6 +1282,108 @@ fn interrupt_background_import(d: &CoreDispatcher<'_>, id: &str) {
     let mut receipt = read(&path);
     receipt["complete"] = json!(false);
     write_json(&path, &receipt).unwrap();
+}
+
+#[test]
+fn v1_discard_preserves_the_pause_and_removes_incomplete_persona_bindings() {
+    let (_home, paths) = home();
+    let mut d = CoreDispatcher::new(&paths, Storage::open(&paths));
+    interrupt_background_import(&d, "partial");
+    assert_eq!(d.current_scopes().unwrap().len(), 1);
+    let backup = d
+        .backups(CREATE, &json!({"kind":"manual","format":"database"}), false)
+        .unwrap();
+    let input = discard_input(&mut d, &backup["backupId"]);
+    let result = d.discard_and_restore(&input).unwrap();
+    assert_eq!(result["status"], "restored");
+    assert!(d.jobs.cancel_token().is_some());
+    assert!(d.current_scopes().unwrap().is_empty());
+    assert_eq!(create(&mut d).0["personaCount"], 0);
+}
+
+#[test]
+fn discard_archives_invalid_layouts_and_keeps_readable_persona_bindings() {
+    for damage in [
+        "invalid_name",
+        "database_directory",
+        #[cfg(unix)]
+        "linked_persona",
+        #[cfg(unix)]
+        "linked_database",
+    ] {
+        let (_home, paths) = home();
+        let mut d = CoreDispatcher::new(&paths, Storage::open(&paths));
+        let database = json!({"kind":"manual","format":"database"});
+        let backup = d.backups(CREATE, &database, false).unwrap();
+        create_persona(&d, "mira");
+        let readable = d.initialize_persona("mira").unwrap();
+        let personas = paths.root.join("personas");
+        let bad = personas.join("broken");
+        let db = bad.join("persona.db");
+        let marker = match damage {
+            "invalid_name" => {
+                let dir = personas.join("mira copy");
+                platform::ensure_private_directory(&dir).unwrap();
+                fs::write(dir.join("persona.db"), b"broken").unwrap();
+                dir.join("persona.db")
+            }
+            "database_directory" => {
+                platform::ensure_private_directory(&bad).unwrap();
+                fs::create_dir(&db).unwrap();
+                db
+            }
+            #[cfg(unix)]
+            "linked_persona" => {
+                std::os::unix::fs::symlink("missing", &bad).unwrap();
+                bad
+            }
+            #[cfg(unix)]
+            "linked_database" => {
+                platform::ensure_private_directory(&bad).unwrap();
+                std::os::unix::fs::symlink("missing", &db).unwrap();
+                db
+            }
+            _ => unreachable!(),
+        };
+        assert!(d.backups(CREATE, &database, false).is_err(), "{damage}");
+        let input = discard_input(&mut d, &backup["backupId"]);
+        let result = d.discard_and_restore(&input).unwrap();
+        assert_eq!(result["status"], "restored", "{damage}");
+        let archive = Path::new(result["archivePath"].as_str().unwrap());
+        let archived = archive.join(marker.strip_prefix(&paths.root).unwrap());
+        match damage {
+            "invalid_name" => assert_eq!(fs::read(archived).unwrap(), b"broken"),
+            "database_directory" => assert!(archived.is_dir()),
+            _ => assert_eq!(fs::read_link(archived).unwrap(), Path::new("missing")),
+        }
+        let previous = paths
+            .root
+            .join("backups")
+            .join(result["preRestoreBackupId"].as_str().unwrap());
+        assert_eq!(
+            read(&previous.join(INVENTORY))["personaScopes"],
+            json!([readable])
+        );
+        let logs = fs::read_to_string(paths.root.join("logs/worker.v1.jsonl")).unwrap();
+        assert!(logs.contains("PERSONA_BINDINGS_UNAVAILABLE"), "{damage}");
+    }
+}
+
+#[test]
+fn v1_backup_refuses_unreadable_inventory_and_bindings() {
+    let (_home, paths) = home();
+    let mut d = CoreDispatcher::new(&paths, Storage::open(&paths));
+    create_persona(&d, "mira");
+    damage_persona(&paths, "corrupt");
+    let request = json!({"kind":"manual","format":"database"});
+    assert!(d.backups(CREATE, &request, false).is_err());
+    fs::rename(
+        paths.root.join("personas/mira"),
+        paths.root.join("personas/invalid id"),
+    )
+    .unwrap();
+    assert!(d.backups(CREATE, &request, false).is_err());
+    assert!(!paths.root.join("backups").exists());
 }
 
 fn discard_incomplete(plan: &Value) -> Value {

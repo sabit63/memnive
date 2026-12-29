@@ -68,7 +68,7 @@ pub(in crate::worker) struct Query {
     _permit: OwnedSemaphorePermit,
     revoked: watch::Receiver<()>,
     destination: Option<Arc<TempDir>>,
-    cancel: Cancel,
+    pub cancel: Cancel,
     reply: oneshot::Sender<io::Result<(Fence, Vec<u8>)>>,
 }
 
@@ -293,6 +293,41 @@ pub(super) async fn serve(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stop_cancels_queued_snapshot_and_clears_active_request() {
+        use crate::worker::{runtime, storage::Storage};
+
+        let home = tempfile::tempdir().unwrap();
+        let paths = PlatformPaths::for_home(home.path()).unwrap();
+        platform::ensure_private_directory(&paths.root).unwrap();
+        let storage = Storage::open(&paths);
+        assert!(matches!(storage, Storage::Available { .. }));
+        let mut dispatcher = CoreDispatcher::new(&paths, storage);
+        let (sender, commands) = std::sync::mpsc::channel();
+        let client = WorkerClient::new(sender);
+        let (_signal, revoked) = watch::channel(());
+        let (reply, response) = oneshot::channel();
+        let cancel = Cancel::new();
+        let dir = Arc::new(tempfile::tempdir().unwrap());
+        client
+            .send(Command::Snapshot(Query {
+                _permit: client.pending.clone().try_acquire_owned().unwrap(),
+                revoked,
+                destination: Some(dir.clone()),
+                cancel: cancel.clone(),
+                reply,
+            }))
+            .unwrap();
+        // Stop wins admission while the snapshot is waiting in the queue.
+        client.stop();
+        runtime::dispatch(&mut dispatcher, &client, &commands, None);
+        assert!(cancel.is_cancelled());
+        assert!(response.blocking_recv().unwrap().is_err());
+        assert!(!dir.path().join("backup").exists());
+        assert!(client.admission.lock().unwrap().active_request.is_none());
+    }
+
     #[test]
     fn upstream_removes_expired_and_pre_restart_copies() {
         let home = tempfile::tempdir().unwrap();

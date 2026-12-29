@@ -24,6 +24,7 @@ const INVENTORY: &str = "backup.json";
 
 #[cfg(test)]
 thread_local! {
+    static FAIL_COMMIT_SYNC: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     pub(super) static CANCEL_CLEANUP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -211,7 +212,7 @@ impl CoreDispatcher<'_> {
             kind,
             &self.cancel,
             None,
-            persona_scopes(self.paths),
+            persona_scopes(self.paths, Err)?,
         )
     }
 
@@ -239,7 +240,44 @@ impl CoreDispatcher<'_> {
         self.pre_restore_locked(root, store)
     }
 
+    pub(in crate::worker) fn replacement_recovery_pending(&self) -> bool {
+        self.paths.replacement_pending().unwrap_or(true)
+    }
+
+    fn check_v1_recovery(&mut self, dry_run: bool) -> DispatchResult<()> {
+        if !self.replacement_recovery_pending() {
+            return Ok(());
+        }
+        // Never replay a journal against an open Core or during preview.
+        // A retry with a closed Core must reconcile before reading config,
+        // changing the outer restore decision, or installing even a plain DB.
+        if !dry_run
+            && matches!(self.storage, Storage::RestorePending)
+            && recover_replacement(self.paths)
+                .inspect_err(|e| {
+                    self.work
+                        .log(None, "RESTORE_RECOVERY_PENDING", &e.to_string());
+                })
+                .is_ok()
+            && !self.replacement_recovery_pending()
+        {
+            return Ok(());
+        }
+        self.close_core();
+        self.reopened = true;
+        Err(reason(
+            conflict("Restart the Worker to finish database recovery"),
+            "RESTORE_PENDING",
+        ))
+    }
+
     fn restore(&mut self, input: &Value, source: V1Source) -> DispatchResult {
+        if matches!(source, V1Source::Archived(_)) {
+            debug_assert!(
+                self.jobs.cancel_token().is_none(),
+                "discard resumed the old Core"
+            );
+        }
         // Core never replaces these databases, so the preview refuses them too.
         if let Storage::Unavailable {
             kind: kind @ ("InUse" | "NewerDatabase"),
@@ -247,6 +285,7 @@ impl CoreDispatcher<'_> {
         {
             return Err(storage_error(kind));
         }
+        self.check_v1_recovery(input["dryRun"] == true)?;
         if input["abandon"] == true {
             if !matches!(self.storage, Storage::RestorePending) {
                 return Err(reason(
@@ -382,31 +421,43 @@ impl CoreDispatcher<'_> {
         };
         let needs_aside = !matches!(self.storage, Storage::Available { .. });
         self.close_core();
-        let result: DispatchResult<()> = (|| {
+        let result: DispatchResult<Committed<()>> = (|| {
             if needs_aside {
                 prepare_aside(self.paths, id)?;
             }
             let commit = || {
                 if needs_aside {
-                    clear_pending(self.paths)?;
+                    clear_pending(self.paths)
+                } else {
+                    Ok(Committed::new(()))
                 }
-                Ok(())
             };
             if let Some(replacement) = replacement {
-                replacement.install(self.paths, None, commit)
+                replacement.install_transaction(self.paths, None, None, commit)
             } else {
                 Core::restore(&self.paths.database, path).map_err(backup_core_error)?;
                 commit()
             }
             .map_err(|e| backup_io(&e))
         })();
-        if let Err(e) = recover_replacement(self.paths) {
-            return Err(backup_io(&e));
+        // A failed rollback or incomplete cleanup must be finished by startup.
+        // Never run stale recovery *after* a plain Core::restore.
+        let recovery_pending = self.replacement_recovery_pending();
+        if recovery_pending {
+            self.reopened = true;
+        } else {
+            self.reopen_core();
         }
-        self.reopen_core();
-        result?;
-        self.core()?;
+        let committed = result?;
         let mut result = json!({"status":"restored","backup":backup.summary()});
+        if let Some(error) = committed.cleanup_error {
+            self.work
+                .log(None, "RESTORE_CLEANUP_PENDING", &error.to_string());
+            result["notices"] = json!([{"code":"RESTORE_CLEANUP_PENDING","values":{}}]);
+        }
+        if !recovery_pending {
+            self.core()?;
+        }
         if let Some(previous) = pre_restore {
             result["preRestoreBackupId"] = json!(previous);
         }
@@ -414,22 +465,43 @@ impl CoreDispatcher<'_> {
     }
 }
 
-fn persona_scopes(paths: &PlatformPaths) -> BTreeSet<Uuid> {
+fn persona_scopes(
+    paths: &PlatformPaths,
+    on_damage: impl Fn(DispatchError) -> DispatchResult<()>,
+) -> DispatchResult<BTreeSet<Uuid>> {
     let mut private = BTreeSet::new();
-    for id in paths.persona_ids().unwrap_or_default() {
-        if platform::persona::check_created(paths, &id).is_ok()
-            && let Ok(bindings) = psynive_core::SharedPersona::inspect_scope_bindings(
-                &paths.root.join("personas").join(id),
-            )
+    let root = paths.root.join("personas");
+    let ids = paths
+        .persona_ids_with_damage(|error| {
+            on_damage(invalid("Invalid persona directory")).map_err(|_| error)
+        })
+        .map_err(|e| backup_io(&e))?;
+    for id in ids {
+        // Background import can bind a private Scope before the creation
+        // receipt is complete. Keep the same filesystem checks as check_created.
+        let dir = root.join(id);
+        platform::validate_private_directory(&root)
+            .and_then(|()| platform::validate_private_directory(&dir))
+            .map_err(|e| backup_io(&e))?;
+        let db = dir.join("persona.db");
+        if !fs::symlink_metadata(&db)
+            .map_err(|e| backup_io(&e))?
+            .is_file()
         {
-            private.extend(
+            on_damage(invalid("Expected a regular persona database file"))?;
+            continue;
+        }
+        platform::read_private_sqlite_file(&db).map_err(|e| backup_io(&e))?;
+        match psynive_core::SharedPersona::inspect_scope_bindings(&dir) {
+            Ok(bindings) => private.extend(
                 bindings
                     .into_iter()
                     .map(|(id, _)| Uuid::from_bytes(*id.as_bytes())),
-            );
+            ),
+            Err(error) => on_damage(bundle::persona_error(error))?,
         }
     }
-    private
+    Ok(private)
 }
 
 fn backup_with_permissions(
@@ -444,7 +516,7 @@ fn backup_with_permissions(
         Kind::PreRestore,
         cancel,
         Some(config),
-        persona_scopes(paths),
+        persona_scopes(paths, Err)?,
     )
 }
 
@@ -782,10 +854,42 @@ fn read_pending(paths: &PlatformPaths) -> DispatchResult<Option<Pending>> {
     }
 }
 
-fn clear_pending(paths: &PlatformPaths) -> io::Result<()> {
-    let path = pending_path(paths);
-    fs::remove_file(&path)?;
-    sync_directory(path.parent().expect("restore journal has parent"))
+// Unlink decides the restore. A later durability or cleanup error must
+// never send the caller back through rollback or a second restore.
+struct Committed<T> {
+    value: T,
+    cleanup_error: Option<io::Error>,
+}
+
+impl<T> Committed<T> {
+    fn new(value: T) -> Self {
+        Self {
+            value,
+            cleanup_error: None,
+        }
+    }
+
+    fn unlink(mut self, marker: &Path) -> io::Result<Self> {
+        fs::remove_file(marker)?;
+        let parent = marker.parent().expect("restore marker parent");
+        let sync = || {
+            #[cfg(test)]
+            if FAIL_COMMIT_SYNC.take() {
+                return Err(io::Error::other("simulated commit directory sync failure"));
+            }
+            sync_directory(parent)
+        };
+        if let Err(error) = sync() {
+            // A plain restore has no inner journal to retry this sync during
+            // cleanup. Retry here while still reporting the durability fault.
+            self.cleanup_error = Some(sync_directory(parent).err().unwrap_or(error));
+        }
+        Ok(self)
+    }
+}
+
+fn clear_pending(paths: &PlatformPaths) -> io::Result<Committed<()>> {
+    Committed::new(()).unlink(&pending_path(paths))
 }
 
 fn prepare_aside(paths: &PlatformPaths, id: Uuid) -> DispatchResult<()> {
@@ -855,7 +959,17 @@ fn abandon(paths: &PlatformPaths) -> DispatchResult<()> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => (),
         Err(error) => return Err(backup_io(&error)),
     }
-    clear_pending(paths).map_err(|e| backup_io(&e))
+    let committed = clear_pending(paths).map_err(|e| backup_io(&e))?;
+    if let Some(error) = committed.cleanup_error {
+        let _ = crate::worker_logs::append(
+            &paths.root.join("logs"),
+            "warning",
+            "RESTORE_CLEANUP_PENDING",
+            &error.to_string(),
+            None,
+        );
+    }
+    Ok(())
 }
 
 // A concurrent fork can retain the same open file description until exec.
@@ -953,6 +1067,143 @@ mod tests {
     use super::*;
 
     #[test]
+    fn v1_retry_reconciles_before_install_and_stops_on_failed_rollback() {
+        use crate::worker::dispatcher::tests::home;
+
+        for blocked in [true, false] {
+            let (_home, paths) = home();
+            let d = CoreDispatcher::new(&paths, Storage::open(&paths));
+            d.core()
+                .unwrap()
+                .create_scope("saved", &[], &[], &d.cancel)
+                .unwrap();
+            let id = d
+                .create_backup(&paths.root.join("backups"), Kind::Manual)
+                .unwrap()
+                .backup_id;
+            drop(d);
+            prepare_aside(&paths, id).unwrap();
+            let pending = fs::read(pending_path(&paths)).unwrap();
+            let aside = paths.root.join(swap::ASIDE);
+            platform::ensure_private_directory(&aside).unwrap();
+            let journal = aside.join("pending.json");
+            write_json(
+                &journal,
+                &json!({"registration":null,"database":null,
+                "pending_restore":blocked,"existed":[true,false,false,false,true,true]}),
+            )
+            .unwrap();
+            // A retry must not publish its database before this rollback.
+            drop(Core::open(aside.join("0")).unwrap());
+            if blocked {
+                fs::create_dir(&paths.database).unwrap();
+            }
+            let mut d = CoreDispatcher::new(&paths, Storage::open(&paths));
+            let result = d.backups(
+                "admin.backup.restore",
+                &json!({"backupId":id,"confirmedBackupId":id}),
+                false,
+            );
+            if blocked {
+                assert_eq!(result.unwrap_err().reason, Some("RESTORE_PENDING"));
+                assert!(d.take_reopened() && d.replacement_recovery_pending());
+                assert!(d.jobs.cancel_token().is_none());
+                assert!(journal.is_file());
+                assert_eq!(fs::read(pending_path(&paths)).unwrap(), pending);
+            } else {
+                assert_eq!(result.unwrap()["status"], "restored");
+                assert!(
+                    d.current_scopes()
+                        .unwrap()
+                        .iter()
+                        .any(|s| s.name == "saved")
+                );
+                assert!(!journal.exists());
+            }
+        }
+    }
+
+    #[test]
+    fn v1_commit_sync_failures_keep_the_installed_generation() {
+        use crate::worker::dispatcher::tests::home;
+
+        for (damaged, permissions) in [(true, false), (true, true), (false, true)] {
+            let (_home, paths) = home();
+            let mut d = CoreDispatcher::new(&paths, Storage::open(&paths));
+            let core = d.core().unwrap();
+            core.create_scope("saved", &[], &[], &d.cancel).unwrap();
+            let saved = if permissions {
+                backup_with_permissions(core, &paths, &d.cancel, &d.config().unwrap()).unwrap()
+            } else {
+                d.create_backup(&paths.root.join("backups"), Kind::Manual)
+                    .unwrap()
+            };
+            core.create_scope("later", &[], &[], &d.cancel).unwrap();
+            if damaged {
+                d.close_core();
+                fs::write(&paths.database, b"damaged").unwrap();
+                d.reopen_core();
+            }
+            let id = saved.backup_id;
+            FAIL_COMMIT_SYNC.set(true);
+            let result = d
+                .backups(
+                    "admin.backup.restore",
+                    &json!({"backupId":id,"confirmedBackupId":id}),
+                    false,
+                )
+                .unwrap();
+            assert_eq!(result["status"], "restored");
+            assert_eq!(
+                result["notices"],
+                json!([{"code":"RESTORE_CLEANUP_PENDING","values":{}}])
+            );
+            assert!(memnive_protocol::contract::operation_output(
+                "admin.backup.restore",
+                &result
+            ));
+            assert!(!d.replacement_recovery_pending());
+            d.core().unwrap();
+            assert!(!FAIL_COMMIT_SYNC.get());
+            let logs = fs::read_to_string(paths.root.join("logs/worker.v1.jsonl")).unwrap();
+            assert!(logs.contains("RESTORE_CLEANUP_PENDING"));
+            drop(d);
+            recover_replacement(&paths).unwrap();
+            assert!(!pending_path(&paths).exists());
+            let d = CoreDispatcher::new(&paths, Storage::open(&paths));
+            let scopes = d.current_scopes().unwrap();
+            assert!(scopes.iter().any(|s| s.name == "saved"));
+            assert!(!scopes.iter().any(|s| s.name == "later"));
+        }
+    }
+
+    #[test]
+    fn v1_cleanup_notice_does_not_mask_a_failed_reopen() {
+        let (_home, paths) = crate::worker::dispatcher::tests::home();
+        let mut d = CoreDispatcher::new(&paths, Storage::open(&paths));
+        let id = d
+            .create_backup(&paths.root.join("backups"), Kind::Manual)
+            .unwrap()
+            .backup_id;
+        d.close_core();
+        fs::write(&paths.database, b"damaged").unwrap();
+        d.reopen_core();
+        d.local = Err(io::Error::other("environment registration unavailable"));
+        FAIL_COMMIT_SYNC.set(true);
+        let error = d
+            .backups(
+                "admin.backup.restore",
+                &json!({"backupId":id,"confirmedBackupId":id}),
+                false,
+            )
+            .unwrap_err();
+        assert!(!FAIL_COMMIT_SYNC.get());
+        assert!(!d.replacement_recovery_pending());
+        assert_eq!(error.code, "STORAGE_UNAVAILABLE");
+        assert_eq!(error.values.unwrap()["kind"], "Environment");
+    }
+
+    #[test]
     fn backup_v1_abandon_after_permission_install_restores_the_old_generation() {
         for existed in [false, true] {
             check_abandon(existed, false);
@@ -1012,7 +1263,7 @@ mod tests {
                 let saved = marker.with_extension("saved");
                 fs::rename(&marker, &saved)?;
                 fs::create_dir(&marker)?;
-                let result = clear_pending(&paths);
+                let result = clear_pending(&paths).map(drop);
                 fs::remove_dir(&marker)?;
                 fs::rename(saved, marker)?;
                 return result;

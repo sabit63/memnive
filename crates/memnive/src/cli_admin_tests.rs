@@ -953,6 +953,16 @@ fn persona_learning_and_bundle_recovery_explain_blocked_operations() {
 }
 
 #[test]
+fn backup_restore_displays_database_cleanup_notice() {
+    let result = json!({"status":"restored","notices":[
+        {"code":"RESTORE_CLEANUP_PENDING","values":{}}
+    ]});
+    let output = human_output("admin backup restore", &result);
+    assert!(output.contains("The database was restored. Cleanup is pending."));
+    assert!(output.contains("Do not repeat the restore"));
+}
+
+#[test]
 fn backup_restore_displays_raw_persona_archive_path() {
     let result = json!({"status":"restored","notices":[{
         "code":"DAMAGED_PERSONAS_PRESERVED","values":{"path":"/data/aside-123"}

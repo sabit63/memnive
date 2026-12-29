@@ -37,6 +37,58 @@ fn wide(value: &OsStr) -> io::Result<Vec<u16>> {
     Ok(value)
 }
 
+pub(super) fn sync_directory(path: &Path) -> io::Result<()> {
+    use windows_sys::Win32::{
+        Foundation::{
+            ERROR_ACCESS_DENIED, ERROR_INVALID_FUNCTION, ERROR_INVALID_HANDLE,
+            ERROR_INVALID_PARAMETER, ERROR_NOT_SUPPORTED, ERROR_PRIVILEGE_NOT_HELD,
+            ERROR_SHARING_VIOLATION, GENERIC_WRITE, INVALID_HANDLE_VALUE,
+        },
+        Storage::FileSystem::{
+            CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_SHARE_DELETE, FILE_SHARE_READ,
+            FILE_SHARE_WRITE, FlushFileBuffers, OPEN_EXISTING,
+        },
+    };
+
+    let name = wide(super::long_path(path)?.as_os_str())?;
+    // SAFETY: name is NUL terminated and lives through the call. No security
+    // attributes or template handle are supplied.
+    let raw = unsafe {
+        CreateFileW(
+            name.as_ptr(),
+            GENERIC_WRITE,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            ptr::null(),
+            OPEN_EXISTING,
+            FILE_FLAG_BACKUP_SEMANTICS,
+            ptr::null_mut(),
+        )
+    };
+    let error = if raw == INVALID_HANDLE_VALUE {
+        io::Error::last_os_error()
+    } else {
+        let directory = Handle(raw);
+        // SAFETY: directory owns the live handle until the flush returns.
+        if unsafe { FlushFileBuffers(directory.0) } != 0 {
+            return Ok(());
+        }
+        io::Error::last_os_error()
+    };
+    // Some filesystems reject directory flushes even for a writable directory.
+    match error.raw_os_error().map(|code| code as u32) {
+        Some(
+            ERROR_ACCESS_DENIED
+            | ERROR_SHARING_VIOLATION
+            | ERROR_PRIVILEGE_NOT_HELD
+            | ERROR_INVALID_FUNCTION
+            | ERROR_NOT_SUPPORTED
+            | ERROR_INVALID_HANDLE
+            | ERROR_INVALID_PARAMETER,
+        ) => Ok(()),
+        _ => Err(error),
+    }
+}
+
 fn name_digest(path: &Path) -> io::Result<String> {
     // Resolve existing ancestors so first setup and later connections use the same name.
     let mut ancestor = path;

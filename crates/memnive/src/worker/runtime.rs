@@ -700,7 +700,11 @@ pub(super) fn dispatch_with_capture(
                 completion.finish(dispatcher);
                 client.end_request();
             }
-            Command::Snapshot(query) => query.execute(dispatcher),
+            Command::Snapshot(query) => {
+                client.begin_request(&query.cancel);
+                query.execute(dispatcher);
+                client.end_request();
+            }
             Command::Handover(query) => {
                 client.begin_request(&query.cancel);
                 query.execute(dispatcher, tasks.handover_active_count());
@@ -722,7 +726,7 @@ pub(super) fn dispatch_with_capture(
         if dispatcher.take_reopened() {
             // If rollback or committed cleanup failed, startup must finish it
             // before another command or persona recovery can touch this home.
-            if dispatcher.bundle_recovery_pending() {
+            if dispatcher.replacement_recovery_pending() {
                 break;
             }
             dispatcher.recover_personas();

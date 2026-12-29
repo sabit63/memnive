@@ -15,6 +15,11 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static INTERRUPT_RESTORE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 const FILE: &str = "capture-since.v1.json";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
@@ -42,7 +47,7 @@ struct Stored {
     entries: Vec<Entry>,
 }
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Entry {
     agent: CaptureAgent,
@@ -248,11 +253,21 @@ pub(crate) fn record_matching(
     since: DateTime<Utc>,
     matches: impl Fn(&str) -> bool,
 ) -> io::Result<()> {
+    record_matching_with_undo(home, agents, since, matches, None)
+}
+
+pub(crate) fn record_matching_with_undo(
+    home: &Path,
+    agents: &[CaptureAgent],
+    since: DateTime<Utc>,
+    matches: impl Fn(&str) -> bool,
+    replacement: Option<&Path>,
+) -> io::Result<()> {
     use crate::directory_settings::{self, EffectiveSettings};
     if agents.is_empty() {
         return Ok(());
     }
-    record_starts(home, agents, since, |agent| match agent {
+    record_starts(home, agents, since, replacement, |agent| match agent {
         CaptureAgent::ClaudeCode | CaptureAgent::Agy => {
             let inventory = DirectoryStore::for_home(home)?.inventory()?;
             Ok(inventory
@@ -290,6 +305,7 @@ fn record_starts(
     home: &Path,
     agents: &[CaptureAgent],
     since: DateTime<Utc>,
+    replacement: Option<&Path>,
     keys: impl Fn(CaptureAgent) -> io::Result<Vec<String>>,
 ) -> io::Result<()> {
     let (paths, _lock) = lock(home)?;
@@ -310,7 +326,41 @@ fn record_starts(
             }
         }
     }
-    write_additions(&paths.root, &entries, additions)
+    // The replacement journal is already durable. Save only this operation's
+    // additions before publishing them, under the same lock as normal writers.
+    if let Some(dir) = replacement
+        && !additions.is_empty()
+    {
+        config::write_secure(&dir.join(FILE), &serde_json::to_vec(&additions)?)?;
+    }
+    write_additions(&paths.root, &entries, additions)?;
+    #[cfg(test)]
+    if replacement.is_some() && INTERRUPT_RESTORE.take() {
+        return Err(io::ErrorKind::Interrupted.into());
+    }
+    Ok(())
+}
+
+/// Replay is safe after either write. Preserve older starts and independent
+/// directory updates made since the replacement released the capture lock.
+pub(crate) fn rollback_starts(paths: &PlatformPaths, replacement: &Path) -> io::Result<()> {
+    let file = match read_private_file(&replacement.join(FILE)) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        result => result?,
+    };
+    let additions: BTreeSet<Entry> = serde_json::from_reader(file)?;
+    let _lock = lock_file(&paths.root, "capture-since.v1.lock")?;
+    let (_, mut entries) = CaptureSnapshot::load(paths, &[])?;
+    let count = entries.len();
+    entries.retain(|entry| !additions.contains(entry));
+    if entries.len() == count {
+        return Ok(());
+    }
+    if entries.is_empty() {
+        std::fs::remove_file(paths.root.join(FILE))?;
+        return super::sync_directory(&paths.root);
+    }
+    write_additions(&paths.root, &[], entries)
 }
 
 fn write_additions(root: &Path, entries: &[Entry], additions: Vec<Entry>) -> io::Result<()> {
@@ -334,20 +384,45 @@ mod tests {
     use std::fs;
 
     #[test]
+    fn rollback_removes_only_the_replacements_own_starts_even_on_replay() {
+        use CaptureAgent::{ClaudeCode, Codex};
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        let paths = PlatformPaths::for_home(home).unwrap();
+        let replacement = crate::platform::private_stage(home).unwrap();
+        let key = match_key(home).unwrap();
+        let child = directory_key(&home.join("child")).unwrap();
+        let now = Utc::now();
+        record_starts(home, &[Codex], now, None, |_| Ok(vec![key.clone()])).unwrap();
+        record_starts(home, &[Codex], now, Some(replacement.path()), |_| {
+            Ok(vec![key.clone(), child.clone()])
+        })
+        .unwrap();
+        record_starts(home, &[ClaudeCode], now, None, |_| Ok(vec![child.clone()])).unwrap();
+        for _ in 0..2 {
+            rollback_starts(&paths, replacement.path()).unwrap();
+            let snapshot = CaptureSnapshot::read(home, &[]).unwrap();
+            assert_eq!(snapshot.own(Codex, Path::new(&key)), Some(now));
+            assert_eq!(snapshot.own(Codex, Path::new(&child)), None);
+            assert_eq!(snapshot.own(ClaudeCode, Path::new(&child)), Some(now));
+        }
+    }
+
+    #[test]
     fn record_starts_adds_only_missing_own_entries() {
         use CaptureAgent::{ClaudeCode, Codex};
         let temp = tempfile::tempdir().unwrap();
         let home = temp.path();
         let old = DateTime::from_timestamp_millis(1234).unwrap();
         let now = DateTime::from_timestamp_millis(5678).unwrap();
-        record_starts(home, &[Codex], now, |_| Ok(Vec::new())).unwrap();
+        record_starts(home, &[Codex], now, None, |_| Ok(Vec::new())).unwrap();
         assert!(!home.join(".memnive").join(FILE).exists());
 
         let parent = match_key(home).unwrap();
         let child = directory_key(&home.join("child")).unwrap();
-        record_starts(home, &[Codex], old, |_| Ok(vec![parent.clone()])).unwrap();
-        record_starts(home, &[ClaudeCode], old, |_| Ok(vec![child.clone()])).unwrap();
-        record_starts(home, &[Codex], now, |_| {
+        record_starts(home, &[Codex], old, None, |_| Ok(vec![parent.clone()])).unwrap();
+        record_starts(home, &[ClaudeCode], old, None, |_| Ok(vec![child.clone()])).unwrap();
+        record_starts(home, &[Codex], now, None, |_| {
             Ok(vec![parent.clone(), child.clone(), child.clone()])
         })
         .unwrap();
