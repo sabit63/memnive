@@ -49,6 +49,33 @@ async fn run(client: &SystemConnection, planned: &Value) -> Value {
 }
 
 #[tokio::test]
+async fn offline_keeps_server_pins_until_leave_with_a_stopped_worker() {
+    use memnive::platform::{directories::match_key, persona};
+    let (home, client, _) = registered(false);
+    let path = client.paths.root.join("config.json");
+    let mut config: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let key = match_key(home.path()).unwrap();
+    config["personaDirectories"] = json!({&key:"yuki"});
+    fs::write(&path, config.to_string()).unwrap();
+
+    let result = run(&client, &plan(&client, "offline").await).await;
+    assert_eq!(result["mode"], "offline", "{result}");
+    stop_worker(home.path());
+    let status = persona::resolve(&client.paths, home.path()).unwrap();
+    assert_eq!(status.selected.as_deref(), Some("yuki"));
+    assert_eq!(status.reason, persona::Reason::Disabled);
+
+    let result = run(&client, &plan(&client, "leave").await).await;
+    assert_eq!(result["mode"], "standalone", "{result}");
+    assert!(
+        persona::directory_selections(&client.paths)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(!client.paths.worker_endpoint.exists());
+}
+
+#[tokio::test]
 async fn leave_checks_the_discarded_contents_and_keeps_the_database() {
     let (_home, client, old) = registered(true);
     let database = &client.paths.database;

@@ -295,7 +295,16 @@ fn missing_local_persona(paths: &PlatformPaths, id: &str) -> bool {
     check_created(paths, id).is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
 }
 
-/// Drop directory pins that have no local persona when returning to local use.
+/// An offline terminal only needs to stop its local Worker on leave if a pin may change.
+#[cfg(feature = "cli")]
+pub fn has_missing_directory_selections(paths: &PlatformPaths) -> io::Result<bool> {
+    Ok(directory_selections(paths)?
+        .values()
+        .flatten()
+        .any(|id| missing_local_persona(paths, id)))
+}
+
+/// Recheck under the Worker lease before dropping missing pins on leave.
 #[cfg(feature = "cli")]
 pub fn remove_missing_directory_selections(
     paths: &PlatformPaths,

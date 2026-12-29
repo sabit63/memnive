@@ -12,7 +12,7 @@ use memnive::{
     WorkerSettings,
     capture::{Pending, Store, Switch},
     ipc::WorkerEndpoint,
-    platform::{PlatformPaths, WorkerLease},
+    platform::{PlatformPaths, WorkerLease, persona},
     release,
 };
 use serde_json::{Value, json};
@@ -354,10 +354,24 @@ impl SwitchError {
     }
 }
 
+async fn prune_on_leave(paths: &PlatformPaths, lease: &mut Option<WorkerLease>) -> Result<()> {
+    let (stopped, restart) = match lease.take() {
+        Some(stopped) => (stopped, true),
+        // Leaving from offline normally keeps the local Worker as it was.
+        None if persona::has_missing_directory_selections(paths)? => {
+            stopped_worker(&paths.home).await?
+        }
+        None => return Ok(()),
+    };
+    let result = persona::remove_missing_directory_selections(paths, &stopped);
+    *lease = restart.then_some(stopped);
+    result.map_err(Into::into)
+}
+
 async fn finish_switch(
     paths: &PlatformPaths,
     next: Option<&WorkerSettings>,
-    lease: Option<WorkerLease>,
+    mut lease: Option<WorkerLease>,
     changed: io::Result<Pending>,
 ) -> std::result::Result<Value, SwitchError> {
     let mode = match next {
@@ -366,16 +380,15 @@ async fn finish_switch(
         Some(_) => "offline",
     };
     let committed = WorkerSettings::read(paths).map(|actual| actual.as_ref() == next);
-    // A device that was already local keeps its Worker running: it has nothing to drop.
+    // Offline pins can be used again on reconnect. Only leave ends the registration.
     if matches!(committed, Ok(true))
-        && !next.is_some_and(WorkerSettings::is_client)
-        && let Some(stopped) = &lease
-        && let Err(e) =
-            memnive::platform::persona::remove_missing_directory_selections(paths, stopped)
+        && next.is_none()
+        && let Err(e) = prune_on_leave(paths, &mut lease).await
     {
         let _ = writeln!(
             io::stderr(),
-            "Could not remove missing directory persona selections: {e}"
+            "Could not remove missing directory persona selections: {}",
+            e.message
         );
     }
     // Going offline leaves no registration that could resume a partial download.

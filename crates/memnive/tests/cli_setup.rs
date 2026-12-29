@@ -5744,12 +5744,9 @@ async fn persona_directory_selections_pin_turn_off_and_inherit_below_the_home_de
 }
 
 #[tokio::test]
-async fn remote_offline_and_leave_remove_only_missing_local_persona_selections() {
+async fn remote_offline_preserves_directory_pins_until_leave() {
     use memnive::{WorkerSettings, platform::directories::match_key};
-    for args in [
-        &["remote", "offline", "--no-download", "--yes", "--json"][..],
-        &["remote", "leave", "--yes", "--json"],
-    ] {
+    for offline_first in [false, true] {
         let temp = tempfile::tempdir().unwrap();
         let home = temp.path();
         let paths = PlatformPaths::for_home(home).unwrap();
@@ -5774,7 +5771,22 @@ async fn remote_offline_and_leave_remove_only_missing_local_persona_selections()
         config["personaDirectories"][match_key(&server).unwrap()] = json!("yuki");
         fs::write(&file, serde_json::to_vec(&config).unwrap()).unwrap();
         WorkerSettings::replace(&paths, Some(&terminal)).unwrap();
-        cli(home, args).await;
+        if offline_first {
+            cli(
+                home,
+                &["remote", "offline", "--no-download", "--yes", "--json"],
+            )
+            .await;
+            assert_eq!(read(), config);
+            let disabled = persona_status(home, &server).await;
+            assert_eq!(disabled["source"], "directory");
+            assert_eq!(disabled["selected"], "yuki");
+            assert_eq!(disabled["reason"], "disabled");
+            assert_eq!(disabled["effective"], Value::Null);
+            assert_eq!(persona_status(home, &shared).await["effective"], "mira");
+            assert_eq!(persona_status(home, &off).await["reason"], "disabled");
+        }
+        cli(home, &["remote", "leave", "--yes", "--json"]).await;
         cli(home, &["worker", "stop", "--yes", "--json"]).await;
         let after = read();
         assert_eq!(after["personaDirectories"], kept);

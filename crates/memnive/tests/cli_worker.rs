@@ -1538,8 +1538,23 @@ fn remote_download_switches_the_cli_and_keeps_a_restorable_backup() {
         .port()
         .to_string();
     let run = |home: &tempfile::TempDir, args: &[&str]| {
-        admin_output(home_command(home.path(), args).arg("--json"), 0)["data"].clone()
+        admin_output(
+            home_command(home.path(), args)
+                .arg("--json")
+                .current_dir(home.path()),
+            0,
+        )["data"]
+            .clone()
     };
+    std::fs::write(
+        server.path().join("seed.json"),
+        r#"{"name":"yuki","profile":"star","beliefs":[]}"#,
+    )
+    .unwrap();
+    run(
+        &server,
+        &["persona", "create", "yuki", "--seed", "seed.json", "--yes"],
+    );
     let local = run(
         &terminal,
         &["admin", "scope", "create", "--name", "before", "--yes"],
@@ -1586,6 +1601,10 @@ fn remote_download_switches_the_cli_and_keeps_a_restorable_backup() {
         String::from_utf8(output.stderr).unwrap(),
         "Registered. If this stops before going online, run memnive remote online.\n"
     );
+    run(
+        &terminal,
+        &["persona", "use", "yuki", "--directory", "--yes"],
+    );
     let download = home_command(
         terminal.path(),
         &["remote", "offline", "--download", "--yes", "--json"],
@@ -1609,6 +1628,9 @@ fn remote_download_switches_the_cli_and_keeps_a_restorable_backup() {
     let response: serde_json::Value = serde_json::from_slice(&download.stdout).unwrap();
     let changed = &response["data"];
     assert_eq!(changed["mode"], "offline");
+    let status = run(&terminal, &["persona", "status"]);
+    assert_eq!(status["selected"], "yuki");
+    assert_eq!(status["reason"], "disabled");
     let backup = changed["preRestoreBackupId"].as_str().unwrap();
     let check = |name: &str, id: &serde_json::Value| {
         let shown = run(&terminal, &["admin", "scope", "show", name]);
@@ -1620,6 +1642,11 @@ fn remote_download_switches_the_cli_and_keeps_a_restorable_backup() {
         &["admin", "backup", "restore", backup, "--confirm", backup],
     );
     check("before", &local["scopeId"]);
+    run(&terminal, &["remote", "online", "--no-upload", "--yes"]);
+    let status = run(&terminal, &["persona", "status"]);
+    assert_eq!(status["source"], "directory");
+    assert_eq!(status["selected"], "yuki");
+    assert_eq!(status["serverConversation"], "active");
     stop_worker(terminal.path());
     stop_worker(server.path());
 }

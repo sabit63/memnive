@@ -817,6 +817,91 @@ fn restore_preview_lists_saved_work_permissions_with_staged_names() {
 }
 
 #[test]
+fn bundle_round_trips_offline_directory_pins_without_local_personas() {
+    use crate::platform::directories::match_key;
+
+    let (_home, paths) = home();
+    let mut d = CoreDispatcher::new(&paths, Storage::open(&paths));
+    let path = paths.root.join("config.json");
+    let mut config = d.config().unwrap();
+    config.persona_directories = BTreeMap::from([
+        (match_key(&paths.home).unwrap(), Some("server-only".into())),
+        (match_key(&paths.root).unwrap(), None),
+    ]);
+    config::save(&path, &config).unwrap();
+    let (summary, dir) = create(&mut d);
+    assert_eq!(summary["personaCount"], 0);
+    assert_eq!(
+        read(&dir.join(CONFIG))["personaDirectories"],
+        json!(config.persona_directories)
+    );
+    let input = json!({"backupId":summary["backupId"]});
+    assert_eq!(d.backups(SHOW, &input, false).unwrap(), summary);
+
+    let pins = std::mem::take(&mut config.persona_directories);
+    config.revision += 1;
+    config::save(&path, &config).unwrap();
+    let preview = json!({"backupId":summary["backupId"],"dryRun":true});
+    assert_eq!(
+        d.backups(RESTORE, &preview, false).unwrap()["backup"],
+        summary
+    );
+    assert!(d.config().unwrap().persona_directories.is_empty());
+    let restored = d
+        .backups(RESTORE, &restore_input(&d, &summary), false)
+        .unwrap();
+    assert_eq!(restored["status"], "restored");
+    assert_eq!(d.config().unwrap().persona_directories, pins);
+}
+
+#[test]
+fn bundle_rejects_missing_home_default_and_malformed_directory_id() {
+    let (_home, paths) = home();
+    let mut d = CoreDispatcher::new(&paths, Storage::open(&paths));
+    let (summary, dir) = create(&mut d);
+    let path = dir.join(CONFIG);
+    let original = read(&path);
+    let key = crate::platform::directories::match_key(&paths.home).unwrap();
+    let layout = Layout::scan(&dir, false).unwrap();
+    for (field, value, message) in [
+        ("personaId", json!("missing"), "Selected persona is missing"),
+        (
+            "personaDirectories",
+            json!({&key:"bad id"}),
+            "Invalid directory persona ID",
+        ),
+    ] {
+        let mut config = original.clone();
+        config[field] = value;
+        write_json(&path, &config).unwrap();
+        let error = verify_copy(&dir, &layout, &d).err().unwrap();
+        assert_eq!(error.code, "INVALID_ARGUMENT");
+        assert_eq!(error.message, message);
+
+        // Keep the inventory valid so restore reaches the persona checks.
+        let inventory = dir.join(INVENTORY);
+        let mut manifest: BackupV2 = serde_json::from_value(read(&inventory)).unwrap();
+        let file = manifest
+            .files
+            .iter_mut()
+            .find(|f| f.path == CONFIG)
+            .unwrap();
+        (file.bytes, file.sha256) = digest(&path, &d.cancel).unwrap();
+        manifest.bytes = manifest.files.iter().map(|f| f.bytes).sum();
+        manifest.sign(&d.key(FINGERPRINT_KEY).unwrap()).unwrap();
+        write_json(&inventory, &manifest).unwrap();
+        for input in [
+            json!({"backupId":summary["backupId"],"dryRun":true}),
+            restore_input(&d, &summary),
+        ] {
+            let error = d.backups(RESTORE, &input, false).unwrap_err();
+            assert_eq!(error.code, "INVALID_ARGUMENT");
+            assert_eq!(error.message, message);
+        }
+    }
+}
+
+#[test]
 fn restore_preserves_persona_scopes_and_rotates_home_identities() {
     let (_home, paths) = home();
     let mut d = CoreDispatcher::new(&paths, Storage::open(&paths));

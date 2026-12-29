@@ -567,13 +567,21 @@ fn copy_checked(
     let config: PersonaConfig = serde_json::from_reader(
         platform::read_private_file(&copy.join(CONFIG)).map_err(|e| disk(&e))?,
     )?;
+    // The home default is local, but a directory can stay pinned to a server persona offline.
     if config
         .persona_id
-        .iter()
-        .chain(config.persona_directories.values().flatten())
-        .any(|id| !layout.ids.contains(id))
+        .as_ref()
+        .is_some_and(|id| !layout.ids.contains(id))
     {
         return Err(invalid("Selected persona is missing"));
+    }
+    if config
+        .persona_directories
+        .values()
+        .flatten()
+        .any(|id| !platform::persona::valid_id(id))
+    {
+        return Err(invalid("Invalid directory persona ID"));
     }
     Ok((files, config))
 }
