@@ -126,7 +126,7 @@ memnive install --agent agy
 
 `memnive install` はデータフォルダ（既定は `~/.memnive/`）に設定と保護鍵を用意したうえで、MCP 接続・利用指示・会話自動保存 Hook・SKILL を登録します（SKILL は [SKILL で記憶を確実に使う](#skill-で記憶を確実に使う) を参照）。端末の選択画面では、接続済みのエージェントと PATH から見つかったエージェントが初めから選択されています。`--dry-run` を付けると、Worker を起動せずファイルも変更せずに変更予定を確認できます。
 
-[人格](#人格と話すmemnive-persona)を作ってあると、端末の選択画面は、エージェントの連携のあとに、人格を使うかを聞きます。「はい」を選ぶと、作った人格の一覧から 1 つ選べます。すでに人格を選んであるときは、その名前と ID を示して、変えるかを聞きます。「いいえ」なら何も変わりません。`--yes`・`--json`・`--dry-run`・`--refresh` を付けたときと、`memnive remote` でサーバーにつないでいる端末では聞かず、人格を変えません。
+[人格](#人格と話すmemnive-persona)を作ってあると、端末の選択画面は、エージェントの連携のあとに、人格を使うかを聞きます。「はい」を選ぶと、ホームの既定にする人格を選べます。**Off (do not use persona)** を選ぶと、ホームの既定だけを外し、ディレクトリや連携の指定は残します。すでに人格を選んであるときは、その名前と ID を示して、変えるかを聞きます。「いいえ」なら何も変わりません。`--yes`・`--json`・`--dry-run`・`--refresh` を付けたときと、`memnive remote` でサーバーにつないでいる端末では聞かず、人格を変えません。
 
 あわせて、Dashboard（Desktop アプリ）を開くショートカットをアプリ一覧に作ります。エージェントの選択に関係なく作り、`memnive-desktop` が `memnive` と同じフォルダに無い場合は作りません。
 
@@ -461,7 +461,7 @@ memnive persona use mira --directory
 memnive persona off --directory ./private
 
 # 指定を消して、親の指定かホームの既定に戻す
-memnive persona use --inherit --directory ./private
+memnive persona unset --directory ./private
 ```
 
 人格の選択は次の優先順位で決まります（上が強い）。
@@ -477,10 +477,11 @@ memnive persona use --inherit --directory ./private
 
 - **記録する場所**: 指定は、このマシンのホーム（`config.json` の `personaDirectories`）にパスで記録します。ディレクトリの中にファイルは置きません。`PATH` を省くと、いまのディレクトリが対象です。
 - **効く範囲**: いちばん近い親の指定が効きます。指定がなければ、ホームの既定の人格を使います。
-- **人格を使わない指定**: `persona off --directory` を指定したディレクトリと配下では、人格だけが止まります。作業の記憶の権限と自動保存はそのままです。
-- **指定を消す**: `persona use --inherit --directory` で消すと、親の指定かホームの既定に戻ります。なくなったディレクトリの指定も、パスを指定して消せます。
+- **人格を使わない指定**: `persona off --directory` は、そのディレクトリと配下で人格を使わないようにします。作業の記憶の権限と自動保存はそのままです。
+- **連携で人格を指定している場合**は、連携の指定が優先されます。`persona off --directory` は通常の出力で警告し、該当する連携ごとに解除コマンドを表示します。たとえば Codex では `memnive install --agent codex --inherit-persona` を実行して再接続すると、ディレクトリの指定が効きます。
+- **指定を消す**: `persona unset --directory` で消すと、親の指定かホームの既定に戻ります。従来の `persona use --inherit --directory` も同じ操作です。なくなったディレクトリの指定も、パスを指定して消せます。
 - **指定できる人格**: 作成済みの人格だけです。指定した人格を開けないときも、ホームの既定には切り替わりません。手元に未作成の人格を指す指定が残っている場合は、人格なしで続け、発言と応答を人格の保存待ちに残しません。
-- **確認**: 指定の一覧は `memnive persona list`、いまのディレクトリで効いている指定は `memnive persona status` で確認できます。
+- **確認**: 指定の一覧は `memnive persona list`、現在地での選択とその出所は `memnive persona status` で確認できます。通常の出力には、該当する指定や連携別の上書きを解除するコマンドも表示されます。
 - **Dashboard**: **Persona** 画面の **Use** の表でも、指定の追加・変更・削除ができます。追加するディレクトリは絶対パスで入力します。このマシンの Scope に登録したパスは、候補から選べます。行を変えると、その場で保存します。
 - **会話の途中で指定の違うディレクトリへ移った場合**: Hook は発言ごとにそのときのディレクトリで人格を選び、MCP は接続のディレクトリで選びます。そのため、文脈と会話の保存は移動先の人格、覚え書き・検索・忘却は元の人格になることがあります。配下のディレクトリへ移るだけなら、同じ人格のままです。
 - [**`memnive remote` でつないだ端末**](#memnive-remote-で人格と話す)でも、端末のホームの同じ表を使います。該当するディレクトリ指定があれば、その人格 ID をサーバーで選びます。指定がない場合はサーバーの既定に従い、人格を使わない指定（`off`）があれば人格を使いません。`remote offline` では指定をすべて残し、手元にない人格の指定は `remote online` で再開します。`remote leave` では手元にない人格の指定を削除します。接続中に指定を変えると、Hook は次の発言から、MCP は次の接続から反映します。
@@ -488,7 +489,7 @@ memnive persona use --inherit --directory ./private
 #### ホームの既定の人格と管理
 
 - **`persona use` / `persona off`**: ホームの既定の人格を切り替え・解除します。`memnive init` していないディレクトリやホームの外、作業 Scope がない場所でも働き、ディレクトリの設定は変えません（`--directory` を付けるとホームの既定ではなく[ディレクトリの指定](#ディレクトリごとに人格を固定する)を変えます）。`persona off` で外しても、連携や接続で明示した人格・作業権限・保存済みの記憶はそのままです。`use` と `off` は `uninit` で止めたディレクトリからも実行できます。
-- **選ぶ入口**: ホームの既定（`config.json` の `personaId`）は、`persona use` のほか、`memnive install` の選択画面と Dashboard の **Persona** 画面（**Use** 表の **Default** 行）から変えられます。Dashboard では **Off** を選ぶと外せますが、`install` の選択画面では外せません。ディレクトリの指定は `persona use`・`persona off` の `--directory` と Dashboard から変えられます。
+- **選ぶ入口**: ホームの既定（`config.json` の `personaId`）は、`persona use` のほか、`memnive install` の選択画面と Dashboard の **Persona** 画面（**Use** 表の **Default** 行）から変えられます。どちらも **Off** で既定を外せます。ディレクトリの指定は `persona use`・`persona off`・`persona unset` の `--directory` と Dashboard から変えられます。
 - **`memnive uninit`**: 記憶を止めたディレクトリと独自設定のない配下では人格も止まります。その下で独自に `init` した子ディレクトリでは働き、止めたディレクトリで再び `init` すると戻ります。
 - **確認コマンド**: 作成済みの人格とディレクトリ指定の一覧は `memnive persona list`（`persona ls`）、現在地で働く人格と出所の確認は `memnive persona status` で見られます。
 
@@ -522,7 +523,7 @@ memnive persona use --inherit --directory ./private
 
 Seed と背景のファイルを自分で書く代わりに、SKILL `memnive-create-persona` を呼ぶと、AI と話しながら人格を作れます。Claude Code と Antigravity CLI では `/memnive-create-persona`、Codex では `$memnive-create-persona` と呼びます。後ろに、作りたいキャラクターや資料の場所を続けて書けます（人格が当たっている会話で呼ぶと、呼出しの文そのものはその人格の記憶に残ります）。
 
-1. AI は資料を読む前に会話の開始場所で `memnive persona status --json` を実行します。失敗・必要項目の欠落・`data.reason` が `remote` の場合は停止します。また、`data.directoryEnabled` が `true` で、かつ（`data.effective` が `null` 以外、または `data.explicitIntegrations` が空でない）場合も、作成の会話が人格に保存され得るので停止します。環境変数が空で `disabled` と出ても、連携別の指定は残ります。ホームの既定は `memnive persona off` で外し、ディレクトリの指定（`data.source` が `directory`）は `memnive persona use --inherit --directory <PATH>` で消し、`MEMNIVE_PERSONA` はシェルで解除し、一覧の各連携は `memnive install --agent <agent> --inherit-persona` で指定を外して状態を再確認します。代わりに `memnive uninit` で止めた場所も使えます。新しい会話で呼び直してください。
+1. AI は資料を読む前に会話の開始場所で `memnive persona status --json` を実行します。失敗・必要項目の欠落・`data.reason` が `remote` の場合は停止します。また、`data.directoryEnabled` が `true` で、かつ（`data.effective` が `null` 以外、または `data.explicitIntegrations` が空でない）場合も、作成の会話が人格に保存され得るので停止します。環境変数が空で `disabled` と出ても、連携別の指定は残ります。ホームの既定は `memnive persona off` で外し、ディレクトリの指定（`data.source` が `directory`）は `memnive persona unset --directory <PATH>` で消し、`MEMNIVE_PERSONA` はシェルで解除し、一覧の各連携は `memnive install --agent <agent> --inherit-persona` で指定を外して状態を再確認します。代わりに `memnive uninit` で止めた場所も使えます。新しい会話で呼び直してください。
 2. 「開発重視」と「再現重視」のどちらで作るかを聞きます。違いは下の表のとおりです。呼び出すときに「開発重視で」のように書いておけば、聞きません。
 3. 資料や希望を読み、文ごとに置き場（人物像、口調、固定の考え、変わりうる考え、背景）の案を示します。既存の架空のキャラクターなら、原作に当たって根拠を控えます。資料にない性格は案として示し、作者が決めるまで入れません。
 4. 作者が認めた文だけで、Seed と（背景を作るなら）背景のファイルを書いて見せます。作る前に、その人格らしい返事の創作例を見ることもできます。どちらの作り方でも、1 つは開発作業の場面です。
@@ -1246,7 +1247,7 @@ memnive remote online    # サーバーにつなぎ直す
 
 登録済みの端末では、連携や接続ごとに `--persona <ID>` でサーバー上の人格を指定できます。サーバーに既定の人格がなくても使えます。指定した人格が存在しないときや作成途中のときはエラーになります。`--no-persona` でその接続だけ人格を無効にできます。端末ごとの許可はありません。連携や接続で明示しなければ、端末の[ディレクトリの指定](#ディレクトリごとに人格を固定する)に従います。端末でも、Claude Code・Codex・Gemini CLI・Antigravity CLI の Hook が人格の文脈を渡し、MCP で覚え書き、検索、忘却ができます。端末で `memnive uninit` して記憶を止めたディレクトリでは、人格も止まります。作業の記憶の自動保存は、人格とは別に、今までどおり動きます。
 
-- **端末でディレクトリに人格を指定する**ときは、サーバーで開ける ID かを確かめてから保存します。サーバーに届かないときも、`persona off --directory` と `persona use --inherit --directory` は使えます。人格を使わない指定が効いているときは、人格のために発言を送らず、人格にも保存しません。
+- **端末でディレクトリに人格を指定する**ときは、サーバーで開ける ID かを確かめてから保存します。サーバーに届かないときも、`persona off --directory` と `persona unset --directory` は使えます。人格を使わない指定が効いているときは、人格のために発言を送らず、人格にも保存しません。
 - **ディレクトリで指定した人格がサーバーから消えたとき**も、指定は残ります。Hook の問い合わせは `NOT_FOUND` となり、人格の文脈も保存もありません。MCP は人格なしで接続し、作業の Scope は引き続き使えます。サーバーの既定や端末の人格には切り替わりません。
 - **連携・接続にもディレクトリにも指定がなければ、サーバーの既定に従います**。人格の作成、既定の選択、学びと背景の埋め込みの設定は、サーバーで行います。選んだ・外したことは、端末の Worker が動いていれば 30 秒ほどで端末に伝わります。既定がないあいだ、既定に従う Hook は人格のために発言を送りません。外した直後は、伝わるまでのあいだ、検索用の発言の抜粋がサーバーへ届くことがあります。サーバーはそれを保存せず、文脈も返しません。
 - **サーバーに届かないとき**は、ディレクトリに人格を指定していても MCP は一時接続になります。`--persona` で ID を明示している場合は接続に失敗します。Hook はそのターンを人格の文脈なしで続け、人格にも保存しません。文脈が 1.25 秒以内に届かなかったときも同じです。端末自身の人格には切り替わりません。文脈を受け取ったあとで切れたターンは、端末が発言と応答を控えておき、つながったときに送ります。端末の Worker が止まっていれば、次に起動したときに送ります。

@@ -117,13 +117,16 @@ memnive init
 人格を選ぶと、`memnive init` していない場所でも会話と覚え書きをエージェント間で共有できます（`memnive uninit` で止めた場所では明示した人格も働きません）。
 
 ```sh
-memnive persona use <ID>                       # ホームの既定の人格を選ぶ
-memnive persona use <ID> --directory [PATH]    # ディレクトリと配下を 1 つの人格に固定する
-memnive persona off --directory [PATH]         # ディレクトリと配下で人格だけを止める
-memnive persona use --inherit --directory [PATH] # ディレクトリの指定を消す
-memnive persona status                         # いまのディレクトリで有効な人格を確認する
+memnive persona use mira                    # ホームの既定の人格を選ぶ
+memnive persona use mira --directory        # いまのディレクトリと配下を mira に固定する
+memnive persona off --directory ./private   # ./private と配下で人格を使わない
+memnive persona unset --directory ./private # 指定を消して親の指定か既定に戻す
+memnive persona status                      # 現在地での選択と解除方法を確認する
 ```
 
+- `memnive install` の人格選択で **Off (do not use persona)** を選ぶと、ホームの既定だけを外せます。
+- 連携で明示した人格はディレクトリの指定より優先されます。該当する連携があると、`persona off --directory` は警告と解除コマンドを表示します。たとえば Codex では `memnive install --agent codex --inherit-persona` を実行して再接続します。
+- `persona unset --directory` は従来の `persona use --inherit --directory` と同じ操作です。パスを省くと、いまのディレクトリが対象です。
 - `memnive remote` でつないでいる端末でもディレクトリの指定は効きます。端末のディレクトリ表で選んだ人格 ID をサーバーで使い、該当する指定がない場合はサーバーの既定に従います。
 - 詳しい運用や優先順位は [ユーザーガイド「人格と話す」](docs/user-guide.md#人格と話すmemnive-persona) を参照してください。
 
@@ -132,7 +135,7 @@ memnive persona status                         # いまのディレクトリで�
 
 `memnive persona status --json` の `data` には、`MEMNIVE_PERSONA` を反映した選択（`selected`）、現在地で有効な手元の人格（`effective`）、理由（`reason`）、ディレクトリの有効状態（`directoryEnabled`）、選択の出所（`source`）、効いている指定のディレクトリ（`personaDirectory`）、人格 ID を明示した連携（`explicitIntegrations`）が出ます。
 
-[人格作成 Skill](docs/user-guide.md#ai-と話しながら人格を作る) は `directoryEnabled` が `true` で、かつ（`effective` が `null` 以外、または `explicitIntegrations` が空でない）ときに停止します。確認に失敗した場合、必要な項目が欠けた場合、`reason` が `remote` の場合も停止します。解除するには、ホームの既定を `memnive persona off` で外し、ディレクトリの指定を `memnive persona use --inherit --directory <PATH>` で消す（または `memnive persona off --directory <PATH>` で止める）ほか、環境変数を解除し、連携別の指定を `memnive install --agent <agent> --inherit-persona` で外して状態を再確認し、新しい会話で呼び直してください。
+[人格作成 Skill](docs/user-guide.md#ai-と話しながら人格を作る) は `directoryEnabled` が `true` で、かつ（`effective` が `null` 以外、または `explicitIntegrations` が空でない）ときに停止します。確認に失敗した場合、必要な項目が欠けた場合、`reason` が `remote` の場合も停止します。解除するには、ホームの既定を `memnive persona off` で外し、ディレクトリの指定を `memnive persona unset --directory <PATH>` で消す（または `memnive persona off --directory <PATH>` で止める）ほか、環境変数を解除し、連携別の指定を `memnive install --agent <agent> --inherit-persona` で外して状態を再確認し、新しい会話で呼び直してください。
 
 </details>
 

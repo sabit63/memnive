@@ -5452,6 +5452,44 @@ async fn install_persona_requires_an_explicit_terminal_choice() {
 
 #[cfg(unix)]
 #[tokio::test]
+async fn install_persona_off_clears_only_the_home_default() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let project = home.join("project");
+    fs::create_dir(&project).unwrap();
+    create_mira(home).await;
+    cli(home, &["persona", "use", "mira", "--yes", "--json"]).await;
+    cli(
+        home,
+        &[
+            "persona",
+            "use",
+            "mira",
+            "--directory",
+            "project",
+            "--yes",
+            "--json",
+        ],
+    )
+    .await;
+    let result = wizard(
+        home,
+        home,
+        json!(["install"]),
+        json!([
+            ["Which Agents", {"keys":"\r"}],
+            ["Current persona:", {"keys":"y"}],
+            ["Off (do not use persona)", {"keys":"\u{001b}[B\r"}]
+        ]),
+    )
+    .await;
+    assert_eq!(result["status"], 0, "{result}");
+    assert_eq!(persona_status(home, home).await["reason"], "unselected");
+    assert_eq!(persona_status(home, &project).await["effective"], "mira");
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn install_persona_interrupts_at_the_question_or_the_list() {
     let temp = tempfile::tempdir().unwrap();
     let home = temp.path();
@@ -5569,12 +5607,33 @@ async fn persona_status_resolves_environment_without_a_home_default() {
         json!({"selected":"mira","effective":"mira","reason":"active",
             "directoryEnabled":true,"explicitIntegrations":[],"source":"connection","personaDirectory":null})
     );
+    let mut human = isolated_command(home, home, &["persona", "status"]);
+    human.env("MEMNIVE_PERSONA", "mira");
+    let text = String::from_utf8(command_output(human).await.stdout).unwrap();
+    assert!(
+        text.contains(if cfg!(windows) {
+            "Remove-Item Env:MEMNIVE_PERSONA"
+        } else {
+            "unset MEMNIVE_PERSONA"
+        }),
+        "{text}"
+    );
     assert_status(&status("invalid id".as_ref()).await, 64);
     #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStrExt;
         assert_status(&status(std::ffi::OsStr::from_bytes(&[0xff])).await, 64);
     }
+}
+
+fn codex_persona_record(home: &Path, id: &str, selection: &Value) -> Value {
+    json!({
+        "integrationId":id,"adapterId":"codex","adapterVersion":"1","adapterApiVersion":1,
+        "host":"codex","hostVersion":"1","target":"user","createdAt":"2026-11-26T00:00:00Z",
+        "components":["mcp"],"personaSelection":selection,
+        "managed":{"mcp":{"locator":"user:.codex/config.toml","path":home.join(".codex/config.toml"),
+            "fileExisted":false,"managedContentSha256":sha256_hex("mcp")}}
+    })
 }
 
 #[cfg(unix)]
@@ -5585,15 +5644,7 @@ async fn persona_status_distinguishes_disabled_selection_from_uninit_with_overri
     let home = temp.path();
     host_setup::bootstrap(home).unwrap();
     let inventory = home.join(".memnive/integrations.v1.json");
-    let record = |id, selection| {
-        json!({
-            "integrationId":id,"adapterId":"codex","adapterVersion":"1","adapterApiVersion":1,
-            "host":"codex","hostVersion":"1","target":"user","createdAt":"2026-11-26T00:00:00Z",
-            "components":["mcp"],"personaSelection":selection,
-            "managed":{"mcp":{"locator":"user:.codex/config.toml","path":home.join(".codex/config.toml"),
-                "fileExisted":false,"managedContentSha256":sha256_hex("mcp")}}
-        })
-    };
+    let record = |id, selection| codex_persona_record(home, id, &selection);
     let first = "01900000-0000-7000-8000-000000000001";
     let second = "01900000-0000-7000-8000-000000000002";
     write_inventory(
@@ -5647,6 +5698,139 @@ async fn persona_status_distinguishes_disabled_selection_from_uninit_with_overri
             .status
             .success()
     );
+}
+
+#[tokio::test]
+async fn persona_directory_off_warns_only_for_explicit_integrations_in_human_output() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    host_setup::bootstrap(home).unwrap();
+    let inventory = home.join(".memnive/integrations.v1.json");
+    let save = |records: Value| {
+        write_inventory(
+            &inventory,
+            &json!({"schemaVersion":1,"records":records}).to_string(),
+        );
+    };
+    let first = "01900000-0000-7000-8000-000000000001";
+    let second = "01900000-0000-7000-8000-000000000002";
+    let off = ["persona", "off", "--directory", "--yes"];
+    save(json!([codex_persona_record(
+        home,
+        first,
+        &json!({"mode":"disabled"})
+    )]));
+    let plain = invoke(home, home, &off).await;
+    assert_status(&plain, 0);
+    assert!(!String::from_utf8(plain.stdout).unwrap().contains("Warning"));
+
+    let explicit = json!({"mode":"explicit","personaId":"mira"});
+    let mut claude = codex_persona_record(home, second, &explicit);
+    claude["adapterId"] = json!("claude-code");
+    claude["host"] = json!("claude_code");
+    claude["managed"]["mcp"] = json!({"locator":"claude-mcp:user:memnive",
+        "path":home.join(".claude.json"),"managedContentSha256":sha256_hex("mcp")});
+    save(json!([
+        codex_persona_record(home, first, &explicit),
+        claude
+    ]));
+    let warned = invoke(home, home, &off).await;
+    assert_status(&warned, 0);
+    let warning = String::from_utf8(warned.stdout).unwrap();
+    assert!(
+        warning.contains("Warning: Explicit integration personas override"),
+        "{warning}"
+    );
+    let status = invoke(home, home, &["persona", "status"]).await;
+    assert_status(&status, 0);
+    let status = String::from_utf8(status.stdout).unwrap();
+    for agent in ["codex", "claude-code"] {
+        let command = format!("memnive install --agent {agent} --inherit-persona");
+        assert!(warning.contains(&command), "{warning}");
+        assert!(status.contains(&command), "{status}");
+    }
+    let json = invoke(home, home, &[&off[..], &["--json"]].concat()).await;
+    let reply = document(&json, 0);
+    assert_eq!(reply["issues"], json!([]));
+    assert_eq!(reply["data"].get("personaId"), Some(&Value::Null));
+    assert!(reply["data"].get("warning").is_none());
+    assert!(reply["data"].get("clearIntegrationOverrides").is_none());
+    assert_eq!(persona_status(home, home).await["reason"], "disabled");
+
+    write_inventory(&inventory, "{");
+    let unchecked = invoke(home, home, &off).await;
+    assert_status(&unchecked, 0);
+    assert!(
+        String::from_utf8(unchecked.stdout)
+            .unwrap()
+            .contains("Could not check for integration overrides")
+    );
+}
+
+#[tokio::test]
+async fn persona_unset_requires_directory_and_matches_use_inherit() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let project = home.join("my project");
+    let nested = project.join("nested");
+    fs::create_dir_all(&nested).unwrap();
+    create_mira(home).await;
+    cli(home, &["persona", "use", "mira", "--yes", "--json"]).await;
+    let human = invoke(home, home, &["persona", "status"]).await;
+    assert!(
+        String::from_utf8(human.stdout)
+            .unwrap()
+            .contains("memnive persona off")
+    );
+    let missing = invoke(home, home, &["persona", "unset", "--yes", "--json"]).await;
+    assert!(!missing.status.success());
+
+    for command in [&["unset"][..], &["use", "--inherit"]] {
+        let pin = cli(
+            home,
+            &[
+                "persona",
+                "off",
+                "--directory",
+                "my project",
+                "--yes",
+                "--json",
+            ],
+        )
+        .await;
+        let human = invoke(home, &nested, &["persona", "status"]).await;
+        let hint = format!(
+            "memnive persona unset --directory '{}'",
+            pin["directory"].as_str().unwrap()
+        );
+        assert!(String::from_utf8(human.stdout).unwrap().contains(&hint));
+        let preview = cli(
+            home,
+            &[
+                &["persona"],
+                command,
+                &["--directory", "my project", "--dry-run", "--json"],
+            ]
+            .concat(),
+        )
+        .await;
+        assert_eq!(preview["inherit"], true);
+        assert_eq!(preview["outcome"], "planned");
+        assert_eq!(persona_status(home, &nested).await["reason"], "disabled");
+
+        let output = invoke(
+            home,
+            &project,
+            &[&["persona"], command, &["--directory", "--yes", "--json"]].concat(),
+        )
+        .await;
+        let reply = document(&output, 0);
+        assert_eq!(reply["command"], format!("persona {}", command[0]));
+        assert_eq!(reply["data"]["directory"], pin["directory"]);
+        assert_eq!(reply["data"]["inherit"], true);
+        assert!(reply["data"].get("personaId").is_none());
+        assert_eq!(persona_status(home, &nested).await["effective"], "mira");
+    }
 }
 
 #[tokio::test]
@@ -5849,6 +6033,13 @@ async fn persona_directory_off_and_inherit_work_while_the_server_is_unreachable(
             "--yes",
             "--json",
         ],
+    )
+    .await;
+    assert_eq!(persona_status(home, home).await["source"], "home");
+    cli(home, &["persona", "off", "--directory", "--yes", "--json"]).await;
+    cli(
+        home,
+        &["persona", "unset", "--directory", "--yes", "--json"],
     )
     .await;
     assert_eq!(persona_status(home, home).await["source"], "home");

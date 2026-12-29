@@ -339,21 +339,75 @@ fn directory_selection(
     }))
 }
 
-/// Leave an unmatched selection to the server. The terminal's home default
-/// belongs only to local sessions, including explicit remote offline mode.
+/// The winning setting, before checking whether it can run on this machine.
+/// A missing ID means Off for a connection or directory, unselected at home.
+struct ResolvedSelection {
+    source: Source,
+    directory: Option<String>,
+    id: Option<String>,
+}
+
+impl ResolvedSelection {
+    fn resolve(
+        paths: &PlatformPaths,
+        directory: &Path,
+        selection: &PersonaSelection,
+    ) -> io::Result<Self> {
+        let (source, directory, id) = match selection {
+            PersonaSelection::Explicit(id) => (Source::Connection, None, Some(id.clone())),
+            PersonaSelection::Disabled => (Source::Connection, None, None),
+            PersonaSelection::Inherit => {
+                let config = read_config(paths)?;
+                match directory_selection(&config, directory)? {
+                    Some((path, id)) => (Source::Directory, Some(path), id),
+                    None => (Source::Home, None, config.persona_id),
+                }
+            }
+        };
+        Ok(Self {
+            source,
+            directory,
+            id,
+        })
+    }
+
+    fn local_reason(
+        &self,
+        paths: &PlatformPaths,
+        directory_enabled: bool,
+        remote: bool,
+    ) -> io::Result<Reason> {
+        if remote {
+            return Ok(Reason::Remote);
+        }
+        if !directory_enabled {
+            return Ok(Reason::Disabled);
+        }
+        match (&self.source, self.id.as_deref()) {
+            (Source::Home, None) => Ok(Reason::Unselected),
+            (_, None) => Ok(Reason::Disabled),
+            (Source::Directory, Some(id)) if missing_local_persona(paths, id) => {
+                Ok(Reason::Disabled)
+            }
+            _ if paths.discard_stage().try_exists()? => Err(io::Error::other(ArchivalPending)),
+            _ => Ok(Reason::Active),
+        }
+    }
+}
+
+/// Callers gate directory access. Only the server can check its IDs and
+/// supply the default when no connection or directory setting applies.
 pub(crate) fn remote_selection(
     paths: &PlatformPaths,
     directory: &Path,
     selection: &PersonaSelection,
 ) -> io::Result<PersonaSelection> {
-    if *selection != PersonaSelection::Inherit {
-        return Ok(selection.clone());
-    }
-    let config = read_config(paths)?;
-    Ok(match directory_selection(&config, directory)? {
-        Some((_, Some(id))) => PersonaSelection::Explicit(id),
-        Some((_, None)) => PersonaSelection::Disabled,
-        None => PersonaSelection::Inherit,
+    let resolved = ResolvedSelection::resolve(paths, directory, selection)?;
+    Ok(match resolved.source {
+        Source::Home => PersonaSelection::Inherit,
+        Source::Connection | Source::Directory => resolved
+            .id
+            .map_or(PersonaSelection::Disabled, PersonaSelection::Explicit),
     })
 }
 
@@ -376,53 +430,14 @@ pub fn resolve_with_selection(
 ) -> io::Result<Status> {
     let directory_enabled = directory_enabled(&paths.home, directory)?;
     let remote = remote(paths)?;
-    let mut source = Source::Home;
-    let mut selected_directory = None;
-    let selected = match selection {
-        PersonaSelection::Disabled => {
-            source = Source::Connection;
-            None
-        }
-        PersonaSelection::Explicit(id) => {
-            source = Source::Connection;
-            Some(id.clone())
-        }
-        PersonaSelection::Inherit => {
-            let config = read_config(paths)?;
-            let pinned = directory_selection(&config, directory)?;
-            match pinned {
-                Some((path, id)) => {
-                    source = Source::Directory;
-                    selected_directory = Some(path);
-                    id
-                }
-                None => config.persona_id,
-            }
-        }
-    };
-    let reason = if remote {
-        Reason::Remote
-    } else if !directory_enabled
-        || *selection == PersonaSelection::Disabled
-        || (source == Source::Directory
-            && selected
-                .as_deref()
-                .is_none_or(|id| missing_local_persona(paths, id)))
-    {
-        Reason::Disabled
-    } else if selected.is_none() {
-        Reason::Unselected
-    } else if paths.discard_stage().try_exists()? {
-        return Err(io::Error::other(ArchivalPending));
-    } else {
-        Reason::Active
-    };
+    let resolved = ResolvedSelection::resolve(paths, directory, selection)?;
+    let reason = resolved.local_reason(paths, directory_enabled, remote)?;
     Ok(Status {
-        selected,
+        selected: resolved.id,
         reason,
         directory_enabled,
-        source,
-        directory: selected_directory,
+        source: resolved.source,
+        directory: resolved.directory,
     })
 }
 
@@ -459,6 +474,10 @@ mod directory_selection_tests {
         assert_eq!(status.effective(), None);
         assert_eq!(status.reason, Reason::Disabled);
         assert_eq!(status.directory.as_deref(), Some(child.as_str()));
+        assert_eq!(
+            remote_selection(&paths, &nested, &PersonaSelection::Inherit).unwrap(),
+            PersonaSelection::Disabled
+        );
     }
 
     #[test]
@@ -484,6 +503,51 @@ mod directory_selection_tests {
         let status = resolve_with_selection(&paths, &project, &PersonaSelection::Disabled).unwrap();
         assert_eq!(status.reason, Reason::Disabled);
         assert_eq!(status.source, Source::Connection);
+    }
+
+    #[test]
+    fn local_and_remote_use_the_same_override_even_when_a_pin_is_missing_locally() {
+        use PersonaSelection::{Disabled, Explicit, Inherit};
+
+        let home = tempfile::tempdir().unwrap();
+        let paths = PlatformPaths::for_home(home.path()).unwrap();
+        let key = super::super::directories::match_key(home.path()).unwrap();
+        let config = config::Config {
+            persona_id: Some("home".into()),
+            persona_directories: BTreeMap::from([(key, Some("server-only".into()))]),
+            ..Default::default()
+        };
+        config::save(&paths.root.join("config.json"), &config).unwrap();
+
+        for (input, source, id, reason, wire) in [
+            (
+                Inherit,
+                Source::Directory,
+                Some("server-only"),
+                Reason::Disabled,
+                Explicit("server-only".into()),
+            ),
+            (
+                Disabled,
+                Source::Connection,
+                None,
+                Reason::Disabled,
+                Disabled,
+            ),
+            (
+                Explicit("chosen".into()),
+                Source::Connection,
+                Some("chosen"),
+                Reason::Active,
+                Explicit("chosen".into()),
+            ),
+        ] {
+            let local = resolve_with_selection(&paths, home.path(), &input).unwrap();
+            assert_eq!(local.source, source);
+            assert_eq!(local.selected.as_deref(), id);
+            assert_eq!(local.reason, reason);
+            assert_eq!(remote_selection(&paths, home.path(), &input).unwrap(), wire);
+        }
     }
 
     #[test]

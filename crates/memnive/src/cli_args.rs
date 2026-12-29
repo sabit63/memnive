@@ -433,12 +433,20 @@ pub(super) enum Persona {
     Use {
         #[arg(required_unless_present = "inherit")]
         persona: Option<String>,
-        /// Remove the directory selection. The nearest parent selection or the home default applies.
+        /// Same as persona unset --directory. Restore the nearest parent selection or home default.
         #[arg(long, conflicts_with = "persona", requires = "directory")]
         inherit: bool,
         /// Select for this directory and below (defaults to the current directory).
         #[arg(long, num_args = 0..=1, default_missing_value = ".", value_name = "PATH")]
         directory: Option<PathBuf>,
+        #[command(flatten)]
+        change: Change,
+    },
+    /// Remove a directory selection to inherit the nearest parent selection or home default.
+    Unset {
+        /// Remove the selection here or at PATH, including an Off setting.
+        #[arg(long, num_args = 0..=1, default_missing_value = ".", value_name = "PATH")]
+        directory: PathBuf,
         #[command(flatten)]
         change: Change,
     },

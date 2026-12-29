@@ -690,13 +690,17 @@ pub(super) async fn install(
 async fn choose_persona(
     paths: &PlatformPaths,
     ask: impl FnOnce(&str, bool) -> Result<bool>,
-    select: impl FnOnce(&str, &[(String, String, String)], Option<String>) -> Result<String>,
+    select: impl FnOnce(
+        &str,
+        &[(Option<String>, String, String)],
+        Option<Option<String>>,
+    ) -> Result<Option<String>>,
 ) -> Result<()> {
     if memnive::platform::persona::remote(paths)? || !paths.has_personas() {
         return Ok(());
     }
     let inventory = persona::request(&paths.home, "admin.persona.inventory", json!({})).await?;
-    let choices: Vec<_> = inventory["personas"]
+    let mut choices: Vec<_> = inventory["personas"]
         .as_array()
         .expect("validated persona inventory")
         .iter()
@@ -704,28 +708,26 @@ async fn choose_persona(
         .map(|item| {
             let id = item["personaId"].as_str().unwrap().to_owned();
             let name = item["seedName"].as_str().unwrap_or(&id).to_owned();
-            (id.clone(), name, id)
+            (Some(id.clone()), name, id)
         })
         .collect();
-    if choices.is_empty() {
+    let current = inventory["personaId"].as_str();
+    if choices.is_empty() && current.is_none() {
         return Ok(());
     }
-    let current = inventory["personaId"].as_str();
-    let active = choices.iter().find(|(id, ..)| Some(id.as_str()) == current);
+    let active = choices.iter().find(|(id, ..)| id.as_deref() == current);
     let prompt = match current {
         Some(id) => {
             let label = active.map_or_else(|| id.to_owned(), |(_, name, _)| format!("{name} ({id})"));
-            format!("Current persona: {label}. Change it across all directories?")
+            format!("Current persona: {label}. Change the home default?")
         }
-        None => "Use a persona across all directories where memory is not stopped? They will share its conversation history and notes.".into(),
+        None => "Use a persona as the home default? Directories using it share its conversation history and notes.".into(),
     };
     if ask(&prompt, false)? {
-        let id = select(
-            "Choose a persona",
-            &choices,
-            active.map(|(id, ..)| id.clone()),
-        )?;
-        if current != Some(&id) {
+        let initial = active.map(|(id, ..)| id.clone());
+        choices.push((None, "Off (do not use persona)".into(), String::new()));
+        let id = select("Choose a persona", &choices, initial)?;
+        if current != id.as_deref() {
             persona::request(
                 &paths.home,
                 "admin.persona.select",
@@ -1299,7 +1301,13 @@ mod tests {
             },
             |_, choices, initial| {
                 assert_eq!(initial, None);
-                assert_eq!(choices, &[("star".into(), "Mira".into(), "star".into())]);
+                assert_eq!(
+                    choices,
+                    &[
+                        (Some("star".into()), "Mira".into(), "star".into()),
+                        (None, "Off (do not use persona)".into(), String::new()),
+                    ]
+                );
                 Ok(choices[0].0.clone())
             },
         )

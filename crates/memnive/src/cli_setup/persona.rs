@@ -7,7 +7,10 @@ use crate::{
 };
 use memnive::{
     host_setup,
-    platform::{PlatformPaths, persona},
+    platform::{
+        PlatformPaths,
+        persona::{self, PersonaSelection},
+    },
 };
 use memnive_protocol::frame::{MAX_JSON_PAYLOAD_BYTES, encode_frame};
 use serde_json::{Value, json};
@@ -72,6 +75,7 @@ pub(super) async fn run(home: &Path, action: Persona) -> u8 {
         Persona::Export { change, .. } => ("persona export", *change),
         Persona::Create { change, .. } => ("persona create", *change),
         Persona::Use { change, .. } => ("persona use", *change),
+        Persona::Unset { change, .. } => ("persona unset", *change),
         Persona::Off { change, .. } => ("persona off", *change),
     };
     let result = match cli_ui::start(command, change.confirm) {
@@ -120,32 +124,94 @@ pub(super) async fn request(home: &Path, method: &'static str, input: Value) -> 
     }
 }
 
+fn explicit_integrations(home: &Path) -> Result<Vec<Value>> {
+    let mut explicit: Vec<_> = host_setup::integrations(home)?
+        .into_iter()
+        .filter(|record| record["personaSelection"]["mode"] == "explicit")
+        .map(|record| {
+            json!({
+                "integrationId":record["integrationId"],
+                "adapterId":record["adapterId"],
+                "personaId":record["personaSelection"]["personaId"]
+            })
+        })
+        .collect();
+    explicit.sort_unstable_by(|a, b| {
+        a["integrationId"]
+            .as_str()
+            .cmp(&b["integrationId"].as_str())
+    });
+    Ok(explicit)
+}
+
+fn integration_hints(data: &mut Value, explicit: &[Value]) {
+    if explicit.is_empty() {
+        return;
+    }
+    let commands: std::collections::BTreeSet<_> = explicit
+        .iter()
+        .map(|record| {
+            let adapter = record["adapterId"].as_str().expect("validated adapter");
+            format!("memnive install --agent {adapter} --inherit-persona")
+        })
+        .collect();
+    data["clearIntegrationOverrides"] = json!(commands);
+}
+
+fn status_hints(data: &mut Value, status: &persona::Status, explicit: &[Value]) {
+    match status.source {
+        persona::Source::Connection => {
+            data["clearEnvironmentOverride"] = json!(if cfg!(windows) {
+                "Remove-Item Env:MEMNIVE_PERSONA"
+            } else {
+                "unset MEMNIVE_PERSONA"
+            });
+        }
+        persona::Source::Directory => {
+            let path = status.directory.as_deref().expect("directory source");
+            data["clearDirectoryOverride"] = json!(format!(
+                "memnive persona unset --directory {}",
+                cli_ui::shell_quote(path)
+            ));
+        }
+        persona::Source::Home if status.effective().is_some() => {
+            data["clearHomeDefault"] = json!("memnive persona off");
+        }
+        persona::Source::Home => {}
+    }
+    integration_hints(data, explicit);
+}
+
 async fn directory_selection(
     home: &Path,
-    directory: Option<&Path>,
-    persona_id: Option<&str>,
-    inherit: bool,
+    directory: &Path,
+    selection: PersonaSelection,
     change: Change,
 ) -> Result<Value> {
     // The Worker turns the path into the key that is stored and matched.
-    let directory = std::env::current_dir()?.join(directory.unwrap_or(Path::new(".")));
+    let directory = std::env::current_dir()?.join(directory);
     let directory = directory
         .to_str()
         .ok_or_else(|| Error::usage("Directory path must be UTF-8."))?;
     let method = "admin.persona.select";
     let mut input = json!({"directory":directory,"dryRun":true});
-    if let Some(id) = persona_id {
-        input["personaId"] = json!(id);
-    } else if !inherit {
-        input["personaId"] = Value::Null;
+    match &selection {
+        PersonaSelection::Explicit(id) => input["personaId"] = json!(id),
+        PersonaSelection::Disabled => input["personaId"] = Value::Null,
+        PersonaSelection::Inherit => {}
     }
     let mut data = request(home, method, input.clone()).await?;
     if !change.dry_run {
-        if !confirm(
-            change.confirm,
-            "Set the persona selection for this directory?",
-            false,
-        )? {
+        let prompt = match selection {
+            PersonaSelection::Inherit => {
+                "Remove this directory's selection and inherit the parent or default persona setting?"
+            }
+            PersonaSelection::Disabled => {
+                "Turn off the directory persona for this directory and below?"
+            }
+            PersonaSelection::Explicit(_) => "Set the persona selection for this directory?",
+        };
+        if !confirm(change.confirm, prompt, false)? {
             return Ok(json!({"outcome":"cancelled"}));
         }
         input["dryRun"] = json!(false);
@@ -153,10 +219,26 @@ async fn directory_selection(
         data = request(home, method, input).await?;
     }
     data["outcome"] = json!(if change.dry_run { "planned" } else { "applied" });
-    if inherit {
+    if selection == PersonaSelection::Inherit {
         // Removed, as opposed to a null ID, which turns the persona off there.
         data.as_object_mut().expect("selection").remove("personaId");
         data["inherit"] = json!(true);
+    } else if selection == PersonaSelection::Disabled && !change.confirm.json {
+        // An unreadable integration inventory must not prevent turning a persona off.
+        match explicit_integrations(home) {
+            Ok(explicit) if !explicit.is_empty() => {
+                data["warning"] = json!(
+                    "Explicit integration personas override this directory's Off setting. Clear them and reconnect the agents."
+                );
+                integration_hints(&mut data, &explicit);
+            }
+            Ok(_) => {}
+            Err(_) => {
+                data["warning"] = json!(
+                    "Could not check for integration overrides. Run memnive persona status to check the registered integrations."
+                );
+            }
+        }
     }
     Ok(data)
 }
@@ -167,6 +249,7 @@ async fn apply(home: &Path, action: Persona, change: Change) -> Result<Value> {
         action,
         Persona::Status(_)
             | Persona::List(_)
+            | Persona::Unset { .. }
             | Persona::Use {
                 directory: Some(_),
                 ..
@@ -194,27 +277,15 @@ async fn apply(home: &Path, action: Persona, change: Change) -> Result<Value> {
             let directory = std::env::current_dir()?;
             let selection = PersonaArgs::default().selection().map_err(Error::usage)?;
             let status = persona::resolve_with_selection(&paths, &directory, &selection)?;
-            let mut explicit: Vec<_> = host_setup::integrations(home)?
-                .into_iter()
-                .filter(|record| record["personaSelection"]["mode"] == "explicit")
-                .map(|record| {
-                    json!({
-                        "integrationId":record["integrationId"],
-                        "adapterId":record["adapterId"],
-                        "personaId":record["personaSelection"]["personaId"]
-                    })
-                })
-                .collect();
-            explicit.sort_unstable_by(|a, b| {
-                a["integrationId"]
-                    .as_str()
-                    .cmp(&b["integrationId"].as_str())
-            });
+            let explicit = explicit_integrations(home)?;
             let mut data = json!({
                 "selected":status.selected, "effective":status.effective(), "reason":status.reason,
                 "directoryEnabled":status.directory_enabled(), "explicitIntegrations":explicit,
                 "source":status.source, "personaDirectory":status.directory
             });
+            if !change.confirm.json {
+                status_hints(&mut data, &status, &explicit);
+            }
             if status.reason == persona::Reason::Remote {
                 data["serverConversation"] = json!(
                     memnive::capture::Store::for_home(home)?.server_conversation(&directory)?
@@ -371,28 +442,24 @@ async fn apply(home: &Path, action: Persona, change: Change) -> Result<Value> {
         }
         Persona::Use {
             persona,
-            inherit,
-            directory,
+            directory: Some(directory),
             ..
         } => {
-            if directory.is_some() {
-                return directory_selection(
-                    home,
-                    directory.as_deref(),
-                    persona.as_deref(),
-                    inherit,
-                    change,
-                )
-                .await;
-            }
-            persona
+            // Clap requires either a persona ID or --inherit.
+            let selection = persona.map_or(PersonaSelection::Inherit, PersonaSelection::Explicit);
+            return directory_selection(home, &directory, selection, change).await;
         }
-        Persona::Off { directory, .. } => {
-            if directory.is_some() {
-                return directory_selection(home, directory.as_deref(), None, false, change).await;
-            }
-            None
+        Persona::Unset { directory, .. } => {
+            return directory_selection(home, &directory, PersonaSelection::Inherit, change).await;
         }
+        Persona::Off {
+            directory: Some(directory),
+            ..
+        } => {
+            return directory_selection(home, &directory, PersonaSelection::Disabled, change).await;
+        }
+        Persona::Use { persona, .. } => persona,
+        Persona::Off { .. } => None,
     };
     let method = "admin.persona.select";
     let mut input = json!({"personaId":id,"dryRun":true});
@@ -401,7 +468,7 @@ async fn apply(home: &Path, action: Persona, change: Change) -> Result<Value> {
         let prompt = if id.is_some() {
             "Use this persona across all directories where memory is not stopped? They will share its conversation history and notes."
         } else {
-            "Stop using the persona in all directories?"
+            "Clear the home default? Directory and connection overrides will still apply."
         };
         if !confirm(change.confirm, prompt, false)? {
             return Ok(json!({"outcome":"cancelled"}));
