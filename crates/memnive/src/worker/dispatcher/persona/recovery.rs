@@ -187,6 +187,7 @@ impl CoreDispatcher<'_> {
             {
                 return Err(conflict("Persona archival is pending"));
             }
+            let _publish = self.work.publish_config();
             if let Err(mut error) = incomplete::resume_locked(self.paths, self.core()?) {
                 error
                     .log_cause

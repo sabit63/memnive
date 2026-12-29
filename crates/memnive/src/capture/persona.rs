@@ -178,7 +178,7 @@ impl Store {
 
     pub(super) fn local_persona(&self) -> io::Result<bool> {
         Ok(self.registration.is_none()
-            && !self.paths.discard_stage().try_exists()?
+            && !self.paths.archival_pending()?
             && !persona::remote(&self.paths)?)
     }
 
@@ -378,6 +378,31 @@ impl Store {
                     || self.finish_locked(key, "forgotten").is_err()
             });
         }
+    }
+
+    // Keep replay protection after the entire destination has been retired.
+    // Unlike ordinary discard, there is no longer an SDK commit to repair.
+    pub(super) fn retire_persona_receipt(&self, key: &str) -> io::Result<()> {
+        if !is_digest(key) {
+            return Err(error("INVALID_PERSONA_KEY"));
+        }
+        let dir = self.root.join("persona/forgotten");
+        platform::ensure_private_directory(&self.root.join("persona"))?;
+        platform::ensure_private_directory(&dir)?;
+        self.write(
+            &dir.join(format!("{key}.json")),
+            &Receipt {
+                key: key.into(),
+                outcome: "discarded".into(),
+                persona: None,
+            },
+        )
+    }
+
+    // The caller checked the signed destination and digest under this same lock.
+    pub(crate) fn retire_pending_persona_turn_locked(&self, key: &str) -> io::Result<()> {
+        self.retire_persona_receipt(key)?;
+        self.remove_turn(key)
     }
 
     pub(super) fn finish_locked(&self, key: &str, outcome: &str) -> io::Result<()> {

@@ -1,0 +1,115 @@
+{
+  "$id": "urn:memnive:contract:admin-persona:delete:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "additionalProperties": false,
+        "properties": {
+          "dryRun": {
+            "const": true,
+            "type": "boolean"
+          },
+          "personaId": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "personaId",
+          "dryRun"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "dryRun": {
+            "const": false,
+            "type": "boolean"
+          },
+          "expectedConfigRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "expectedDeleteDigest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "personaId": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "personaId",
+          "dryRun",
+          "expectedConfigRevision",
+          "expectedDeleteDigest"
+        ],
+        "type": "object"
+      }
+    ]
+  },
+  "kind": "operation",
+  "operationId": "admin.persona.delete",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "archivePath": {
+        "type": "string"
+      },
+      "configRevision": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "deleteDigest": {
+        "pattern": "^[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "directoryPins": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "directoryPresent": {
+        "type": "boolean"
+      },
+      "embeddingPermission": {
+        "type": "boolean"
+      },
+      "homeDefault": {
+        "type": "boolean"
+      },
+      "learningPermission": {
+        "type": "boolean"
+      },
+      "pendingTurns": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "personaId": {
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "personaId",
+      "configRevision",
+      "deleteDigest",
+      "archivePath",
+      "directoryPresent",
+      "homeDefault",
+      "directoryPins",
+      "learningPermission",
+      "embeddingPermission",
+      "pendingTurns"
+    ],
+    "type": "object"
+  }
+}

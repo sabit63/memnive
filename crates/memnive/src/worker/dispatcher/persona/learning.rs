@@ -84,6 +84,10 @@ pub(super) fn transient_storage(error: &Error) -> bool {
 }
 
 impl Learning {
+    pub(super) fn active_for(&self, id: &str) -> bool {
+        self.unexpired().is_some_and(|active| active.grant.id == id)
+    }
+
     // A successful channel send can race the learner dropping its receiver.
     // In that case there is no commit to clear the dispatcher state.
     fn unexpired(&self) -> Option<&ActiveLearning> {

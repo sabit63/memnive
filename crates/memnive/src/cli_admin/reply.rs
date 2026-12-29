@@ -83,6 +83,14 @@ fn failure(method: &str, error: &Value, source: ErrorSource) -> Option<AdminRepl
         message.to_owned()
     } else if method == "admin.persona.select" && code == "CONFLICT" {
         "Configuration changed. Review the persona selection again.".to_owned()
+    } else if method == "admin.persona.delete" && code == "NOT_FOUND" {
+        "No persona, settings or pending turns found for this ID.".to_owned()
+    } else if method == "admin.persona.delete" && code == "CONFLICT" {
+        match error["values"]["kind"].as_str() {
+            Some("PersonaBusy") => "Wait for persona learning or forgetting to finish, then retry deletion.",
+            Some("ArchivalPending") => "Run memnive persona recover to finish the pending archive.",
+            _ => "The persona changed or its private scopes could not be verified. Review with memnive persona delete <ID> --dry-run.",
+        }.to_owned()
     } else if method == "admin.persona.learning" && code == "CONFLICT" {
         "Configuration changed. Review the learning settings again.".to_owned()
     } else if method == "admin.persona.export" && code == "PAYLOAD_TOO_LARGE" {
@@ -105,7 +113,7 @@ fn failure(method: &str, error: &Value, source: ErrorSource) -> Option<AdminRepl
                 "{id} is still selected for a directory. Find it with memnive persona list and run memnive persona use --inherit --directory <PATH> before creating a new persona."
             ),
             (Some("PendingPersonaTurns"), Some(id)) => format!(
-                "Use a different persona ID because conversations are still pending for {id}."
+                "Conversations are still pending for {id}. Use a different ID or review cleanup with memnive persona delete {id} --dry-run."
             ),
             _ => "The seed or backgrounds differ. Use the original files to resume or choose a new persona ID.".to_owned(),
         }

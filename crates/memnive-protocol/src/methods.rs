@@ -86,6 +86,7 @@ operations! {
     ("admin.knowledge.sessions", [G, 0, S | R, 0], G | S | R, Upstream, Never, Replay, NoDeadline),
     ("admin.persona.conversations", [0, 0, G, 0], G | S, Local, Never, Replay),
     ("admin.persona.create", [G, 0, 0, 0], G | S, Local, Never),
+    ("admin.persona.delete", [G, 0, 0, 0], G | S, Local, Never, NoDeadline),
     ("admin.persona.discard", [G, 0, 0, 0], G | S, Local, Never, NoDeadline),
     ("admin.persona.embedding", [G, 0, G, 0], G | S, Local, Always, Revision, PersonaToggle),
     ("admin.persona.evidence", [0, 0, G, 0], G | S, Local, Never, Replay),

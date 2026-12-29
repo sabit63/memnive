@@ -487,6 +487,27 @@ export const adminOperationSchemas = {
       directory: z.string().optional(),
     }),
   },
+  "admin.persona.delete": {
+    input: z.union([
+      PersonaBindingSchema.extend({ dryRun: z.literal(true) }),
+      PersonaBindingSchema.extend({
+        dryRun: z.literal(false),
+        expectedConfigRevision: CountSchema,
+        expectedDeleteDigest: HexSha256Schema,
+      }),
+    ]),
+    output: PersonaBindingSchema.extend({
+      configRevision: CountSchema,
+      deleteDigest: HexSha256Schema,
+      archivePath: z.string(),
+      directoryPresent: z.boolean(),
+      homeDefault: z.boolean(),
+      directoryPins: CountSchema,
+      learningPermission: z.boolean(),
+      embeddingPermission: z.boolean(),
+      pendingTurns: CountSchema,
+    }),
+  },
   "admin.persona.discard": {
     input: z.union([
       RestorePreviewSchema,

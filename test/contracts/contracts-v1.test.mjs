@@ -835,6 +835,7 @@ test("persona IDs use the same bounds in requests and replies", () => {
     "admin.persona.state",
     "admin.persona.inspect",
     "admin.persona.learning",
+    "admin.persona.delete",
     "admin.persona.recover",
     "admin.persona.select",
   ]) {
@@ -1234,6 +1235,27 @@ test("JSONL transports complete Memory records and conversation IDs", () => {
   assert.equal(entry.schema.safeParse(row).success, true);
   assert.equal(validate(row), true);
   assert.equal(validate({ ...row, claims: [] }), false);
+});
+
+test("persona deletion requires a reviewed revision and digest", () => {
+  const preview = { dryRun: true, personaId: "mira" };
+  const execute = {
+    ...preview,
+    dryRun: false,
+    expectedConfigRevision: 0,
+    expectedDeleteDigest: "a".repeat(64),
+  };
+  check(
+    "admin.persona.delete",
+    "input",
+    [preview, execute],
+    [
+      { ...preview, dryRun: false },
+      { ...execute, dryRun: true },
+      { ...execute, expectedConfigRevision: -1 },
+      { ...execute, expectedDeleteDigest: "bad" },
+    ],
+  );
 });
 
 test("persona recovery confirms exactly one discard mode", () => {

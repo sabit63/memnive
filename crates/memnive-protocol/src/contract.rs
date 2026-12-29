@@ -79,6 +79,7 @@ fn operation_schema(method: &str) -> Option<(&'static str, &'static OnceLock<Ope
         "admin.knowledge.sessions" => checks!("admin-knowledge/sessions"),
         "admin.persona.conversations" => checks!("admin-persona/conversations"),
         "admin.persona.create" => checks!("admin-persona/create"),
+        "admin.persona.delete" => checks!("admin-persona/delete"),
         "admin.persona.discard" => checks!("admin-persona/discard"),
         "admin.persona.embedding" => checks!("admin-persona/embedding"),
         "admin.persona.evidence" => checks!("admin-persona/evidence"),

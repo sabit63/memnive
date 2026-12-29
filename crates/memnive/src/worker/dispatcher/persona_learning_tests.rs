@@ -2077,3 +2077,31 @@ fn dashboard_persona_pages_bound_text_and_load_one_visible_original() {
             json!({"schemaVersion":1,"operation":"admin.persona.evidence","input":{"personaId":"mira","beliefId":belief,"cursor":invalid}}));
     }
 }
+
+#[test]
+fn persona_delete_refuses_active_learning_and_pending_forgetting() {
+    let (_home, paths) = home();
+    seed(&paths, true);
+    let mut d = setup(&paths, None, None);
+    let plan = d
+        .delete_persona(&json!({"personaId":"mira","dryRun":true}))
+        .unwrap();
+    let request = json!({"personaId":"mira","dryRun":false,"expectedConfigRevision":plan["configRevision"],
+        "expectedDeleteDigest":plan["deleteDigest"]});
+    let (grant, lease) = d
+        .acquire_learning(d.config().unwrap().revision, Some(100_000), &Cancel::new())
+        .unwrap();
+    assert_eq!(d.delete_persona(&request).unwrap_err().code, "CONFLICT");
+    assert!(d.has_active_learning());
+    d.abort_learning(&grant, lease);
+    let invalid = paths
+        .root
+        .join("capture/persona/forgetting")
+        .join(format!("{}.invalid", Uuid::new_v4()));
+    config::write_secure(&invalid, b"private question").unwrap();
+    let error = d.delete_persona(&request).unwrap_err();
+    assert_eq!(error.code, "CONFLICT");
+    assert!(!error.message.contains("private question"));
+    assert!(paths.root.join("personas/mira/persona.db").is_file());
+    assert!(!paths.incomplete_journal().exists());
+}

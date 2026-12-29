@@ -71,6 +71,7 @@ pub(super) async fn run(home: &Path, action: Persona) -> u8 {
             Learning::Retry(args) => ("persona learning retry", args.change),
             Learning::Status { output, .. } => ("persona learning status", read(output.json)),
         },
+        Persona::Delete { change, .. } => ("persona delete", *change),
         Persona::Recover { change, .. } => ("persona recover", *change),
         Persona::Export { change, .. } => ("persona export", *change),
         Persona::Create { change, .. } => ("persona create", *change),
@@ -292,6 +293,46 @@ async fn apply(home: &Path, action: Persona, change: Change) -> Result<Value> {
                 );
             }
             return Ok(data);
+        }
+        Persona::Delete { persona: id, .. } => {
+            const METHOD: &str = "admin.persona.delete";
+            if !persona::valid_id(&id) {
+                return Err(Error::usage("Invalid persona ID."));
+            }
+            let mut plan =
+                local_result(METHOD, memnive::Worker::preview_persona_delete(&paths, &id))?;
+            if !change.dry_run {
+                // Starting an idle Worker can deliver completed pairs. Review the
+                // resulting queue before asking for confirmation, never after it.
+                if plan["pendingTurns"] != 0 && (change.confirm.yes || change.confirm.interactive())
+                {
+                    plan = request(home, METHOD, json!({"personaId":id,"dryRun":true})).await?;
+                }
+                if change.confirm.interactive() {
+                    cli_ui::note("Deletion preview", &plan)?;
+                }
+                let prompt = format!(
+                    "Delete persona {id}? Archive any remaining files and permanently remove its private memory scopes, pending turns and settings?"
+                );
+                if !confirm(change.confirm, &prompt, false)? {
+                    return Ok(json!({"outcome":"cancelled"}));
+                }
+                if !host_setup::initialized(home)? {
+                    host_setup::bootstrap(home)?;
+                }
+                plan = request(
+                    home,
+                    METHOD,
+                    json!({
+                        "personaId":id, "dryRun":false,
+                        "expectedConfigRevision":plan["configRevision"],
+                        "expectedDeleteDigest":plan["deleteDigest"],
+                    }),
+                )
+                .await?;
+            }
+            plan["outcome"] = json!(outcome);
+            return Ok(plan);
         }
         Persona::Recover {
             discard_remote_save,

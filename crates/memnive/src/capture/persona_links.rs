@@ -116,6 +116,10 @@ fn insert_inputs(db: &Connection, receipt: &TurnReceipt) -> io::Result<()> {
 
 impl Store {
     fn read_index(&self) -> io::Result<Option<Connection>> {
+        Ok(self.read_versioned_index()?.map(|(db, _)| db))
+    }
+
+    fn read_versioned_index(&self) -> io::Result<Option<(Connection, i64)>> {
         let path = self.root.join(INDEX);
         match platform::read_private_file(&path) {
             Ok(_) => (),
@@ -126,8 +130,8 @@ impl Store {
             .map_err(io::Error::other)?;
         db.busy_timeout(super::LOCK_TIMEOUT)
             .map_err(io::Error::other)?;
-        checked_schema_version(&db)?;
-        Ok(Some(db))
+        let version = checked_schema_version(&db)?;
+        Ok(Some((db, version)))
     }
 
     fn write_index(&self) -> io::Result<Connection> {
@@ -289,6 +293,79 @@ impl Store {
             let _ = self.publish_work_links(&receipt);
         }
         Ok(())
+    }
+
+    // Check the same tables and receipt keys that retirement needs, without
+    // creating or migrating an index before the decision is durable.
+    pub(crate) fn check_persona_links_locked(&self, id: &str) -> io::Result<()> {
+        let Some((db, version)) = self.read_versioned_index()? else {
+            return Ok(());
+        };
+        let integrity: String = db
+            .query_row("PRAGMA quick_check(1)", [], |row| row.get(0))
+            .map_err(io::Error::other)?;
+        if integrity != "ok" {
+            return Err(error("INVALID_PERSONA_INDEX"));
+        }
+        for (table, query) in [
+            ("committed", "SELECT turn FROM committed WHERE persona=?"),
+            (
+                "remote_turns",
+                "SELECT turn FROM remote_turns WHERE persona_id=?",
+            ),
+            ("http_turns", "SELECT turn FROM http_turns WHERE 0"),
+        ] {
+            // write_index creates missing tables when upgrading an older index.
+            if version < SCHEMA_VERSION
+                && !db.table_exists(None, table).map_err(io::Error::other)?
+            {
+                continue;
+            }
+            let mut statement = db.prepare(query).map_err(io::Error::other)?;
+            if table == "http_turns" {
+                continue;
+            }
+            let keys = statement
+                .query_map([id], |row| row.get::<_, String>(0))
+                .map_err(io::Error::other)?;
+            for key in keys {
+                if !is_digest(&key.map_err(io::Error::other)?) {
+                    return Err(error("INVALID_PERSONA_KEY"));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    // Retire destination-specific rows, keeping the work originals index.
+    // Publish permanent replay guards before removing any committed binding.
+    pub(crate) fn retire_persona_links_locked(&self, id: &str) -> io::Result<()> {
+        if !platform::present(&self.root.join(INDEX))? {
+            return Ok(());
+        }
+        let mut db = self.write_index()?;
+        let tx = db.transaction().map_err(io::Error::other)?;
+        let turns = "SELECT turn FROM committed WHERE persona=?1
+                     UNION SELECT turn FROM remote_turns WHERE persona_id=?1";
+        {
+            let mut query = tx.prepare(turns).map_err(io::Error::other)?;
+            let rows = query
+                .query_map([id], |row| row.get::<_, String>(0))
+                .map_err(io::Error::other)?;
+            for key in rows {
+                self.retire_persona_receipt(&key.map_err(io::Error::other)?)?;
+            }
+        }
+        tx.execute(
+            &format!("DELETE FROM http_turns WHERE turn IN ({turns})"),
+            [id],
+        )
+        .map_err(io::Error::other)?;
+        tx.execute("DELETE FROM committed WHERE persona=?", [id])
+            .map_err(io::Error::other)?;
+        tx.execute("DELETE FROM remote_turns WHERE persona_id=?", [id])
+            .map_err(io::Error::other)?;
+        tx.commit().map_err(io::Error::other)
     }
 
     pub(super) fn committed_persona(&self, key: &str) -> io::Result<Option<String>> {

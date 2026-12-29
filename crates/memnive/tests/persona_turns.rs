@@ -564,6 +564,7 @@ fn dashboard_persona_selection_requires_the_reviewed_revision_and_stays_local() 
     for operation in [
         "admin.persona.create",
         "admin.persona.export",
+        "admin.persona.delete",
         "admin.persona.recover",
         "admin.persona.discard",
     ] {
@@ -1561,4 +1562,92 @@ fn http_recovery_after_capture_off_on_cannot_save_pending_originals() {
     );
     assert!(work_ids(&d, log).is_empty());
     assert_eq!(store.persona_keys().unwrap().count(), 0);
+}
+
+#[test]
+fn persona_delete_rechecks_revision_and_signed_turns_then_preserves_work_and_other_personas() {
+    let (_temp, paths) = home();
+    let (mut d, store, scope, access) = setup(&paths);
+    let mut admin = cli(&mut d, "global-admin");
+    let method = "admin.persona.delete";
+    let preview = json!({"personaId":"mira","dryRun":true});
+    let execute = |plan: &Value| {
+        json!({"personaId":"mira","dryRun":false,
+        "expectedConfigRevision":plan["configRevision"], "expectedDeleteDigest":plan["deleteDigest"]})
+    };
+    for id in ["mira", "yuki"] {
+        bind(&paths, Some(id));
+        stage(&paths, &store, id, "UserPromptSubmit", Some(&access));
+        stage(&paths, &store, id, "Stop", Some(&access));
+    }
+    drain_work(&d, &store).unwrap();
+    d.drain_personas();
+    let work = work_ids(&d, scope);
+    assert!(!work.is_empty());
+    let committed = |id| {
+        index(&paths)
+            .query_row(
+                "SELECT count(*) FROM committed WHERE persona=?",
+                [id],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap()
+    };
+    assert_eq!(committed("mira"), 1);
+    let before = d.call(&mut admin, method, preview.clone());
+    bind(&paths, Some("mira"));
+    d.expect_error("CONFLICT", &mut admin, method, execute(&before));
+    stage(&paths, &store, "late", "UserPromptSubmit", None);
+    let before = d.call(&mut admin, method, preview.clone());
+    assert_eq!(before["pendingTurns"], 1);
+    stage(&paths, &store, "late", "Stop", None);
+    d.expect_error("CONFLICT", &mut admin, method, execute(&before));
+    assert!(store.has_pending_persona_turn("mira").unwrap());
+    assert!(!paths.root.join("discarded-personas").exists());
+    let plan = d.call(&mut admin, method, preview);
+    let result = d.call(&mut admin, method, execute(&plan));
+    assert_eq!(result["pendingTurns"], 1);
+    assert!(!store.has_pending_persona_turn("mira").unwrap());
+    assert_eq!(committed("mira"), 0);
+    assert_eq!(committed("yuki"), 1);
+    assert_eq!(work_ids(&d, scope), work);
+    assert!(paths.root.join("personas/yuki/persona.db").is_file());
+    assert!(!paths.root.join("personas/mira").exists());
+    d.call(
+        &mut admin,
+        "admin.persona.create",
+        json!({"personaId":"mira","dryRun":false,
+        "seedJson":json!({"name":"New","profile":"New","beliefs":[]}).to_string()}),
+    );
+    bind(&paths, Some("mira"));
+    expire_receipts(&paths, &store);
+    for turn in ["mira", "late"] {
+        assert!(matches!(
+            stage(&paths, &store, turn, "UserPromptSubmit", None),
+            Action::None
+        ));
+    }
+}
+
+#[test]
+fn persona_delete_accepts_pending_only_and_incomplete_targets() {
+    let (_temp, paths) = home();
+    let (mut d, store, _, _) = setup(&paths);
+    bind(&paths, Some("mira"));
+    stage(&paths, &store, "pending", "UserPromptSubmit", None);
+    bind(&paths, Some("yuki"));
+    fs::rename(paths.root.join("personas/mira"), paths.home.join("removed")).unwrap();
+    crate::platform::ensure_private_directory(&paths.root.join("personas/partial")).unwrap();
+    let mut admin = cli(&mut d, "global-admin");
+    for id in ["mira", "partial"] {
+        let method = "admin.persona.delete";
+        let preview = json!({"personaId":id,"dryRun":true});
+        let plan = d.call(&mut admin, method, preview.clone());
+        assert_eq!(plan["directoryPresent"], id == "partial");
+        assert_eq!(plan["pendingTurns"], u64::from(id == "mira"));
+        d.call(&mut admin, method, json!({"personaId":id,"dryRun":false,
+            "expectedConfigRevision":plan["configRevision"], "expectedDeleteDigest":plan["deleteDigest"]}));
+        d.expect_error("NOT_FOUND", &mut admin, method, preview);
+        assert_eq!(d.config().unwrap().persona_id.as_deref(), Some("yuki"));
+    }
 }

@@ -122,8 +122,10 @@ memnive persona use mira --directory        # いまのディレクトリと配�
 memnive persona off --directory ./private   # ./private と配下で人格を使わない
 memnive persona unset --directory ./private # 指定を消して親の指定か既定に戻す
 memnive persona status                      # 現在地での選択と解除方法を確認する
+memnive persona delete mira --dry-run       # 退避先と削除対象を確認する
 ```
 
+- 単独のマシンかサーバーで [`memnive persona delete <ID>`](docs/user-guide.md#人格を削除して同じ-id-で作り直す) を実行すると、確認後にその人格のファイルを退避し、専用 Scope、保存待ちの会話、選択と許可を削除します。同じ ID で作り直せます。
 - `memnive install` の人格選択で **Off (do not use persona)** を選ぶと、ホームの既定だけを外せます。
 - 連携で明示した人格はディレクトリの指定より優先されます。該当する連携があると、`persona off --directory` は警告と解除コマンドを表示します。たとえば Codex では `memnive install --agent codex --inherit-persona` を実行して再接続します。
 - `persona unset --directory` は従来の `persona use --inherit --directory` と同じ操作です。パスを省くと、いまのディレクトリが対象です。

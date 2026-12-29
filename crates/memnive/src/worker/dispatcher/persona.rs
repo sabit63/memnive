@@ -323,7 +323,7 @@ impl CoreDispatcher<'_> {
     }
 
     fn check_persona_archive(&self) -> DispatchResult<()> {
-        if self.paths.discard_stage().try_exists().unwrap_or(true) {
+        if self.paths.archival_pending().unwrap_or(true) {
             return Err(conflict("Persona archival is pending"));
         }
         Ok(())

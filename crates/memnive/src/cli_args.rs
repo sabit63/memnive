@@ -369,7 +369,7 @@ pub(super) enum Setup {
 
 #[derive(Subcommand)]
 pub(super) enum Persona {
-    /// Create a persona or resume with the same seed and backgrounds. Use a new ID to change them.
+    /// Create a persona or resume with the same seed and backgrounds. To change them, use a new ID or delete the previous persona first.
     Create {
         persona: String,
         #[arg(long, value_name = "FILE", required_unless_present = "from_template")]
@@ -380,6 +380,13 @@ pub(super) enum Persona {
         /// JSON array of backgrounds. Omit partner_id for shared material or use memnive-user.
         #[arg(long, value_name = "FILE")]
         backgrounds: Option<PathBuf>,
+        #[command(flatten)]
+        change: Change,
+    },
+    /// Archive one persona and remove its private scopes, pending turns and settings.
+    Delete {
+        #[arg(value_name = "ID")]
+        persona: String,
         #[command(flatten)]
         change: Change,
     },

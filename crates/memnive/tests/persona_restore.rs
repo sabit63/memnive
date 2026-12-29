@@ -553,6 +553,10 @@ async fn online_terminal_refuses_download_and_persona_commands() {
             "admin.persona.create",
             json!({"personaId":"new","dryRun":false,"seedJson":"{}"}),
         ),
+        (
+            "admin.persona.delete",
+            json!({"personaId":"mira","dryRun":true}),
+        ),
         ("admin.persona.recover", json!({"dryRun":true})),
         (DISCARD, json!({"backupId":Uuid::now_v7(),"dryRun":true})),
     ] {

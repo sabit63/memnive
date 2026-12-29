@@ -1,5 +1,7 @@
-//! The receipt establishes which directories can be retired. Only the
-//! persona database can establish which private scopes belong to them.
+//! Durable archival for incomplete imports and explicit deletion. Only the
+//! persona database can establish which private scopes belong to a target.
+mod delete;
+
 use super::{
     CoreDispatcher, DispatchError, DispatchResult, Store, Value, confirmation, conflict, json,
 };
@@ -37,6 +39,9 @@ type Targets = BTreeMap<String, State>;
 struct Journal {
     archive_id: Uuid,
     targets: Targets,
+    // Absent in existing incomplete-import journals.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    deletion: Option<delete::Deletion>,
 }
 
 fn damaged() -> DispatchError {
@@ -150,10 +155,19 @@ fn digest(targets: &Targets, revision: i64) -> DispatchResult<Option<String>> {
 }
 
 impl Journal {
+    fn namespace(&self) -> &'static str {
+        if self.deletion.is_some() {
+            "deleted"
+        } else {
+            "incomplete"
+        }
+    }
+
     fn archive(&self, paths: &PlatformPaths) -> PathBuf {
         paths
             .root
-            .join("discarded-personas/incomplete")
+            .join("discarded-personas")
+            .join(self.namespace())
             .join(self.archive_id.to_string())
     }
 
@@ -178,7 +192,12 @@ impl Journal {
                 }
             }
         }
-        if self.targets.is_empty() || self.targets.keys().any(|id| !dirs.contains_key(id)) {
+        if let Some(deletion) = &self.deletion {
+            deletion.check_targets(&self.targets, &dirs)?;
+            if self.targets.is_empty() {
+                return Ok(Vec::new());
+            }
+        } else if self.targets.is_empty() || self.targets.keys().any(|id| !dirs.contains_key(id)) {
             return Err(damaged());
         }
         let cancel = Cancel::new();
@@ -190,12 +209,17 @@ impl Journal {
         let mut owned = HashSet::new();
         let mut remove = Vec::new();
         for (id, dir) in dirs {
-            let observed = state(
-                &dir,
-                persona::inspect_creation(&dir, true).map_err(|e| inspection_error(&e))?,
-            )?;
             let target = self.targets.get(&id);
-            if target.is_some_and(|expected| observed.complete || expected != &observed) {
+            let observed = if self.deletion.is_some() && target.is_some() {
+                delete::target_state(&dir)?
+            } else {
+                let receipt = persona::inspect_creation(&dir, self.deletion.is_none())
+                    .map_err(|e| inspection_error(&e))?;
+                state(&dir, receipt)?
+            };
+            if target.is_some_and(|expected| {
+                (self.deletion.is_none() && observed.complete) || expected != &observed
+            }) {
                 return Err(damaged());
             }
             for scope in observed.scopes {
@@ -236,8 +260,11 @@ impl Journal {
 
     fn publish(&self, paths: &PlatformPaths) -> io::Result<()> {
         let root = paths.root.join("discarded-personas");
-        let namespace = root.join("incomplete");
+        let namespace = root.join(self.namespace());
         let archive = self.archive(paths);
+        if platform::present(&archive)? {
+            return Err(io::ErrorKind::AlreadyExists.into());
+        }
         for dir in [&root, &namespace, &archive, &archive.join("personas")] {
             platform::ensure_private_directory(dir)?;
             sync_directory(dir.parent().expect("archive parent"))?;
@@ -267,6 +294,9 @@ impl Journal {
             }
         }
         // After journal publication, caller cancellation cannot undo the decision.
+        if let Some(deletion) = &self.deletion {
+            deletion.finish(paths)?;
+        }
         for scope in scopes {
             core.delete_scope(scope, &Cancel::new())?;
         }
@@ -276,7 +306,9 @@ impl Journal {
             fs::rename(live, archived).map_err(disk)?;
         }
         sync_directory(&destination).map_err(disk)?;
-        sync_directory(&source).map_err(disk)?;
+        if !self.targets.is_empty() {
+            sync_directory(&source).map_err(disk)?;
+        }
         let journal = paths.incomplete_journal();
         fs::remove_file(&journal).map_err(disk)?;
         sync_directory(journal.parent().expect("journal parent")).map_err(disk)?;
@@ -314,6 +346,7 @@ impl CoreDispatcher<'_> {
             ));
         }
         let journal = Journal {
+            deletion: None,
             archive_id: Uuid::now_v7(),
             targets,
         };
@@ -392,6 +425,7 @@ fn persona_recovery_replays_deleted_scopes_and_partial_moves_on_startup() {
     receipt.complete = false;
     write_json(&dir.join(persona::CREATION_FILE), &receipt).unwrap();
     let journal = Journal {
+        deletion: None,
         archive_id: Uuid::now_v7(),
         targets: candidates(&paths, None, &d.cancel).unwrap().0,
     };
@@ -463,6 +497,7 @@ fn persona_recovery_retries_a_pending_journal_on_the_live_dispatcher() {
     platform::ensure_private_directory(&paths.root.join("personas")).unwrap();
     platform::ensure_private_directory(&target).unwrap();
     let journal = Journal {
+        deletion: None,
         archive_id: Uuid::now_v7(),
         targets: candidates(&paths, None, &d.cancel).unwrap().0,
     };

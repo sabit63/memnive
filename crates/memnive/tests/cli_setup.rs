@@ -6337,7 +6337,7 @@ async fn persona_creation_reports_pending_turns_before_starting_a_worker() {
         assert_eq!(issue["code"], "CONFLICT");
         assert_eq!(
             issue["message"],
-            "Use a different persona ID because conversations are still pending for sky."
+            "Conversations are still pending for sky. Use a different ID or review cleanup with memnive persona delete sky --dry-run."
         );
         assert!(!lock.exists());
         assert!(!config.exists());
@@ -7114,4 +7114,191 @@ async fn data_home_worker_mismatch_blocks_only_integration_changes_in_both_direc
     assert!(home.join(".agents/skills/memnive-save/SKILL.md").is_file());
     cli(home, &["connect", "remove", "codex", "--yes", "--json"]).await;
     stop_worker(data).await;
+}
+
+#[tokio::test]
+async fn persona_delete_reviews_archives_only_one_id_and_allows_immediate_reuse() {
+    use memnive::{
+        capture::{Store, persona::Action},
+        hook::{Host, capture_event},
+        platform::directories::{DirectoryStore, match_key},
+    };
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    create_mira(home).await;
+    cli(
+        home,
+        &[
+            "persona",
+            "create",
+            "yuki",
+            "--seed",
+            "seed.json",
+            "--yes",
+            "--json",
+        ],
+    )
+    .await;
+    let root = home.join(".memnive");
+    let config = root.join("config.json");
+    DirectoryStore::for_home(home)
+        .unwrap()
+        .upsert(None, home, true, &Default::default())
+        .unwrap();
+    let store = Store::for_home(home).unwrap();
+    let stage = |id: &str| {
+        let settings = json!({"schemaVersion":1,"revision":8,"personaId":id});
+        write_private_fixture(&config, settings.to_string().as_bytes());
+        let input = json!({"cwd":home,"session_id":"session","turn_id":id,
+            "hook_event_name":"UserPromptSubmit","prompt":"private question"});
+        let event = capture_event(Host::ClaudeCode, &input).unwrap().unwrap();
+        let Action::Context(request) = store.stage_persona(&event).unwrap() else {
+            panic!("missing prompt")
+        };
+        root.join(format!("capture/persona/pending/{}.json", request.key))
+    };
+    let other = stage("yuki");
+    let target = stage("mira");
+    let pin = |name: &str| {
+        let path = home.join(name);
+        fs::create_dir(&path).unwrap();
+        match_key(&path).unwrap()
+    };
+    let (mira, yuki, off) = (pin("one"), pin("two"), pin("three"));
+    let settings = json!({"schemaVersion":1,"revision":9,"personaId":"mira",
+        "personaLearning":{"mira":true,"yuki":true},"personaEmbedding":{"mira":true,"yuki":false},
+        "personaDirectories":{(mira):"mira",(yuki.clone()):"yuki",(off.clone()):null}});
+    write_private_fixture(&config, settings.to_string().as_bytes());
+    let before = [&config, &target, &other].map(|path| fs::read(path).unwrap());
+    let lock = root.join("capture/queue.lock");
+    fs::remove_file(&lock).unwrap();
+    let args = ["persona", "delete", "mira", "--json"];
+    let plan = cli(home, &[args.as_slice(), &["--dry-run"]].concat()).await;
+    assert_eq!(plan["configRevision"], 9);
+    for field in [
+        "directoryPresent",
+        "homeDefault",
+        "learningPermission",
+        "embeddingPermission",
+    ] {
+        assert_eq!(plan[field], true, "{plan}");
+    }
+    assert_eq!(plan["directoryPins"], 1);
+    assert_eq!(plan["pendingTurns"], 1);
+    assert!(!plan.to_string().contains("private question"));
+    assert!(
+        plan["archivePath"]
+            .as_str()
+            .unwrap()
+            .contains("discarded-personas")
+    );
+    let rejected = document(&invoke(home, home, &args).await, 64);
+    assert!(rejected.to_string().contains("--yes"), "{rejected}");
+    assert!(!lock.exists());
+    assert!(!root.join("discarded-personas").exists());
+    assert_eq!(
+        before,
+        [&config, &target, &other].map(|path| fs::read(path).unwrap())
+    );
+    let result = cli(home, &[args.as_slice(), &["--yes"]].concat()).await;
+    assert_eq!(result["configRevision"], 10);
+    let archive = Path::new(result["archivePath"].as_str().unwrap());
+    assert!(archive.starts_with(root.join("discarded-personas")));
+    assert!(archive.join("personas/mira/persona.db").is_file());
+    assert!(!root.join("personas/mira").exists());
+    assert!(root.join("personas/yuki/persona.db").is_file());
+    assert!(!target.exists());
+    assert_eq!(fs::read(other).unwrap(), before[2]);
+    let saved: Value = serde_json::from_slice(&fs::read(config).unwrap()).unwrap();
+    assert!(saved.get("personaId").is_none());
+    assert_eq!(saved["personaLearning"], json!({"yuki":true}));
+    assert_eq!(saved["personaEmbedding"], json!({"yuki":false}));
+    assert_eq!(
+        saved["personaDirectories"],
+        json!({(yuki):"yuki",(off):null})
+    );
+    let missing = document(
+        &invoke(home, home, &[args.as_slice(), &["--yes"]].concat()).await,
+        2,
+    );
+    assert_eq!(missing["issues"][0]["code"], "NOT_FOUND");
+    create_mira(home).await;
+    assert!(root.join("personas/mira/persona.db").is_file());
+}
+
+#[tokio::test]
+async fn persona_delete_validates_ids_and_refuses_remote_terminals() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    document(
+        &invoke(
+            home,
+            home,
+            &["persona", "delete", "../mira", "--yes", "--json"],
+        )
+        .await,
+        64,
+    );
+    assert!(!home.join(".memnive").exists());
+    create_mira(home).await;
+    let paths = PlatformPaths::for_home(home).unwrap();
+    let terminal = serde_json::from_value(json!({"schemaVersion":1,"upstream":{
+        "registrationId":uuid::Uuid::now_v7(),"token":"a".repeat(64),"host":"localhost","port":1
+    }}))
+    .unwrap();
+    memnive::WorkerSettings::replace(&paths, Some(&terminal)).unwrap();
+    for flag in ["--yes", "--dry-run"] {
+        let reply = document(
+            &invoke(home, home, &["persona", "delete", "mira", flag, "--json"]).await,
+            2,
+        );
+        assert_eq!(reply["issues"][0]["code"], "SCOPE_DENIED");
+    }
+    assert!(paths.root.join("personas/mira/persona.db").is_file());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn persona_delete_requires_interactive_approval() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    create_mira(home).await;
+    for (answer, status) in [("n", 130), ("y", 0)] {
+        let result = wizard(
+            home,
+            home,
+            json!(["persona", "delete", "mira"]),
+            json!([["Delete persona mira", {"keys":answer}]]),
+        )
+        .await;
+        assert_eq!(result["status"], status, "{result}");
+        let output = result["output"].as_str().unwrap();
+        assert!(
+            output
+                .split_once("Delete persona mira")
+                .unwrap()
+                .0
+                .contains("discarded-personas"),
+            "{output}"
+        );
+        assert_eq!(home.join(".memnive/personas/mira").exists(), answer == "n");
+    }
+}
+
+#[tokio::test]
+async fn persona_delete_clears_residual_settings_without_a_persona_directory() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    host_setup::bootstrap(home).unwrap();
+    let config = home.join(".memnive/config.json");
+    write_private_fixture(
+        &config,
+        br#"{"schemaVersion":1,"revision":1,"personaId":"mira"}"#,
+    );
+    let result = cli(home, &["persona", "delete", "mira", "--yes", "--json"]).await;
+    assert_eq!(result["directoryPresent"], false);
+    assert_eq!(result["homeDefault"], true);
+    assert_eq!(result["pendingTurns"], 0);
+    assert_eq!(result["configRevision"], 2);
+    create_mira(home).await;
 }
