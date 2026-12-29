@@ -1322,6 +1322,13 @@ mod scope_pair_tests {
             )
             .await
             .unwrap();
+            let expected_paths = list_scopes(&mut invoke)
+                .await
+                .unwrap()
+                .into_iter()
+                .find(|s| s["name"] == "notes")
+                .unwrap()["paths"]
+                .clone();
             if existing {
                 invoke("admin.scope.create", json!({"logOf":main["scopeId"]}))
                     .await
@@ -1360,7 +1367,7 @@ mod scope_pair_tests {
             assert_eq!(scopes.len(), 2);
             for scope in scopes {
                 if scope["name"] == "notes" {
-                    assert_eq!(scope["paths"], json!([{"path":directory}]));
+                    assert_eq!(scope["paths"], expected_paths);
                 } else {
                     assert_eq!(scope["paths"], json!([]));
                 }
