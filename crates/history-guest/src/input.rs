@@ -71,6 +71,7 @@ pub(super) enum Field<'a, O = Discard, A = Count> {
     Null,
     True,
     OtherScalar,
+    Unsigned(u64),
     Text(Cow<'a, str>),
     Object(O),
     Array(A),
@@ -119,8 +120,8 @@ impl<'de: 'a, 'a, O: Deserialize<'de>, A: Elements<'de>> Visitor<'de> for Field<
     fn visit_i64<E>(self, _: i64) -> Result<Self, E> {
         Ok(Self::OtherScalar)
     }
-    fn visit_u64<E>(self, _: u64) -> Result<Self, E> {
-        Ok(Self::OtherScalar)
+    fn visit_u64<E>(self, value: u64) -> Result<Self, E> {
+        Ok(Self::Unsigned(value))
     }
     fn visit_f64<E>(self, _: f64) -> Result<Self, E> {
         Ok(Self::OtherScalar)

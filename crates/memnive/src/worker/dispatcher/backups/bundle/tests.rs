@@ -933,6 +933,7 @@ fn restore_preserves_persona_scopes_and_rotates_home_identities() {
     let old_epoch = Uuid::new_v4();
     write_json(&paths.root.join(relay::config::DATABASE_ID), &old_id).unwrap();
     write_json(&paths.root.join(relay::config::RESTORE_EPOCH), &old_epoch).unwrap();
+    let vector_epoch = d.work.lock().vector_epoch;
     let result = d
         .backups(RESTORE, &restore_input(&d, &summary), false)
         .unwrap();
@@ -940,6 +941,7 @@ fn restore_preserves_persona_scopes_and_rotates_home_identities() {
         RESTORE, &result
     ));
     assert_eq!(result["status"], "restored");
+    assert_ne!(d.work.lock().vector_epoch, vector_epoch);
     let previous = d
         .backups(
             SHOW,

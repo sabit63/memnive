@@ -192,10 +192,8 @@ impl<'a> CoreDispatcher<'a> {
     pub(super) fn close_core(&mut self) {
         self.jobs.pause();
         self.reset_learning();
-        self.work.lock().background_scopes.clear();
+        self.work.lock().reset_database();
         self.used_confirmations.clear();
-        // The restored database starts its rows over, as a restarted Worker does.
-        self.work.lock().since.clear();
         self.storage = Storage::RestorePending;
     }
 

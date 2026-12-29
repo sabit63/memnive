@@ -262,6 +262,30 @@ impl Settings {
         Ok(next)
     }
 
+    /// Invalidate before handing control to an older installer. Dropping the
+    /// returned rollback action leaves the new identity in place.
+    #[cfg(feature = "cli")]
+    pub fn rotate_for_downgrade(
+        paths: &PlatformPaths,
+    ) -> io::Result<Option<impl FnOnce() -> io::Result<()> + '_>> {
+        let Some(previous) = load_file::<uuid::Uuid>(&paths.root, DATABASE_ID)? else {
+            return Ok(None);
+        };
+        let bytes = previous.bytes;
+        let rotated = uuid::Uuid::new_v4();
+        save(&paths.root, DATABASE_ID, &rotated)?;
+        sync_root(paths)?;
+        Ok(Some(move || {
+            if database_id(paths)? != rotated {
+                return Err(io::Error::other(
+                    "The database identity changed during installation.",
+                ));
+            }
+            platform::config::write_secure(&paths.root.join(DATABASE_ID), &bytes)?;
+            sync_root(paths)
+        }))
+    }
+
     pub fn invalidate_database_id(paths: &PlatformPaths) -> io::Result<()> {
         if paths.root.join(DATABASE_ID).try_exists()? {
             save(&paths.root, DATABASE_ID, &uuid::Uuid::new_v4())?;

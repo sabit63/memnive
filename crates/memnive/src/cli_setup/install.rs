@@ -284,14 +284,10 @@ pub(super) async fn install(
     let requested = options.components.as_deref().map(components).transpose()?;
     let environment = memnive::process_environment::read()?;
     let (paths, publish, records) = prepare_install(home, options, &environment).await?;
-    let selected = if tui && options.agent.is_none() {
-        match select_install_agents(&records, options.dry_run) {
-            Ok(selected) => selected,
-            Err(error) if error.status == 130 => return Ok(json!({"outcome":"cancelled"})),
-            Err(error) => return Err(error),
-        }
-    } else {
-        options.agent.into_iter().collect()
+    let selected = match select_install_agents(options, &records) {
+        Ok(selected) => selected,
+        Err(error) if error.status == 130 => return Ok(json!({"outcome":"cancelled"})),
+        Err(error) => return Err(error),
     };
     let shortcut = Shortcut::new(home, &memnive::release::installer_environment()?)?;
     let desktop = std::env::current_exe()?.with_file_name(memnive::release::desktop_executable());
@@ -364,7 +360,7 @@ pub(super) async fn install(
     let plan_existing =
         async |target, record: &Value, requested: &Value| -> Result<Option<ExistingPlan>> {
             check_integration_recorded_paths(home, record, &environment)?;
-            if !selected.contains(&target) && !options.confirm.yes {
+            if !selected.contains(&target) {
                 return Ok(None);
             }
             let stale = refresh_components(&paths, record, &environment, true, selection).await?;
@@ -416,7 +412,7 @@ pub(super) async fn install(
                         .map_or(retained, |issue| unavailable_plan(agent, issue)),
                 };
                 changes.push(change);
-            } else if selected_agent == Some(agent) {
+            } else if selected.contains(&target) {
                 changes.push(
                     preview_new_agent(&paths, agent, &components, &environment, selection).await?,
                 );
@@ -582,9 +578,7 @@ pub(super) async fn install(
             }
             continue;
         }
-        if selected_agent.is_none()
-            && (!options.confirm.interactive() || !agent_on_path(executable))
-        {
+        if !selected.contains(&target) {
             continue;
         }
         let input = with_selection(
@@ -899,7 +893,22 @@ fn install_summary(paths: &PlatformPaths, results: &[(&str, &str)]) -> Result<()
     cli_ui::info("Run memnive connect ls to see registered Agents.")
 }
 
-fn select_install_agents(integrations: &[Value], dry_run: bool) -> Result<Vec<Agent>> {
+fn select_install_agents(options: &Install, integrations: &[Value]) -> Result<Vec<Agent>> {
+    if let Some(agent) = options.agent {
+        return Ok(vec![agent]);
+    }
+    if !cli_ui::interactive(options.confirm) {
+        return Ok(Agent::ALL
+            .into_iter()
+            .filter(|agent| {
+                if integrations.iter().any(|r| r["adapterId"] == agent.name()) {
+                    options.confirm.yes
+                } else {
+                    options.confirm.interactive() && agent_on_path(agent.executable())
+                }
+            })
+            .collect());
+    }
     let mut items = Vec::new();
     let mut initial = Vec::new();
     for target in Agent::ALL {
@@ -915,7 +924,7 @@ fn select_install_agents(integrations: &[Value], dry_run: bool) -> Result<Vec<Ag
         }
         items.push((target, target.label().into(), hint.into()));
     }
-    if dry_run {
+    if options.dry_run {
         return Ok(initial);
     }
     cli_ui::multiselect(
@@ -1229,6 +1238,40 @@ fn agent_on_path(executable: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dry_run_and_apply_select_the_same_noninteractive_agents() {
+        use crate::cli_args::{Cli, Command, Setup};
+        use clap::Parser;
+        let records = [json!({"adapterId":"claude-code"})];
+        for (flags, expected) in [
+            (vec!["--yes"], vec![Agent::ClaudeCode]),
+            (vec!["--json"], vec![]),
+            (vec!["--yes", "--json"], vec![Agent::ClaudeCode]),
+            (
+                vec!["--yes", "--json", "--agent", "codex"],
+                vec![Agent::Codex],
+            ),
+            (vec!["--agent", "codex"], vec![Agent::Codex]),
+        ] {
+            for dry_run in [true, false] {
+                let args = ["memnive", "install"]
+                    .into_iter()
+                    .chain(flags.iter().copied())
+                    .chain(dry_run.then_some("--dry-run"));
+                let Command::Setup(Setup::Install(options)) =
+                    Cli::try_parse_from(args).unwrap().command
+                else {
+                    unreachable!()
+                };
+                assert_eq!(
+                    select_install_agents(&options, &records).unwrap(),
+                    expected,
+                    "{flags:?}, dry_run={dry_run}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn install_persona_preserves_or_clears_the_saved_choice() {

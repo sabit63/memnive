@@ -605,6 +605,20 @@ fn administrative_input_commands_show_contract_fields_in_long_help() {
             .get_arguments()
             .any(|arg| arg.get_long() == Some("input"));
         let help = command.clone().render_long_help().to_string();
+        if path == ["admin", "scope", "create"] {
+            for field in [
+                "name",
+                "logOf",
+                "aliases",
+                "paths",
+                "allowGeneration",
+                "allowEmbedding",
+                "allowCapture",
+            ] {
+                assert!(help.contains(field), "missing {field} in {help}");
+            }
+            assert!(help.contains("Only logOf accepts allowCapture"));
+        }
         assert_eq!(
             help.contains("Fields for --input JSON:"),
             accepts_input,

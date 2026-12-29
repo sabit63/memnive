@@ -7,17 +7,20 @@
 use memnive::{
     dashboard_client::{
         BODY_LIMIT, Endpoint, Failure, REQUEST_LIMIT, Route, SystemConnection, admin_timeout,
-        session,
+        can_replay, session,
     },
     platform::PlatformPaths,
 };
 use serde_json::{Value, json};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     ffi::OsString,
     io::{self, Read},
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 use tauri::{Manager, webview::PageLoadEvent};
@@ -29,12 +32,18 @@ use tokio::{
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
+#[derive(Default)]
+struct Cancellations {
+    running: HashMap<String, watch::Sender<bool>>,
+    // Native commands can arrive out of order. Bound late or unmatched IDs too.
+    early: VecDeque<String>,
+}
+
 struct DesktopState {
     client: SystemConnection,
     requests: Semaphore,
     page_generation: watch::Sender<u64>,
-    /// Running requests the page can stop, by the id it gave them.
-    cancels: Mutex<HashMap<String, watch::Sender<bool>>>,
+    cancels: Mutex<Cancellations>,
 }
 
 fn error(status: u16, message: &'static str) -> Value {
@@ -52,13 +61,18 @@ impl DesktopState {
             client: SystemConnection::new(paths, executable),
             requests: Semaphore::new(REQUEST_LIMIT),
             page_generation: watch::Sender::new(0),
-            cancels: Mutex::new(HashMap::new()),
+            cancels: Mutex::default(),
         }
     }
-    /// A request that is not running has nothing to stop.
     fn cancel(&self, id: &str) {
-        if let Some(cancelled) = self.cancels.lock().unwrap().get(id) {
+        let mut cancels = self.cancels.lock().unwrap();
+        if let Some(cancelled) = cancels.running.get(id) {
             cancelled.send_replace(true);
+        } else if !cancels.early.iter().any(|early| early == id) {
+            if cancels.early.len() == REQUEST_LIMIT {
+                cancels.early.pop_front();
+            }
+            cancels.early.push_back(id.to_owned());
         }
     }
 
@@ -69,9 +83,14 @@ impl DesktopState {
     ) -> Option<T> {
         let mut page = self.page_generation.subscribe();
         let mut cancelled = cancel.map(|id| {
-            let sender = watch::Sender::new(false);
-            let receiver = sender.subscribe();
-            self.cancels.lock().unwrap().insert(id.to_owned(), sender);
+            let mut cancels = self.cancels.lock().unwrap();
+            let early = cancels
+                .early
+                .iter()
+                .position(|early| early == id)
+                .and_then(|index| cancels.early.remove(index));
+            let (sender, receiver) = watch::channel(early.is_some());
+            cancels.running.insert(id.to_owned(), sender);
             receiver
         });
         let abandoned = async {
@@ -89,9 +108,23 @@ impl DesktopState {
             result = request => Some(result),
         };
         if let Some(id) = cancel {
-            self.cancels.lock().unwrap().remove(id);
+            self.cancels.lock().unwrap().running.remove(id);
         }
         outcome
+    }
+
+    async fn cancellable_write<T>(
+        &self,
+        cancel: Option<&str>,
+        sent: &AtomicBool,
+        request: impl Future<Output = T>,
+    ) -> Option<T> {
+        tokio::pin!(request);
+        match self.cancellable(cancel, request.as_mut()).await {
+            // Resume the same exchange with its original deadline.
+            None if sent.load(Ordering::Acquire) => Some(request.await),
+            outcome => outcome,
+        }
     }
 
     async fn cancellable_read<T>(
@@ -194,12 +227,30 @@ impl DesktopState {
             }
             Route::Admin(operation) => {
                 if let Some(duration) = admin_timeout(operation, REQUEST_TIMEOUT) {
-                    // Once an ordinary write is sent, keep waiting for its outcome.
-                    let Some(_guard) = self.cancellable(cancel, client.wait_for_switch()).await
-                    else {
-                        return error(499, "Request cancelled");
-                    };
-                    timeout(duration, client.admin(destination, body)).await
+                    if can_replay(operation) {
+                        let Some(result) = self
+                            .cancellable_read(cancel, client.admin(destination, body))
+                            .await
+                        else {
+                            return error(499, "Request cancelled");
+                        };
+                        result
+                    } else {
+                        let sent = AtomicBool::new(false);
+                        let request = async {
+                            let _guard = client.wait_for_switch().await;
+                            timeout(
+                                duration,
+                                client.admin_tracked(destination, body, Some(&sent)),
+                            )
+                            .await
+                        };
+                        let Some(result) = self.cancellable_write(cancel, &sent, request).await
+                        else {
+                            return error(499, "Request cancelled");
+                        };
+                        result
+                    }
                 } else {
                     let request = async {
                         let _guard = client.wait_for_switch().await;
@@ -480,13 +531,101 @@ mod tests {
                     };
                     let (response, ()) = tokio::join!(request, worker);
                     assert_eq!(response["status"], 499);
-                    assert!(state.cancels.lock().unwrap().is_empty());
+                    assert!(state.cancels.lock().unwrap().running.is_empty());
                 }
             }
         };
         timeout(Duration::from_secs(5), exercise)
             .await
             .expect("native history cancellation timed out");
+    }
+
+    #[tokio::test]
+    async fn cancelled_write_resumes_only_a_sent_request_with_its_deadline() {
+        let home = tempfile::tempdir().unwrap();
+        let state = DesktopState::new(
+            PlatformPaths::for_home(home.path()).unwrap(),
+            PathBuf::new(),
+        );
+        for dispatched in [false, true] {
+            let sent = AtomicBool::new(false);
+            let request = timeout(Duration::from_millis(20), async {
+                sent.store(dispatched, Ordering::Release);
+                state.cancel("write");
+                std::future::pending::<()>().await;
+            });
+            let result = state.cancellable_write(Some("write"), &sent, request).await;
+            assert_eq!(result.is_some_and(|outcome| outcome.is_err()), dispatched);
+            assert!(state.cancels.lock().unwrap().running.is_empty());
+        }
+    }
+
+    #[tokio::test]
+    async fn admin_writes_cancel_only_before_dispatch_and_reads_can_abandon_replies() {
+        let home = tempfile::tempdir().unwrap();
+        let paths = PlatformPaths::for_home(home.path()).unwrap();
+        let mut listener = LocalListener::bind(Arc::new(WorkerLease::acquire(&paths).unwrap()))
+            .await
+            .unwrap();
+        let state = DesktopState::new(paths, home.path().join("unused-executable"));
+        let request = |operation, id| {
+            let body = json!({
+                "schemaVersion":1, "operation":operation,
+                "input":{}, "expectedConfigRevision":0
+            });
+            state.request("/api/dashboard/admin", "POST", body, Some(id))
+        };
+        let write = "admin.scope.create";
+        timeout(Duration::from_secs(5), async {
+            let (response, ()) = tokio::join!(request(write, "opening"), async {
+                let mut socket = listener.accept().await.unwrap();
+                assert_eq!(read_frame(&mut *socket).await["method"], "system.hello");
+                state.cancel("opening");
+                assert_eq!(socket.read(&mut [0]).await.unwrap(), 0);
+            });
+            assert_eq!(response["status"], 499);
+            for (operation, status) in [(write, 200), ("admin.scope.list", 499)] {
+                let (response, ()) = tokio::join!(request(operation, "active"), async {
+                    let mut socket = listener.accept().await.unwrap();
+                    let hello = read_frame(&mut *socket).await;
+                    let result = json!({
+                        "protocolVersion":1, "connectionKind":hello["params"]["connectionKind"],
+                        "connectionId":"018f47a2-1234-7123-8123-123456789abc"
+                    });
+                    let response = json!({"jsonrpc":"2.0","id":hello["id"],"result":result});
+                    socket
+                        .write_all(&encode_frame(&response).unwrap())
+                        .await
+                        .unwrap();
+                    let call = read_frame(&mut *socket).await;
+                    assert_eq!(call["params"]["operation"], operation);
+                    if operation == write {
+                        let (queued, ()) = tokio::join!(biased; request(write, "queued"), async {
+                            state.cancel("queued");
+                        });
+                        assert_eq!(queued["status"], 499);
+                    }
+                    state.cancel("active");
+                    tokio::task::yield_now().await;
+                    if operation == write {
+                        let response =
+                            json!({"jsonrpc":"2.0","id":call["id"],"result":{"saved":true}});
+                        socket
+                            .write_all(&encode_frame(&response).unwrap())
+                            .await
+                            .unwrap();
+                    } else {
+                        assert_eq!(socket.read(&mut [0]).await.unwrap(), 0);
+                    }
+                });
+                assert_eq!(response["status"], status, "{operation}");
+                if operation == write {
+                    assert_eq!(response["body"]["result"]["saved"], true);
+                }
+            }
+        })
+        .await
+        .expect("admin cancellation timed out");
     }
 
     #[tokio::test]
@@ -506,6 +645,10 @@ mod tests {
         for (path, body) in [
             ("/api/heartbeat", json!({"schemaVersion":1})),
             (
+                "/api/dashboard/admin",
+                json!({"schemaVersion":1,"operation":"admin.scope.create","input":{"name":"test"}}),
+            ),
+            (
                 "/api/dashboard/system",
                 json!({"schemaVersion":1,"operation":"system.status","input":{}}),
             ),
@@ -516,7 +659,7 @@ mod tests {
         ] {
             let request = state.request(path, "POST", body, Some("read"));
             let abort = async {
-                assert!(state.cancels.lock().unwrap().contains_key("read"));
+                assert!(state.cancels.lock().unwrap().running.contains_key("read"));
                 state.cancel("read");
             };
             let (response, ()) = timeout(Duration::from_secs(2), async {
@@ -525,7 +668,7 @@ mod tests {
             .await
             .unwrap();
             assert_eq!(response["status"], 499, "{path}");
-            assert!(state.cancels.lock().unwrap().is_empty());
+            assert!(state.cancels.lock().unwrap().running.is_empty());
             assert_eq!(state.requests.available_permits(), REQUEST_LIMIT);
         }
         state
@@ -544,7 +687,7 @@ mod tests {
         );
         for reload in [false, true] {
             let request = state.cancellable_read(Some("read"), async {
-                assert!(state.cancels.lock().unwrap().contains_key("read"));
+                assert!(state.cancels.lock().unwrap().running.contains_key("read"));
                 if reload {
                     state
                         .page_generation
@@ -560,17 +703,29 @@ mod tests {
                     .unwrap()
                     .is_none()
             );
-            assert!(state.cancels.lock().unwrap().is_empty());
+            assert!(state.cancels.lock().unwrap().running.is_empty());
         }
     }
 
-    #[test]
-    fn cancelling_a_request_that_is_not_running_keeps_nothing() {
+    #[tokio::test]
+    async fn early_cancellation_is_bounded_and_consumed_once() {
         let home = tempfile::tempdir().unwrap();
         let paths = PlatformPaths::for_home(home.path()).unwrap();
         let state = DesktopState::new(paths, home.path().join("unused-executable"));
-        state.cancel("finished");
-        assert!(state.cancels.lock().unwrap().is_empty());
+        for i in 0..=REQUEST_LIMIT {
+            state.cancel(&i.to_string());
+        }
+        state.cancel("early");
+        state.cancel("early");
+        assert_eq!(state.cancels.lock().unwrap().early.len(), REQUEST_LIMIT);
+        assert_eq!(state.cancellable(Some("0"), async { 1 }).await, Some(1));
+        assert_eq!(
+            state
+                .cancellable(Some("early"), async { panic!("already cancelled") })
+                .await,
+            None::<()>
+        );
+        assert_eq!(state.cancellable(Some("early"), async { 2 }).await, Some(2));
     }
 
     /// GTK drops a larger icon without a warning, and the X11 window has none.

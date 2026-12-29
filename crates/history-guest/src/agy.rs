@@ -16,7 +16,7 @@ pub enum Body {
 
 pub const MAX_MESSAGE_BYTES: usize = 8 * 1024 * 1024;
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(test, target_arch = "wasm32"))]
 impl Body {
     fn new(text: &str) -> Self {
         if text.len() > MAX_MESSAGE_BYTES {
@@ -34,16 +34,16 @@ pub enum Event {
     Activity,
 }
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(test, target_arch = "wasm32"))]
 pub use decode::project;
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(test, target_arch = "wasm32"))]
 mod decode {
     use super::super::input::{self, Discard, Elements, Field, Members, fields};
     use super::{Body, Event, Step};
 
     fields!(Record {
-        "step_index" => index: Option<u64>,
+        "step_index" => index: Field<'a>,
         "created_at" => created_at: Field<'a>,
         "type" => kind: Field<'a>,
         "source" => source: Field<'a>,
@@ -112,7 +112,10 @@ mod decode {
             _ => Event::Activity,
         };
         Some(Step {
-            index: row.index?,
+            index: match row.index {
+                Field::Unsigned(index) => index,
+                _ => return None,
+            },
             created_at: row.created_at.text().map(str::to_owned),
             event,
             forget: calls.is_some_and(|c| c.forget),

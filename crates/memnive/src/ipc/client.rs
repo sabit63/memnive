@@ -79,6 +79,19 @@ impl WorkerIpcClient {
         request_id: &str,
         credential: Option<(&str, &str)>,
     ) -> io::Result<Value> {
+        self.request_tracked(method, params, request_id, credential, || {})
+            .await
+    }
+
+    /// Signal dispatch only after the complete frame is on the stream.
+    pub(crate) async fn request_tracked(
+        &mut self,
+        method: &str,
+        params: Value,
+        request_id: &str,
+        credential: Option<(&str, &str)>,
+        sent: impl FnOnce(),
+    ) -> io::Result<Value> {
         let mut request = json!({"jsonrpc":"2.0","id":request_id,"requestId":request_id,"method":method,"params":params});
         if let Some((variable_name, value)) = credential {
             request["credential"] = json!({"variableName":variable_name,"value":value});
@@ -88,6 +101,7 @@ impl WorkerIpcClient {
             io::Error::new(io::ErrorKind::NotConnected, "Worker connection is closed")
         })?;
         stream.write_all(&frame).await?;
+        sent();
         let mut header = [0; 4];
         stream.read_exact(&mut header).await?;
         let length = u32::from_be_bytes(header) as usize;

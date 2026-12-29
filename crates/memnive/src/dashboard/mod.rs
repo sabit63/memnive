@@ -366,6 +366,7 @@ impl State {
         let Some(worker) = &self.worker else {
             return self.text(503, "worker unavailable");
         };
+        let active = LongRequest::begin(self);
         let stages = worker.staging().clone();
         let stage_id = id.to_owned();
         let expected = query.and_then(|value| value.strip_prefix("sha256="));
@@ -407,7 +408,13 @@ impl State {
         }
         let stream = ReaderStream::with_capacity(tokio::fs::File::from_std(file), 64 * 1024);
         reply
-            .body(StreamBody::new(stream.map_ok(Frame::data)).boxed())
+            .body(
+                StreamBody::new(stream.map_ok(move |bytes| {
+                    let _guard = &active;
+                    Frame::data(bytes)
+                }))
+                .boxed(),
+            )
             .unwrap()
     }
     async fn api(&self, destination: &str, endpoint: Endpoint<'_>, body: Value) -> Reply {
@@ -745,14 +752,18 @@ mod tests {
             .stage(&id, false, Some(&format!("sha256={digest}")))
             .await
             .into_body();
+        assert_eq!(state.idle.borrow().active_long, 1);
         let mut received = 0;
         while let Some(frame) = body.frame().await {
+            assert_eq!(state.idle.borrow().active_long, 1);
             let chunk = frame.unwrap().into_data().unwrap();
             assert!(chunk.len() as u64 <= 64 * 1024);
             assert!(chunk.iter().all(|byte| *byte == b'q'));
             received += chunk.len() as u64;
         }
         assert_eq!(received, bytes);
+        drop(body);
+        assert_eq!(state.idle.borrow().active_long, 0);
         assert!(!path.exists());
         assert_eq!(state.stage(&id, true, None).await.status(), 404);
         std::fs::create_dir(&path).unwrap();

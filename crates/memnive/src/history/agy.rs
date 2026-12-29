@@ -116,7 +116,7 @@ fn turns(
     check: &impl Fn() -> Result<()>,
     send: &mut impl FnMut(Value) -> Result<()>,
 ) -> Result<()> {
-    let mut output = FileOutput { input, ordinal: 0 };
+    let mut output = FileOutput::new(input);
     let mut steps = steps.into_values().peekable();
     while let Some(AgyStep { step: start, turn }) = steps.next() {
         check()?;

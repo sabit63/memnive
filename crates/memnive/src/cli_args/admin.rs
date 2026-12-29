@@ -89,7 +89,7 @@ pub(crate) struct List {
 pub(crate) enum Scope {
     /// Create a knowledge Scope or its paired conversation log.
     #[command(
-        after_long_help = "Fields for --input JSON: name or logOf (Scope ID), aliases, paths"
+        after_long_help = "Fields for --input JSON: name or logOf (Scope ID), aliases, paths, allowGeneration, allowEmbedding. Only logOf accepts allowCapture."
     )]
     Create {
         /// Name of the new knowledge Scope.

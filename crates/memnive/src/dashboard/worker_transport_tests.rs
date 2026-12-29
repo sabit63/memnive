@@ -36,6 +36,91 @@ async fn accept_admin(listener: &mut LocalListener) -> Box<dyn LocalStream> {
 }
 
 #[tokio::test]
+async fn admin_dispatch_waits_for_pool_and_full_frame_before_marking_sent() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = PlatformPaths::for_home(home.path()).unwrap();
+    let system = SystemConnection::new(paths, PathBuf::new());
+    let (client, mut peer) = WorkerIpcClient::test_pair();
+    let slot = Arc::new(Mutex::new(Some(client)));
+    system
+        .clients
+        .lock()
+        .await
+        .insert("global-admin".into(), slot.clone());
+    let lock = slot.lock().await;
+    let sent = AtomicBool::new(false);
+    let destination = system.destination().unwrap();
+    // Larger than the duplex buffer, so a partial write must wait for the reader.
+    let envelope = json!({"schemaVersion":1,"operation":"admin.scope.create","input":{"name":"x".repeat(16384)}});
+    let mut request = std::pin::pin!(system.admin_tracked(&destination, envelope, Some(&sent)));
+    tokio::select! {
+        biased;
+        result = &mut request => panic!("unexpected response: {result:?}"),
+        () = std::future::ready(()) => assert!(!sent.load(Ordering::Acquire)),
+    }
+    drop(lock);
+    let (result, ()) = tokio::join!(biased; request, async {
+        assert!(!sent.load(Ordering::Acquire));
+        let call = read_frame(&mut peer).await;
+        assert!(sent.load(Ordering::Acquire));
+        reply(&mut peer, &call, json!({"saved":true})).await;
+    });
+    assert_eq!(result.unwrap()["saved"], true);
+}
+
+#[tokio::test]
+async fn scoped_pool_reports_busy_when_all_slots_are_in_use() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = PlatformPaths::for_home(home.path()).unwrap();
+    let system = SystemConnection::new(paths, PathBuf::new());
+    let mut active = Vec::new();
+    for i in 0..16 {
+        let slot = Arc::new(Mutex::new(None));
+        system
+            .clients
+            .lock()
+            .await
+            .insert(format!("scoped:{i}"), slot.clone());
+        active.push(slot);
+    }
+    let error = system
+        .read(
+            &system.destination().unwrap(),
+            "memory.search",
+            json!({}),
+            Some("extra"),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error.body()["error"]["code"], 429);
+    assert_eq!(system.clients.lock().await.len(), 16);
+}
+
+#[test]
+fn hello_failures_preserve_validated_metadata_in_http_and_startup_errors() {
+    for (code, reason, status) in [
+        ("WORKER_UNAVAILABLE", "WORKER_TRANSITION_IN_PROGRESS", 503),
+        ("CONFLICT", "PROVIDER_IN_USE", 409),
+    ] {
+        let error = ConnectError::Application(
+            json!({"message":"private detail","data":{"code":code,"reason":reason}}),
+        );
+        let failure = connection_failure(&error);
+        assert_eq!(failure.status, status);
+        assert_eq!(failure.body()["error"]["workerReason"], reason);
+        if status == 503 {
+            assert_eq!(failure.message, Failure::unavailable(true).message);
+        }
+        let diagnostic = startup_error(error).to_string();
+        assert!(
+            diagnostic.contains(code) && diagnostic.contains(reason),
+            "{diagnostic}"
+        );
+        assert!(!diagnostic.contains("private detail"));
+    }
+}
+
+#[tokio::test]
 async fn heartbeat_completes_while_search_and_diagnostics_are_waiting() {
     let home = tempfile::tempdir().unwrap();
     let paths = PlatformPaths::for_home(home.path()).unwrap();

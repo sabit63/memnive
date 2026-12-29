@@ -228,7 +228,7 @@ pub(super) fn read(
     send: &mut impl FnMut(Value) -> Result<()>,
 ) -> Result<()> {
     let mut turn: Option<Turn> = None;
-    let mut output = FileOutput { input, ordinal: 0 };
+    let mut output = FileOutput::new(input);
     lines(file, Some(bytes), check, |line, offset| {
         send(json!({"type":"count","name":"records","amount":1}))?;
         let Row {
@@ -282,7 +282,10 @@ pub(super) fn read(
             Event::Ignore => return Ok(()),
             Event::User {
                 prompt: Some(id), ..
-            } if turn.as_ref().is_none_or(|t| t.pending.id != *id) => {
+            } if turn
+                .as_ref()
+                .is_none_or(|t| t.ended_at.is_some() || t.pending.id != *id) =>
+            {
                 Some(Turn::new(std::mem::take(id), TurnKind::Human))
             }
             _ => None,

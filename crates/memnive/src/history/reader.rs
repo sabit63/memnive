@@ -699,9 +699,18 @@ impl<'a> PendingTurn<'a> {
 struct FileOutput<'a> {
     input: &'a Input,
     ordinal: usize,
+    occurrences: HashMap<String, usize>,
 }
 
-impl FileOutput<'_> {
+impl<'a> FileOutput<'a> {
+    fn new(input: &'a Input) -> Self {
+        Self {
+            input,
+            ordinal: 0,
+            occurrences: HashMap::new(),
+        }
+    }
+
     fn finish_turn(
         &mut self,
         turn: PendingTurn<'_>,
@@ -749,7 +758,6 @@ impl FileOutput<'_> {
                 .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
         };
         let chunk_completed_at = canonical(instant);
-        let mut occurrences = HashMap::<String, usize>::new();
         for message in turn.messages {
             let observed_at = canonical(DateTime::parse_from_rfc3339(&message.observed).expect(
                 "each reader validates message timestamps before emitting a completed turn",
@@ -767,7 +775,7 @@ impl FileOutput<'_> {
                 continue;
             }
             let original = chunks[0].event.clone();
-            let occurrence = occurrences.entry(original.clone()).or_default();
+            let occurrence = self.occurrences.entry(original.clone()).or_default();
             if *occurrence > 0 {
                 let event = self.input.keys.digest(&json!([
                     format!("personal-{}-occurrence-v3", self.input.agent.source()),
@@ -1299,7 +1307,7 @@ fn read_codex(
     send: &mut impl FnMut(Value) -> Result<()>,
 ) -> Result<()> {
     let mut turn = None;
-    let mut output = FileOutput { input, ordinal: 0 };
+    let mut output = FileOutput::new(input);
     for record in meta.records {
         check()?;
         send(json!({"type":"count","name":"records","amount":1}))?;
@@ -1347,9 +1355,8 @@ fn read_codex(
                 thread,
             } => {
                 let Some(turn) = turn.as_mut().filter(|turn| {
-                    !item
-                        || current.as_deref() == Some(turn.id.as_str())
-                            && thread.as_deref() == Some(&meta.thread)
+                    current.as_ref().map_or(!item, |id| id == &turn.id)
+                        && thread.as_ref().map_or(!item, |id| id == &meta.thread)
                 }) else {
                     send(json!({"type":"issue","reason":"TURN_INVALID"}))?;
                     continue;

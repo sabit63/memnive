@@ -1980,7 +1980,72 @@ async fn local_update_rejects_unknown_versions_and_protects_downgrades() {
     assert_status(&update("--dry-run").await, 0);
     assert_eq!(fs::read(&id).unwrap(), old);
     assert_status(&update("--yes").await, 0);
-    assert_ne!(fs::read(id).unwrap(), old);
+    assert_eq!(fs::read(&id).unwrap(), old);
+
+    let paths = memnive::release::Paths::new(home, &BTreeMap::new()).unwrap();
+    let receipt = fs::read(&paths.receipt).unwrap();
+    let mut after = paths.load().unwrap().unwrap();
+    after.current.version = "0.0.9".into();
+    after.current.release_id = "a".repeat(64);
+    after.current.command = paths.command(&after.current.release_id).unwrap();
+    fs::write(checkout.join("after"), serde_json::to_vec(&after).unwrap()).unwrap();
+    let (observe, activate) = if cfg!(windows) {
+        (
+            "Copy-Item -LiteralPath ../.memnive/worker-database-id.v1.json -Destination observed -Force",
+            format!(
+                "Copy-Item -LiteralPath after -Destination '{}' -Force",
+                paths.receipt.display()
+            ),
+        )
+    } else {
+        (
+            "/bin/cp ../.memnive/worker-database-id.v1.json observed",
+            format!("/bin/cp after '{}'", paths.receipt.display()),
+        )
+    };
+    for (outcome, status, activated) in [
+        ("cancelled", 0, false),
+        ("error", 1, false),
+        ("error", 1, true),
+        ("applied", 0, true),
+    ] {
+        write_private_fixture(&id, &old);
+        fs::write(&paths.receipt, &receipt).unwrap();
+        let publish = if activated { activate.as_str() } else { "" };
+        let result = json!({"data":{"outcome":outcome},"issues":[]});
+        fs::write(
+            checkout.join(script),
+            format!("{observe}\n{publish}\necho '{result}'\nexit {status}\n"),
+        )
+        .unwrap();
+        let output = document(&update("--yes").await, status);
+        assert_eq!(output["data"]["outcome"], outcome);
+        let observed = fs::read(checkout.join("observed")).unwrap();
+        assert_ne!(observed, old);
+        let expected = if activated { &observed } else { &old };
+        assert_eq!(&fs::read(&id).unwrap(), expected);
+    }
+
+    // An unreadable post-install receipt cannot establish that activation failed.
+    fs::write(&paths.receipt, &receipt).unwrap();
+    write_private_fixture(&id, &old);
+    fs::write(checkout.join("after"), "invalid").unwrap();
+    fs::write(
+        checkout.join(script),
+        format!("{observe}\n{activate}\nexit 1\n"),
+    )
+    .unwrap();
+    let failed = document(&update("--yes").await, 1);
+    assert!(
+        failed["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|issue| issue["code"] == "DATABASE_ID_RESTORE_FAILED"
+                && issue["severity"] == "warning"),
+        "{failed}"
+    );
+    assert_ne!(fs::read(&id).unwrap(), old);
 }
 
 #[cfg(unix)]
@@ -3791,6 +3856,34 @@ async fn install_refresh_rejects_yes_and_components() {
         assert!(error.contains(flags[0]), "{error}");
     }
     assert!(!home.path().join(".memnive").exists());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn install_preview_and_apply_skip_detected_unconfigured_agents_without_a_prompt() {
+    for yes in [false, true] {
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path();
+        codex(home);
+        claude(home);
+        let mut flags = vec!["install", "--json"];
+        if yes {
+            flags.push("--yes");
+        }
+        flags.push("--dry-run");
+        let preview = document(&invoke(home, home, &flags).await, 0);
+        assert!(
+            preview["changes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|change| change["kind"] != "integration"),
+            "{preview}"
+        );
+        flags.pop();
+        assert_status(&invoke(home, home, &flags).await, 0);
+        assert!(host_setup::integrations(home).unwrap().is_empty());
+    }
 }
 
 #[cfg(unix)]
