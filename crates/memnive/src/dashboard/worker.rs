@@ -8,7 +8,9 @@ use crate::{
     platform::PlatformPaths,
 };
 use memnive_protocol::methods;
+pub use memnive_protocol::methods::can_replay;
 use serde_json::{Value, json};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::{collections::HashMap, fs::File, io, io::Seek, path::PathBuf, sync::Arc, time::Duration};
 use tokio::sync::Mutex;
 use uuid::Uuid;
@@ -136,6 +138,11 @@ impl Failure {
     }
 }
 
+struct Dispatch<'a> {
+    read_only: bool,
+    sent: Option<&'a AtomicBool>,
+}
+
 pub struct SystemConnection {
     pub paths: PlatformPaths,
     endpoint: WorkerEndpoint,
@@ -161,17 +168,7 @@ impl SystemConnection {
 
     pub async fn connect(paths: PlatformPaths, executable: PathBuf) -> io::Result<Self> {
         let system = Self::new(paths, executable);
-        let client = system
-            .open(&system_hello())
-            .await
-            .map_err(|error| match error {
-                ConnectError::Io(error) | ConnectError::Launch(LaunchError::Io(error))
-                    if crate::platform::WorkerAccessDenied::from_io(&error).is_some() =>
-                {
-                    error
-                }
-                error => io::Error::other(connection_failure(&error).message),
-            })?;
+        let client = system.open(&system_hello()).await.map_err(startup_error)?;
         system
             .clients
             .lock()
@@ -210,11 +207,24 @@ impl SystemConnection {
             operation,
             input,
             system_hello(),
-            methods::can_replay(operation),
+            Dispatch {
+                read_only: can_replay(operation),
+                sent: None,
+            },
         )
         .await
     }
     pub async fn admin(&self, destination: &str, input: Value) -> Result<Value, Failure> {
+        self.admin_tracked(destination, input, None).await
+    }
+
+    /// The Desktop host can abandon a pending write until its frame has been sent.
+    pub async fn admin_tracked(
+        &self,
+        destination: &str,
+        input: Value,
+        sent: Option<&AtomicBool>,
+    ) -> Result<Value, Failure> {
         let invalid = || Failure::new(400, "invalid dashboard request");
         let operation = admin_request(&input).ok_or_else(invalid)?;
         let scope = input.get("scopeId");
@@ -228,7 +238,10 @@ impl SystemConnection {
         } else {
             return Err(invalid());
         };
-        let read_only = methods::can_replay(operation);
+        let dispatch = Dispatch {
+            read_only: methods::can_replay(operation),
+            sent,
+        };
         let mut hello =
             json!({"protocolVersion":1,"connectionKind":kind,"client":{"kind":"dashboard"}});
         if let Some(scope) = scope {
@@ -241,7 +254,7 @@ impl SystemConnection {
                 "dashboard.admin.execute.v1",
                 input,
                 &hello,
-                read_only,
+                dispatch,
                 &mut None,
             )
             .await
@@ -251,7 +264,7 @@ impl SystemConnection {
                 "dashboard.admin.execute.v1",
                 input,
                 hello,
-                read_only,
+                dispatch,
             )
             .await
         }?;
@@ -280,7 +293,10 @@ impl SystemConnection {
             operation,
             input,
             hello,
-            methods::can_replay(operation),
+            Dispatch {
+                read_only: can_replay(operation),
+                sent: None,
+            },
         )
         .await
     }
@@ -337,7 +353,7 @@ impl SystemConnection {
         operation: &str,
         input: Value,
         hello: Value,
-        read_only: bool,
+        dispatch: Dispatch<'_>,
     ) -> Result<Value, Failure> {
         let kind = hello["connectionKind"].as_str().unwrap();
         let client = {
@@ -355,7 +371,7 @@ impl SystemConnection {
             // applies to synchronous local reads).
             let key = if operation == "system.status" {
                 "system-health".to_owned()
-            } else if kind == "system-read" && read_only {
+            } else if kind == "system-read" && dispatch.read_only {
                 // Each active or queued request owns one Arc beyond the map's.
                 let load = |key: &str| clients.get(key).map_or(1, Arc::strong_count);
                 if load("system-read-extra") < load(kind) {
@@ -380,7 +396,7 @@ impl SystemConnection {
                             && client.try_lock().is_ok())
                         .then(|| key.clone())
                     })
-                    .ok_or_else(Failure::internal)?;
+                    .ok_or_else(|| Failure::new(429, "Dashboard is busy. Try again."))?;
                 clients.remove(&idle);
             }
             clients
@@ -389,7 +405,7 @@ impl SystemConnection {
                 .clone()
         };
         let mut slot = client.lock().await;
-        self.exchange(destination, operation, input, &hello, read_only, &mut slot)
+        self.exchange(destination, operation, input, &hello, dispatch, &mut slot)
             .await
     }
 
@@ -399,7 +415,7 @@ impl SystemConnection {
         operation: &str,
         input: Value,
         hello: &Value,
-        read_only: bool,
+        Dispatch { read_only, sent }: Dispatch<'_>,
         slot: &mut Option<WorkerIpcClient>,
     ) -> Result<Value, Failure> {
         self.check_destination(destination)?;
@@ -433,7 +449,14 @@ impl SystemConnection {
                 }
                 Err(error) => return Err(connection_failure(&error)),
             };
-            match client.request(operation, input.clone(), &request_id).await {
+            match client
+                .request_tracked(operation, input.clone(), &request_id, None, || {
+                    if let Some(sent) = sent {
+                        sent.store(true, Ordering::Release);
+                    }
+                })
+                .await
+            {
                 Ok(reply) => {
                     if let Some(error) = reply.get("error") {
                         if transition(error) {
@@ -467,8 +490,34 @@ fn system_hello() -> Value {
 
 const NOT_INITIALIZED: &str = "Memnive has not been initialized. Run memnive install first.";
 
+fn startup_error(error: ConnectError) -> io::Error {
+    match error {
+        ConnectError::Io(error) | ConnectError::Launch(LaunchError::Io(error))
+            if crate::platform::WorkerAccessDenied::from_io(&error).is_some() =>
+        {
+            error
+        }
+        error => {
+            let failure = connection_failure(&error);
+            let mut message = failure.message.to_owned();
+            for detail in [failure.worker_code, failure.worker_reason]
+                .into_iter()
+                .flatten()
+            {
+                message.push(' ');
+                message.push_str(&detail);
+            }
+            io::Error::other(message)
+        }
+    }
+}
+
 fn connection_failure(error: &ConnectError) -> Failure {
     match error {
+        ConnectError::Application(error) if error["data"]["code"] == "WORKER_UNAVAILABLE" => {
+            Failure::unavailable(true).with_worker_metadata(error)
+        }
+        ConnectError::Application(error) => Failure::application(error),
         ConnectError::Launch(LaunchError::NotInitialized) => Failure::new(503, NOT_INITIALIZED),
         ConnectError::Launch(LaunchError::Io(_)) => Failure::new(
             503,

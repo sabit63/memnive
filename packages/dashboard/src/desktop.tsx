@@ -60,7 +60,12 @@ const desktopRequest: typeof fetch = async (input, init) => {
   );
 };
 
-const api = new DashboardApi(desktopRequest);
+// There is no address to open and no page to reload here.
+const api = new DashboardApi(desktopRequest, {
+  session: "The Dashboard could not start. Quit and reopen the Memnive app.",
+  invalidResponse:
+    "The response is invalid. Quit and reopen the Memnive app after updating the runtime.",
+});
 
 async function saveExport(transfer: DashboardTransferV1) {
   try {

@@ -109,8 +109,8 @@ pub(crate) fn open_lock_file(path: &Path) -> io::Result<std::fs::File> {
 pub(crate) fn sync_directory(path: &Path) -> io::Result<()> {
     #[cfg(unix)]
     std::fs::File::open(path)?.sync_all()?;
-    #[cfg(not(unix))]
-    let _ = path;
+    #[cfg(windows)]
+    windows::sync_directory(path)?;
     Ok(())
 }
 
@@ -238,6 +238,8 @@ impl std::fmt::Display for SocketPathTooLong {
 #[cfg(unix)]
 impl std::error::Error for SocketPathTooLong {}
 
+pub(crate) const V1_REPLACEMENT: &str = "replacement.v1";
+
 pub(crate) fn present(path: &Path) -> io::Result<bool> {
     match std::fs::symlink_metadata(path) {
         Ok(meta) if meta.is_symlink() => Err(persona::unexpected(
@@ -256,40 +258,59 @@ impl PlatformPaths {
     }
 
     pub(crate) fn persona_ids(&self) -> io::Result<Vec<String>> {
+        self.persona_ids_with_damage(Err)
+    }
+
+    // Only structural damage can be skipped. Failures to read the directory
+    // or its metadata must still stop archival.
+    pub(crate) fn persona_ids_with_damage(
+        &self,
+        on_damage: impl Fn(io::Error) -> io::Result<()>,
+    ) -> io::Result<Vec<String>> {
         let root = self.root.join("personas");
         match std::fs::symlink_metadata(&root) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(e),
             Ok(meta) if meta.is_dir() => {}
-            _ => return Err(io::Error::other("Cannot inspect personas.")),
+            Ok(_) => {
+                on_damage(io::Error::other("Cannot inspect personas."))?;
+                return Ok(Vec::new());
+            }
         }
         let mut ids = Vec::new();
         for entry in std::fs::read_dir(root)? {
             let entry = entry?;
             let kind = entry.file_type()?;
             if kind.is_symlink() {
-                return Err(io::Error::other("Cannot inspect a linked persona."));
+                on_damage(io::Error::other("Cannot inspect a linked persona."))?;
+                continue;
             }
             if kind.is_dir() {
                 match std::fs::symlink_metadata(entry.path().join("persona.db")) {
                     Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
                     result => result?,
                 };
-                let id = entry
+                let Some(id) = entry
                     .file_name()
                     .into_string()
                     .ok()
                     .filter(|id| persona::valid_id(id))
-                    .ok_or_else(|| {
-                        io::Error::new(
-                            io::ErrorKind::InvalidData,
-                            format!("Invalid persona directory name: {}", entry.path().display()),
-                        )
-                    })?;
+                else {
+                    on_damage(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!("Invalid persona directory name: {}", entry.path().display()),
+                    ))?;
+                    continue;
+                };
                 ids.push(id);
             }
         }
         ids.sort();
         Ok(ids)
+    }
+
+    pub(crate) fn replacement_pending(&self) -> io::Result<bool> {
+        Ok(present(&self.bundle_replacement())? || present(&self.root.join(V1_REPLACEMENT))?)
     }
 
     pub(crate) fn bundle_replacement(&self) -> PathBuf {
@@ -364,6 +385,19 @@ pub(crate) use windows::{
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn directory_sync_accepts_a_private_directory_and_reports_missing_paths() {
+        use super::{io, sync_directory};
+        let temp = tempfile::tempdir().unwrap();
+        sync_directory(temp.path()).unwrap();
+        assert_eq!(
+            sync_directory(&temp.path().join("absent"))
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::NotFound
+        );
+    }
+
     #[test]
     fn persona_ids_match_the_admin_contract_and_config() {
         use serde_json::json;

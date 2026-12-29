@@ -27,15 +27,18 @@ export interface LoadedSettings {
   readonly credentials?: JsonRecord;
 }
 
-export async function loadSettings(api: DashboardApi): Promise<LoadedSettings> {
+export async function loadSettings(
+  api: DashboardApi,
+  signal: AbortSignal,
+): Promise<LoadedSettings> {
   // Read first: what changes during the other reads makes it stale, and the
   // Worker then refuses the writes made with it.
   const config = asRecord(
-    await invokeValue(api, "admin.config.get", { key: "revision" }),
+    await invokeValue(api, "admin.config.get", { key: "revision" }, { signal }),
   );
-  const list = await invokeAllPages(api, "admin.provider.list", {});
+  const list = await invokeAllPages(api, "admin.provider.list", {}, { signal });
   const credentials = asRecord(
-    await invokeValue(api, "admin.provider.credentials", {}),
+    await invokeValue(api, "admin.provider.credentials", {}, { signal }),
   );
   const revision = config?.value;
   if (typeof revision !== "number" || !Number.isSafeInteger(revision))

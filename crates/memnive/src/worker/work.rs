@@ -763,6 +763,13 @@ impl Work {
 }
 
 impl State {
+    pub(super) fn reset_database(&mut self) {
+        self.background_scopes.clear();
+        self.since.clear();
+        // Even an unchanged target needs cleanup on the replacement database.
+        self.vector_epoch = self.vector_epoch.wrapping_add(1);
+    }
+
     /// A cleared row that blocks again before the next summary gets a new date.
     pub(super) fn clear_blocked_since(&mut self, cleared: impl Fn(&WorkKey) -> bool) {
         self.since

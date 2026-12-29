@@ -152,6 +152,45 @@ fn turn_output(root: &Path) -> Vec<Value> {
 }
 
 #[test]
+fn raw_codex_messages_accept_missing_ids_but_reject_contradictions() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut wrong_turn = user("wrong turn");
+    wrong_turn["payload"]["turn_id"] = json!("other");
+    let mut wrong_thread = user("wrong thread");
+    wrong_thread["payload"]["thread_id"] = json!("other");
+    let mut matched = user("matched");
+    matched["payload"]["turn_id"] = json!("t");
+    matched["payload"]["thread_id"] = json!("session");
+    append(
+        temp.path(),
+        [
+            session("/project"),
+            started("t"),
+            user("legacy"),
+            wrong_turn,
+            wrong_thread,
+            matched,
+            complete("t", COMPLETED),
+        ],
+    );
+    let output = turn_output(temp.path());
+    assert_eq!(
+        output
+            .iter()
+            .filter_map(|m| m["chunk"]["content"].as_str())
+            .collect::<Vec<_>>(),
+        ["legacy", "matched"]
+    );
+    assert_eq!(
+        output
+            .iter()
+            .filter_map(|m| m["reason"].as_str())
+            .collect::<Vec<_>>(),
+        ["TURN_INVALID", "TURN_INVALID"]
+    );
+}
+
+#[test]
 fn codex_history_skips_claude_code_delegations_as_child_tasks() {
     let root = tempfile::tempdir().unwrap();
     append(root.path(), codex_history(Some("Claude Code")));
@@ -1482,6 +1521,40 @@ fn psynive_history_excludes_claude_and_agy_tool_turns() {
 }
 
 #[test]
+fn claude_reused_prompt_after_completion_keeps_distinct_stable_events() {
+    let temp = tempfile::tempdir().unwrap();
+    let (cwd, project) = claude_project(temp.path());
+    append(&project, [json!({"cwd":cwd})]);
+    for id in ["a", "b"] {
+        append(
+            &project,
+            [
+                claude_user("same", "question"),
+                claude_assistant(id, json!([{"type":"text","text":"reply"}])),
+                json!({"type":"system","subtype":"turn_duration","timestamp":COMPLETED}),
+            ],
+        );
+    }
+    let output = claude_output(temp.path(), Default::default());
+    assert_eq!(output, claude_output(temp.path(), Default::default()));
+    let chunks: Vec<_> = output.iter().filter_map(|m| m.get("chunk")).collect();
+    assert_eq!(chunks.len(), 4);
+    for (i, speaker, text) in [(0, "user", "question"), (1, "assistant", "reply")] {
+        let original = chunks::prepare(
+            &keys(),
+            "claude-code",
+            "original-session",
+            "same",
+            speaker,
+            text,
+        );
+        assert_eq!(chunks[i]["event"], original[0].event);
+        assert_eq!(chunks[i + 2]["content"], text);
+        assert_ne!(chunks[i]["event"], chunks[i + 2]["event"]);
+    }
+}
+
+#[test]
 fn claude_missing_prompt_after_completion_cannot_replace_or_forget_the_previous_reply() {
     for (reply, complete) in [
         (json!([{"type":"text","text":"reply B"}]), true),
@@ -2125,6 +2198,23 @@ fn read_agy_input(
         between,
     )?;
     Ok(output)
+}
+
+#[test]
+fn agy_step_index_uses_only_the_last_field() {
+    let parser = parser::HistoryParser::new().unwrap();
+    let mut session = parser.session();
+    for invalid in ["null", "true", "-1", "2.5", r#""7""#, "[]", "{}"] {
+        let line = format!(r#"{{"step_index":{invalid},"step_index":7}}"#);
+        assert_eq!(agy_projection::project(line.as_bytes()).unwrap().index, 7);
+        assert_eq!(
+            session.parse_agy(line.as_bytes()).unwrap().unwrap().index,
+            7
+        );
+        let line = format!(r#"{{"step_index":7,"step_index":{invalid}}}"#);
+        assert!(agy_projection::project(line.as_bytes()).is_none());
+        assert!(session.parse_agy(line.as_bytes()).unwrap().is_none());
+    }
 }
 
 #[test]

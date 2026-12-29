@@ -345,6 +345,61 @@ void test("Records validates period boundaries and passes an exclusive end and a
   });
 });
 
+void test("Records opens folded filters that hold an invalid limit", async () => {
+  window.history.replaceState(null, "", "#/records");
+  const worker = stub(() => undefined);
+  render(<App dashboardApi={worker.api} />);
+  await screen.findByText("0 loaded");
+  const filters = screen.getByText("Search filters").closest("details")!;
+  fireEvent.change(screen.getByLabelText("Limit"), { target: { value: "0" } });
+  assert.equal(filters.open, false);
+  fireEvent.click(screen.getByRole("button", { name: "Find records" }));
+  assert.equal(filters.open, true);
+  assert.equal(
+    worker.calls.filter((c) => c.operation === "memory.find").length,
+    1,
+  );
+});
+
+void test("Records opens folded filters each time their period is refused", async () => {
+  window.history.replaceState(null, "", "#/records");
+  const worker = stub(() => undefined);
+  render(<App dashboardApi={worker.api} />);
+  await screen.findByText("0 loaded");
+  const filters = screen.getByText("Search filters").closest("details")!;
+  const change = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  change("Observed", "period");
+  change("Observed from", "2026-11-14T12:00");
+  change("Observed before", "2026-11-13T12:00");
+  // The same error again opens filters that were folded in between.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    filters.open = false;
+    fireEvent.click(screen.getByRole("button", { name: "Find records" }));
+    await waitFor(() => assert.equal(filters.open, true));
+    screen.getByText(/A period must start before it ends/u);
+  }
+  assert.equal(
+    worker.calls.filter((c) => c.operation === "memory.find").length,
+    1,
+  );
+});
+
+void test("Records leaves folded filters folded when the Worker fails", async () => {
+  window.history.replaceState(null, "", "#/records");
+  let failed = false;
+  const worker = stub(({ operation }) =>
+    failed && operation === "memory.find" ? failure("DB_BUSY", 503) : undefined,
+  );
+  render(<App dashboardApi={worker.api} />);
+  await screen.findByText("0 loaded");
+  const filters = screen.getByText("Search filters").closest("details")!;
+  failed = true;
+  fireEvent.click(screen.getByRole("button", { name: "Find records" }));
+  await screen.findByText(/read queue is full/u);
+  assert.equal(filters.open, false);
+});
+
 void test("Records details fold to a strip until a record is picked, and the divider sets the list width", async () => {
   window.localStorage.clear();
   window.history.replaceState(null, "", `#/records?scope=${scopeId}`);

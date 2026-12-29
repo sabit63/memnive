@@ -391,14 +391,14 @@ export function App({
     async (
       method: string,
       input: JsonRecord,
-      message: string,
+      message?: string,
       signal?: AbortSignal,
     ) => {
       setBusyAction(method);
       setError(undefined);
       try {
         const value = await invokeValue(api, method, input, { signal });
-        setToast(message);
+        if (message) setToast(message);
         return value;
       } finally {
         setBusyAction(undefined);

@@ -386,6 +386,7 @@ fn restore(data: &Value) -> String {
             "FORGOTTEN_MEMORIES_RETURN" => "Memories forgotten since the backup will return.".into(),
             "PERSONA_LEARNING_RESTORED" | "PERSONA_EMBEDDING_RESTORED" => continue,
             "BUNDLE_CLEANUP_PENDING" => "The bundle was restored. Cleanup is pending. Restart the Worker to finish cleanup. Do not repeat the restore.".into(),
+            "RESTORE_CLEANUP_PENDING" => "The database was restored. Cleanup is pending. Restart the Worker to finish cleanup. Do not repeat the restore.".into(),
             "PERSONA_SCOPE_CLEANUP_FAILED" => "Warning: Some private persona Scopes could not be removed from the restored database.".into(),
             "DAMAGED_DATABASE_PRESERVED" => format!("The damaged database was preserved at {}.", text(field(&notice["values"], "path"))),
             "INCOMPLETE_PERSONAS_PRESERVED" => format!("The incomplete persona archive was preserved at {}.", text(field(&notice["values"], "path"))),

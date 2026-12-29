@@ -1438,6 +1438,103 @@ fn admin_scope_delete_repairs_only_confirmed_missing_targets() {
 }
 
 #[test]
+fn restored_main_ignores_missing_log_until_explicit_replacement() {
+    let (_home, paths) = home();
+    let mut d = open(&paths);
+    let mut admin = cli(&mut d, "global-admin");
+    let main = project(&mut d, &mut admin, "project");
+    let target = json!({"scopeId":main});
+    let create = json!({"logOf":main,"allowGeneration":true});
+    let log = d.call(&mut admin, "admin.scope.create", create.clone());
+    let missing = log["scopeId"].as_str().unwrap();
+    d.core()
+        .unwrap()
+        .delete_scope(missing.parse().unwrap(), &d.cancel)
+        .unwrap();
+    let before = d.config().unwrap();
+    let shown = d.call(&mut admin, "admin.scope.show", target.clone());
+    assert!(shown.get("logScopeId").is_none());
+    let list = d.call(&mut admin, "admin.scope.list", json!({}));
+    assert_eq!(list["items"], json!([shown]));
+    let renamed = d.call(
+        &mut admin,
+        "admin.scope.update",
+        json!({"scopeId":main,"name":"renamed"}),
+    );
+    assert_eq!(renamed["name"], "renamed");
+    assert!(renamed.get("logScopeId").is_none());
+    let preview = d.call(&mut admin, "admin.scope.delete.preview", target.clone());
+    assert!(preview.get("logScope").is_none());
+    assert_eq!(
+        d.config().unwrap().scope_permissions,
+        before.scope_permissions
+    );
+    assert_eq!(d.config().unwrap().revision, before.revision);
+
+    config::FAIL_CONFIG_PERSIST.set(true);
+    d.expect_error("INTERNAL", &mut admin, "admin.scope.create", create.clone());
+    assert_eq!(
+        d.config().unwrap().scope_permissions,
+        before.scope_permissions
+    );
+    assert_eq!(d.work_scopes().unwrap().len(), 1);
+
+    let replacement = d.call(&mut admin, "admin.scope.create", create);
+    assert_ne!(replacement, log);
+    let config = d.config().unwrap();
+    assert!(config.scope_permissions[missing].allow_generation);
+    assert!(!config.scope_permissions[missing].is_log());
+    let preview = d.call(&mut admin, "admin.scope.delete.preview", target);
+    assert_eq!(preview["logScope"]["scopeId"], replacement["scopeId"]);
+    d.call(&mut admin, "admin.scope.delete", deletion_input(&preview));
+    assert!(d.config().unwrap().scope_permissions.contains_key(missing));
+}
+
+#[test]
+fn restored_main_deletion_does_not_confirm_a_missing_log() {
+    let (_home, paths) = home();
+    let mut d = open(&paths);
+    let mut admin = cli(&mut d, "global-admin");
+    let main = project(&mut d, &mut admin, "project");
+    let log = d.call(&mut admin, "admin.scope.create", json!({"logOf":main}));
+    let missing = log["scopeId"].as_str().unwrap();
+    d.core()
+        .unwrap()
+        .delete_scope(missing.parse().unwrap(), &d.cancel)
+        .unwrap();
+    let preview = d.call(
+        &mut admin,
+        "admin.scope.delete.preview",
+        json!({"scopeId":main}),
+    );
+    assert!(preview.get("logScope").is_none());
+    let (_signal, peer) = terminal_peer();
+    d.context = relay::Context::Peer(peer.environment, peer.revoked);
+    let (_session, greeting) = hello(
+        &mut d,
+        json!({"protocolVersion":1,"connectionKind":"global-admin","client":{"kind":"cli"}}),
+    );
+    let remote = d
+        .transfer(
+            &request(
+                "admin.scope.delete.preview",
+                json!({"scopeId":main}),
+                Uuid::now_v7(),
+            ),
+            &greeting,
+            greeting["generation"].as_str().unwrap(),
+            memnive_protocol::relay::Transfer::Inspect,
+        )
+        .unwrap();
+    assert_eq!(remote["main"]["id"], main);
+    assert_eq!(remote["revision"], preview["configRevision"]);
+    assert!(remote["log"].is_null());
+    d.context = relay::Context::Local;
+    d.call(&mut admin, "admin.scope.delete", deletion_input(&preview));
+    assert!(d.config().unwrap().scope_permissions.contains_key(missing));
+}
+
+#[test]
 fn scope_pairs_validate_parents_and_follow_renames_and_deletion() {
     let (_home, paths) = home();
     let mut dispatcher = open(&paths);
@@ -1550,6 +1647,106 @@ fn a_renamed_log_can_be_deleted_and_replaced_without_losing_the_main_scope() {
         json!({"scopeId":main}),
     );
     dispatcher.call(&mut admin, "admin.scope.delete", deletion_input(&preview));
+}
+
+#[test]
+fn scope_update_rolls_back_metadata_and_log_before_config_publication() {
+    let (_home, paths) = home();
+    let mut d = open(&paths);
+    let mut admin = cli(&mut d, "global-admin");
+    let main = d.call(
+        &mut admin,
+        "admin.scope.create",
+        json!({
+            "name":"project","paths":[paths.home],
+            "aliases":[{"kind":"displayName","value":"original"}]
+        }),
+    );
+    d.call(
+        &mut admin,
+        "admin.scope.create",
+        json!({"logOf":main["scopeId"]}),
+    );
+    let before = d.work_scopes().unwrap();
+    let config = d.config().unwrap();
+    config::FAIL_CONFIG_PERSIST.set(true);
+    d.expect_error(
+        "INTERNAL",
+        &mut admin,
+        "admin.scope.update",
+        json!({
+            "scopeId":main["scopeId"], "name":"changed", "paths":[], "aliases":[],
+            "allowEmbedding":true
+        }),
+    );
+    assert!(!config::FAIL_CONFIG_PERSIST.get());
+    assert_eq!(d.work_scopes().unwrap(), before);
+    assert_eq!(d.config().unwrap().revision, config.revision);
+    assert_eq!(
+        d.config().unwrap().scope_permissions,
+        config.scope_permissions
+    );
+}
+
+#[test]
+fn scope_update_keeps_published_changes_and_refreshes_policy_on_sync_failure() {
+    let (_home, paths) = home();
+    let mut d = open(&paths);
+    let mut admin = cli(&mut d, "global-admin");
+    let main = project(&mut d, &mut admin, "project");
+    let log = d.call(
+        &mut admin,
+        "admin.scope.create",
+        json!({"logOf":main,"allowCapture":true}),
+    );
+    config::FAIL_CONFIG_SYNC.set(true);
+    d.expect_error(
+        "INTERNAL",
+        &mut admin,
+        "admin.scope.update",
+        json!({
+            "scopeId":main,"name":"changed","allowEmbedding":true
+        }),
+    );
+    assert!(!config::FAIL_CONFIG_SYNC.get());
+    let shown = d.call(&mut admin, "admin.scope.show", json!({"scopeId":main}));
+    assert_eq!(shown["name"], "changed");
+    assert_eq!(shown["allowEmbedding"], true);
+    let paired = d.call(&mut admin, "admin.scope.show", log);
+    assert!(paired["name"].as_str().unwrap().starts_with("changed-log-"));
+    let policy = crate::capture::Store::for_home(&paths.home)
+        .unwrap()
+        .policy()
+        .unwrap();
+    assert_eq!(policy.scopes[0].scope.name, paired["name"]);
+}
+
+#[test]
+fn scope_create_compensates_only_before_config_publication() {
+    let (_home, paths) = home();
+    let mut d = open(&paths);
+    let mut admin = cli(&mut d, "global-admin");
+    let main = project(&mut d, &mut admin, "project");
+    let create = json!({"logOf":main,"allowCapture":true});
+    config::FAIL_CONFIG_PERSIST.set(true);
+    d.expect_error("INTERNAL", &mut admin, "admin.scope.create", create.clone());
+    assert_eq!(d.work_scopes().unwrap().len(), 1);
+    assert!(d.config().unwrap().scope_permissions.is_empty());
+
+    config::FAIL_CONFIG_SYNC.set(true);
+    d.expect_error("INTERNAL", &mut admin, "admin.scope.create", create);
+    let log = d
+        .config()
+        .unwrap()
+        .log_scope_id(main.parse().unwrap())
+        .unwrap();
+    assert!(d.work_scopes().unwrap().iter().any(|s| s.id == log));
+    let policy = crate::capture::Store::for_home(&paths.home)
+        .unwrap()
+        .policy()
+        .unwrap();
+    assert_eq!(policy.scopes[0].scope.id.as_bytes(), log.as_bytes());
+    assert!(policy.scopes[0].allow_capture);
 }
 
 #[test]
@@ -2331,6 +2528,21 @@ fn capture_switch_tracks_each_hook_and_preserves_starts_on_reenable() {
         fs::write(path.join(".codex/config.toml"),format!("[mcp_servers.memnive]\ncommand='memnive'\nargs=['serve','--read-scopes','{name}','--capture-scope','{name}']\n")).unwrap();
     }
     let update = json!({"scopeId":id,"name":"journal","allowCapture":true});
+    let since = paths.root.join("capture-since.v1.json");
+    crate::platform::capture_since::CaptureUpdate::prepare(
+        &paths.home,
+        &[ClaudeCode],
+        &match_key(&paths.home.join("a")).unwrap(),
+    )
+    .unwrap()
+    .record(Some(chrono::Utc::now()))
+    .unwrap();
+    let existing = fs::read(&since).unwrap();
+    config::FAIL_CONFIG_PERSIST.set(true);
+    dispatcher.expect_error("INTERNAL", &mut admin, "admin.scope.update", update.clone());
+    assert!(!config::FAIL_CONFIG_PERSIST.get());
+    assert_eq!(fs::read(&since).unwrap(), existing);
+    assert_eq!(show(&mut dispatcher, &mut admin)["allowCapture"], false);
     dispatcher.call(&mut admin, "admin.scope.update", update.clone());
     let agents = [ClaudeCode, Codex, Agy];
     let snapshot = CaptureSnapshot::read(&paths.home, &agents).unwrap();
@@ -2345,7 +2557,6 @@ fn capture_switch_tracks_each_hook_and_preserves_starts_on_reenable() {
             );
         }
     }
-    let since = paths.root.join("capture-since.v1.json");
     let first = fs::read(&since).unwrap();
     let off = json!({"scopeId":id,"allowCapture":false});
     dispatcher.call(&mut admin, "admin.scope.update", off.clone());

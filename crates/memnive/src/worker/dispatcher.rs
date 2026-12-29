@@ -194,11 +194,9 @@ impl<'a> CoreDispatcher<'a> {
     pub(super) fn close_core(&mut self) {
         self.jobs.pause();
         self.reset_learning();
-        self.work.lock().background_scopes.clear();
+        self.work.lock().reset_database();
         self.used_confirmations.clear();
         self.persona_sessions = Default::default();
-        // The restored database starts its rows over, as a restarted Worker does.
-        self.work.lock().since.clear();
         self.storage = Storage::RestorePending;
     }
 
@@ -537,11 +535,15 @@ impl<'a> CoreDispatcher<'a> {
             | "admin.usage.intervals"
             | "admin.usage.show"
             | "admin.worker.logs" => self.work_operation(method, input, connection)?,
-            _ => self.admin(method, input, connection)?,
+            _ => {
+                let result = self.admin(method, input, connection);
+                // A directory sync or compensation can fail after metadata changed.
+                if methods::changes_scope(method) {
+                    self.publish_capture();
+                }
+                result?
+            }
         };
-        if methods::changes_scope(method) {
-            self.publish_capture();
-        }
         if wakes_lanes(method, &value) {
             self.work.wake_lanes();
         }

@@ -60,19 +60,15 @@ impl CoreDispatcher<'_> {
             "admin.scope.delete.preview" if matches!(action, Transfer::Inspect) => {
                 let id = super::connection::id(&input["scopeId"]);
                 let scopes = self.work_scopes()?;
-                let lookup = |id| {
-                    scopes
-                        .iter()
-                        .find(|s| s.id == id)
-                        .map(|s| project(s, peer))
-                        .ok_or_else(not_found)
-                };
+                let main = scopes.iter().find(|s| s.id == id).ok_or_else(not_found)?;
                 let _permission = self.work.publish_config();
                 let config = self.reconcile_scope_delete()?;
-                let log = config.log_scope_id(id).map(lookup).transpose()?;
+                let log = self
+                    .live_log_scope(&config, id, &scopes)?
+                    .map(|s| project(s, peer));
                 Ok(TransferReply::Preview {
                     revision: config.revision,
-                    main: lookup(id)?,
+                    main: project(main, peer),
                     log,
                 })
             }
@@ -168,7 +164,7 @@ pub(in crate::worker) fn run(
             peer,
             revision,
             &scope(main, peer)?,
-            log.map(|p| scope(p, peer)).transpose()?,
+            log.map(|p| scope(p, peer)).transpose()?.as_ref(),
         ),
         ("admin.history.scan" | "admin.history.import", info) => {
             history::remote(paths, peer, method, input, cancel, info, call)

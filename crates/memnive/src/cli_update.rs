@@ -13,7 +13,9 @@ use memnive::{
 use serde_json::{Value, json};
 use std::{
     cmp::Ordering,
-    env, fs, io,
+    env,
+    fmt::Write as _,
+    fs, io,
     path::Path,
     process::{ExitStatus, Stdio},
 };
@@ -247,8 +249,11 @@ async fn apply_installer(
     let current = &before.current;
     let json_mode = change.confirm.json;
     let target = release.map(|(_, version)| version);
-    let (status, installer) = run_installer(paths, before, change, directory, release).await?;
-    report.ran_installer = true;
+    let Some((status, installer)) =
+        run_installer(paths, before, change, directory, release, &mut report).await?
+    else {
+        return Ok(report);
+    };
     if !status.success() {
         report.status = status
             .code()
@@ -256,10 +261,11 @@ async fn apply_installer(
             .unwrap_or(70);
         report.data["outcome"] = json!("error");
         if json_mode {
-            report.issues = child_issues(&installer);
-            if report.issues.is_empty() {
+            let child = child_issues(&installer);
+            if child.is_empty() {
                 report.issues.push(json!({"severity":"error","code":"INSTALLER_FAILED","category":"FAILED_PRECONDITION","message":format!("The release installer failed ({status}).")}));
             }
+            report.issues.extend(child);
         }
         report.data["installer"] = installer;
         return Ok(report);
@@ -273,10 +279,9 @@ async fn apply_installer(
             Some("applied" | "planned" | "unchanged" | "cancelled")
         )
     {
-        return Err(runtime_error(
-            &io::Error::other("The release installer returned an invalid result."),
-            Some(paths),
-        ));
+        report.data["installer"] = installer;
+        report.installer_error("The release installer returned an invalid result.");
+        return Ok(report);
     }
     report.data["outcome"] = json!(outcome);
     if target.is_none() {
@@ -369,13 +374,25 @@ fn checkout_version(directory: &Path) -> Result<String> {
     Ok(version.to_owned())
 }
 
+impl Report {
+    fn installer_error(&mut self, reason: &str) {
+        self.status = 70;
+        self.data["outcome"] = json!("error");
+        self.issues.push(
+            json!({"severity":"error","code":"INSTALLER_FAILED","category":"FAILED_PRECONDITION",
+            "message":format!("{reason} Verify the installed version before retrying.")}),
+        );
+    }
+}
+
 async fn run_installer(
     paths: &Paths,
     before: &Receipt,
     change: Change,
     directory: &Path,
     release: Option<(&ReleaseSource<'_>, &str)>,
-) -> Result<(ExitStatus, Value)> {
+    report: &mut Report,
+) -> Result<Option<(ExitStatus, Value)>> {
     require_recovered(paths)?;
     if paths
         .load()
@@ -398,12 +415,13 @@ async fn run_installer(
         local_version = checkout_version(directory)?;
         &local_version
     };
+    let worker_paths;
+    let mut rollback = None;
     if compare_versions(version, &before.current.version).is_lt() {
         require_standalone(&paths.home, Some(version))?;
         if !change.dry_run {
-            memnive::WorkerSettings::invalidate_database_id(
-                &memnive::platform::PlatformPaths::for_home(&paths.home)?,
-            )?;
+            worker_paths = memnive::platform::PlatformPaths::for_home(&paths.home)?;
+            rollback = memnive::WorkerSettings::rotate_for_downgrade(&worker_paths)?;
         }
     }
     let configure = |command: &mut Command| {
@@ -419,14 +437,68 @@ async fn run_installer(
         Ok::<_, io::Error>(())
     };
     #[cfg(windows)]
-    let child = release::spawn_powershell_file(configure)?;
+    let child = release::spawn_powershell_file(configure);
     #[cfg(not(windows))]
     let child = {
         let mut command = Command::new("/bin/sh");
-        configure(&mut command)?;
-        command.spawn()?
+        configure(&mut command).and_then(|()| command.spawn())
     };
-    Ok(wait_for_child(child, change.confirm.json).await?)
+    let child = match child {
+        Ok(child) => child,
+        Err(error) => {
+            let mut cause = Error::from(error);
+            if let Some(undo) = rollback
+                && let Err(error) = restore_unapplied(paths, before, undo)
+            {
+                let _ = write!(
+                    cause.message,
+                    " Could not restore the database identity: {error}"
+                );
+            }
+            return Err(cause);
+        }
+    };
+    // A lost wait or interrupted installer is ambiguous. Never undo on drop.
+    report.ran_installer = true;
+    let (status, installer) = match wait_for_child(child, change.confirm.json).await {
+        Ok(result) => result,
+        Err(error) => {
+            report.installer_error(&format!(
+                "Could not wait for the release installer: {error}."
+            ));
+            return Ok(None);
+        }
+    };
+    let outcome = installer["data"]["outcome"].as_str();
+    if let Some(undo) = rollback
+        && status.code().is_some()
+        && outcome != Some("applied")
+        && (!status.success()
+            || !change.confirm.json
+            || matches!(outcome, Some("cancelled" | "unchanged" | "planned")))
+        && let Err(error) = restore_unapplied(paths, before, undo)
+    {
+        report.issues.push(json!({"severity":"warning","code":"DATABASE_ID_RESTORE_FAILED","category":"FAILED_PRECONDITION",
+            "message":format!("Could not restore the previous database identity: {error}")}));
+    }
+    Ok(Some((status, installer)))
+}
+
+fn restore_unapplied(
+    paths: &Paths,
+    before: &Receipt,
+    undo: impl FnOnce() -> io::Result<()>,
+) -> io::Result<()> {
+    let _lock = paths.lock()?;
+    if paths.pending()?.is_some() {
+        return Err(io::Error::other("Runtime recovery is pending."));
+    }
+    if let Some(after) = paths.load()?
+        && serde_json::to_value(after)? == serde_json::to_value(before)?
+    {
+        undo()?;
+    }
+    Ok(())
 }
 
 async fn refresh(paths: &Paths, id: &str, json_mode: bool, report: &mut Report) {

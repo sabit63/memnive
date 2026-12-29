@@ -1,7 +1,8 @@
 //! Save the original files by rename. Recovery needs no second database copy,
 //! even when publication failed because the volume filled up.
 use super::{
-    DATABASE, DatabaseFile, backup_with_permissions, sync_directory, try_database_lock, write_json,
+    Committed, DATABASE, DatabaseFile, backup_with_permissions, sync_directory, try_database_lock,
+    write_json,
 };
 use crate::{
     WorkerSettings,
@@ -20,7 +21,7 @@ use std::{
 use uuid::Uuid;
 
 pub(super) const PERMISSIONS: &str = "scope-permissions.v1.json";
-pub(super) const ASIDE: &str = "replacement.v1";
+pub(super) use platform::V1_REPLACEMENT as ASIDE;
 const JOURNAL: &str = "pending.json";
 
 pub(super) fn configuration(paths: &PlatformPaths) -> io::Result<config::Config> {
@@ -127,6 +128,7 @@ fn recover(paths: &PlatformPaths) -> io::Result<()> {
                     fs::remove_file(target)?;
                 }
             }
+            platform::capture_since::rollback_starts(paths, &aside)?;
             if journal.database.is_some() && aside.join(DATABASE_ID).try_exists()? {
                 fs::rename(aside.join(DATABASE_ID), identity)?;
             }
@@ -309,6 +311,22 @@ impl Replacement {
         database: Option<Uuid>,
         commit: impl FnOnce() -> io::Result<T>,
     ) -> io::Result<T> {
+        let committed = self.install_transaction(paths, registration, database, || {
+            commit().map(Committed::new)
+        })?;
+        match committed.cleanup_error {
+            Some(error) => Err(error),
+            None => Ok(committed.value),
+        }
+    }
+
+    pub(super) fn install_transaction<T>(
+        self,
+        paths: &PlatformPaths,
+        registration: Option<Uuid>,
+        database: Option<Uuid>,
+        commit: impl FnOnce() -> io::Result<Committed<T>>,
+    ) -> io::Result<Committed<T>> {
         let _lock = lock(paths)?;
         platform::ensure_private_directory(&paths.root.join("data"))?;
         platform::ensure_private_directory(&paths.root.join("capture"))?;
@@ -318,9 +336,6 @@ impl Replacement {
         if aside.try_exists()? || paths.bundle_replacement().try_exists()? {
             return Err(io::Error::other("Database recovery pending."));
         }
-        // A log that is on without its start time would let history import save
-        // its conversations a second time.
-        self.policy.record_starts(paths, None)?;
         let files = targets(paths);
         let mut journal = Journal {
             registration,
@@ -350,6 +365,10 @@ impl Replacement {
         let result = (|| {
             write_json(&aside.join(JOURNAL), &journal)?;
             sync_directory(&paths.root)?;
+            // Record starts before exposing the policy. Rollback uses the
+            // journal's additions even after a process interruption.
+            self.policy
+                .record_starts_with_undo(paths, None, Some(&aside))?;
             // A prospective identity must never be observable before the new DB opens.
             if database.is_some() {
                 fs::rename(paths.root.join(DATABASE_ID), aside.join(DATABASE_ID))?;
@@ -387,13 +406,22 @@ impl Replacement {
             }
             // Only a standalone restore with no outer decision commits here.
             if registration.is_none() && database.is_none() && !journal.pending_restore {
-                fs::remove_file(aside.join(JOURNAL))?;
-                sync_directory(&aside)?;
+                return committed.unlink(&aside.join(JOURNAL));
             }
             Ok(committed)
         })();
-        recover(paths)?;
-        result
+        match result {
+            Ok(mut committed) => {
+                // Recovery re-syncs the decision before retiring rollback files.
+                let cleanup = recover(paths).err();
+                committed.cleanup_error = cleanup.or(committed.cleanup_error);
+                Ok(committed)
+            }
+            Err(error) => {
+                recover(paths)?;
+                Err(error)
+            }
+        }
     }
 }
 

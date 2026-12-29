@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import {
   adminOperationSchemas,
   type AdminOperationOutput,
@@ -12,16 +12,19 @@ import { type DataWrite, ErrorState, InfoItem } from "./view-shared.js";
 
 export function ScopeDeletionPanel({
   scopeId,
+  open,
   busy,
   onRead,
   onDelete,
 }: {
   readonly scopeId: string;
+  /** Whether the disclosure around this panel shows it. */
+  readonly open: boolean;
   readonly busy: boolean;
   readonly onRead: (
     method: string,
     params: JsonRecord,
-    message: string,
+    signal: AbortSignal,
   ) => Promise<unknown>;
   readonly onDelete: DataWrite;
 }): ReactElement {
@@ -29,18 +32,36 @@ export function ScopeDeletionPanel({
     useState<AdminOperationOutput<"admin.scope.delete.preview">>();
   const [confirmation, setConfirmation] = useState("");
   const [error, setError] = useState<string>();
+  const reading = useRef<AbortController>(undefined);
+  // Closing the disclosure gives the preview up: its dialog or error would
+  // otherwise appear where nobody can see it.
+  useEffect(() => {
+    if (open) return;
+    reading.current?.abort();
+    setPreview(undefined);
+  }, [open]);
   const ready = preview?.scopeId === scopeId && confirmation === preview.name;
   async function showPreview() {
     setPreview(undefined);
     setError(undefined);
     setConfirmation("");
     const method = "admin.scope.delete.preview";
-    const result = await onRead(
-      method,
-      { scopeId },
-      "Scope deletion preview ready.",
-    );
-    setPreview(adminOperationSchemas[method].output.safeParse(result).data);
+    const controller = new AbortController();
+    const { signal } = controller;
+    reading.current = controller;
+    try {
+      const { data } = adminOperationSchemas[method].output.safeParse(
+        await onRead(method, { scopeId }, signal),
+      );
+      if (signal.aborted) return;
+      if (data?.scopeId !== scopeId)
+        throw new Error(
+          "The scope deletion preview is invalid. Nothing was deleted. Preview scope deletion again.",
+        );
+      setPreview(data);
+    } catch (failure: unknown) {
+      if (!signal.aborted) setError(dashboardErrorMessage(failure));
+    }
   }
   async function removeScope() {
     if (!ready) return;

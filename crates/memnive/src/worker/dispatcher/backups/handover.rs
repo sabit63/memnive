@@ -66,6 +66,8 @@ impl CoreDispatcher<'_> {
         self.jobs.pause();
         let result = self.replace_empty(upload, cancel);
         if matches!(self.storage, Storage::RestorePending) {
+            // The runtime must check for a pending journal even if recovery fails.
+            self.reopened = true;
             recover_replacement(self.paths)?;
             self.reopen_core();
         } else if matches!(result, Ok(Reply::Restored)) {
@@ -122,5 +124,49 @@ impl CoreDispatcher<'_> {
         self.forget_environment_labels();
         self.reopened = true;
         Ok(Reply::Restored)
+    }
+}
+
+#[test]
+fn handover_invalidates_vector_cleanup_on_install_and_failed_recovery() {
+    for failed_recovery in [false, true] {
+        use crate::{platform, worker::dispatcher::tests::home};
+        use uuid::Uuid;
+
+        let (_home, paths) = home();
+        let mut d = CoreDispatcher::new(&paths, Storage::open(&paths));
+        let cancel = Cancel::new();
+        let dir = platform::private_stage(&paths.root).unwrap();
+        d.core()
+            .unwrap()
+            .backup(dir.path().join("backup"), &cancel)
+            .unwrap();
+        let database = Uuid::new_v4();
+        super::write_json(&paths.root.join(config::DATABASE_ID), &database).unwrap();
+        let upload = Incoming {
+            dir: dir.into(),
+            permissions: serde_json::json!({}),
+            database,
+            next: Uuid::new_v4(),
+            target: None,
+        };
+        let epoch = d.work.lock().vector_epoch;
+        if !failed_recovery {
+            assert!(matches!(
+                d.accept_database(upload, &cancel).unwrap(),
+                Reply::Restored
+            ));
+            assert_ne!(d.work.lock().vector_epoch, epoch);
+            continue;
+        }
+        // A malformed journal blocks both installation and subsequent recovery.
+        let aside = paths.root.join(swap::ASIDE);
+        platform::ensure_private_directory(&aside).unwrap();
+        super::write_json(&aside.join("pending.json"), &serde_json::json!({})).unwrap();
+        assert!(!d.take_reopened());
+        assert!(d.accept_database(upload, &cancel).is_err());
+        assert_ne!(d.work.lock().vector_epoch, epoch);
+        assert!(matches!(d.storage, Storage::RestorePending));
+        assert!(d.take_reopened() && d.replacement_recovery_pending());
     }
 }

@@ -1,6 +1,6 @@
 import { MemoryBody } from "./memory-body.js";
 import { IconButton } from "./icon-button.js";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type {
   MemoryGetInput,
   MemoryGetOutput,
@@ -56,6 +56,8 @@ export function KnowledgeNodeDetails({
   const [cursor, setCursor] = useState<string>();
   const [paging, setPaging] = useState(false);
   const [loading, setLoading] = useState(true);
+  /** Ends the reads of the shown record, its later text pages included. */
+  const reading = useRef<AbortController>(undefined);
   useEffect(() => {
     setRecord(undefined);
     setSources(undefined);
@@ -65,6 +67,7 @@ export function KnowledgeNodeDetails({
     setSourceError(undefined);
     setLoading(true);
     const controller = new AbortController();
+    reading.current = controller;
     if (!kind || !id) return;
     const readTarget =
       snapshot && kind !== "memory"
@@ -119,6 +122,7 @@ export function KnowledgeNodeDetails({
       paging
     )
       return;
+    const signal = reading.current?.signal;
     setPaging(true);
     setError(undefined);
     try {
@@ -126,7 +130,9 @@ export function KnowledgeNodeDetails({
         "memory.get",
         { target: { ref: record.ref }, knownAt: record.knownAt, cursor },
         scopeId,
+        signal,
       );
+      if (signal?.aborted) return;
       if (!("ref" in next) || next.record.kind !== "memory")
         throw new Error("The Memory is no longer available.");
       const part = next.record;
@@ -136,9 +142,9 @@ export function KnowledgeNodeDetails({
       );
       setCursor(part.nextCursor);
     } catch (failure: unknown) {
-      setError(dashboardErrorMessage(failure));
+      if (!signal?.aborted) setError(dashboardErrorMessage(failure));
     } finally {
-      setPaging(false);
+      if (!signal?.aborted) setPaging(false);
     }
   }
 

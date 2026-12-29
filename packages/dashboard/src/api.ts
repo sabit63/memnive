@@ -97,6 +97,21 @@ export type WorkerConnection = "ready" | "error";
 
 type WithoutVersion<T> = T extends unknown ? Omit<T, "schemaVersion"> : never;
 
+/** What the user can do where the Dashboard runs, after a failure that asking
+ *  again does not resolve. */
+export interface DashboardRecovery {
+  /** The session could not be read. */
+  readonly session: string;
+  /** The runtime answered in a form this Dashboard does not know. */
+  readonly invalidResponse: string;
+}
+
+const browserRecovery: DashboardRecovery = {
+  session: "Restart memnive dashboard --http and open the printed URL.",
+  invalidResponse:
+    "The response is invalid. Reload the Dashboard after updating the runtime.",
+};
+
 export class DashboardApi {
   #destination?: string;
   #session?: Promise<void>;
@@ -111,9 +126,14 @@ export class DashboardApi {
     (connection: WorkerConnection) => void
   >();
   readonly #request: typeof fetch;
+  readonly #recovery: DashboardRecovery;
 
-  constructor(request: typeof fetch = (...args) => globalThis.fetch(...args)) {
+  constructor(
+    request: typeof fetch = (...args) => globalThis.fetch(...args),
+    recovery: DashboardRecovery = browserRecovery,
+  ) {
     this.#request = request;
+    this.#recovery = recovery;
   }
 
   /** The runtime's version, undefined until the session is read. */
@@ -183,12 +203,15 @@ export class DashboardApi {
     const parsed = DashboardRemoteStateV1Schema.safeParse(
       await readResponseBody(response),
     );
-    if (!response.ok || !parsed.success) {
+    if (!response.ok) {
       throw new DashboardApiError(
         response.status === 409 ? "conflict" : "operation",
         "Dashboard request failed",
         response.status,
       );
+    }
+    if (!parsed.success) {
+      throw new DashboardApiError("operation", this.#recovery.invalidResponse);
     }
     this.#checkDestination(parsed.data.destination);
     return parsed.data;
@@ -272,7 +295,7 @@ export class DashboardApi {
     if (!sessionResponse.ok || !parsed.success) {
       throw new DashboardApiError(
         "session",
-        "memnive dashboard --http を起動し直し、表示された URL を開いてください",
+        this.#recovery.session,
         sessionResponse.status,
       );
     }
@@ -333,10 +356,7 @@ export class DashboardApi {
     }
     const parsed = DashboardResponseV1Schema.safeParse(body);
     if (!parsed.success) {
-      throw new DashboardApiError(
-        "operation",
-        "The response is invalid. Reload the Dashboard after updating the runtime.",
-      );
+      throw new DashboardApiError("operation", this.#recovery.invalidResponse);
     }
     const failure = coreFailure(parsed.data);
     if (failure !== undefined) {
@@ -370,10 +390,7 @@ export class DashboardApi {
     );
     const parsed = dashboardReadSchemas[operation].output.safeParse(value);
     if (!parsed.success)
-      throw new DashboardApiError(
-        "operation",
-        "The response is invalid. Reload the Dashboard after updating the runtime.",
-      );
+      throw new DashboardApiError("operation", this.#recovery.invalidResponse);
     return parsed.data;
   }
 
@@ -405,10 +422,7 @@ export class DashboardApi {
     }
     const parsed = DashboardResponseV1Schema.safeParse(body);
     if (!parsed.success) {
-      throw new DashboardApiError(
-        "operation",
-        "The response is invalid. Reload the Dashboard after updating the runtime.",
-      );
+      throw new DashboardApiError("operation", this.#recovery.invalidResponse);
     }
     const failure = coreFailure(parsed.data);
     if (failure !== undefined) {

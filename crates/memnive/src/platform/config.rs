@@ -455,11 +455,41 @@ pub(crate) struct PreparedConfig {
     path: PathBuf,
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static FAIL_CONFIG_PERSIST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(crate) static FAIL_CONFIG_SYNC: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 impl PreparedConfig {
     pub(crate) fn commit(self) -> Result<()> {
+        self.publish()?.sync()
+    }
+
+    // Only a failed persist permits compensating a related Core write.
+    pub(crate) fn publish(self) -> Result<PublishedConfig> {
+        #[cfg(test)]
+        if FAIL_CONFIG_PERSIST.take() {
+            return Err(io::Error::other("injected config persist failure").into());
+        }
         self.temporary
             .persist(&self.path)
             .map_err(|error| error.error)?;
+        Ok(PublishedConfig { path: self.path })
+    }
+}
+
+#[must_use = "sync the directory after publishing config.json"]
+pub(crate) struct PublishedConfig {
+    path: PathBuf,
+}
+
+impl PublishedConfig {
+    pub(crate) fn sync(self) -> Result<()> {
+        #[cfg(test)]
+        if FAIL_CONFIG_SYNC.take() {
+            return Err(io::Error::other("injected config directory sync failure").into());
+        }
         sync_directory(parent_directory(&self.path))?;
         Ok(())
     }

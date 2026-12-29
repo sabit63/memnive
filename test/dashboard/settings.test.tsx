@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import React from "react";
 import { adminOperationSchemas } from "@memnive/contracts";
 import { App } from "../../packages/dashboard/src/app.js";
+import { SettingsView } from "../../packages/dashboard/src/settings-view.js";
 import { id, knownAt, scopeId } from "./knowledge-fixtures.js";
 import {
   act,
@@ -716,6 +717,36 @@ void test("Settings that could not be read take no change until they are read ag
   await chosen("AI", "AI off");
   assert.ok(!screen.queryByRole("alert"));
 });
+
+for (const pending of [
+  "admin.config.get",
+  "admin.provider.list",
+  "admin.provider.credentials",
+])
+  void test(`A refresh and leaving Settings end a pending ${pending} read`, async (t) => {
+    const worker = settingsWorker({}, ({ operation }) =>
+      operation === pending ? new Promise(() => {}) : undefined,
+    );
+    const invoke = t.mock.method(worker.api, "invoke");
+    const signals = () =>
+      invoke.mock.calls
+        .filter(({ arguments: [method] }) => method === pending)
+        .map(({ arguments: [, , options] }) => options?.signal?.aborted);
+    const settings = (refresh: number) => (
+      <SettingsView
+        api={worker.api}
+        refresh={refresh}
+        onMutation={() => undefined}
+      />
+    );
+    const view = render(settings(0));
+    await waitFor(() => assert.deepEqual(signals(), [false]));
+    view.rerender(settings(1));
+    await waitFor(() => assert.deepEqual(signals(), [true, false]));
+    assert.ok(!screen.queryByRole("alert"));
+    view.unmount();
+    assert.deepEqual(signals(), [true, true]);
+  });
 
 void test("An API key is applied to an AI model, tested before that, and never shown again", async () => {
   const worker = settingsWorker();

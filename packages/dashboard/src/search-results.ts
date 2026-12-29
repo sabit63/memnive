@@ -9,7 +9,8 @@ export function useSearchResults<T>(
 ) {
   const [completed, setCompleted] = useState(saved);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string>();
+  /** What the latest request threw. Each failure is a new value. */
+  const [failure, setFailure] = useState<unknown>();
   const active = useRef<AbortController>(undefined);
   const abort = useCallback(() => active.current?.abort(), []);
 
@@ -18,14 +19,14 @@ export function useSearchResults<T>(
     const controller = new AbortController();
     active.current = controller;
     setLoading(true);
-    setError(undefined);
+    setFailure(undefined);
     try {
       const value = await read(controller.signal);
       if (controller.signal.aborted) return;
       setCompleted(value);
       onResults?.(value);
-    } catch (failure) {
-      if (!controller.signal.aborted) setError(dashboardErrorMessage(failure));
+    } catch (thrown) {
+      if (!controller.signal.aborted) setFailure(thrown);
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
@@ -34,9 +35,11 @@ export function useSearchResults<T>(
   function clear() {
     abort();
     setLoading(false);
-    setError(undefined);
+    setFailure(undefined);
     setCompleted(undefined);
   }
 
-  return { completed, loading, error, run, clear, abort };
+  const error =
+    failure === undefined ? undefined : dashboardErrorMessage(failure);
+  return { completed, loading, error, failure, run, clear, abort };
 }

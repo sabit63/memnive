@@ -39,6 +39,7 @@ function fixture(t: test.TestContext) {
   const calls: Array<{ command: string; args?: Record<string, unknown> }> = [];
   let unavailable = false;
   let failedSave = false;
+  let malformed: string | undefined;
   window.__TAURI__ = {
     core: {
       async invoke(command, args) {
@@ -48,6 +49,7 @@ function fixture(t: test.TestContext) {
           if (failedSave) throw new Error("sensitive export path");
           return null;
         }
+        if (args?.path === malformed) return { status: 200, body: {} };
         if (args?.path === "/api/session")
           return {
             status: 200,
@@ -147,11 +149,34 @@ function fixture(t: test.TestContext) {
     reconnect: () => {
       unavailable = false;
     },
+    /** Answers a path in a form the Dashboard does not know. */
+    garble: (path?: string) => {
+      malformed = path;
+    },
     failExport: () => {
       failedSave = true;
     },
   };
 }
+
+// First in this file: the native client keeps the session it once read.
+void test("Native recovery instructions name the app, not a URL or a page to reload", async (t) => {
+  const worker = fixture(t);
+  worker.garble("/api/session");
+  const view = render(<DesktopDashboard />);
+  await screen.findAllByText(
+    "The Dashboard could not start. Quit and reopen the Memnive app.",
+  );
+  worker.garble("/api/dashboard/admin");
+  screen.getByRole("button", { name: "Refresh" }).click();
+  await screen.findAllByText(
+    "The response is invalid. Quit and reopen the Memnive app after updating the runtime.",
+  );
+  assert.doesNotMatch(
+    view.container.textContent ?? "",
+    /--http|URL|Reload the Dashboard/u,
+  );
+});
 
 void test("Native Dashboard restores navigation and database details, and reconnects without HTTP", async (t) => {
   const worker = fixture(t);

@@ -1,8 +1,8 @@
 //! A pending directory is the durable decision to retire the entire persona
 //! generation. Only create it after verification and completion of work forgetting.
 use super::{
-    CoreDispatcher, DispatchResult, Storage, backup_io, backup_with_permissions,
-    bundle::BundleOperation, conflict, reason, storage_error, swap, sync_directory,
+    CoreDispatcher, DispatchResult, Storage, backup_io, bundle::BundleOperation, conflict, reason,
+    storage_error, swap, sync_directory,
 };
 use crate::{
     capture::Store,
@@ -78,26 +78,51 @@ fn archive_locked(paths: &PlatformPaths) -> io::Result<PathBuf> {
     let root = stage.parent().expect("archive parent");
     platform::ensure_private_directory(root)?;
     let mut settings = swap::configuration(paths)?;
-    // Invalidate outstanding confirmations even when there was no binding
-    // or persona permission at the time of discard.
-    settings.persona_id = None;
-    settings.persona_directories.clear();
-    settings.persona_learning.clear();
-    settings.persona_embedding.clear();
-    settings.revision = settings
-        .revision
-        .checked_add(1)
-        .filter(|revision| *revision <= config::MAX_REVISION)
-        .ok_or_else(|| io::Error::other("Configuration revision is exhausted"))?;
-    let prepared = config::prepare_save(&paths.root.join("config.json"), &settings)
-        .map_err(|_| io::Error::other("Cannot clear persona settings."))?;
-    // Even an empty discard gets its own destination, never a prior archive.
-    platform::ensure_private_directory(&stage)?;
-    sync_directory(root)?;
-    sync_directory(&paths.root)?;
-    prepared
-        .commit()
-        .map_err(|_| io::Error::other("Cannot clear persona settings."))?;
+    let intent = stage.join("base-revision.json");
+    let base: i64 = if present(&stage)? {
+        platform::validate_private_directory(&stage)?;
+        match platform::read_private_file(&intent) {
+            Ok(file) => serde_json::from_reader(file)?,
+            // Older stages and interruptions before the first config write.
+            Err(e) if e.kind() == io::ErrorKind::NotFound => settings.revision,
+            Err(e) => return Err(e),
+        }
+    } else {
+        settings.revision
+    };
+    // A restored config can predate the intent. Persist the new base before
+    // publication so a second interruption cannot spend another revision.
+    let base = base.min(settings.revision);
+    if base < 0 {
+        return Err(io::Error::other("Invalid persona archival revision"));
+    }
+    // Even an empty discard invalidates outstanding confirmations once.
+    // A later revision may belong to an unrelated settings change.
+    if settings.revision == base
+        || settings.persona_id.is_some()
+        || !settings.persona_directories.is_empty()
+        || !settings.persona_learning.is_empty()
+        || !settings.persona_embedding.is_empty()
+    {
+        settings.persona_id = None;
+        settings.persona_directories.clear();
+        settings.persona_learning.clear();
+        settings.persona_embedding.clear();
+        settings.revision = settings
+            .revision
+            .checked_add(1)
+            .filter(|revision| *revision <= config::MAX_REVISION)
+            .ok_or_else(|| io::Error::other("Configuration revision is exhausted"))?;
+        let prepared = config::prepare_save(&paths.root.join("config.json"), &settings)
+            .map_err(|_| io::Error::other("Cannot clear persona settings."))?;
+        platform::ensure_private_directory(&stage)?;
+        super::write_json(&intent, &base)?;
+        sync_directory(root)?;
+        sync_directory(&paths.root)?;
+        prepared
+            .commit()
+            .map_err(|_| io::Error::other("Cannot clear persona settings."))?;
+    }
     sync_directory(&paths.root)?;
     let capture = stage.join("capture");
     platform::ensure_private_directory(&capture)?;
@@ -170,8 +195,25 @@ impl CoreDispatcher<'_> {
         {
             return Ok(Some(id));
         }
-        let backup =
-            backup_with_permissions(self.core()?, self.paths, &self.cancel, &self.config()?)?;
+        // Only discard preserves the damaged originals alongside the snapshot.
+        // Keep every readable binding and surface damage without guessing IDs
+        // from reserved names. Busy and I/O errors still abort archival.
+        let scopes = super::persona_scopes(self.paths, |error| {
+            if error.code != "INVALID_ARGUMENT" {
+                return Err(error);
+            }
+            self.work.log(None, "PERSONA_BINDINGS_UNAVAILABLE",
+                "A damaged persona's Scope bindings could not be verified for the pre-discard backup.");
+            Ok(())
+        })?;
+        let backup = super::backup(
+            self.core()?,
+            root,
+            super::Kind::PreRestore,
+            &self.cancel,
+            Some(&self.config()?),
+            scopes,
+        )?;
         Ok(Some(backup.backup_id))
     }
 
@@ -180,6 +222,7 @@ impl CoreDispatcher<'_> {
         input: &Value,
     ) -> DispatchResult {
         let dry = input["dryRun"] == true;
+        self.check_v1_recovery(dry)?;
         if !dry && self.has_active_learning() {
             return Err(conflict(
                 "Persona learning is active. Retry the restore after it finishes.",
@@ -260,11 +303,17 @@ impl CoreDispatcher<'_> {
             let path = archive_locked(d.paths).map_err(|e| backup_io(&e))?;
             Ok((path.display().to_string(), previous))
         });
-        self.resume_core();
-        let (path, previous) = destination?;
+        let (path, previous) = destination.inspect_err(|_| self.resume_core())?;
         let mut result = self
             .restore(input, super::V1Source::Archived(previous))
             .map_err(|mut error| {
+                // A preflight error can leave the original Core paused. After
+                // close_core, reopening owns admission for the new generation.
+                if matches!(self.storage, Storage::Available { .. })
+                    && self.jobs.cancel_token().is_none()
+                {
+                    self.resume_core();
+                }
                 error.message =
                     format!("Restore failed. Personas have already been archived at {path}.")
                         .into();
@@ -274,6 +323,55 @@ impl CoreDispatcher<'_> {
         result["archivePath"] = json!(path);
         Ok(result)
     }
+}
+
+#[test]
+fn discard_recovery_rebases_a_lowered_revision_only_once() {
+    let (_home, paths) = crate::worker::dispatcher::tests::home();
+    let mut settings = swap::configuration(&paths).unwrap();
+    settings.revision = 3;
+    config::save(&paths.root.join("config.json"), &settings).unwrap();
+    let stage = paths.discard_stage();
+    platform::ensure_private_directory(stage.parent().unwrap()).unwrap();
+    platform::ensure_private_directory(&stage).unwrap();
+    let intent = stage.join("base-revision.json");
+    super::write_json(&intent, &9).unwrap();
+    fs::write(stage.join("capture"), []).unwrap();
+    assert!(recover_discard(&paths).is_err());
+    assert_eq!(swap::configuration(&paths).unwrap().revision, 4);
+    assert_eq!(
+        serde_json::from_slice::<i64>(&fs::read(intent).unwrap()).unwrap(),
+        3
+    );
+    fs::remove_file(stage.join("capture")).unwrap();
+    recover_discard(&paths).unwrap();
+    assert!(!stage.exists());
+    assert_eq!(swap::configuration(&paths).unwrap().revision, 4);
+}
+
+#[test]
+fn discard_replay_after_config_publication_does_not_spend_another_revision() {
+    let (_home, paths) = crate::worker::dispatcher::tests::home();
+    let mut settings = swap::configuration(&paths).unwrap();
+    settings.revision = config::MAX_REVISION - 1;
+    settings.persona_id = Some("mira".into());
+    let config = paths.root.join("config.json");
+    config::save(&config, &settings).unwrap();
+    let stage = paths.discard_stage();
+    platform::ensure_private_directory(stage.parent().unwrap()).unwrap();
+    platform::ensure_private_directory(&stage).unwrap();
+    // Fail after publication, before the first persona rename.
+    fs::write(stage.join("capture"), []).unwrap();
+    assert!(archive(&paths).is_err());
+    let published = fs::read(&config).unwrap();
+    let settings = swap::configuration(&paths).unwrap();
+    assert_eq!(settings.revision, config::MAX_REVISION);
+    assert!(settings.persona_id.is_none());
+    assert!(archive(&paths).is_err());
+    fs::remove_file(stage.join("capture")).unwrap();
+    recover_discard(&paths).unwrap();
+    assert!(!stage.exists());
+    assert_eq!(fs::read(config).unwrap(), published);
 }
 
 #[test]

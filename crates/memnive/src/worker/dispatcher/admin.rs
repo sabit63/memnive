@@ -56,6 +56,24 @@ impl CoreDispatcher<'_> {
         Ok(config)
     }
 
+    // A restored database can predate its log. A private Scope excluded from
+    // the work inventory is still present and must block work administration.
+    pub(super) fn live_log_scope<'a>(
+        &self,
+        config: &Config,
+        main: ScopeId,
+        work: &'a [Scope],
+    ) -> DispatchResult<Option<&'a Scope>> {
+        let Some(id) = config.log_scope_id(main) else {
+            return Ok(None);
+        };
+        let log = work.iter().find(|s| s.id == id);
+        if log.is_none() {
+            self.check_work_target(id)?;
+        }
+        Ok(log)
+    }
+
     fn clear_scope_delete(&self) -> DispatchResult<()> {
         fs::remove_file(self.paths.root.join(PENDING_SCOPE_DELETE)).map_err(file_error)?;
         platform::sync_directory(&self.paths.root).map_err(file_error)
@@ -112,6 +130,7 @@ impl CoreDispatcher<'_> {
                 let _permission = self.work.publish_config();
                 let core = self.core()?;
                 let log_of = input.get("logOf").map(id);
+                let mut paired_config = None;
                 let generated;
                 let name = if let Some(main) = log_of {
                     self.check_work_target(main)?;
@@ -120,11 +139,24 @@ impl CoreDispatcher<'_> {
                         .iter()
                         .find(|scope| scope.id == main)
                         .ok_or_else(not_found)?;
-                    let config = self.reconcile_scope_delete()?;
-                    if config.scope_permission(main).is_log() || config.log_scope_id(main).is_some()
+                    let mut config = self.reconcile_scope_delete()?;
+                    if config.scope_permission(main).is_log()
+                        || self.live_log_scope(&config, main, &scopes)?.is_some()
                     {
                         return Err(conflict("Scope already belongs to a log pair"));
                     }
+                    // Only explicit replacement supersedes a missing log's pairing.
+                    // Keep the entry and unrelated permissions in the same publication.
+                    if let Some(missing) = config.log_scope_id(main) {
+                        let old = config
+                            .scope_permissions
+                            .get_mut(&missing.to_string())
+                            .expect("configured log");
+                        old.log_of = None;
+                        old.capture_epoch = None;
+                        old.allow_capture = false;
+                    }
+                    paired_config = Some(config);
                     generated = log_name(&parent.name, None, &scopes)?;
                     &generated
                 } else {
@@ -153,18 +185,22 @@ impl CoreDispatcher<'_> {
                     &self.cancel,
                 )?;
                 if permission != ScopePermission::default() {
-                    let saved = self.config().and_then(|mut config| {
+                    let config = paired_config.map_or_else(|| self.config(), Ok);
+                    let published = config.and_then(|mut config| {
                         config
                             .scope_permissions
                             .insert(scope.to_string(), permission);
                         self.prepare_config(&mut config)?
-                            .commit()
+                            .publish()
                             .map_err(config_error)
                     });
-                    if let Err(error) = saved {
-                        // Cleanup must finish even if the request has been cancelled.
-                        core.delete_scope(scope, &memnive_core::Cancel::new())?;
-                        return Err(error);
+                    match published {
+                        Ok(config) => config.sync().map_err(config_error)?,
+                        Err(error) => {
+                            // Cleanup must finish even if the request has been cancelled.
+                            core.delete_scope(scope, &memnive_core::Cancel::new())?;
+                            return Err(error);
+                        }
                     }
                 }
                 Ok(json!({"scopeId":scope.to_string()}))
@@ -241,8 +277,7 @@ impl CoreDispatcher<'_> {
                 let mut config = self.reconcile_scope_delete()?;
                 let before = config.scope_permission(id);
                 if input.get("allowCapture").is_some() && !before.is_log() {
-                    let log = config.log_scope_id(id);
-                    let log = scopes.iter().find(|s| Some(s.id) == log).map(|s| &s.name);
+                    let log = self.live_log_scope(&config, id, &scopes)?.map(|s| &s.name);
                     let message = match &log {
                         Some(log) => {
                             format!("Change automatic capture on the paired log Scope '{log}'.")
@@ -315,76 +350,95 @@ impl CoreDispatcher<'_> {
                     Vec::new()
                 };
                 self.cancel.check()?;
-                if update.name.is_some() || update.aliases.is_some() || update.paths.is_some() {
-                    let mut renamed_log = None;
+                let mut undo = Vec::new();
+                let published = (|| -> DispatchResult<_> {
                     if let Some(name) = update.name.as_deref().filter(|name| *name != scope.name)
-                        && let Some(log_id) = config.log_scope_id(id)
+                        && let Some(log) = self.live_log_scope(&config, id, &scopes)?
                     {
-                        self.check_work_target(log_id)?;
-                        let log = scopes
-                            .iter()
-                            .find(|s| s.id == log_id)
-                            .ok_or_else(not_found)?;
                         let new_name = log_name(name, Some(&log.name), &scopes)?;
-                        require_work_name(&log.name)?;
                         require_work_name(&new_name)?;
                         core.update_scope(
-                            log_id,
+                            log.id,
                             &ScopeUpdate {
                                 name: Some(new_name),
                                 ..Default::default()
                             },
                             &self.cancel,
                         )?;
-                        renamed_log = Some((log_id, log.name.clone()));
+                        undo.push((
+                            log.id,
+                            ScopeUpdate {
+                                name: Some(log.name.clone()),
+                                ..Default::default()
+                            },
+                        ));
                     }
-                    if let Err(error) = core.update_scope(id, &update, &self.cancel) {
-                        if let Some((log_id, name)) = renamed_log {
-                            core.update_scope(
-                                log_id,
-                                &ScopeUpdate {
-                                    name: Some(name),
-                                    ..Default::default()
-                                },
-                                &memnive_core::Cancel::new(),
-                            )?;
+                    if update != ScopeUpdate::default() {
+                        core.update_scope(id, &update, &self.cancel)?;
+                        if prepared.is_some() {
+                            undo.push((id, reverse_update(&scope, &update)));
                         }
-                        return Err(error.into());
                     }
-                    if let Some(update) = update.paths {
-                        scope.paths.retain(|p| p.environment_id != local);
-                        scope
-                            .paths
-                            .extend(update.paths.into_iter().map(|path| ScopePath {
-                                environment_id: local,
-                                path,
-                            }));
-                        scope.paths.sort();
+                    let Some(prepared) = prepared else {
+                        return Ok(None);
+                    };
+                    if enabled_agents.is_empty() {
+                        return prepared.publish().map(Some).map_err(config_error);
                     }
-                    if let Some(name) = update.name {
-                        scope.name = name;
-                    }
-                    if let Some(mut aliases) = update.aliases {
-                        aliases.sort();
-                        scope.aliases = aliases;
-                    }
-                }
-                if let Some(prepared) = prepared {
-                    // The starts come first: a log that is on without them would let
-                    // history import save its conversations a second time.
-                    capture_since::record_matching(
+                    // Record starts before enabling capture to avoid duplicate history imports.
+                    let starts = platform::private_stage(&self.paths.root).map_err(file_error)?;
+                    let result = capture_since::record_matching_with_undo(
                         &self.paths.home,
                         &enabled_agents,
                         chrono::Utc::now(),
-                        |name| name == scope.name,
+                        |name| name == update.name.as_deref().unwrap_or(&scope.name),
+                        Some(starts.path()),
                     )
-                    .map_err(file_error)?;
-                    prepared.commit().map_err(config_error)?;
+                    .map_err(file_error)
+                    .and_then(|()| prepared.publish().map_err(config_error));
+                    if result.is_err() {
+                        capture_since::rollback_starts(self.paths, starts.path())
+                            .map_err(file_error)?;
+                    }
+                    result.map(Some)
+                })();
+                match published {
+                    Ok(Some(config)) => config.sync().map_err(config_error)?,
+                    Ok(None) => {}
+                    Err(error) => {
+                        // Restore the main Scope first, then its log, even on cancellation.
+                        let finish = memnive_core::Cancel::new();
+                        let mut restored = Ok(());
+                        for (id, original) in undo.into_iter().rev() {
+                            restored = restored.and(core.update_scope(id, &original, &finish));
+                        }
+                        restored?;
+                        return Err(error);
+                    }
+                }
+                if let Some(update) = update.paths {
+                    scope.paths.retain(|p| p.environment_id != local);
+                    scope
+                        .paths
+                        .extend(update.paths.into_iter().map(|path| ScopePath {
+                            environment_id: local,
+                            path,
+                        }));
+                    scope.paths.sort();
+                }
+                if let Some(name) = update.name {
+                    scope.name = name;
+                }
+                if let Some(mut aliases) = update.aliases {
+                    aliases.sort();
+                    scope.aliases = aliases;
                 }
                 config.retain_work_permissions(&scopes);
                 Ok(scope_value(&scope, &config, &labels))
             }
-            "admin.scope.delete.preview" => self.delete_preview(lookup_scope()?, connection),
+            "admin.scope.delete.preview" => {
+                self.delete_preview(lookup_scope()?, &scopes, connection)
+            }
             "admin.scope.delete" => {
                 let _summary = self.work.lock_summary();
                 let _permission = self.work.publish_config();
@@ -395,7 +449,7 @@ impl CoreDispatcher<'_> {
                     ));
                 }
                 let mut config = self.reconcile_scope_delete()?;
-                let log = config.log_scope_id(id);
+                let log = self.live_log_scope(&config, id, &scopes)?.map(|log| log.id);
                 if super::integer::<i64>(&input["expectedConfigRevision"])? != Some(config.revision)
                     || input["expectedLogScopeId"] != json!(log.map(|id| id.to_string()))
                 {
@@ -542,20 +596,17 @@ impl CoreDispatcher<'_> {
         Ok(json!({"scopeId":id.to_string(),"status":"purged","recordCount":count}))
     }
 
-    fn delete_preview(&self, scope: &Scope, connection: &Connection) -> DispatchResult {
+    fn delete_preview(
+        &self,
+        scope: &Scope,
+        scopes: &[Scope],
+        connection: &Connection,
+    ) -> DispatchResult {
         let config = {
             let _permission = self.work.publish_config();
             self.reconcile_scope_delete()?
         };
-        let log = config
-            .log_scope_id(scope.id)
-            .map(|id| {
-                self.work_scopes()?
-                    .into_iter()
-                    .find(|s| s.id == id)
-                    .ok_or_else(not_found)
-            })
-            .transpose()?;
+        let log = self.live_log_scope(&config, scope.id, scopes)?;
         preview(
             &self.paths.home,
             self.origin_id(connection)?,
@@ -696,9 +747,9 @@ pub(super) fn preview(
     local: memnive_core::EnvironmentId,
     revision: i64,
     scope: &Scope,
-    log: Option<Scope>,
+    log: Option<&Scope>,
 ) -> DispatchResult {
-    let affected = || std::iter::once(scope).chain(log.as_ref());
+    let affected = || std::iter::once(scope).chain(log);
     // A grant that no longer validates still names this Scope, so the
     // preview reads every stored grant instead of only the valid ones.
     let directories = DirectoryStore::for_home(home)
@@ -774,6 +825,22 @@ fn scope_value(
         value["logScopeId"] = json!(log.to_string());
     }
     value
+}
+
+fn reverse_update(scope: &Scope, update: &ScopeUpdate) -> ScopeUpdate {
+    ScopeUpdate {
+        name: update.name.as_ref().map(|_| scope.name.clone()),
+        aliases: update.aliases.as_ref().map(|_| scope.aliases.clone()),
+        paths: update.paths.as_ref().map(|paths| ScopePathsUpdate {
+            environment_id: paths.environment_id,
+            paths: scope
+                .paths
+                .iter()
+                .filter(|path| path.environment_id == paths.environment_id)
+                .map(|path| path.path.clone())
+                .collect(),
+        }),
+    }
 }
 
 fn require_work_name(name: &str) -> DispatchResult<()> {

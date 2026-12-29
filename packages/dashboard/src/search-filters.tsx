@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { DateTimeInput } from "./date-time-input.js";
 import type {
   MemorySearchInput,
@@ -20,9 +21,14 @@ const positions = [
   "unconfirmed",
 ] as const;
 type Conditions = NonNullable<MemorySearchInput["conditions"]>;
+
+/** A filter value that no search can be made from. */
+export class SearchFilterError extends Error {}
+
 function date(value: string) {
   const iso = isoDateValue(value);
-  if (value && !iso) throw new Error("Enter a valid date and time.");
+  if (value && !iso)
+    throw new SearchFilterError("Enter a valid date and time.");
   return iso;
 }
 
@@ -82,7 +88,7 @@ function sharedInput(form: SearchForm) {
     form.observedMode === "period" ? date(form.savedFrom) : undefined;
   const to = form.observedMode === "period" ? date(form.savedTo) : undefined;
   if (from && to && from >= to)
-    throw new Error(
+    throw new SearchFilterError(
       "A period must start before it ends. End times are exclusive.",
     );
   return {
@@ -134,7 +140,7 @@ export function rankedInput(form: SearchForm): MemorySearchInput {
   let validity: Conditions["validity"];
   if (validMode === "at") {
     const at = date(validFirst);
-    if (!at) throw new Error("Enter an applicability time.");
+    if (!at) throw new SearchFilterError("Enter an applicability time.");
     validity = { kind: "at", at };
   } else if (validMode === "period") {
     validity = {
@@ -167,7 +173,7 @@ function requiredPeriod(start: string, end: string) {
   const from = date(start);
   const to = date(end);
   if (!from || !to || from >= to)
-    throw new Error(
+    throw new SearchFilterError(
       "Enter both period boundaries in chronological order. End times are exclusive.",
     );
   return { from, to };
@@ -179,8 +185,20 @@ export interface SearchFilterProps {
   mode: "graph" | "records";
 }
 
-export function SearchFilters(props: SearchFilterProps) {
+export function SearchFilters({
+  failure,
+  ...props
+}: SearchFilterProps & {
+  /** What the latest search threw. */
+  failure: unknown;
+}) {
   const { form, update, mode } = props;
+  const filters = useRef<HTMLDetailsElement>(null);
+  // The browser knows nothing of these, so they fire no invalid event.
+  useEffect(() => {
+    if (failure instanceof SearchFilterError && filters.current)
+      filters.current.open = true;
+  }, [failure]);
   const {
     limit,
     selectedKinds,
@@ -220,7 +238,15 @@ export function SearchFilters(props: SearchFilterProps) {
           {chips}
         </div>
       )}
-      <details className="disclosure search-filters">
+      <details
+        className="disclosure search-filters"
+        ref={filters}
+        // The browser refuses to submit an invalid field but cannot show why
+        // while it is folded away, so the filters open first.
+        onInvalidCapture={(event) => {
+          event.currentTarget.open = true;
+        }}
+      >
         <summary title="Search filters">
           <span className="visually-hidden">Search filters</span>
           <svg

@@ -609,7 +609,9 @@ impl DirectoryChoice {
         let mut choice = Self {
             main,
             binding: bound.map(|(binding, _)| binding),
-            read_only: options.read_only || own.is_some_and(|a| a.write_scopes.is_empty()),
+            read_only: options.read_only
+                || (options.write_scopes.as_deref().is_none_or(str::is_empty)
+                    && own.is_some_and(|a| a.write_scopes.is_empty())),
             capture: options.capture != Some(Capture::Off),
             also_read: own
                 .into_iter()
@@ -1001,6 +1003,9 @@ async fn init_directory(
     }
     let allowed = permissions.unwrap_or_default();
     let mut main_id = scope_named(&scopes, &choice.main).map(|s| s["scopeId"].clone());
+    if created.is_empty() {
+        update_project_aliases(worker, &alias_changes).await?;
+    }
     for (index, name) in created.iter_mut().enumerate() {
         if *name == choice.main {
             let input = json!({
@@ -1021,8 +1026,22 @@ async fn init_directory(
                 &alias_changes,
             )
             .await?;
-            alias_changes.clear();
-            let log = worker("admin.scope.show", log).await?;
+            // Release the new log's bindings before restoring the original owner.
+            alias_changes.push(AliasChange {
+                name: name.clone(),
+                id: log["scopeId"].clone(),
+                before: Vec::new(),
+                after: aliases.clone(),
+                paths_before: Vec::new(),
+                paths_after: vec![json!(scope_path)],
+            });
+            let log = match worker("admin.scope.show", log).await {
+                Ok(log) => log,
+                Err(mut cause) => {
+                    restore_project_aliases(worker, &alias_changes, &mut cause).await;
+                    return Err(cause);
+                }
+            };
             let actual = log["name"].as_str().expect("validated scope name");
             for read in &mut access.read_scopes {
                 if read == name {
@@ -1034,8 +1053,10 @@ async fn init_directory(
             plan["createScopes"][index]["name"] = json!(actual);
         }
     }
-    update_project_aliases(worker, &alias_changes).await?;
-    hosts.apply(true, &access, choice.capture)?;
+    if let Err(mut cause) = hosts.apply(true, &access, choice.capture) {
+        restore_project_aliases(worker, &alias_changes, &mut cause).await;
+        return Err(cause);
+    }
     let import = "memnive history import --directory .";
     let dashboard = "memnive dashboard";
     let has_history = hosts
@@ -1254,6 +1275,98 @@ mod scope_pair_tests {
                 .message
                 .starts_with("This directory already belongs to the notes Scope pair.")
         );
+    }
+
+    #[tokio::test]
+    async fn explicit_writes_reenable_a_read_only_directory() {
+        let home = tempfile::tempdir().unwrap();
+        let project = home.path().join("registered");
+        std::fs::create_dir(&project).unwrap();
+        let access = MemoryAccess {
+            read_scopes: vec!["notes".into(), "notes-log".into()],
+            write_scopes: vec![],
+            write_scope: None,
+            capture_scope: None,
+        };
+        directory_hosts::Hosts::prepare(home.path(), &project, &[Agent::ClaudeCode])
+            .unwrap()
+            .apply(true, &access, false)
+            .unwrap();
+        let preview = preview_notes(home.path(), &project, &[], &[])
+            .await
+            .unwrap();
+        assert_eq!(preview["access"]["writeScopes"], json!([]));
+        let preview = preview_notes(home.path(), &project, &[], &["--write-scopes", "global"])
+            .await
+            .unwrap();
+        assert_eq!(preview["access"]["writeScopes"], json!(["notes", "global"]));
+        assert_eq!(preview["access"]["writeScope"], "notes");
+    }
+
+    #[tokio::test]
+    async fn failed_host_write_restores_worker_paths_for_existing_and_new_logs() {
+        use crate::cli_args::{Cli, Command};
+        use clap::Parser;
+        for existing in [true, false] {
+            let temp = tempfile::tempdir().unwrap();
+            let home = temp.path();
+            let directory = home.join("notes");
+            std::fs::create_dir(&directory).unwrap();
+            let directory = host_setup::directory(&directory).unwrap();
+            let (worker, mut client) = admin_worker(home).await;
+            let mut invoke =
+                async |method, input| embedded_request(&mut client, method, input).await;
+            let main = invoke(
+                "admin.scope.create",
+                json!({"name":"notes","paths":[directory]}),
+            )
+            .await
+            .unwrap();
+            if existing {
+                invoke("admin.scope.create", json!({"logOf":main["scopeId"]}))
+                    .await
+                    .unwrap();
+            }
+            let hosts =
+                directory_hosts::Hosts::prepare(home, &directory, &[Agent::ClaudeCode]).unwrap();
+            // Change the store after review so the host's revision check fails.
+            memnive::platform::directories::DirectoryStore::for_home(home)
+                .unwrap()
+                .upsert(None, home, false, &Default::default())
+                .unwrap();
+            let Command::Setup(Setup::Init(options)) =
+                Cli::try_parse_from(["memnive", "init", "--yes", "--json"])
+                    .unwrap()
+                    .command
+            else {
+                unreachable!()
+            };
+            let error = init_directory(&hosts, options.access, &options.change, &mut invoke)
+                .await
+                .unwrap_err();
+            assert!(
+                error
+                    .message
+                    .contains("Directory settings changed during review"),
+                "{}",
+                error.message
+            );
+            assert!(
+                !error.message.contains("Restoring the previous"),
+                "{}",
+                error.message
+            );
+            let scopes = list_scopes(&mut invoke).await.unwrap();
+            assert_eq!(scopes.len(), 2);
+            for scope in scopes {
+                if scope["name"] == "notes" {
+                    assert_eq!(scope["paths"], json!([{"path":directory}]));
+                } else {
+                    assert_eq!(scope["paths"], json!([]));
+                }
+            }
+            worker.shutdown().await.unwrap();
+        }
     }
 
     #[test]

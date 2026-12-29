@@ -103,7 +103,7 @@ pub(super) fn count_local(
     visit(&core, cancel, |_, ids| {
         for &id in ids {
             if let Some(ledger) = &ledger
-                && ledger.contains(id).map_err(io::Error::other)?
+                && ledger.contains_confirmed(id).map_err(io::Error::other)?
             {
                 continue;
             }
@@ -666,6 +666,53 @@ impl Download {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn download_counts_in_flight_memories_until_confirmed() {
+        let home = tempfile::tempdir().unwrap();
+        let paths = PlatformPaths::for_home(home.path()).unwrap();
+        platform::ensure_private_directory(&paths.root).unwrap();
+        let database = Uuid::new_v4();
+        let cancel = Cancel::new();
+        let crate::worker::storage::Storage::Available { core, .. } =
+            crate::worker::storage::Storage::open(&paths)
+        else {
+            panic!("storage")
+        };
+        let env = LocalEnvironment::detect(&paths).unwrap();
+        core.register_environment(env.id, &env.info, &cancel)
+            .unwrap();
+        let scope_id = core.create_scope("work", &[], &[], &cancel).unwrap();
+        let id = core
+            .save(
+                &memnive_core::SaveInput {
+                    environment_id: env.id,
+                    scope_id,
+                    body: "unconfirmed".into(),
+                    speaker: None,
+                    source_tag: None,
+                    conversation_id: None,
+                    time_zone: Some("UTC".into()),
+                    occurred_at: None,
+                    dedupe_key: None,
+                },
+                &cancel,
+            )
+            .unwrap();
+        drop(core);
+        let id = Uuid::from_bytes(*id.as_bytes());
+        let mut ledger = TransferLedger::open(&paths, database).unwrap();
+        ledger.begin_batch(&[id]).unwrap();
+        assert!(
+            ledger.contains(id).unwrap(),
+            "uploads must skip uncertain saves"
+        );
+        for preview in [true, false] {
+            assert_eq!(count_local(&paths, database, &cancel, preview).unwrap(), 1);
+        }
+        ledger.finish_batch(&[id], [id]).unwrap();
+        assert_eq!(count_local(&paths, database, &cancel, true).unwrap(), 0);
+    }
 
     #[test]
     fn pending_discard_prevents_download_even_without_personas() {

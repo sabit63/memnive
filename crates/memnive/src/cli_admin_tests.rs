@@ -605,6 +605,20 @@ fn administrative_input_commands_show_contract_fields_in_long_help() {
             .get_arguments()
             .any(|arg| arg.get_long() == Some("input"));
         let help = command.clone().render_long_help().to_string();
+        if path == ["admin", "scope", "create"] {
+            for field in [
+                "name",
+                "logOf",
+                "aliases",
+                "paths",
+                "allowGeneration",
+                "allowEmbedding",
+                "allowCapture",
+            ] {
+                assert!(help.contains(field), "missing {field} in {help}");
+            }
+            assert!(help.contains("Only logOf accepts allowCapture"));
+        }
         assert_eq!(
             help.contains("Fields for --input JSON:"),
             accepts_input,
@@ -950,6 +964,16 @@ fn persona_learning_and_bundle_recovery_explain_blocked_operations() {
     assert!(message.contains("bundle restore may already have completed"));
     assert!(message.contains("Restart the Worker and check whether the restore completed"));
     assert!(message.contains("Do not repeat the restore unless it was rolled back"));
+}
+
+#[test]
+fn backup_restore_displays_database_cleanup_notice() {
+    let result = json!({"status":"restored","notices":[
+        {"code":"RESTORE_CLEANUP_PENDING","values":{}}
+    ]});
+    let output = human_output("admin backup restore", &result);
+    assert!(output.contains("The database was restored. Cleanup is pending."));
+    assert!(output.contains("Do not repeat the restore"));
 }
 
 #[test]

@@ -468,6 +468,15 @@ impl Policy {
         paths: &PlatformPaths,
         previous: Option<&Policy>,
     ) -> io::Result<()> {
+        self.record_starts_with_undo(paths, previous, None)
+    }
+
+    pub(crate) fn record_starts_with_undo(
+        &self,
+        paths: &PlatformPaths,
+        previous: Option<&Policy>,
+        replacement: Option<&std::path::Path>,
+    ) -> io::Result<()> {
         let enabled = |name: &str| {
             self.scopes.iter().any(|s| {
                 s.allow_capture
@@ -479,11 +488,12 @@ impl Policy {
             let catalog =
                 crate::integration::catalog::read(&paths.root.join("integrations.v1.json"))
                     .map_err(|e| io::Error::other(e.message))?;
-            capture_since::record_matching(
+            capture_since::record_matching_with_undo(
                 &paths.home,
                 &capture_since::capture_agents(&catalog),
                 chrono::Utc::now(),
                 enabled,
+                replacement,
             )?;
         }
 

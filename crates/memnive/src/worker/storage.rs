@@ -65,6 +65,11 @@ fn restore_pending(data: &Path) -> io::Result<bool> {
 pub(super) fn diagnose_existing(paths: &PlatformPaths) -> Value {
     let data = paths.root.join("data");
     let reason = (|| -> io::Result<_> {
+        // Installation itself opens Storage to validate a replacement. Only
+        // offline diagnostics must refuse both replacement directories here.
+        if paths.replacement_pending()? {
+            return Ok(Some("RESTORE_PENDING"));
+        }
         crate::platform::validate_private_directory(&data)?;
         if restore_pending(&data)? {
             return Ok(Some("RESTORE_PENDING"));
@@ -233,6 +238,27 @@ mod tests {
             diagnosis(&paths, Some("NEWER_DATABASE"))
         );
         assert_eq!(fs::read(&paths.database).unwrap(), newer);
+    }
+
+    #[test]
+    fn offline_diagnosis_never_opens_a_replacement_in_progress() {
+        let (_home, paths) = storage_home();
+        for dir in [
+            paths.bundle_replacement(),
+            paths.root.join("replacement.v1"),
+        ] {
+            ensure_private_directory(&dir).unwrap();
+            let journal = dir.join("pending.json");
+            fs::write(&journal, b"interrupted").unwrap();
+            fs::write(&paths.database, []).unwrap();
+            assert_eq!(
+                diagnose_existing(&paths),
+                diagnosis(&paths, Some("RESTORE_PENDING"))
+            );
+            assert_eq!(fs::read(&journal).unwrap(), b"interrupted");
+            assert_eq!(fs::metadata(&paths.database).unwrap().len(), 0);
+            fs::remove_dir_all(dir).unwrap();
+        }
     }
 
     #[test]

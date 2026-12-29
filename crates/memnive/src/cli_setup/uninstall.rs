@@ -283,40 +283,7 @@ async fn uninstall(
             let _ = integration_warning(home, mode, warnings, &message, issue);
         }
     }
-    let mut removed = Vec::new();
-    for directory in &plan.codex_directories {
-        match host_setup::remove_memory_settings(directory) {
-            Ok(()) => removed.push(directory.clone()),
-            Err(error) => {
-                if tui {
-                    let _ = cli_ui::warning(&format!(
-                        "Codex project settings cleanup failed ({}): {error}; uninstall will continue.",
-                        cli_ui::short_path(home, &directory.join(".codex/config.toml"))
-                    ));
-                } else {
-                    eprintln!(
-                        "Warning: Codex project settings cleanup failed ({}): {error}; uninstall will continue.",
-                        directory.join(".codex/config.toml").display()
-                    );
-                }
-            }
-        }
-    }
-    // Failed directories stay recorded for the next uninstall.
-    if !options.purge
-        && let Err(error) = memnive::platform::directories::CodexDirectoryStore::for_home(home)
-            .and_then(|store| store.forget(&removed))
-    {
-        if tui {
-            let _ = cli_ui::warning(&format!(
-                "Codex project settings record could not be updated: {error}; uninstall will continue."
-            ));
-        } else {
-            eprintln!(
-                "Warning: Codex project settings record could not be updated: {error}; uninstall will continue."
-            );
-        }
-    }
+    cleanup_codex_directories(home, &plan.codex_directories, options.purge, mode, warnings);
     let removed = locked.delete();
     let released = lease.release();
     removed?;
@@ -365,4 +332,78 @@ async fn uninstall(
         }
     }
     Ok(json!({"outcome":"applied","retained":plan.retained}))
+}
+
+fn cleanup_codex_directories(
+    home: &Path,
+    directories: &[std::path::PathBuf],
+    purge: bool,
+    mode: Confirm,
+    warnings: &mut Vec<Value>,
+) {
+    let mut warn = |code: &str, message: String| {
+        let issue = json!({"code":code,"category":"FAILED_PRECONDITION","message":message});
+        let _ = integration_warning(home, mode, warnings, &message, Some(&issue));
+    };
+    let mut removed = Vec::new();
+    for directory in directories {
+        match host_setup::remove_memory_settings(directory) {
+            Ok(()) => removed.push(directory.clone()),
+            Err(error) => {
+                let path = directory.join(".codex/config.toml");
+                let display = if cli_ui::interactive(mode) {
+                    cli_ui::short_path(home, &path)
+                } else {
+                    path.display().to_string()
+                };
+                warn(
+                    "CODEX_PROJECT_CLEANUP_FAILED",
+                    format!(
+                        "Codex project settings cleanup failed ({display}): {error} (uninstall will continue)."
+                    ),
+                );
+            }
+        }
+    }
+    // Failed directories stay recorded for the next uninstall.
+    if !purge
+        && let Err(error) = memnive::platform::directories::CodexDirectoryStore::for_home(home)
+            .and_then(|store| store.forget(&removed))
+    {
+        warn(
+            "CODEX_DIRECTORY_FORGET_FAILED",
+            format!(
+                "Codex project settings record could not be updated: {error} (uninstall will continue)."
+            ),
+        );
+    }
+}
+
+#[test]
+fn codex_cleanup_collects_both_warnings_only_for_json() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    host_setup::bootstrap(home).unwrap();
+    let project = home.join("project");
+    std::fs::create_dir_all(project.join(".codex/config.toml")).unwrap();
+    std::fs::create_dir(home.join(".memnive/codex-directories.v1.json")).unwrap();
+    let project = project.canonicalize().unwrap();
+    for json in [true, false] {
+        let mut warnings = Vec::new();
+        cleanup_codex_directories(
+            home,
+            std::slice::from_ref(&project),
+            false,
+            Confirm { yes: true, json },
+            &mut warnings,
+        );
+        if json {
+            assert_eq!(warnings.len(), 2);
+            assert!(warnings.iter().all(|issue| issue["severity"] == "warning"));
+            assert_eq!(warnings[0]["code"], "CODEX_PROJECT_CLEANUP_FAILED");
+            assert_eq!(warnings[1]["code"], "CODEX_DIRECTORY_FORGET_FAILED");
+        } else {
+            assert!(warnings.is_empty());
+        }
+    }
 }
