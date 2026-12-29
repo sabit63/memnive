@@ -696,6 +696,11 @@ mod tests {
     fn admin_error_exposes_only_known_worker_reasons() {
         for (reason, expected) in [
             (json!("PROVIDER_IN_USE"), Some("PROVIDER_IN_USE")),
+            (json!("PERSONA_BUSY"), Some("PERSONA_BUSY")),
+            (
+                json!("PERSONA_ARCHIVAL_PENDING"),
+                Some("PERSONA_ARCHIVAL_PENDING"),
+            ),
             (json!("FUTURE_REASON_123"), None),
             (json!(403), None),
         ] {

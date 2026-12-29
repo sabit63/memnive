@@ -490,6 +490,60 @@ fn persona_hello_hook_context_requires_the_selected_turn_binding() {
     }
 }
 
+fn dashboard_delete_execution(plan: &Value) -> Value {
+    json!({
+        "schemaVersion":1,"operation":"admin.persona.delete",
+        "expectedConfigRevision":plan["configRevision"],
+        "input":{"personaId":"mira","dryRun":false,
+            "expectedConfigRevision":plan["configRevision"],
+            "expectedDeleteDigest":plan["deleteDigest"]}
+    })
+}
+
+#[test]
+fn dashboard_persona_delete_rejects_stale_digest_then_archives_reviewed_persona() {
+    const ENVELOPE: &str = "dashboard.admin.execute.v1";
+    let (_temp, paths) = home();
+    let (mut d, store, _, _) = setup(&paths);
+    bind(&paths, Some("mira"));
+    let _lease = serve(&mut d);
+    let (mut writer, _) = hello(
+        &mut d,
+        json!({"protocolVersion":1,"connectionKind":"global-admin","client":{"kind":"dashboard"}}),
+    );
+    let delete = "admin.persona.delete";
+    let preview = json!({
+        "schemaVersion":1,"operation":delete,"input":{"personaId":"mira","dryRun":true}
+    });
+    let plan = returned(
+        delete,
+        &d.send(&mut writer, ENVELOPE, preview.clone())["result"],
+    );
+    let revision = d.config().unwrap().revision;
+    assert_eq!(plan["configRevision"], revision);
+    stage(&paths, &store, "late", "UserPromptSubmit", None);
+    d.expect_error(
+        "CONFLICT",
+        &mut writer,
+        ENVELOPE,
+        dashboard_delete_execution(&plan),
+    );
+    assert!(paths.root.join("personas/mira").is_dir());
+    assert!(!paths.root.join("discarded-personas").exists());
+
+    let current = returned(delete, &d.send(&mut writer, ENVELOPE, preview)["result"]);
+    assert_eq!(current["configRevision"], revision);
+    assert_ne!(current["deleteDigest"], plan["deleteDigest"]);
+    let result = returned(
+        delete,
+        &d.send(&mut writer, ENVELOPE, dashboard_delete_execution(&current))["result"],
+    );
+    assert_eq!(result["configRevision"], revision + 1);
+    assert_eq!(d.config().unwrap().revision, revision + 1);
+    assert!(!paths.root.join("personas/mira").exists());
+    assert!(std::path::Path::new(result["archivePath"].as_str().unwrap()).is_dir());
+}
+
 #[test]
 fn dashboard_persona_selection_requires_the_reviewed_revision_and_stays_local() {
     const ENVELOPE: &str = "dashboard.admin.execute.v1";
@@ -564,7 +618,6 @@ fn dashboard_persona_selection_requires_the_reviewed_revision_and_stays_local() 
     for operation in [
         "admin.persona.create",
         "admin.persona.export",
-        "admin.persona.delete",
         "admin.persona.recover",
         "admin.persona.discard",
     ] {
@@ -578,8 +631,19 @@ fn dashboard_persona_selection_requires_the_reviewed_revision_and_stays_local() 
             }),
         );
     }
+    let delete = "admin.persona.delete";
+    let preview = json!({
+        "schemaVersion":1,"operation":delete,"input":{"personaId":"mira","dryRun":true}
+    });
+    let plan = returned(
+        delete,
+        &d.send(&mut writer, ENVELOPE, preview.clone())["result"],
+    );
+    let execute = dashboard_delete_execution(&plan);
     let settings = terminal_settings();
     crate::WorkerSettings::replace(&paths, Some(&settings)).unwrap();
+    d.expect_error("SCOPE_DENIED", &mut writer, ENVELOPE, preview);
+    d.expect_error("SCOPE_DENIED", &mut writer, ENVELOPE, execute);
     d.expect_error("SCOPE_DENIED", &mut reader, ENVELOPE, list.clone());
     let change = select(Some("mira"), &json!(d.config().unwrap().revision));
     d.expect_error("SCOPE_DENIED", &mut writer, ENVELOPE, change);

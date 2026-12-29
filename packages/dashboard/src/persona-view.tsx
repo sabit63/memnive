@@ -2,7 +2,7 @@ import {
   adminOperationSchemas,
   type AdminOperationOutput,
 } from "@memnive/contracts";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   adminResultValue,
   DashboardApiError,
@@ -92,11 +92,18 @@ function PersonaPage({
   const { data, run, status, busy } = usePersonaRequest((signal) =>
     inventory(api, signal),
   );
-  // Held here, so that a save stays in progress, and the persona and the tab
-  // that were open stay open, while the other view shows.
+  // Held here, so that a save in either view holds back the other, and the
+  // persona and the tab that were open stay open, while the other view shows.
   const [saving, setSaving] = useState(false);
-  const [tab, setTab] = useState<(typeof tabs)[number]>("Seed");
+  const [tab, setTab] = useState<OpenTab>();
   const [opened, setOpened] = useState<string>();
+  // What went wrong with a change, kept while the list is read again and when
+  // that fails as well.
+  const [notice, setNotice] = useState<string>();
+  function onSaving(next: boolean) {
+    if (next) setNotice(undefined);
+    setSaving(next);
+  }
   return (
     <>
       <PageHeader title="Persona">
@@ -105,10 +112,14 @@ function PersonaPage({
             label="Persona"
             options={views}
             value={view}
-            onChange={setView}
+            onChange={(next) => {
+              setNotice(undefined);
+              setView(next);
+            }}
           />
         )}
       </PageHeader>
+      {notice && <ErrorState message={notice} />}
       {!data || (!busy && status) ? (
         // A read that failed leaves nothing to change: what was read before
         // it may be out of date.
@@ -120,7 +131,7 @@ function PersonaPage({
           scopes={scopes}
           fixedDefault={terminal}
           busy={busy || saving}
-          onSaving={setSaving}
+          onSaving={onSaving}
           reload={() =>
             run(
               (signal) =>
@@ -134,10 +145,13 @@ function PersonaPage({
           api={api}
           data={data}
           run={run}
+          busy={busy || saving}
+          onSaving={onSaving}
           tab={tab}
           setTab={setTab}
           opened={opened}
           setOpened={setOpened}
+          setNotice={setNotice}
         />
       )}
     </>
@@ -148,10 +162,13 @@ function Personas({
   api,
   data,
   run,
+  busy,
+  onSaving,
   tab,
   setTab,
   opened,
   setOpened,
+  setNotice,
 }: {
   api: DashboardApi;
   data: AdminOperationOutput<"admin.persona.inventory">;
@@ -160,18 +177,27 @@ function Personas({
       signal: AbortSignal,
     ) => Promise<AdminOperationOutput<"admin.persona.inventory"> | null>,
   ) => Promise<void>;
-  tab: (typeof tabs)[number];
-  setTab: (tab: (typeof tabs)[number]) => void;
+  /** Either view is saving, or the inventory is being read again. */
+  busy: boolean;
+  onSaving: (saving: boolean) => void;
+  tab: OpenTab | undefined;
+  setTab: (tab: OpenTab | undefined) => void;
   opened: string | undefined;
-  setOpened: (id: string) => void;
+  setOpened: (id: string | undefined) => void;
+  setNotice: (message: string | undefined) => void;
 }) {
-  const [notice, setNotice] = useState<string>();
   if (!data.personas.length) return <EmptyState title="No personas" />;
   const selected =
     data.personas.find((item) => item.personaId === opened) ??
     data.personas.find((item) => item.personaId === data.personaId) ??
     data.personas.find((item) => item.available) ??
     data.personas[0]!;
+  function reload(message?: string) {
+    setNotice(message);
+    void run((signal) =>
+      readPersona(api, "admin.persona.inventory", {}, signal),
+    );
+  }
   return (
     <PersonaPanes
       personas={data.personas}
@@ -179,25 +205,29 @@ function Personas({
       current={data.personaId}
       onSelect={(id) => {
         setNotice(undefined);
-        if (id !== selected.personaId) setTab("Seed");
+        if (id !== selected.personaId) setTab(undefined);
         setOpened(id);
       }}
     >
-      {notice && <ErrorState message={notice} />}
       <Details
         key={JSON.stringify([selected.personaId, data.configRevision])}
         configRevision={data.configRevision}
-        tab={tab}
-        setTab={setTab}
+        busy={busy}
+        onSaving={onSaving}
+        onPreview={() => setNotice(undefined)}
+        tab={tab?.personaId === selected.personaId ? tab.name : "Seed"}
+        setTab={(name) => setTab({ personaId: selected.personaId, name })}
         api={api}
         item={selected}
         inUse={data.personaId === selected.personaId}
         reload={(message) => {
           setOpened(selected.personaId);
-          setNotice(message);
-          void run((signal) =>
-            readPersona(api, "admin.persona.inventory", {}, signal),
-          );
+          reload(message);
+        }}
+        onDeleted={() => {
+          setOpened(undefined);
+          setTab(undefined);
+          reload();
         }}
       />
     </PersonaPanes>
@@ -263,23 +293,39 @@ function PersonaPanes({
 }
 
 const tabs = ["Seed", "Memories", "Beliefs", "Inspector"] as const;
-function Details({
-  api,
-  item,
-  configRevision,
-  tab,
-  setTab,
-  inUse,
-  reload,
-}: {
+type Tab = (typeof tabs)[number];
+/** A tab belongs to the persona it was opened for: when the list no longer has
+ *  that persona, the one shown instead starts at its Seed. */
+interface OpenTab {
+  personaId: string;
+  name: Tab;
+}
+
+interface ActionProps {
   api: DashboardApi;
   item: Persona;
   configRevision: number;
-  tab: (typeof tabs)[number];
-  setTab: (tab: (typeof tabs)[number]) => void;
-  inUse: boolean;
+  /** Another change is being saved, or the inventory is being read again. */
+  busy: boolean;
+  /** Told while a change is being saved. */
+  onSaving: (saving: boolean) => void;
+  /** Told when a change is previewed. */
+  onPreview: () => void;
   reload: (message?: string) => void;
+  onDeleted: () => void;
+}
+
+function Details({
+  tab,
+  setTab,
+  inUse,
+  ...actions
+}: ActionProps & {
+  tab: Tab;
+  setTab: (tab: Tab) => void;
+  inUse: boolean;
 }) {
+  const { api, item } = actions;
   const target = { api, personaId: item.personaId };
   return (
     <>
@@ -288,12 +334,7 @@ function Details({
           {item.seedName ?? item.personaId}
           {inUse && <Mark>Default</Mark>}
         </h2>
-        <PersonaSwitches
-          configRevision={configRevision}
-          api={api}
-          item={item}
-          reload={reload}
-        />
+        <PersonaActions {...actions} />
       </div>
       {item.available ? (
         <>
@@ -315,17 +356,20 @@ function Details({
   );
 }
 
-function PersonaSwitches({
+type Deletion = AdminOperationOutput<"admin.persona.delete">;
+
+/** The switches and the deletion of a persona. They share one request, so
+ *  that only one of them is previewed or saved at a time. */
+function PersonaActions({
   api,
   item,
   configRevision,
+  busy: held,
+  onSaving,
+  onPreview,
   reload,
-}: {
-  api: DashboardApi;
-  item: Persona;
-  configRevision: number;
-  reload: (message?: string) => void;
-}) {
+  onDeleted,
+}: ActionProps) {
   const { personaId } = item;
   const settings = [
     {
@@ -340,13 +384,15 @@ function PersonaSwitches({
     },
   ] as const;
   type Setting = (typeof settings)[number];
-  const { data, run, status, busy } = usePersonaRequest<{
-    setting: Setting;
-    plan: AdminOperationOutput<Setting["method"]>;
-  }>();
+  const { data, run, status, busy } = usePersonaRequest<
+    | { setting: Setting; plan: AdminOperationOutput<Setting["method"]> }
+    | { setting: null; plan: Deletion }
+    | null
+  >();
   const [open, setOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const deleteRef = useRef<HTMLButtonElement>(null);
   function preview(setting: Setting) {
+    onPreview();
     setOpen(true);
     void run(async (signal) => {
       const plan = await readPersona(
@@ -365,13 +411,59 @@ function PersonaSwitches({
       return { setting, plan };
     });
   }
-  const action = data?.setting.enabled ? "off" : "on";
-  async function confirm({ method, enabled }: Setting, revision: number) {
-    setSaving(true);
+  function previewDeletion() {
+    onPreview();
+    setOpen(true);
+    void run(async (signal) => {
+      try {
+        const plan = await readPersona(
+          api,
+          "admin.persona.delete",
+          { personaId, dryRun: true },
+          signal,
+        );
+        if (plan.configRevision !== configRevision) {
+          setOpen(false);
+          reload();
+        }
+        return { setting: null, plan };
+      } catch (error) {
+        if (
+          signal.aborted ||
+          !(error instanceof DashboardApiError) ||
+          (error.code !== "NOT_FOUND" && error.code !== "CONFLICT")
+        )
+          throw error;
+        // The persona on screen is out of date: the list, read again, shows
+        // the message.
+        setOpen(false);
+        reload(dashboardErrorMessage(error));
+        return null;
+      }
+    });
+  }
+  async function save(write: () => Promise<void>) {
+    onSaving(true);
     try {
+      await write();
+    } catch (error) {
+      reload(dashboardErrorMessage(error));
+    } finally {
+      setOpen(false);
+      onSaving(false);
+    }
+  }
+  const action = data?.setting?.enabled ? "off" : "on";
+  const switchTo = ({ method, enabled }: Setting, revision: number) =>
+    save(async () => {
       const result = await api.invokeWrite(
         method,
-        { personaId, action, dryRun: false, expectedConfigRevision: revision },
+        {
+          personaId,
+          action,
+          dryRun: false,
+          expectedConfigRevision: revision,
+        },
         { expectedConfigRevision: revision },
       );
       const saved = adminOperationSchemas[method].output.safeParse(
@@ -384,15 +476,36 @@ function PersonaSwitches({
       )
         throw new Error("Invalid persona response.");
       reload();
-    } catch (error) {
-      reload(dashboardErrorMessage(error));
-    } finally {
-      setOpen(false);
-      setSaving(false);
-    }
-  }
+    });
+  const remove = ({ configRevision: revision, deleteDigest }: Deletion) =>
+    save(async () => {
+      const method = "admin.persona.delete";
+      const result = await api.invokeWrite(
+        method,
+        {
+          personaId,
+          dryRun: false,
+          expectedConfigRevision: revision,
+          expectedDeleteDigest: deleteDigest,
+        },
+        { expectedConfigRevision: revision },
+      );
+      const deleted = adminOperationSchemas[method].output.safeParse(
+        adminResultValue(result),
+      );
+      if (
+        !deleted.success ||
+        deleted.data.personaId !== personaId ||
+        deleted.data.deleteDigest !== deleteDigest ||
+        deleted.data.configRevision !== revision + 1
+      )
+        throw new Error("Invalid persona response.");
+      onDeleted();
+    });
   return (
     <>
+      {/* Beside the name, so that the controls stay where they are. */}
+      {busy && status}
       <div className="button-row">
         {settings.map((setting) => (
           <label className="button-row" key={setting.method}>
@@ -402,17 +515,25 @@ function PersonaSwitches({
               className="switch"
               role="switch"
               checked={setting.enabled}
-              disabled={busy || saving || (!item.available && !setting.enabled)}
+              disabled={busy || held || (!item.available && !setting.enabled)}
               onChange={() => preview(setting)}
             />
           </label>
         ))}
+        <IconButton
+          ref={deleteRef}
+          className="button ghost destructive"
+          icon="trash"
+          label="Delete persona"
+          disabled={busy || held}
+          onClick={previewDeletion}
+        />
       </div>
-      {status}
-      {open && data && (
+      {!busy && status}
+      {open && data?.setting && (
         <ModelDialog
           label={data.setting.label}
-          busy={saving}
+          busy={held}
           onClose={() => setOpen(false)}
         >
           <PanelHeading
@@ -438,13 +559,73 @@ function PersonaSwitches({
               icon="check"
               label={`Turn ${action}`}
               withLabel
-              disabled={saving}
+              disabled={held}
               onClick={() =>
-                void confirm(data.setting, data.plan.configRevision)
+                void switchTo(data.setting, data.plan.configRevision)
               }
             />
           </div>
         </ModelDialog>
+      )}
+      {open && data?.setting === null && (
+        <ModelDialog
+          label="Delete persona?"
+          busy={held}
+          onClose={() => setOpen(false)}
+          returnFocusRef={deleteRef}
+        >
+          <PanelHeading title="Delete persona?" />
+          <DeletionPreview item={item} plan={data.plan} />
+          <div className="button-row dialog-actions">
+            <IconButton
+              className="button danger"
+              withLabel
+              icon="trash"
+              label="Confirm delete"
+              disabled={held}
+              onClick={() => void remove(data.plan)}
+            />
+          </div>
+        </ModelDialog>
+      )}
+    </>
+  );
+}
+
+function DeletionPreview({ item, plan }: { item: Persona; plan: Deletion }) {
+  return (
+    <>
+      <p>
+        {plan.directoryPresent
+          ? "Remaining files are archived. Verified private memory scopes, pending turns and settings are permanently removed."
+          : "No files remain to archive. Remaining pending turns and settings are permanently removed."}
+      </p>
+      <div className="info-grid">
+        <InfoItem
+          label="Persona"
+          value={
+            item.seedName
+              ? `${item.seedName} (${item.personaId})`
+              : item.personaId
+          }
+        />
+        <InfoItem label="Default" value={plan.homeDefault ? "Yes" : "No"} />
+        <InfoItem label="Directory pins" value={plan.directoryPins} />
+        <InfoItem label="Pending turns" value={plan.pendingTurns} />
+        <InfoItem
+          label="Vector permission"
+          value={plan.embeddingPermission ? "Present" : "None"}
+        />
+        <InfoItem
+          label="Learning permission"
+          value={plan.learningPermission ? "Present" : "None"}
+        />
+      </div>
+      {/* A grid of its own gives the path the full width. */}
+      {plan.directoryPresent && (
+        <div className="info-grid">
+          <InfoItem label="Archive" value={plan.archivePath} />
+        </div>
       )}
     </>
   );

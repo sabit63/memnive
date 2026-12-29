@@ -23,8 +23,9 @@ pub(super) struct Deletion {
     turns: Vec<(String, String)>,
 }
 
-fn blocked(kind: &str, message: &'static str) -> DispatchError {
+fn blocked(kind: &str, reason: &'static str, message: &'static str) -> DispatchError {
     let mut error = conflict(message);
+    error.reason = Some(reason);
     error.values = Some(Box::new(json!({"kind":kind})));
     error
 }
@@ -32,6 +33,7 @@ fn blocked(kind: &str, message: &'static str) -> DispatchError {
 fn busy() -> DispatchError {
     blocked(
         "PersonaBusy",
+        "PERSONA_BUSY",
         "Wait for persona learning or forgetting to finish and retry",
     )
 }
@@ -39,6 +41,7 @@ fn busy() -> DispatchError {
 fn pending() -> DispatchError {
     blocked(
         "ArchivalPending",
+        "PERSONA_ARCHIVAL_PENDING",
         "Finish the pending archive with memnive persona recover",
     )
 }

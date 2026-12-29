@@ -23,6 +23,7 @@ pub enum RelayWrite {
 enum Attribute {
     Replay,
     Revision,
+    RevisionUnlessDryRun,
     PersonaToggle,
     NoDeadline,
     Transfer,
@@ -86,15 +87,15 @@ operations! {
     ("admin.knowledge.sessions", [G, 0, S | R, 0], G | S | R, Upstream, Never, Replay, NoDeadline),
     ("admin.persona.conversations", [0, 0, G, 0], G | S, Local, Never, Replay),
     ("admin.persona.create", [G, 0, 0, 0], G | S, Local, Never),
-    ("admin.persona.delete", [G, 0, 0, 0], G | S, Local, Never, NoDeadline),
+    ("admin.persona.delete", [G, 0, G, 0], G | S, Local, Never, RevisionUnlessDryRun, NoDeadline),
     ("admin.persona.discard", [G, 0, 0, 0], G | S, Local, Never, NoDeadline),
-    ("admin.persona.embedding", [G, 0, G, 0], G | S, Local, Always, Revision, PersonaToggle),
+    ("admin.persona.embedding", [G, 0, G, 0], G | S, Local, Always, RevisionUnlessDryRun, PersonaToggle),
     ("admin.persona.evidence", [0, 0, G, 0], G | S, Local, Never, Replay),
     ("admin.persona.export", [G, 0, 0, 0], G | S, Local, Never),
     ("admin.persona.history", [0, 0, G, 0], G | S, Local, Never, Replay),
     ("admin.persona.inspect", [G, 0, G, 0], G | S, Local, Never, Replay),
     ("admin.persona.inventory", [G, 0, R, 0], G | S, Both, Never, Replay),
-    ("admin.persona.learning", [G, 0, G, 0], G | S, Local, Always, Revision, PersonaToggle),
+    ("admin.persona.learning", [G, 0, G, 0], G | S, Local, Always, RevisionUnlessDryRun, PersonaToggle),
     ("admin.persona.memories", [0, 0, G, 0], G | S, Local, Never, Replay),
     ("admin.persona.memory", [0, 0, G, 0], G | S, Local, Never, Replay),
     ("admin.persona.recover", [G, 0, 0, 0], G | S, Local, Never),
@@ -198,9 +199,10 @@ pub fn can_replay(method: &str) -> bool {
     has(method, Attribute::Replay)
 }
 
-/// Persona toggle previews supply the revision for the subsequent change.
+/// Persona deletion and permission previews supply the revision for the subsequent change.
 pub fn dashboard_revision_required(method: &str, input: &serde_json::Value) -> bool {
-    has(method, Attribute::Revision) && !(persona_toggle(method) && input["dryRun"] == true)
+    has(method, Attribute::Revision)
+        || (has(method, Attribute::RevisionUnlessDryRun) && input["dryRun"] != true)
 }
 
 /// Whether the method previews or changes persona learning or embedding permission.
@@ -349,7 +351,15 @@ mod tests {
         assert!(!can_replay("memory.remember"));
         assert!(!can_replay("persona.http-context"));
         let preview = json!({"dryRun":true});
-        for method in ["admin.persona.embedding", "admin.persona.learning"] {
+        for method in [
+            "admin.persona.delete",
+            "admin.persona.embedding",
+            "admin.persona.learning",
+        ] {
+            assert!(dashboard_revision_required(
+                method,
+                &serde_json::Value::Null
+            ));
             assert!(!can_replay(method));
             assert!(!dashboard_revision_required(method, &preview));
             assert!(dashboard_revision_required(
@@ -378,6 +388,24 @@ mod tests {
     #[test]
     fn permission_rows_are_unique_and_sorted_by_method() {
         assert!(PERMISSIONS.windows(2).all(|rows| rows[0].0 < rows[1].0));
+    }
+
+    #[test]
+    fn persona_delete_is_local_and_dashboard_requires_global_admin() {
+        let method = "admin.persona.delete";
+        assert_eq!(route(method), Some(Route::Local));
+        assert_eq!(relay_write(method), RelayWrite::Never);
+        assert!(waits_without_deadline(method));
+        assert!(!persona_toggle(method));
+        for kind in ["global-admin", "scoped", "system-read"] {
+            assert_eq!(
+                permission(method, kind, "dashboard").allowed,
+                kind == "global-admin"
+            );
+            for client in ["mcp", "hook"] {
+                assert!(!permission(method, kind, client).allowed);
+            }
+        }
     }
 
     #[test]

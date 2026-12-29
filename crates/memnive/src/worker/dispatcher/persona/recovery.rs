@@ -79,7 +79,10 @@ impl CoreDispatcher<'_> {
             .archival_pending()
             .map_err(DispatchError::internal_with_cause)?
         {
-            return Err(conflict("Persona archival is pending"));
+            return Err(crate::worker::dispatcher::reason(
+                conflict("Persona archival is pending"),
+                "PERSONA_ARCHIVAL_PENDING",
+            ));
         }
         Ok(guard)
     }

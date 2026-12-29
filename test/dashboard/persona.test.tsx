@@ -747,6 +747,450 @@ void test("Closing a learning off preview keeps the setting and the next preview
   }
 });
 
+const deletion = {
+  personaId: "sky",
+  configRevision: inventory.configRevision,
+  deleteDigest: "d".repeat(64),
+  archivePath: "/home/.memnive/discarded-personas/deleted/<uuid>",
+  directoryPresent: true,
+  homeDefault: true,
+  directoryPins: 12,
+  learningPermission: false,
+  embeddingPermission: true,
+  pendingTurns: 34,
+};
+/** A Worker that removes a persona once its deletion is confirmed. */
+function deletable(personas: ReturnType<typeof person>[], plan = deletion) {
+  let left = personas;
+  return show(({ operation, input }) => {
+    if (operation === "admin.persona.inventory") {
+      const changed = left !== personas;
+      return {
+        ...inventory,
+        personaId: changed && plan.homeDefault ? null : inventory.personaId,
+        configRevision: changed ? 4 : 3,
+        personas: left,
+      };
+    }
+    if (operation !== "admin.persona.delete") return undefined;
+    if (input.dryRun) return plan;
+    left = personas.filter((item) => item.personaId !== plan.personaId);
+    return { ...plan, configRevision: 4 };
+  });
+}
+const deleteButton = () =>
+  screen.findByRole<HTMLButtonElement>("button", { name: "Delete persona" });
+const deleteDialog = () =>
+  screen.findByRole("dialog", { name: "Delete persona?" });
+/** The value shown under a label of the preview. */
+const shown = (dialog: HTMLElement, label: string) =>
+  within(dialog).getByText(label).nextElementSibling?.textContent;
+
+void test("Deleting a persona previews what is removed, sends the reviewed state and opens the next persona", async () => {
+  const sent = deletable([person("mira", "Mira"), person("sky", "Sky")]);
+  await screen.findByText("Profile of sky");
+  click("Inspector");
+  fireEvent.click(await deleteButton());
+  const dialog = await deleteDialog();
+  assert.deepEqual(
+    sent("delete").map((call) => call.input),
+    [{ personaId: "sky", dryRun: true }],
+  );
+  assert.equal(sent("delete")[0]?.expectedConfigRevision, undefined);
+  assert.deepEqual(
+    [
+      "Persona",
+      "Default",
+      "Directory pins",
+      "Pending turns",
+      "Vector permission",
+      "Learning permission",
+      "Archive",
+    ].map((label) => shown(dialog, label)),
+    ["Sky (sky)", "Yes", "12", "34", "Present", "None", deletion.archivePath],
+  );
+  assert.ok(
+    within(dialog).getByText(
+      /files are archived\. Verified private memory scopes/,
+    ),
+  );
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Confirm delete" }),
+  );
+  await screen.findByText("Profile of mira");
+  assert.ok(!screen.queryByRole("dialog"));
+  assert.ok(!screen.queryByRole("alert"));
+  assert.ok(!screen.queryByRole("button", { name: /Sky/ }));
+  assert.ok(screen.getByRole("button", { name: "Seed", pressed: true }));
+  assert.equal(sent("inventory").length, 2);
+  assert.equal(sent("delete").length, 2);
+  assert.deepEqual(sent("delete")[1]?.input, {
+    personaId: "sky",
+    dryRun: false,
+    expectedConfigRevision: 3,
+    expectedDeleteDigest: deletion.deleteDigest,
+  });
+  assert.equal(sent("delete")[1]?.expectedConfigRevision, 3);
+});
+
+void test("Deleting the last persona leaves none", async () => {
+  deletable([person("sky", "Sky")]);
+  fireEvent.click(await deleteButton());
+  await deleteDialog();
+  click("Confirm delete");
+  await screen.findByText("No personas");
+  assert.ok(!screen.queryByRole("dialog"));
+  assert.ok(!screen.queryByRole("alert"));
+  assert.ok(!screen.queryByRole("button", { name: "Delete persona" }));
+});
+
+void test("An unavailable persona without files can be deleted", async () => {
+  const sent = deletable([person("sky", "Sky"), person("lost", null)], {
+    ...deletion,
+    personaId: "lost",
+    directoryPresent: false,
+    homeDefault: false,
+  });
+  await screen.findByText("Profile of sky");
+  click(/lost Unavailable/);
+  fireEvent.click(await deleteButton());
+  const dialog = await deleteDialog();
+  assert.equal(shown(dialog, "Persona"), "lost");
+  assert.equal(shown(dialog, "Default"), "No");
+  assert.doesNotMatch(
+    within(dialog).getByText(/No files remain/).textContent ?? "",
+    /scope/,
+  );
+  assert.ok(!within(dialog).queryByText("Archive"));
+  click("Confirm delete");
+  await screen.findByText("Profile of sky");
+  assert.ok(!screen.queryByRole("button", { name: /lost/ }));
+  assert.deepEqual(
+    sent("delete").map(({ input }) => [input.personaId, input.dryRun]),
+    [
+      ["lost", true],
+      ["lost", false],
+    ],
+  );
+});
+
+void test("Closing the deletion preview deletes nothing and returns the focus", async () => {
+  const sent = deletable(inventory.personas);
+  await screen.findByText("Profile of sky");
+  for (const [index, close] of [
+    () => click("Close dialog"),
+    () => fireEvent.keyDown(document, { key: "Escape" }),
+  ].entries()) {
+    fireEvent.click(await deleteButton());
+    await deleteDialog();
+    close();
+    assert.ok(!screen.queryByRole("dialog"));
+    assert.equal(document.activeElement, await deleteButton());
+    assert.equal(sent("delete").length, index + 1);
+  }
+  assert.ok(sent("delete").every(({ input }) => input.dryRun === true));
+  assert.equal(sent("inventory").length, 1);
+  assert.ok(screen.getByText("Profile of sky"));
+});
+
+void test("Deletion and the switches wait for each other, and another persona drops the preview", async () => {
+  const pending = Promise.withResolvers<unknown>();
+  const saved = Promise.withResolvers<unknown>();
+  const sent = show(({ operation, input }) => {
+    if (operation === "admin.persona.learning") return learning;
+    if (operation !== "admin.persona.delete") return undefined;
+    if (!input.dryRun) return saved.promise;
+    return input.personaId === "sky"
+      ? pending.promise
+      : { ...deletion, personaId: input.personaId };
+  });
+  const controls = () => [
+    ...screen.getAllByRole<HTMLButtonElement>("switch"),
+    screen.getByRole<HTMLButtonElement>("button", { name: "Delete persona" }),
+  ];
+  await screen.findByText("Profile of sky");
+  // The switches' preview holds the deletion back as well.
+  fireEvent.click(screen.getByRole("switch", { name: learningLabel }));
+  assert.ok(controls().every((control) => control.disabled));
+  await screen.findByRole("dialog", { name: learningLabel });
+  click("Close dialog");
+  fireEvent.click(await deleteButton());
+  assert.ok(controls().every((control) => control.disabled));
+  await waitFor(() => assert.equal(sent("delete").length, 1));
+  click(/Mira mira/);
+  await screen.findByText("Profile of mira");
+  await act(async () => pending.resolve(deletion));
+  assert.ok(!screen.queryByRole("dialog"));
+  assert.ok(controls().every((control) => !control.disabled));
+
+  fireEvent.click(await deleteButton());
+  const dialog = await deleteDialog();
+  assert.equal(shown(dialog, "Persona"), "Mira (mira)");
+  click("Confirm delete");
+  assert.ok(controls().every((control) => control.disabled));
+  for (const button of within(dialog).getAllByRole("button"))
+    assert.ok(button.hasAttribute("disabled"));
+  fireEvent.keyDown(document, { key: "Escape" });
+  assert.ok(screen.getByRole("dialog"));
+  await act(async () =>
+    saved.resolve({ ...deletion, personaId: "mira", configRevision: 4 }),
+  );
+  await waitFor(() => assert.ok(!screen.queryByRole("dialog")));
+  assert.equal(
+    sent("delete").filter(({ input }) => input.dryRun === false).length,
+    1,
+  );
+});
+
+const busyText = /learning or forgetting is in progress/;
+const archivalText = /memnive persona recover/;
+for (const { code, status, reason, text, reloads } of [
+  { code: "DB_BUSY", status: 503, text: /queue is full/, reloads: false },
+  { code: "NOT_FOUND", status: 404, text: /no longer exists/, reloads: true },
+  { code: "CONFLICT", status: 409, text: /changed since/, reloads: true },
+  {
+    code: "CONFLICT",
+    status: 409,
+    reason: "PERSONA_BUSY",
+    text: busyText,
+    reloads: true,
+  },
+  {
+    code: "CONFLICT",
+    status: 409,
+    reason: "PERSONA_ARCHIVAL_PENDING",
+    text: archivalText,
+    reloads: true,
+  },
+]) {
+  void test(`A deletion preview that fails with ${reason ?? code} shows why${reloads ? " and reads the list again" : ""}`, async () => {
+    const sent = show(({ operation }) =>
+      operation === "admin.persona.delete"
+        ? failure(code, status, undefined, reason)
+        : undefined,
+    );
+    await screen.findByText("Profile of sky");
+    fireEvent.click(await deleteButton());
+    assert.match((await screen.findByRole("alert")).textContent ?? "", text);
+    await screen.findByText("Profile of sky");
+    assert.ok(!screen.queryByRole("dialog"));
+    assert.equal((await deleteButton()).disabled, false);
+    assert.equal(sent("inventory").length, reloads ? 2 : 1);
+    assert.equal(sent("delete").length, 1);
+  });
+}
+
+for (const { name, answer, text } of [
+  {
+    name: "a conflict",
+    answer: () => failure("CONFLICT", 409),
+    text: /changed since/,
+  },
+  {
+    name: "an error",
+    answer: () => failure("INTERNAL", 500),
+    text: /encountered an error/,
+  },
+  {
+    name: "busy learning",
+    answer: () => failure("CONFLICT", 409, undefined, "PERSONA_BUSY"),
+    text: busyText,
+  },
+  {
+    name: "a pending archive",
+    answer: () =>
+      failure("CONFLICT", 409, undefined, "PERSONA_ARCHIVAL_PENDING"),
+    text: archivalText,
+  },
+  ...[
+    { name: "another persona", personaId: "mira" },
+    { name: "the preview alone", configRevision: 3 },
+    { name: "other contents", deleteDigest: "e".repeat(64) },
+  ].map(({ name, ...changed }) => ({
+    name: `an answer about ${name}`,
+    answer: () => ({
+      ...deletion,
+      personaId: "lost",
+      configRevision: 4,
+      ...changed,
+    }),
+    text: /Invalid persona response/,
+  })),
+]) {
+  void test(`A deletion that ends in ${name} keeps the persona open and the reason on screen`, async () => {
+    // The list takes a while, so nothing of the page before it remains.
+    const list = Promise.withResolvers<unknown>();
+    let tried = false;
+    const sent = show(({ operation, input }) => {
+      if (operation === "admin.persona.inventory" && tried) return list.promise;
+      if (operation !== "admin.persona.delete") return undefined;
+      if (input.dryRun) return { ...deletion, personaId: "lost" };
+      tried = true;
+      return answer();
+    });
+    await screen.findByText("Profile of sky");
+    click(/lost Unavailable/);
+    fireEvent.click(await deleteButton());
+    await deleteDialog();
+    click("Confirm delete");
+    await waitFor(() => assert.equal(sent("inventory").length, 2));
+    await waitFor(() =>
+      assert.ok(!screen.queryByRole("group", { name: "Personas" })),
+    );
+    assert.ok(!screen.queryByRole("dialog"));
+    await act(async () => list.resolve({ ...inventory, configRevision: 4 }));
+    assert.match((await screen.findByRole("alert")).textContent ?? "", text);
+    assert.ok(
+      screen.getByRole("button", { name: /lost Unavailable/, pressed: true }),
+    );
+    assert.equal(screen.getAllByRole("alert").length, 1);
+    // Choosing a persona puts the message away.
+    click(/Mira mira/);
+    assert.ok(!screen.queryByRole("alert"));
+  });
+}
+
+void test("A deletion preview of changed settings reads the list again without asking", async () => {
+  let previewed = false;
+  const sent = show(({ operation }) => {
+    if (operation === "admin.persona.delete") {
+      previewed = true;
+      return { ...deletion, configRevision: 4 };
+    }
+    if (previewed && operation === "admin.persona.inventory")
+      return { ...inventory, configRevision: 4 };
+  });
+  await screen.findByText("Profile of sky");
+  fireEvent.click(await deleteButton());
+  await waitFor(() => assert.equal(sent("inventory").length, 2));
+  await screen.findByText("Profile of sky");
+  assert.ok(!screen.queryByRole("dialog"));
+  // The next preview matches the list and asks.
+  fireEvent.click(await deleteButton());
+  await deleteDialog();
+  assert.ok(sent("delete").every(({ input }) => input.dryRun === true));
+});
+
+void test("A failed deletion stays on screen when the list cannot be read, and a new preview puts it away", async () => {
+  let tried = false;
+  let broken = true;
+  show(({ operation, input }) => {
+    if (operation === "admin.persona.inventory" && tried && broken)
+      return failure("DB_BUSY", 503);
+    if (operation !== "admin.persona.delete") return undefined;
+    if (input.dryRun) return deletion;
+    tried = true;
+    return failure("INTERNAL", 500);
+  });
+  await screen.findByText("Profile of sky");
+  fireEvent.click(await deleteButton());
+  await deleteDialog();
+  click("Confirm delete");
+  await screen.findByText(/queue is full/);
+  assert.ok(screen.getByText(/encountered an error/));
+  assert.ok(!screen.queryByRole("button", { name: "Delete persona" }));
+  broken = false;
+  click("Refresh");
+  await screen.findByText("Profile of sky");
+  fireEvent.click(await deleteButton());
+  await deleteDialog();
+  click("Confirm delete");
+  await screen.findByText(/encountered an error/);
+  await screen.findByText("Profile of sky");
+  fireEvent.click(await deleteButton());
+  assert.ok(!screen.queryByRole("alert"));
+  await deleteDialog();
+});
+
+void test("A persona that disappeared gives way to another's Seed without reading its conversations", async () => {
+  let gone = false;
+  const sent = show(({ operation, input }) => {
+    if (operation === "admin.persona.inventory" && gone)
+      return {
+        ...inventory,
+        personas: inventory.personas.filter(
+          ({ personaId }) => personaId !== "mira",
+        ),
+      };
+    if (operation === "admin.persona.conversations")
+      return {
+        personaId: input.personaId,
+        conversations: [],
+        nextCursor: null,
+      };
+    if (operation !== "admin.persona.delete") return undefined;
+    gone = true;
+    return failure("NOT_FOUND", 404);
+  });
+  await screen.findByText("Profile of sky");
+  click(/Mira mira/);
+  click("Memories");
+  await screen.findByText("No conversations");
+  fireEvent.click(await deleteButton());
+  await screen.findByText("Profile of sky");
+  assert.ok(screen.getByRole("button", { name: "Seed", pressed: true }));
+  assert.match(screen.getByRole("alert").textContent ?? "", /no longer exists/);
+  assert.deepEqual(
+    sent("conversations").map(({ input }) => input.personaId),
+    ["mira"],
+  );
+});
+
+void test("A save in Use holds back the persona's changes until the list is read again, and a deletion holds back Use", async () => {
+  const selected = Promise.withResolvers<unknown>();
+  const list = Promise.withResolvers<unknown>();
+  const deleted = Promise.withResolvers<unknown>();
+  let reads = 0;
+  const sent = show(({ operation, input }) => {
+    if (operation === "admin.persona.inventory")
+      return ++reads === 2 ? list.promise : undefined;
+    if (operation === "admin.persona.select") return selected.promise;
+    if (operation === "admin.persona.delete")
+      return input.dryRun
+        ? { ...deletion, configRevision: 4 }
+        : deleted.promise;
+  });
+  const held = () => {
+    const controls = [
+      ...screen.getAllByRole<HTMLButtonElement>("switch"),
+      screen.getByRole<HTMLButtonElement>("button", { name: "Delete persona" }),
+    ];
+    assert.equal(controls.length, 3);
+    for (const control of controls) {
+      assert.ok(control.disabled);
+      // Unlike a dispatched event, this does nothing to a disabled control.
+      act(() => control.click());
+    }
+  };
+  await screen.findByText("Profile of sky");
+  click("Use");
+  fireEvent.change(choice("Default persona"), { target: { value: "mira" } });
+  await waitFor(() => assert.equal(sent("select").length, 1));
+  click("Personas");
+  held();
+  await act(async () =>
+    selected.resolve({ personaId: "mira", configRevision: 4 }),
+  );
+  await waitFor(() => assert.equal(reads, 2));
+  held();
+  assert.equal(sent("delete").length, 0);
+  assert.equal(sent("learning").length + sent("embedding").length, 0);
+  await act(async () => list.resolve({ ...inventory, configRevision: 4 }));
+  await waitFor(async () => assert.ok(!(await deleteButton()).disabled));
+
+  fireEvent.click(await deleteButton());
+  await deleteDialog();
+  click("Confirm delete");
+  await waitFor(() => assert.equal(sent("delete").length, 2));
+  click("Use");
+  assert.ok(choice("Default persona").disabled);
+  await act(async () => deleted.resolve({ ...deletion, configRevision: 5 }));
+  await settled();
+  assert.ok(!choice("Default persona").disabled);
+  assert.equal(reads, 3);
+  assert.equal(sent("select").length, 1);
+});
+
 /** A Worker that keeps the default and the directory selections the way
  *  the real one does: it refuses a stale revision and a directory that is
  *  not there, and stores a directory without the slash at its end. */

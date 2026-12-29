@@ -518,7 +518,7 @@ memnive persona unset --directory ./private
 
 #### 人格を削除して同じ ID で作り直す
 
-単独のマシンかサーバーで `memnive persona delete <ID> [--dry-run] [--yes] [--json]` を使います。`memnive remote` でつないだ端末では実行できません。
+単独のマシンかサーバーで `memnive persona delete <ID> [--dry-run] [--yes] [--json]`、または Dashboard の **Persona** 画面（選択中の人格の削除ボタン）を使います。`memnive remote` でつないだ端末では実行できません。
 
 ```bash
 memnive persona delete mira --dry-run  # 退避先、ホームの既定、ディレクトリ指定の件数、許可、保存待ちの件数を確認

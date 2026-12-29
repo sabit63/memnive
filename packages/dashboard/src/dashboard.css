@@ -3485,6 +3485,10 @@ fieldset:where(.detail-stack, .form-grid) {
 .persona-heading > .button-row {
   gap: 0.5rem 1.25rem;
 }
+.persona-heading > .loading-state {
+  margin-right: auto;
+  padding: 0;
+}
 .persona-query textarea {
   flex: 1;
   min-width: 0;

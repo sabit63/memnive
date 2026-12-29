@@ -115,6 +115,8 @@
                 "JSONL_MALFORMED",
                 "JSONL_FILE_UNREADABLE",
                 "MANAGED_CONTENT_MODIFIED",
+                "PERSONA_ARCHIVAL_PENDING",
+                "PERSONA_BUSY",
                 "PROCESS_ENVIRONMENT_INVALID",
                 "PROJECT_AMBIGUOUS",
                 "PROVIDER_CHECK_FAILED",

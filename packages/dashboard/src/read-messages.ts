@@ -46,6 +46,10 @@ const errors: Readonly<Record<string, string>> = {
     "The database is unavailable. Check Worker diagnostics and try again.",
   INVALID_CURSOR:
     "The list could not continue. Refresh to load it from the beginning.",
+  PERSONA_ARCHIVAL_PENDING:
+    "A persona archive is pending. Finish it with memnive persona recover or restart the Worker.",
+  PERSONA_BUSY:
+    "Persona learning or forgetting is in progress. Wait for it to finish and try again.",
   PROVIDER_EXISTS:
     "A Provider with this ID already exists. Use a different ID.",
   PROVIDER_IN_USE:

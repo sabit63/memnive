@@ -286,6 +286,41 @@ mod tests {
     }
 
     #[test]
+    fn persona_delete_requires_global_admin_and_a_reviewed_execution() {
+        let admin = json!({"connectionKind":"global-admin"});
+        let mut request = json!({
+            "schemaVersion":1, "operation":"admin.persona.delete",
+            "input":{"personaId":"mira","dryRun":true}
+        });
+        let (_, preview) =
+            prepare(&request, &admin, || panic!("preview needs no revision")).unwrap();
+        assert_eq!(preview, request["input"]);
+        for kind in ["scoped", "system-read"] {
+            let hello = json!({"connectionKind":kind});
+            assert_eq!(
+                prepare(&request, &hello, || Ok(3)).unwrap_err().code,
+                "SCOPE_DENIED"
+            );
+        }
+
+        request["input"] = json!({
+            "personaId":"mira","dryRun":false,
+            "expectedConfigRevision":3,"expectedDeleteDigest":"a".repeat(64)
+        });
+        let check = |body: &Value| prepare(body, &admin, || Ok(3)).map(|(_, record)| record);
+        assert_eq!(check(&request).unwrap_err().code, "CONFLICT");
+        request["expectedConfigRevision"] = json!(2);
+        assert_eq!(check(&request).unwrap_err().code, "CONFLICT");
+        request["expectedConfigRevision"] = json!(3);
+        assert_eq!(check(&request).unwrap(), request["input"]);
+        for key in ["expectedConfigRevision", "expectedDeleteDigest"] {
+            let mut incomplete = request.clone();
+            incomplete["input"].as_object_mut().unwrap().remove(key);
+            assert_eq!(check(&incomplete).unwrap_err().code, "INVALID_ARGUMENT");
+        }
+    }
+
+    #[test]
     fn dashboard_writes_have_valid_grants_and_contracts() {
         let inputs: Value =
             serde_json::from_str(include_str!("worker/operation_inputs.json")).unwrap();
