@@ -289,11 +289,12 @@ fn relay_export_conflicts_with_automatic_forget_and_scope_deletion() {
         &mut dispatcher,
         json!({"protocolVersion":1,"connectionKind":"global-admin","client":{"kind":"cli"}}),
     );
-    dispatcher.call(
+    let preview = dispatcher.call(
         &mut admin,
-        "admin.scope.delete",
-        json!({"scopeId":scope,"confirmedName":"archive"}),
+        "admin.scope.delete.preview",
+        json!({"scopeId":scope}),
     );
+    dispatcher.call(&mut admin, "admin.scope.delete", deletion_input(&preview));
     assert_eq!(error(&dispatcher, &id).unwrap(), "CONFLICT");
 }
 
@@ -472,12 +473,12 @@ fn capture_delivery_rechecks_destination_and_policy_omits_knowledge_scopes() {
         user("raw text"),
     );
     let mut admin = cli(&mut dispatcher, "global-admin");
-    call(
-        &mut dispatcher,
+    let preview = dispatcher.call(
         &mut admin,
-        "admin.scope.delete",
-        json!({"scopeId":archive.to_string(),"confirmedName":"archive"}),
+        "admin.scope.delete.preview",
+        json!({"scopeId":archive.to_string()}),
     );
+    dispatcher.call(&mut admin, "admin.scope.delete", deletion_input(&preview));
     let replacement = project(&mut dispatcher, &mut admin, "archive");
     let policy: Value =
         serde_json::from_slice(&fs::read(paths.root.join("capture/policy.json")).unwrap()).unwrap();

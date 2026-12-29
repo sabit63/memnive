@@ -397,16 +397,16 @@ fn persona_discard_invalidates_reviews_even_without_bindings_or_learning() {
 }
 
 #[test]
-fn persona_cleanup_failure_after_restore_keeps_success_and_pre_restore_id() {
-    check_cleanup_notice(RESTORE);
+fn persona_cleanup_failure_preserves_the_live_database() {
+    check_cleanup_failure(RESTORE);
 }
 
 #[test]
-fn persona_cleanup_failure_after_discard_keeps_success_and_archive_path() {
-    check_cleanup_notice(DISCARD);
+fn persona_cleanup_failure_prevents_discard_before_archival() {
+    check_cleanup_failure(DISCARD);
 }
 
-fn check_cleanup_notice(method: &str) {
+fn check_cleanup_failure(method: &str) {
     let (_temp, paths) = home();
     let (mut d, store, _, _) = setup(&paths);
     private_turn(&paths, &mut d, &store);
@@ -422,28 +422,17 @@ fn check_cleanup_notice(method: &str) {
     } else {
         request
     };
-    let result = d.call(&mut admin, method, request);
-    assert_eq!(
-        result["notices"],
-        json!([{"code":"PERSONA_SCOPE_CLEANUP_FAILED","values":{}}])
+    d.expect_error("STORAGE_UNAVAILABLE", &mut admin, method, request);
+    assert!(
+        d.current_scopes()
+            .unwrap()
+            .iter()
+            .any(|s| s.name == "after-backup")
     );
     if method == DISCARD {
-        assert!(Path::new(result["archivePath"].as_str().unwrap()).is_dir());
+        assert_eq!(paths.persona_ids().unwrap(), ["mira", "yuki"]);
+        assert!(!paths.root.join("discarded-personas").exists());
     }
-    assert_eq!(result["status"], "restored");
-    let id = result["preRestoreBackupId"].as_str().unwrap();
-    assert!(
-        paths
-            .root
-            .join("backups")
-            .join(id)
-            .join("memory.sqlite3")
-            .is_file()
-    );
-    assert!(d.current_scopes().unwrap().len() > d.work_scopes().unwrap().len());
-    let log = fs::read_to_string(paths.root.join("logs/worker.v1.jsonl")).unwrap();
-    assert!(log.contains("PERSONA_SCOPE_CLEANUP_FAILED"));
-    assert!(!log.contains("psynive-"));
 }
 
 #[test]
@@ -1083,6 +1072,22 @@ fn pre_restore_database_records_and_removes_bound_persona_scopes() {
     fs::remove_dir_all(paths.root.join("personas")).unwrap();
     let mut d = open(&paths);
     let mut admin = cli(&mut d, "global-admin");
+    project(&mut d, &mut admin, "after-backup");
+    let revision = d.config().unwrap().revision;
+    crate::worker::dispatcher::backups::CANCEL_CLEANUP.set(true);
+    d.expect_error(
+        "STORAGE_UNAVAILABLE",
+        &mut admin,
+        RESTORE,
+        json!({"backupId":id,"confirmedBackupId":id}),
+    );
+    assert_eq!(d.config().unwrap().revision, revision);
+    assert!(
+        d.current_scopes()
+            .unwrap()
+            .iter()
+            .any(|s| s.name == "after-backup")
+    );
     let result = d.call(
         &mut admin,
         RESTORE,
@@ -1127,4 +1132,30 @@ fn legacy_reserved_work_scope_survives_preview_and_restore() {
     let scopes = d.current_scopes().unwrap();
     assert!(scopes.iter().any(|s| s.id == id && s.name == name));
     assert!(!scopes.iter().any(|s| s.name == "after-backup"));
+
+    let previous = restored["preRestoreBackupId"].as_str().unwrap();
+    assert!(
+        paths
+            .root
+            .join("backups")
+            .join(previous)
+            .join("scope-permissions.v1.json")
+            .is_file()
+    );
+    let mut admin = cli(&mut d, "global-admin");
+    let preview = d.call(
+        &mut admin,
+        RESTORE,
+        json!({"backupId":previous,"dryRun":true}),
+    );
+    assert_eq!(preview["status"], "planned");
+    let restored = d.call(
+        &mut admin,
+        RESTORE,
+        json!({"backupId":previous,"confirmedBackupId":previous}),
+    );
+    assert_eq!(restored["status"], "restored");
+    let scopes = d.current_scopes().unwrap();
+    assert!(scopes.iter().any(|s| s.id == id && s.name == name));
+    assert!(scopes.iter().any(|s| s.name == "after-backup"));
 }

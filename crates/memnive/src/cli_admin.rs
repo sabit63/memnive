@@ -622,6 +622,7 @@ async fn scoped_preview(invocation: &mut Invocation, request: &str) -> Result<Op
                 &invocation.command,
             )
             .await?;
+            bind_scope_deletion(&mut invocation.input, &preview);
             if let Some(confirmation) = &mut invocation.confirmation {
                 confirmation.set_scope_name(&preview);
             }
@@ -1126,6 +1127,14 @@ fn strip_restore_confirmation(input: &mut Value) {
         fields.remove("confirmedPersonaIds");
         fields.remove("confirmedManifestDigest");
         fields.remove("expectedConfigRevision");
+    }
+}
+
+fn bind_scope_deletion(input: &mut Value, preview: &Value) {
+    // Keep an explicit --input confirmation bound to its original preview.
+    if input.get("expectedConfigRevision").is_none() && input.get("expectedLogScopeId").is_none() {
+        input["expectedConfigRevision"] = preview["configRevision"].clone();
+        input["expectedLogScopeId"] = preview["logScope"]["scopeId"].clone();
     }
 }
 

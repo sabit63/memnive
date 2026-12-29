@@ -347,7 +347,6 @@ export function ScopeView({
                   <td colSpan={pair.log ? 2 : 1}>
                     <ScopeDeletionPanel
                       scopeId={stringValue(pair.main.scopeId)}
-                      name={scopeName(pair.main)}
                       busy={busy}
                       onRead={(...args) =>
                         actions.onRead(...args).catch(report)

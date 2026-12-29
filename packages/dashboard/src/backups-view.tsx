@@ -184,7 +184,9 @@ export function BackupsView({
                         ? "—"
                         : item.format === "local-bundle"
                           ? `Local bundle · ${String(item.personaCount)} ${item.personaCount === 1 ? "persona" : "personas"}`
-                          : "Database only"}
+                          : item.includesScopePermissions
+                            ? "Database + Scope permissions"
+                            : "Database only"}
                     </td>
                     <td className="numeric">
                       {unreadable ? "—" : formatBytes(item.bytes)}
@@ -269,8 +271,22 @@ function RestorePreview({ plan }: { plan: Plan }) {
   )
     ? " Memories forgotten since the backup will return."
     : "";
-  if (!("manifestDigest" in plan))
-    return <p>Restore replaces the database.{forgotten}</p>;
+  if (!("manifestDigest" in plan)) {
+    const changes = plan.scopePermissionReplacement;
+    if (!changes) return <p>Restore replaces the database.{forgotten}</p>;
+    return (
+      <>
+        <p>
+          Restore replaces the database and overwrites all current Scope
+          permissions.{forgotten}
+        </p>
+        <p>
+          Scope permissions: {changes.added} added, {changes.changed} changed,{" "}
+          {changes.removed} removed.
+        </p>
+      </>
+    );
+  }
   const generation = plan.generationModel
     ? `the currently selected generation model ${plan.generationModel}.`
     : "the generation model you select later. No generation model is selected yet.";

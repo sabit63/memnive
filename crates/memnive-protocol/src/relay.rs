@@ -190,7 +190,7 @@ wire! {
     pub enum TransferReply {
         Ready,
         Projects { revision: i64, projects: Vec<Project> },
-        Preview { main: Project, log: Option<Project> },
+        Preview { revision: i64, main: Project, log: Option<Project> },
         Export { page: Page },
         Environments { rows: Vec<Value> },
         Registered,

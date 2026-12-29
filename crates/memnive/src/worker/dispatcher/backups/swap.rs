@@ -13,6 +13,7 @@ use memnive_core::{Cancel, Core};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
+    collections::BTreeSet,
     fs, io,
     path::{Path, PathBuf},
 };
@@ -132,11 +133,45 @@ fn recover(paths: &PlatformPaths) -> io::Result<()> {
     sync_directory(&paths.root)
 }
 
-pub(super) fn replacement_config(
+pub(super) fn permission_changes(
     paths: &PlatformPaths,
     permissions: Value,
-) -> io::Result<config::Config> {
+    scopes: &[memnive_core::Scope],
+) -> io::Result<Value> {
     let config = configuration(paths)?;
+    let mut replacement = replacement_config(paths, &config, permissions)?;
+    replacement.retain_work_permissions(scopes);
+    let current = &config.scope_permissions;
+    let restored = &replacement.scope_permissions;
+    let added = restored
+        .keys()
+        .filter(|id| !current.contains_key(*id))
+        .count();
+    let removed = current
+        .keys()
+        .filter(|id| !restored.contains_key(*id))
+        .count();
+    // Capture epochs identify recording sessions, not permission changes.
+    let policy = |p: &config::ScopePermission| config::ScopePermission {
+        capture_epoch: None,
+        ..*p
+    };
+    let changed = restored
+        .iter()
+        .filter(|(id, permission)| {
+            current
+                .get(*id)
+                .is_some_and(|previous| policy(previous) != policy(permission))
+        })
+        .count();
+    Ok(serde_json::json!({"added":added,"changed":changed,"removed":removed}))
+}
+
+fn replacement_config(
+    paths: &PlatformPaths,
+    config: &config::Config,
+    permissions: Value,
+) -> io::Result<config::Config> {
     let mut value = config.value();
     value["scopePermissions"] = permissions;
     value["revision"] = (config.revision + 1).into();
@@ -147,6 +182,36 @@ pub(super) fn replacement_config(
 pub(in crate::worker) struct Replacement {
     staged: tempfile::TempDir,
     policy: crate::capture::Policy,
+}
+
+#[derive(Clone, Copy)]
+pub(in crate::worker) enum ReplacementSource<'a> {
+    V1(&'a BTreeSet<Uuid>),
+    Snapshot,
+}
+
+pub(super) fn remove_recorded_persona_scopes(
+    core: &Core,
+    recorded: &BTreeSet<Uuid>,
+    cancel: &Cancel,
+) -> io::Result<()> {
+    if recorded.is_empty() {
+        return Ok(());
+    }
+    for scope in core.list_scopes(cancel).map_err(io::Error::other)? {
+        // A reserved name alone may belong to a legacy work Scope.
+        if !crate::scope_host::is_work_scope(&scope.name)
+            && recorded.contains(&Uuid::from_bytes(*scope.id.as_bytes()))
+        {
+            core.delete_scope(scope.id, cancel)
+                .map_err(io::Error::other)?;
+            #[cfg(test)]
+            if super::CANCEL_CLEANUP.take() {
+                return Err(io::Error::other("Cancelled staged persona cleanup"));
+            }
+        }
+    }
+    Ok(())
 }
 
 // Standalone Workers keep the epoch only in the signed policy.
@@ -177,15 +242,23 @@ impl Replacement {
         stage_root: &Path,
         source: &Path,
         permissions: Value,
+        origin: ReplacementSource<'_>,
         server: bool,
     ) -> io::Result<Self> {
-        let mut config = replacement_config(paths, permissions)?;
+        let mut config = replacement_config(paths, &configuration(paths)?, permissions)?;
         let staged = platform::private_stage(stage_root)?;
         let db = staged.path().join(DATABASE);
         Core::restore(&db, source).map_err(io::Error::other)?;
         let core = Core::open(&db).map_err(io::Error::other)?;
         let cancel = Cancel::new();
-        crate::worker::relay::snapshot::archive::remove_persona_scopes(&core, &cancel)?;
+        match origin {
+            ReplacementSource::V1(recorded) => {
+                remove_recorded_persona_scopes(&core, recorded, &cancel)?;
+            }
+            ReplacementSource::Snapshot => {
+                crate::worker::relay::snapshot::archive::remove_persona_scopes(&core, &cancel)?;
+            }
+        }
         config.retain_work_permissions(&core.list_scopes(&cancel).map_err(io::Error::other)?);
         let policy = restored_policy(&core, &mut config, server)?;
         Store::for_home(&paths.home)?.sign_policy(&staged.path().join("policy.json"), &policy)?;

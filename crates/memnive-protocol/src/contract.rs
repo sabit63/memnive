@@ -335,7 +335,7 @@ mod tests {
             "status":"restored", "preRestoreBackupId":id,
             "backup":{"backupId":id,"applicationVersion":"1","kind":"manual","bytes":42,
                 "createdAt":"2026-01-01T00:00:00Z","format":"database",
-                "mayContainOriginals":true,"personaCount":0},
+                "mayContainOriginals":true,"personaCount":0,"includesScopePermissions":false},
             "notices":[{"code":"PERSONA_SCOPE_CLEANUP_FAILED","values":{}}]
         });
         assert!(super::operation_output("admin.backup.restore", &restored));

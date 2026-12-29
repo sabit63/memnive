@@ -102,6 +102,9 @@
                 "const": "database",
                 "type": "string"
               },
+              "includesScopePermissions": {
+                "type": "boolean"
+              },
               "kind": {
                 "enum": [
                   "manual",
@@ -120,6 +123,7 @@
             },
             "required": [
               "format",
+              "includesScopePermissions",
               "mayContainOriginals",
               "personaCount",
               "backupId",
@@ -201,6 +205,40 @@
             "minItems": 1,
             "type": "array"
           },
+          "scopePermissionReplacement": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "added": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "changed": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "removed": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "added",
+                  "changed",
+                  "removed"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Changes when overwriting all Scope permissions, or null to keep them."
+          },
           "status": {
             "const": "planned",
             "type": "string"
@@ -208,8 +246,9 @@
         },
         "required": [
           "status",
-          "backup",
           "notices",
+          "backup",
+          "scopePermissionReplacement",
           "configRevision",
           "discardPersonas",
           "archivePath"
@@ -246,6 +285,9 @@
                 "const": "database",
                 "type": "string"
               },
+              "includesScopePermissions": {
+                "type": "boolean"
+              },
               "kind": {
                 "enum": [
                   "manual",
@@ -264,6 +306,7 @@
             },
             "required": [
               "format",
+              "includesScopePermissions",
               "mayContainOriginals",
               "personaCount",
               "backupId",

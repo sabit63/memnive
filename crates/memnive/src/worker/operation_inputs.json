@@ -153,6 +153,8 @@
   },
   "admin.scope.delete": {
     "confirmedName": "fixture",
+    "expectedConfigRevision": 0,
+    "expectedLogScopeId": null,
     "scopeId": "01900000-0000-4000-8000-000000000001"
   },
   "admin.scope.delete.preview": {

@@ -16,8 +16,16 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 
 impl CoreDispatcher<'_> {
-    pub(super) fn provider_operation(&self, method: &str, input: &Value) -> DispatchResult {
+    pub(super) fn provider_operation(
+        &self,
+        method: &str,
+        input: &Value,
+        remote: bool,
+    ) -> DispatchResult {
         if method == "admin.provider.credential.check" {
+            if remote {
+                return Err(super::denied());
+            }
             let name = input["variableName"]
                 .as_str()
                 .expect("validated credential name");
@@ -48,19 +56,19 @@ impl CoreDispatcher<'_> {
                         "PROVIDER_REMOVED",
                     ));
                 }
-                let provider = provider(input.clone(), None)?;
+                let provider = provider(input.clone(), None, remote)?;
                 registry
                     .add(document, &provider)
                     .map_err(|_| catalog_error())?;
                 Ok(provider.summary(self.work.observation(&provider, config.revision)))
             }
             "admin.provider.update" => {
-                self.update_provider(input, config, document, |catalog, next| {
+                self.update_provider(input, config, document, remote, |catalog, next| {
                     registry.update(catalog, next)
                 })
             }
             "admin.provider.list" => self.provider_page(input, &document, &config),
-            "admin.provider.credentials" => self.provider_credentials(&document),
+            "admin.provider.credentials" => self.provider_credentials(&document, remote),
             "admin.provider.remove" => {
                 if Registry::lookup(&document, id).is_none() {
                     return Err(not_found());
@@ -107,7 +115,16 @@ impl CoreDispatcher<'_> {
         Ok(result)
     }
 
-    fn provider_credentials(&self, document: &Value) -> DispatchResult {
+    fn provider_credentials(&self, document: &Value, remote: bool) -> DispatchResult {
+        // Server environment variables are unavailable to peers. Keep the
+        // catalog usable without consulting the server's environment.
+        let environment_state = |name: &str| {
+            if remote {
+                "missing"
+            } else {
+                self.credential_state(name)
+            }
+        };
         let mut models = Vec::new();
         for model in GENERATION_MODELS {
             let name = model.default_api_key_env();
@@ -116,7 +133,7 @@ impl CoreDispatcher<'_> {
                 "model":model.model_id(),
                 "endpoint":endpoint,
                 "credential":{"kind":"environment","variableName":name},
-                "credentialState":self.credential_state(name)
+                "credentialState":environment_state(name)
             }));
         }
         let providers: Vec<_> = Registry::sorted_entries(document)
@@ -126,7 +143,7 @@ impl CoreDispatcher<'_> {
                 let state = if provider.saved_key().is_some() {
                     "saved"
                 } else {
-                    self.credential_state(name?)
+                    environment_state(name?)
                 };
                 let mut row = json!({"providerId":provider.id(),"credentialState":state});
                 if let Some(name) = name {
@@ -143,6 +160,7 @@ impl CoreDispatcher<'_> {
         input: &Value,
         mut config: Config,
         document: Value,
+        remote: bool,
         publish: impl FnOnce(Value, &Provider) -> crate::Result<()>,
     ) -> DispatchResult {
         let id = input["providerId"].as_str().expect("validated provider ID");
@@ -166,7 +184,7 @@ impl CoreDispatcher<'_> {
                 fields.insert("credential".into(), reference.clone());
             }
         }
-        let next = provider(definition, Some(&previous))?;
+        let next = provider(definition, Some(&previous), remote)?;
         if previous != next {
             let _write = self.work.lock_writes();
             let prepared = self.prepare_config(&mut config)?;
@@ -300,6 +318,7 @@ impl CoreDispatcher<'_> {
         &self,
         input: &Value,
         transient: &Value,
+        remote: bool,
     ) -> DispatchResult<ProviderTest> {
         let path = self.paths.root.join("providers.v1.json");
         let document = Registry::new(&path).read().map_err(|_| catalog_error())?;
@@ -319,7 +338,7 @@ impl CoreDispatcher<'_> {
             }
             // A key saved for an AI model is not meant for a Vector endpoint.
             let same_kind = registered.filter(|provider| value["kind"] == provider.kind());
-            provider(value, same_kind.as_ref())?
+            provider(value, same_kind.as_ref(), remote)?
         } else {
             registered.ok_or_else(not_found)?
         };
@@ -440,7 +459,19 @@ fn decode_provider_cursor(cursor: &str) -> DispatchResult<String> {
         .ok_or_else(|| reason(invalid("Invalid Provider cursor"), "INVALID_CURSOR"))
 }
 
-fn provider(mut input: Value, registered: Option<&Provider>) -> DispatchResult<Provider> {
+fn provider(
+    mut input: Value,
+    registered: Option<&Provider>,
+    remote: bool,
+) -> DispatchResult<Provider> {
+    // Only a local administrator can authorize a new HTTP destination.
+    // Match the full URL even for anonymous and peer-keyed requests.
+    if remote
+        && input["kind"] == "http_embedding"
+        && registered.and_then(Provider::embedding_endpoint) != input["endpoint"].as_str()
+    {
+        return Err(super::denied());
+    }
     match input.get("apiKey") {
         None => {
             if let Some(previous) = registered
@@ -472,7 +503,17 @@ fn provider(mut input: Value, registered: Option<&Provider>) -> DispatchResult<P
         || Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
         |provider| provider.created_at.clone(),
     );
-    Provider::new(input, created_at).ok_or_else(|| invalid("Invalid Provider configuration"))
+    let next = Provider::new(input, created_at)
+        .ok_or_else(|| invalid("Invalid Provider configuration"))?;
+    // Compare the effective configuration after inheritance and model defaults,
+    // before resolving credentials, probing, or publishing the catalog.
+    if remote
+        && let Some(binding) = next.environment_binding()
+        && registered.and_then(Provider::environment_binding) != Some(binding)
+    {
+        return Err(super::denied());
+    }
+    Ok(next)
 }
 
 fn not_found() -> DispatchError {

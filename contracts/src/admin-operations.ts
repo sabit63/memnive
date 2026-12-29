@@ -194,6 +194,7 @@ const WorkerLogOutputSchema = pageOutputSchema(
 const BackupFormatSchema = z.enum(["database", "local-bundle"]);
 const BackupSummarySchema = z.strictObject({
   format: BackupFormatSchema,
+  includesScopePermissions: z.boolean(),
   // Even a database-only backup can contain private Scope originals.
   mayContainOriginals: z.boolean(),
   personaCount: z.number().int().nonnegative(),
@@ -224,10 +225,22 @@ const BackupRestoreInputSchema = z.union([
   }),
   z.strictObject({ abandon: z.literal(true) }),
 ]);
-const DatabasePlanSchema = z.strictObject({
+const RestorePlanSchema = z.strictObject({
   status: z.literal("planned"),
-  backup: BackupSummarySchema.extend({ format: z.literal("database") }),
   notices: z.array(MemoryCodeValueSchema).min(1),
+});
+const DatabasePlanSchema = RestorePlanSchema.extend({
+  backup: BackupSummarySchema.extend({ format: z.literal("database") }),
+  scopePermissionReplacement: z
+    .strictObject({
+      added: CountSchema,
+      changed: CountSchema,
+      removed: CountSchema,
+    })
+    .nullable()
+    .describe(
+      "Changes when overwriting all Scope permissions, or null to keep them.",
+    ),
 });
 const RestoredSchema = z.strictObject({
   status: z.literal("restored"),
@@ -237,7 +250,7 @@ const RestoredSchema = z.strictObject({
 });
 const BackupRestoreOutputSchema = z.union([
   DatabasePlanSchema,
-  DatabasePlanSchema.extend({
+  RestorePlanSchema.extend({
     backup: BackupSummarySchema.extend({ format: z.literal("local-bundle") }),
     configRevision: CountSchema,
     manifestDigest: HexSha256Schema,

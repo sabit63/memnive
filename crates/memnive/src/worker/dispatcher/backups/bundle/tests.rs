@@ -272,6 +272,7 @@ fn online_snapshots_keep_uncheckpointed_rows_receipts_and_unselected_personas() 
     let (summary, dir) = create(&mut d);
     assert_eq!(summary["personaCount"], 2);
     assert_eq!(summary["mayContainOriginals"], true);
+    assert_eq!(summary["includesScopePermissions"], true);
     let manifest = read(&dir.join(INVENTORY));
     assert_eq!(manifest["schemaVersion"], 2);
     assert_eq!(manifest["personas"][0]["notesScopeId"], json!(notes));

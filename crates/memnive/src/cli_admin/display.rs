@@ -273,7 +273,14 @@ pub(super) fn command_data(command: &str, data: &Value) -> String {
                         .as_str()
                         .map_or_else(|| "-".into(), created_at),
                     item["kind"].as_str().unwrap_or("-").into(),
-                    item["format"].as_str().unwrap_or("-").into(),
+                    match item["format"].as_str() {
+                        Some("database") if item["includesScopePermissions"] == true => {
+                            "Database + Scope permissions"
+                        }
+                        Some("database") => "Database only",
+                        other => other.unwrap_or("-"),
+                    }
+                    .into(),
                     item["personaCount"]
                         .as_u64()
                         .map_or_else(|| "-".into(), |n| n.to_string()),
@@ -313,6 +320,21 @@ fn restore(data: &Value) -> String {
         return format_data(data, "");
     };
     let mut lines = vec![format_data(&details, "")];
+    if data["status"] == "planned" && data["backup"]["format"] == "database" {
+        let changes = &data["scopePermissionReplacement"];
+        if changes.is_object() {
+            lines.push(
+                "Restore replaces the database and overwrites all current Scope permissions."
+                    .into(),
+            );
+            lines.push(format!(
+                "Scope permissions: {} added, {} changed, {} removed.",
+                changes["added"], changes["changed"], changes["removed"]
+            ));
+        } else {
+            lines.push("Restore replaces the database only.".into());
+        }
+    }
     if data["status"] == "planned" && data["backup"]["format"] == "local-bundle" {
         lines.push(
             "Restore replaces the database, all local personas, queued conversations and Scope permissions."

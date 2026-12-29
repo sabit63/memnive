@@ -26,6 +26,7 @@ const backup = {
   format: "database",
   personaCount: 0,
   mayContainOriginals: true,
+  includesScopePermissions: false,
   kind: "manual",
   applicationVersion: "0.1.0",
   bytes: 42,
@@ -630,6 +631,7 @@ void test("Backups show their size and restore from a confirmation dialog", asyn
         ? {
             status: "planned",
             backup,
+            scopePermissionReplacement: null,
             notices: [{ code: "FORGOTTEN_MEMORIES_RETURN", values: {} }],
           }
         : { status: "restored", backup };
@@ -638,6 +640,7 @@ void test("Backups show their size and restore from a confirmation dialog", asyn
   });
   launch("backups", worker);
   await screen.findByText("42 B");
+  screen.getByText("Database only");
   fireEvent.click(screen.getByRole("button", { name: "Create manual backup" }));
   await screen.findByText("Manual backup created.");
   assert.deepEqual(
@@ -673,6 +676,33 @@ void test("Backups show their size and restore from a confirmation dialog", asyn
   );
 });
 
+void test("Database backups with permissions warn about replacement before confirmation", async () => {
+  const saved = {
+    ...backup,
+    includesScopePermissions: true,
+    kind: "pre-restore",
+  };
+  const worker = stub(({ operation }) => {
+    if (operation === "admin.backup.list") return { items: [saved] };
+    if (operation === "admin.backup.restore")
+      return {
+        status: "planned",
+        backup: saved,
+        scopePermissionReplacement: { added: 1, changed: 2, removed: 3 },
+        notices: [{ code: "FORGOTTEN_MEMORIES_RETURN", values: {} }],
+      };
+    return undefined;
+  });
+  launch("backups", worker);
+  await screen.findByText("Database + Scope permissions");
+  fireEvent.click(screen.getByRole("button", { name: "Restore backup" }));
+  const dialog = within(
+    await screen.findByRole("dialog", { name: "Restore backup?" }),
+  );
+  dialog.getByText(/overwrites all current Scope permissions/u);
+  dialog.getByText("Scope permissions: 1 added, 2 changed, 3 removed.");
+});
+
 for (const scenario of ["selected", "no", "pending"]) {
   const selected = scenario === "selected";
   const title =
@@ -680,7 +710,12 @@ for (const scenario of ["selected", "no", "pending"]) {
       ? "Local bundle restore warns against repeating an uncertain restore"
       : `Local bundle restore reviews permissions and manifest with ${scenario} providers`;
   void test(title, async () => {
-    const bundle = { ...backup, format: "local-bundle", personaCount: 2 };
+    const bundle = {
+      ...backup,
+      format: "local-bundle",
+      personaCount: 2,
+      includesScopePermissions: true,
+    };
     const manifestDigest = "a".repeat(64);
     const worker = stub(({ operation, input }) => {
       if (operation === "admin.backup.list") return { items: [bundle] };
@@ -976,6 +1011,47 @@ void test("Selecting a pair keeps its main name and sends the selected member ID
   );
 });
 
+void test("A deletion conflict requires a new preview and confirmation", async () => {
+  let previews = 0;
+  const worker = stub(({ operation }) => {
+    if (operation === "admin.scope.list") return { items: pairedScopes };
+    if (operation === "admin.scope.delete.preview")
+      return {
+        scopeId,
+        configRevision: ++previews,
+        name: "Sample",
+        logScope: { scopeId: logId, name: "Sample-log-7k2f9q" },
+        references: { directoryPaths: [], pendingSessionIds: [] },
+      };
+    if (operation === "admin.scope.delete") return failure("CONFLICT", 409);
+    return undefined;
+  });
+  launch("scope", worker);
+  fireEvent.click(await screen.findByRole("row", { name: /Sample/u }));
+  fireEvent.click(screen.getByText("Delete", { selector: "summary" }));
+  const preview = screen.getByRole("button", {
+    name: "Preview scope deletion",
+  });
+  fireEvent.click(preview);
+  const label = "Type Sample to confirm deletion";
+  fireEvent.change(await screen.findByLabelText(label), {
+    target: { value: "Sample" },
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Delete scope and memories" }),
+  );
+  await screen.findByText(
+    "Scope settings changed. Preview scope deletion again.",
+  );
+  assert.ok(!screen.queryByRole("dialog", { name: "Delete scope" }));
+  fireEvent.click(preview);
+  assert.equal(
+    (await screen.findByLabelText<HTMLInputElement>(label)).value,
+    "",
+  );
+  assert.equal(previews, 2);
+});
+
 void test("Scope deletion and purge use distinct scopes and confirmations", async () => {
   let removed = false;
   const worker = stub(({ operation, input }) => {
@@ -986,6 +1062,7 @@ void test("Scope deletion and purge use distinct scopes and confirmations", asyn
     if (operation === "admin.scope.delete.preview")
       return {
         scopeId,
+        configRevision: 7,
         name: "Sample",
         logScope: { scopeId: logId, name: "Sample-log-7k2f9q" },
         references: {
@@ -1087,7 +1164,13 @@ void test("Scope deletion and purge use distinct scopes and confirmations", asyn
   const deletion = worker.calls.find(
     ({ operation }) => operation === "admin.scope.delete",
   );
-  assert.deepEqual(deletion?.input, { scopeId, confirmedName: "Sample" });
+  assert.deepEqual(deletion?.input, {
+    scopeId,
+    confirmedName: "Sample",
+    expectedConfigRevision: 7,
+    expectedLogScopeId: logId,
+  });
+  assert.equal(deletion?.expectedConfigRevision, 7);
   assert.equal(deletion?.scopeId, undefined);
   screen.getByRole("button", { name: "global" });
 });

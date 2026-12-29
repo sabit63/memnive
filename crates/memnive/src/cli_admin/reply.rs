@@ -77,6 +77,11 @@ fn failure(method: &str, error: &Value, source: ErrorSource) -> Option<AdminRepl
         format!("Restore failed. Personas have already been archived at {path}.")
     } else if method.starts_with("admin.persona.") && code == "SCOPE_DENIED" {
         "Personas are available only in local mode.".to_owned()
+    } else if method == "admin.scope.delete"
+        && code == "CONFLICT"
+        && reason == "CONFIRMATION_REQUIRED"
+    {
+        "Review the Scope and its paired log again with memnive admin scope delete <SCOPE> --dry-run.".to_owned()
     } else if method == "admin.history.import" && code == "CONFLICT" {
         "Configuration changed. Run history scan again and review the mappings.".to_owned()
     } else if let Some(message) = import {

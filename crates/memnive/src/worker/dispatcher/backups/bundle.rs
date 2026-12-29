@@ -396,7 +396,8 @@ impl BackupV2 {
     fn summary(&self) -> Value {
         json!({"backupId":self.backup_id,"kind":self.kind,"format":self.format,
             "applicationVersion":self.application_version,"createdAt":self.created_at,
-            "bytes":self.bytes,"personaCount":self.personas.len(),"mayContainOriginals":true})
+            "bytes":self.bytes,"personaCount":self.personas.len(),"mayContainOriginals":true,
+            "includesScopePermissions":true})
     }
 
     // Authenticate the document as supplied, before normalizing UUIDs or

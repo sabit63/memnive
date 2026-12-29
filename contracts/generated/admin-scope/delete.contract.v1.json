@@ -19,6 +19,22 @@
         ],
         "type": "string"
       },
+      "expectedConfigRevision": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "expectedLogScopeId": {
+        "anyOf": [
+          {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "scopeId": {
         "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
         "type": "string"
@@ -26,7 +42,9 @@
     },
     "required": [
       "scopeId",
-      "confirmedName"
+      "confirmedName",
+      "expectedConfigRevision",
+      "expectedLogScopeId"
     ],
     "type": "object"
   },

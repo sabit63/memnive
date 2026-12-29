@@ -983,12 +983,27 @@ test("Persona history requires the ID for the kind of change", () => {
   );
 });
 
+test("Scope deletion requires the preview revision and an explicit log ID or null", () => {
+  const confirmation = { scopeId: id, confirmedName: "project" };
+  const reviewed = { ...confirmation, expectedConfigRevision: 0 };
+  check(
+    "admin.scope.delete",
+    "input",
+    [
+      { ...reviewed, expectedLogScopeId: null },
+      { ...reviewed, expectedLogScopeId: id },
+    ],
+    [confirmation, reviewed, { ...confirmation, expectedLogScopeId: null }],
+  );
+});
+
 test("Backup is database-wide and restore can abandon a pending attempt", () => {
   const backup = {
     backupId: requestId,
     format: "database",
     personaCount: 0,
     mayContainOriginals: true,
+    includesScopePermissions: false,
     kind: "manual",
     applicationVersion: "0.1.0",
     bytes: 4096,
@@ -1002,7 +1017,12 @@ test("Backup is database-wide and restore can abandon a pending attempt", () => 
   );
   const plan = {
     status: "planned",
-    backup: { ...backup, format: "local-bundle", personaCount: 1 },
+    backup: {
+      ...backup,
+      format: "local-bundle",
+      personaCount: 1,
+      includesScopePermissions: true,
+    },
     notices: [{ code: "FORGOTTEN_MEMORIES_RETURN", values: {} }],
     configRevision: 1,
     manifestDigest: "a".repeat(64),
@@ -1049,6 +1069,13 @@ test("Backup is database-wide and restore can abandon a pending attempt", () => 
       {
         status: "planned",
         backup,
+        scopePermissionReplacement: null,
+        notices: [{ code: "FORGOTTEN_MEMORIES_RETURN", values: {} }],
+      },
+      {
+        status: "planned",
+        backup: { ...backup, includesScopePermissions: true },
+        scopePermissionReplacement: { added: 1, changed: 2, removed: 0 },
         notices: [{ code: "FORGOTTEN_MEMORIES_RETURN", values: {} }],
       },
       plan,

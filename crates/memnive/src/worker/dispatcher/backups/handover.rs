@@ -91,6 +91,7 @@ impl CoreDispatcher<'_> {
             dir,
             &dir.join("backup"),
             upload.permissions,
+            swap::ReplacementSource::Snapshot,
             true,
         )?;
         let core = self

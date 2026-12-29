@@ -149,7 +149,7 @@ pub(crate) enum Scope {
     /// Run with --dry-run to review references and the current Scope name.
     /// Type that name to confirm. Use --confirm with --json or without a terminal.
     #[command(
-        after_long_help = "Fields for --input JSON: scopeId (required), confirmedName (required)"
+        after_long_help = "Fields for --input JSON: scopeId (required), confirmedName (required). To confirm a previous preview, include both expectedConfigRevision and expectedLogScopeId (null if absent)."
     )]
     Delete {
         /// Scope name or ID to delete.

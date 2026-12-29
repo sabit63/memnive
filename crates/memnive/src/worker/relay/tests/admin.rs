@@ -243,6 +243,10 @@ async fn exercise_admin(tcp: bool) {
         json!([platform::directories::match_key(&b.home).unwrap()])
     );
     assert_eq!(preview["logScope"]["scopeId"], log["scopeId"]);
+    assert_eq!(
+        preview["configRevision"],
+        call(&mut admin, "admin.config.get", json!({"key":"revision"})).await["value"]
+    );
     let mut provider = request(
         "admin.provider.add",
         json!({"kind":"generation","model":"gpt-6-luna","providerId":"test","apiKey":"manual-input"}),

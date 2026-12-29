@@ -140,6 +140,7 @@ export const scopeOperations = {
     input: ScopeIdInputSchema,
     output: ScopeIdInputSchema.extend({
       name: ScopeNameSchema,
+      configRevision: CountSchema,
       logScope: ScopeIdInputSchema.extend({ name: ScopeNameSchema }).optional(),
       references: z.strictObject({
         directoryPaths: z.array(z.string().min(1)),
@@ -148,7 +149,11 @@ export const scopeOperations = {
     }),
   },
   "admin.scope.delete": {
-    input: ScopeIdInputSchema.extend({ confirmedName: ScopeNameSchema }),
+    input: ScopeIdInputSchema.extend({
+      confirmedName: ScopeNameSchema,
+      expectedConfigRevision: CountSchema,
+      expectedLogScopeId: CoreIdSchema.nullable(),
+    }),
     output: AckOutputSchema,
   },
   "admin.knowledge.delete": {

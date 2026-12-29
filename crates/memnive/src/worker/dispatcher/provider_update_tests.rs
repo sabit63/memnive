@@ -4,6 +4,212 @@ use memnive_core::ApiKey;
 
 const SAVED: &str = "synthetic-saved-key";
 
+fn inline_test(mut definition: Value) -> Value {
+    let id = definition
+        .as_object_mut()
+        .unwrap()
+        .remove("providerId")
+        .unwrap();
+    json!({"providerId":id,"configuration":definition})
+}
+
+#[test]
+fn peer_cannot_check_or_introduce_server_environment_credentials() {
+    let (_home, paths) = home();
+    let (mut d, mut local) = admin_worker(&paths, None, None);
+    Arc::get_mut(&mut d.work).unwrap().generation_probe = Some(Ok(()));
+    let check = "admin.provider.credential.check";
+    let credential = json!({"kind":"environment","variableName":"OPENAI_API_KEY"});
+    let mut definition = embedding(EMBEDDING, 40321);
+    d.call(&mut local, "admin.provider.add", definition.clone());
+    definition["credential"] = credential.clone();
+    let revision = d.config().unwrap().revision;
+    let path = paths.root.join("providers.v1.json");
+    let before = fs::read(&path).unwrap();
+    let (_signal, peer) = terminal_peer();
+    d.context = relay::Context::Peer(peer.environment, peer.revoked);
+    let mut remote = cli(&mut d, "global-admin");
+    let mut dashboard = dashboard_session(&mut d, "global-admin", None);
+    d.expect_error("SCOPE_DENIED", &mut remote, check, credential.clone());
+    d.context = relay::Context::Operation {
+        time_zone: None,
+        persona_enabled: false,
+    };
+    let mut add = definition.clone();
+    add["providerId"] = json!("new-vector");
+    let mut masked = add.clone();
+    masked["apiKey"] = json!(SAVED);
+    let mut update = definition.clone();
+    update["expectedConfigRevision"] = json!(revision);
+    let generation = json!({"providerId":GENERATION,"kind":"generation","model":"gpt-6-luna"});
+    for (method, input) in [
+        (
+            check,
+            json!({"kind":"environment","variableName":"UNKNOWN_TEST_KEY"}),
+        ),
+        ("admin.provider.add", add.clone()),
+        ("admin.provider.add", masked),
+        ("admin.provider.test", inline_test(add.clone())),
+        (UPDATE, update.clone()),
+        ("admin.provider.add", generation.clone()),
+        ("admin.provider.test", inline_test(generation.clone())),
+    ] {
+        d.expect_error("SCOPE_DENIED", &mut remote, method, input);
+    }
+    d.expect_error(
+        "SCOPE_DENIED",
+        &mut dashboard,
+        DASHBOARD_ADMIN,
+        update_request(revision, &definition),
+    );
+    assert_eq!(fs::read(&path).unwrap(), before);
+    assert_eq!(d.config().unwrap().revision, revision);
+
+    // A peer-supplied key must not authorize later use of the model's default variable.
+    let mut keyed = generation.clone();
+    keyed["apiKey"] = json!(SAVED);
+    d.call(&mut remote, "admin.provider.add", keyed);
+    let mut clear = generation.clone();
+    clear["apiKey"] = Value::Null;
+    d.expect_error(
+        "SCOPE_DENIED",
+        &mut remote,
+        "admin.provider.test",
+        inline_test(clear),
+    );
+
+    d.context = relay::Context::Local;
+    d.expect_error("SCOPE_DENIED", &mut remote, check, credential.clone());
+    assert_eq!(
+        d.call(&mut local, check, credential.clone())["state"],
+        "available"
+    );
+    d.call(&mut local, "admin.provider.add", add);
+    d.call(&mut local, UPDATE, update);
+    let mut test = generation;
+    test["credential"] = credential;
+    test["apiKey"] = Value::Null;
+    assert_eq!(
+        d.call(&mut local, "admin.provider.test", inline_test(test))["status"],
+        "passed"
+    );
+}
+
+#[test]
+fn peer_embedding_requests_require_the_exact_registered_url_even_without_server_keys() {
+    let (_home, paths) = home();
+    let (mut d, mut admin) = admin_worker(&paths, None, None);
+    let definition = embedding(EMBEDDING, 40321);
+    d.call(&mut admin, "admin.provider.add", definition.clone());
+    let revision = d.config().unwrap().revision;
+    let (_signal, peer) = terminal_peer();
+    d.context = relay::Context::Peer(peer.environment, peer.revoked);
+    let mut remote = cli(&mut d, "global-admin");
+    for keyed in [false, true] {
+        let mut candidate = embedding("new-vector", 40321);
+        if keyed {
+            candidate["apiKey"] = json!(SAVED);
+        }
+        d.expect_error(
+            "SCOPE_DENIED",
+            &mut remote,
+            "admin.provider.add",
+            candidate.clone(),
+        );
+        d.expect_error(
+            "SCOPE_DENIED",
+            &mut remote,
+            "admin.provider.test",
+            inline_test(candidate.clone()),
+        );
+        candidate["providerId"] = json!(EMBEDDING);
+        assert!(
+            d.prepare_provider_test(&inline_test(candidate.clone()), &Value::Null, true)
+                .is_ok()
+        );
+        for endpoint in ["http://127.0.0.1:40321/v2", "http://127.0.0.1:40322/v1"] {
+            candidate["endpoint"] = json!(endpoint);
+            d.expect_error(
+                "SCOPE_DENIED",
+                &mut remote,
+                "admin.provider.test",
+                inline_test(candidate.clone()),
+            );
+            let mut update = candidate.clone();
+            update["expectedConfigRevision"] = json!(revision);
+            d.expect_error("SCOPE_DENIED", &mut remote, UPDATE, update);
+        }
+    }
+    assert_eq!(d.config().unwrap().revision, revision);
+}
+
+#[test]
+fn peer_credential_catalog_does_not_report_server_environment_availability() {
+    let (_home, paths) = home();
+    let (mut d, mut local) = admin_worker(&paths, None, None);
+    let mut definition = embedding(EMBEDDING, 40321);
+    definition["credential"] = json!({"kind":"environment","variableName":"OPENAI_API_KEY"});
+    d.call(&mut local, "admin.provider.add", definition);
+    let method = "admin.provider.credentials";
+    let catalog = d.call(&mut local, method, json!({}));
+    assert_eq!(catalog["providers"][0]["credentialState"], "available");
+    assert_eq!(
+        catalog["generationModels"][0]["credentialState"],
+        "available"
+    );
+    let (_signal, peer) = terminal_peer();
+    d.context = relay::Context::Peer(peer.environment, peer.revoked);
+    let mut remote = cli(&mut d, "global-admin");
+    let catalog = d.call(&mut remote, method, json!({}));
+    assert_eq!(catalog["providers"][0]["credentialState"], "missing");
+    assert_eq!(catalog["generationModels"][0]["credentialState"], "missing");
+}
+
+#[test]
+fn peer_environment_credentials_are_bound_to_the_registered_provider_and_endpoint() {
+    let (_home, paths) = home();
+    let (mut d, mut admin) = admin_worker(&paths, None, None);
+    let mut definition = embedding(EMBEDDING, 40321);
+    definition["credential"] = json!({"kind":"environment","variableName":"MISSING_TEST_KEY"});
+    d.call(&mut admin, "admin.provider.add", definition.clone());
+    let revision = d.config().unwrap().revision;
+    let (_signal, peer) = terminal_peer();
+    d.context = relay::Context::Peer(peer.environment, peer.revoked);
+    let mut remote = cli(&mut d, "global-admin");
+    d.context = relay::Context::Operation {
+        time_zone: None,
+        persona_enabled: false,
+    };
+    let mut changed = definition.clone();
+    changed["credential"]["variableName"] = json!("OTHER_KEY");
+    let mut moved = definition.clone();
+    moved["endpoint"] = json!("http://127.0.0.1:1/v1");
+    let mut path = definition.clone();
+    path["endpoint"] = json!("http://127.0.0.1:40321/v2");
+    // CLI updates inherit an omitted reference on the same origin.
+    let mut inherited = path.clone();
+    inherited.as_object_mut().unwrap().remove("credential");
+    inherited["expectedConfigRevision"] = json!(revision);
+    d.expect_error("SCOPE_DENIED", &mut remote, UPDATE, inherited);
+    for mut input in [changed, moved, path] {
+        d.expect_error(
+            "SCOPE_DENIED",
+            &mut remote,
+            "admin.provider.test",
+            inline_test(input.clone()),
+        );
+        input["expectedConfigRevision"] = json!(revision);
+        d.expect_error("SCOPE_DENIED", &mut remote, UPDATE, input);
+    }
+    let mut update = definition.clone();
+    update["expectedConfigRevision"] = json!(revision);
+    update["maxChars"] = json!(1700);
+    d.call(&mut remote, UPDATE, update);
+    // The registered pair can reach credential resolution without an HTTP call.
+    let result = d.call(&mut remote, "admin.provider.test", inline_test(definition));
+    assert_eq!(result["diagnostic"]["code"], "CREDENTIAL_MISSING");
+}
+
 #[test]
 fn old_success_cannot_erase_an_updated_providers_failure() {
     let (_home, paths) = home();
@@ -13,7 +219,7 @@ fn old_success_cannot_erase_an_updated_providers_failure() {
         json!({"providerId":GENERATION,"kind":"generation","model":"gpt-6-luna","apiKey":SAVED});
     d.call(&mut admin, "admin.provider.add", definition.clone());
     let probe = d
-        .prepare_provider_test(&json!({"providerId":GENERATION}), &Value::Null)
+        .prepare_provider_test(&json!({"providerId":GENERATION}), &Value::Null, false)
         .unwrap();
     definition["apiKey"] = json!("replacement");
     definition["expectedConfigRevision"] = json!(d.config().unwrap().revision as f64);
@@ -44,6 +250,7 @@ fn catalog_sync_failure_returns_the_recovered_revision() {
             &definition,
             config,
             registry.read().unwrap(),
+            false,
             |catalog, next| {
                 registry.update(catalog, next)?;
                 Err(std::io::Error::other("directory sync failed after rename").into())

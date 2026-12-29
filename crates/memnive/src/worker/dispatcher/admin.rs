@@ -359,11 +359,22 @@ impl CoreDispatcher<'_> {
                     ));
                 }
                 let mut config = self.config()?;
+                let log = config.log_scope_id(id);
+                if super::integer::<i64>(&input["expectedConfigRevision"])? != Some(config.revision)
+                    || input["expectedLogScopeId"] != json!(log.map(|id| id.to_string()))
+                {
+                    return Err(reason(
+                        conflict(
+                            "Configuration or paired log changed. Preview the deletion again.",
+                        ),
+                        "CONFIRMATION_REQUIRED",
+                    ));
+                }
                 let mut deletions = Vec::with_capacity(2);
-                if let Some(log) = config.log_scope_id(id) {
+                if let Some(log) = log {
                     self.check_work_target(log)?;
                 }
-                for target in config.log_scope_id(id).into_iter().chain([id]) {
+                for target in log.into_iter().chain([id]) {
                     let prepared = if config
                         .scope_permissions
                         .remove(&target.to_string())
@@ -481,8 +492,8 @@ impl CoreDispatcher<'_> {
     }
 
     fn delete_preview(&self, scope: &Scope, connection: &Connection) -> DispatchResult {
-        let log = self
-            .config()?
+        let config = self.config()?;
+        let log = config
             .log_scope_id(scope.id)
             .map(|id| {
                 self.work_scopes()?
@@ -491,7 +502,13 @@ impl CoreDispatcher<'_> {
                     .ok_or_else(not_found)
             })
             .transpose()?;
-        preview(&self.paths.home, self.origin_id(connection)?, scope, log)
+        preview(
+            &self.paths.home,
+            self.origin_id(connection)?,
+            config.revision,
+            scope,
+            log,
+        )
     }
 
     pub(super) fn fts(&self) -> &'static str {
@@ -623,6 +640,7 @@ impl CoreDispatcher<'_> {
 pub(super) fn preview(
     home: &Path,
     local: memnive_core::EnvironmentId,
+    revision: i64,
     scope: &Scope,
     log: Option<Scope>,
 ) -> DispatchResult {
@@ -668,7 +686,7 @@ pub(super) fn preview(
     for scope in affected() {
         pending.extend(store.pending_session_ids(scope.id).map_err(file_error)?);
     }
-    let mut result = json!({"scopeId":scope.id.to_string(),"name":scope.name,
+    let mut result = json!({"scopeId":scope.id.to_string(),"name":scope.name,"configRevision":revision,
             "references":{"directoryPaths":directory_paths,"pendingSessionIds":pending}});
     if let Some(log) = log {
         result["logScope"] = json!({"scopeId":log.id.to_string(),"name":log.name});

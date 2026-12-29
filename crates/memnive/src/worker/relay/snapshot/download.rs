@@ -11,7 +11,7 @@ use crate::{
     platform::{self, PlatformPaths, WorkerLease},
     transfer_ledger::TransferLedger,
     worker::{
-        dispatcher::backups::Replacement,
+        dispatcher::backups::{Replacement, ReplacementSource},
         relay::{self, Environment, HANDSHAKE, LocalEnvironment, config},
     },
 };
@@ -124,7 +124,14 @@ fn prepare(
     let temp = platform::private_stage(directory)?;
     let db = temp.path().join("backup");
     let permissions = archive::unpack(directory, &db, archive, cancel)?;
-    let replacement = Replacement::prepare(paths, directory, &db, permissions, false)?;
+    let replacement = Replacement::prepare(
+        paths,
+        directory,
+        &db,
+        permissions,
+        ReplacementSource::Snapshot,
+        false,
+    )?;
     if let Some(database) = record_for {
         let core = Core::open(db).map_err(io::Error::other)?;
         record(&core, paths, database, cancel)?;

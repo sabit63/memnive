@@ -45,6 +45,9 @@
         ],
         "type": "string"
       },
+      "includesScopePermissions": {
+        "type": "boolean"
+      },
       "kind": {
         "enum": [
           "manual",
@@ -63,6 +66,7 @@
     },
     "required": [
       "format",
+      "includesScopePermissions",
       "mayContainOriginals",
       "personaCount",
       "backupId",

@@ -231,14 +231,24 @@ pub(super) fn read(
     let mut output = FileOutput { input, ordinal: 0 };
     lines(file, Some(bytes), check, |line, offset| {
         send(json!({"type":"count","name":"records","amount":1}))?;
-        let Some(Row {
+        let Row {
             timestamp,
             mut event,
             ..
-        }) = project(parser, line)?
-        else {
-            send(json!({"type":"issue","reason":"RECORD_INVALID"}))?;
-            return Ok(());
+        } = match project(parser, line)? {
+            None
+            | Some(Row {
+                event: Event::User { prompt: None, .. },
+                ..
+            }) => {
+                // A malformed follow-up can still belong to an open turn.
+                if let Some(previous) = turn.take_if(|t| t.ended_at.is_some()) {
+                    previous.finish(true, &mut output, cwd, send)?;
+                }
+                send(json!({"type":"issue","reason":"RECORD_INVALID"}))?;
+                return Ok(());
+            }
+            Some(row) => row,
         };
         let start = match &mut event {
             Event::Synthetic { prompt, .. }
@@ -270,10 +280,6 @@ pub(super) fn read(
                 ))
             }
             Event::Ignore => return Ok(()),
-            Event::User { prompt: None, .. } => {
-                send(json!({"type":"issue","reason":"RECORD_INVALID"}))?;
-                return Ok(());
-            }
             Event::User {
                 prompt: Some(id), ..
             } if turn.as_ref().is_none_or(|t| t.pending.id != *id) => {

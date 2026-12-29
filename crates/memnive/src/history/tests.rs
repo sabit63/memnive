@@ -1482,6 +1482,77 @@ fn psynive_history_excludes_claude_and_agy_tool_turns() {
 }
 
 #[test]
+fn claude_missing_prompt_after_completion_cannot_replace_or_forget_the_previous_reply() {
+    for (reply, complete) in [
+        (json!([{"type":"text","text":"reply B"}]), true),
+        (
+            json!([{"type":"tool_use","name":"mcp__memnive__memory_forget"}]),
+            false,
+        ),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let (cwd, project) = claude_project(temp.path());
+        let mut missing = claude_user("b", "question B");
+        missing.as_object_mut().unwrap().remove("promptId");
+        let duration = json!({"type":"system","subtype":"turn_duration","timestamp":COMPLETED});
+        let mut rows = vec![
+            json!({"cwd":cwd}),
+            claude_user("a", "question A"),
+            claude_assistant("a", json!([{"type":"text","text":"reply A"}])),
+            duration.clone(),
+            missing,
+            claude_assistant("b", reply),
+        ];
+        if complete {
+            rows.push(duration);
+        }
+        append(&project, rows);
+        let output = claude_output(temp.path(), Default::default());
+        let contents: Vec<_> = output
+            .iter()
+            .filter_map(|m| m["chunk"]["content"].as_str())
+            .collect();
+        assert_eq!(contents, ["question A", "reply A"]);
+        let issues: Vec<_> = output.iter().filter_map(|m| m["reason"].as_str()).collect();
+        assert_eq!(issues, ["RECORD_INVALID"]);
+    }
+}
+
+#[test]
+fn claude_invalid_json_after_completion_separates_the_next_assistant() {
+    use std::io::Write;
+    let temp = tempfile::tempdir().unwrap();
+    let (cwd, project) = claude_project(temp.path());
+    append(
+        &project,
+        [
+            json!({"cwd":cwd}),
+            claude_user("a", "question A"),
+            claude_assistant("a", json!([{"type":"text","text":"reply A"}])),
+            json!({"type":"system","subtype":"turn_duration","timestamp":COMPLETED}),
+        ],
+    );
+    fs::OpenOptions::new()
+        .append(true)
+        .open(project.join("session.jsonl"))
+        .unwrap()
+        .write_all(b"{invalid\n")
+        .unwrap();
+    append(
+        &project,
+        [claude_assistant(
+            "b",
+            json!([{"type":"tool_use","name":"mcp__memnive__memory_forget"}]),
+        )],
+    );
+    let output = claude_output(temp.path(), Default::default());
+    assert_eq!(output.len(), 3);
+    assert_eq!(output[0]["chunk"]["content"], "question A");
+    assert_eq!(output[1]["chunk"]["content"], "reply A");
+    assert_eq!(output[2]["reason"], "RECORD_INVALID");
+}
+
+#[test]
 fn claude_keeps_completed_turns_while_an_incomplete_tail_later_calls_forget() {
     let temp = tempfile::tempdir().unwrap();
     let (cwd, project) = claude_project(temp.path());

@@ -378,6 +378,7 @@ impl<'a> CoreDispatcher<'a> {
         {
             self.check_work_target(scope)?;
         }
+        let remote = connection.peer.is_some() || !matches!(self.context, relay::Context::Local);
         let value = match method {
             "memory.capture" => self.capture(input, connection)?,
             "persona.context" | "persona.http-context" | "admin.persona.inspect" => {
@@ -479,9 +480,11 @@ impl<'a> CoreDispatcher<'a> {
             | "admin.provider.list"
             | "admin.provider.remove"
             | "admin.provider.select"
-            | "admin.provider.credential.check" => self.provider_operation(method, input)?,
+            | "admin.provider.credential.check" => {
+                self.provider_operation(method, input, remote)?
+            }
             "admin.provider.test" => {
-                let test = self.prepare_provider_test(input, credential)?;
+                let test = self.prepare_provider_test(input, credential, remote)?;
                 self.deferred = Some(BackgroundRequest::ProviderTest(test));
                 return Ok(Value::Null);
             }

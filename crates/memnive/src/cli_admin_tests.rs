@@ -1129,6 +1129,31 @@ async fn selection_preserves_the_difference_between_unset_and_clearing_a_provide
     );
 }
 
+#[test]
+fn scope_delete_preserves_an_explicit_preview_even_when_a_log_appears() {
+    let mut input = json!({"scopeId":Uuid::new_v4(),"confirmedName":"work"});
+    bind_scope_deletion(&mut input, &json!({"configRevision":1}));
+    assert!(contract::operation_input("admin.scope.delete", &input));
+    let original = input.clone();
+    let log = Uuid::new_v4();
+    let changed = json!({"configRevision":2,"logScope":{"scopeId":log}});
+    bind_scope_deletion(&mut input, &changed);
+    assert_eq!(input, original);
+    let mut fresh = json!({});
+    bind_scope_deletion(&mut fresh, &changed);
+    assert_eq!(
+        fresh,
+        json!({"expectedConfigRevision":2,"expectedLogScopeId":log})
+    );
+    let reply = json!({"jsonrpc":"2.0","id":"id","error":{
+        "code":-32003,"message":"conflict","data":{
+            "code":"CONFLICT","reason":"CONFIRMATION_REQUIRED","retryable":false
+        }
+    }});
+    let (_, issues, _) = interpret_reply("admin.scope.delete", &reply).unwrap();
+    assert!(issues[0]["message"].as_str().unwrap().contains("--dry-run"));
+}
+
 #[tokio::test]
 async fn scope_delete_checks_a_preview_name_even_in_scripts() {
     let home = tempfile::tempdir().unwrap();
@@ -1478,6 +1503,31 @@ fn provider_list_shows_model_selection_and_observed_health() {
             "new  Generation      gpt-6-luna              missing\n"
         )
     );
+}
+
+#[test]
+fn database_backups_distinguish_scope_permission_replacement() {
+    let plain = json!({"backupId":"plain","format":"database","includesScopePermissions":false});
+    let saved = json!({"backupId":"saved","format":"database","includesScopePermissions":true});
+    let list = human_output("admin backup ls", &json!({"items":[plain,saved]}));
+    assert!(
+        list.lines()
+            .any(|line| line.contains("plain") && line.contains("Database only"))
+    );
+    assert!(
+        list.lines()
+            .any(|line| line.contains("saved") && line.contains("Database + Scope permissions"))
+    );
+    let mut plan = json!({"status":"planned","backup":plain,"scopePermissionReplacement":null,
+        "notices":[{"code":"FORGOTTEN_MEMORIES_RETURN","values":{}}]});
+    assert!(
+        human_output("admin backup restore", &plan).contains("Restore replaces the database only.")
+    );
+    plan["backup"] = saved;
+    plan["scopePermissionReplacement"] = json!({"added":1,"changed":2,"removed":3});
+    let preview = human_output("admin backup restore preview", &plan);
+    assert!(preview.contains("overwrites all current Scope permissions"));
+    assert!(preview.contains("1 added, 2 changed, 3 removed"));
 }
 
 #[test]

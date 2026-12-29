@@ -629,10 +629,10 @@ fn scope(home: &Path, action: Scope) -> Prepared {
             inv.dry_run |= dry_run;
             if inv.dry_run {
                 inv.method = "admin.scope.delete.preview".into();
-                inv.input
-                    .as_object_mut()
-                    .expect("object input")
-                    .remove("confirmedName");
+                let fields = inv.input.as_object_mut().expect("object input");
+                fields.remove("confirmedName");
+                fields.remove("expectedConfigRevision");
+                fields.remove("expectedLogScopeId");
                 Ok(inv)
             } else {
                 Ok(inv.exact(ExactAction::DeleteScope, None, confirm))

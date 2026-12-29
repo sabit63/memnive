@@ -16,7 +16,7 @@ use memnive_protocol::{
 use serde_json::Value;
 use std::{collections::BTreeSet, fs, path::Path};
 
-fn home() -> (tempfile::TempDir, PlatformPaths) {
+pub(super) fn home() -> (tempfile::TempDir, PlatformPaths) {
     let home = tempfile::tempdir().unwrap();
     let paths = PlatformPaths::for_home(home.path()).unwrap();
     MemoryKeyStore::for_home(home.path())
@@ -1296,6 +1296,45 @@ fn find_lists_only_entities_across_pages() {
     assert!(rest.get("nextCursor").is_none());
 }
 
+fn deletion_input(preview: &Value) -> Value {
+    json!({
+        "scopeId":preview["scopeId"],"confirmedName":preview["name"],
+        "expectedConfigRevision":preview["configRevision"],
+        "expectedLogScopeId":preview["logScope"]["scopeId"]
+    })
+}
+
+#[test]
+fn scope_deletion_requires_the_previewed_revision_and_log() {
+    let (_home, paths) = home();
+    let mut d = open(&paths);
+    let mut admin = cli(&mut d, "global-admin");
+    let mut other = cli(&mut d, "global-admin");
+    let id = project(&mut d, &mut admin, "project");
+    let main = json!({"scopeId":id});
+    let before = d.call(&mut admin, "admin.scope.delete.preview", main.clone());
+    let stale = deletion_input(&before);
+    assert_eq!(stale["expectedLogScopeId"], Value::Null);
+    let log = d.call(&mut other, "admin.scope.create", json!({"logOf":id}));
+    d.expect_error("CONFLICT", &mut admin, "admin.scope.delete", stale.clone());
+    let after = d.call(&mut admin, "admin.scope.delete.preview", main.clone());
+    let confirmed = deletion_input(&after);
+    assert_ne!(before["configRevision"], after["configRevision"]);
+    assert_eq!(confirmed["expectedLogScopeId"], log["scopeId"]);
+    for field in ["expectedConfigRevision", "expectedLogScopeId"] {
+        let mut mismatch = confirmed.clone();
+        mismatch[field] = stale[field].clone();
+        d.expect_error("CONFLICT", &mut admin, "admin.scope.delete", mismatch);
+    }
+    for target in [&main, &log] {
+        d.call(&mut admin, "admin.scope.show", target.clone());
+    }
+    d.call(&mut admin, "admin.scope.delete", confirmed);
+    for target in [main, log] {
+        d.expect_error("NOT_FOUND", &mut admin, "admin.scope.show", target);
+    }
+}
+
 #[test]
 fn scope_pairs_validate_parents_and_follow_renames_and_deletion() {
     let (_home, paths) = home();
@@ -1357,11 +1396,8 @@ fn scope_pairs_validate_parents_and_follow_renames_and_deletion() {
     let moved = dispatcher.call(&mut admin, "admin.scope.show", log.clone());
     let moved = moved["name"].as_str().unwrap();
     assert!(moved.starts_with("next-log-") && moved != format!("next-log-{suffix}"));
-    dispatcher.call(
-        &mut admin,
-        "admin.scope.delete",
-        json!({"scopeId":main["scopeId"],"confirmedName":"next"}),
-    );
+    let preview = dispatcher.call(&mut admin, "admin.scope.delete.preview", main.clone());
+    dispatcher.call(&mut admin, "admin.scope.delete", deletion_input(&preview));
     for input in [log, main] {
         dispatcher.expect_error("NOT_FOUND", &mut admin, "admin.scope.show", input.clone());
         assert!(
@@ -1399,21 +1435,19 @@ fn a_renamed_log_can_be_deleted_and_replaced_without_losing_the_main_scope() {
         .strip_prefix("global-log-")
         .unwrap();
     assert_eq!(suffix.len(), 6);
-    dispatcher.call(
-        &mut admin,
-        "admin.scope.delete",
-        json!({"scopeId":log["scopeId"],"confirmedName":shown["name"]}),
-    );
+    let preview = dispatcher.call(&mut admin, "admin.scope.delete.preview", log.clone());
+    dispatcher.call(&mut admin, "admin.scope.delete", deletion_input(&preview));
     let shown = dispatcher.call(&mut admin, "admin.scope.show", json!({"scopeId":main}));
     assert!(shown.get("logScopeId").is_none());
     assert_eq!(shown["name"], "global");
     let replacement = dispatcher.call(&mut admin, "admin.scope.create", json!({"logOf":main}));
     assert_ne!(replacement, log);
-    dispatcher.call(
+    let preview = dispatcher.call(
         &mut admin,
-        "admin.scope.delete",
-        json!({"scopeId":main,"confirmedName":"global"}),
+        "admin.scope.delete.preview",
+        json!({"scopeId":main}),
     );
+    dispatcher.call(&mut admin, "admin.scope.delete", deletion_input(&preview));
 }
 
 #[test]
@@ -1784,17 +1818,10 @@ fn scope_management_config_revision_and_dashboard_confirmation() {
         json!({"scopeId":work}),
     );
     assert_eq!(preview["name"], "renamed");
-    dispatcher.expect_error(
-        "CONFLICT",
-        &mut admin,
-        "admin.scope.delete",
-        json!({"scopeId":work,"confirmedName":"work"}),
-    );
-    let deleted = dispatcher.call(
-        &mut admin,
-        "admin.scope.delete",
-        json!({"scopeId":work,"confirmedName":"renamed"}),
-    );
+    let mut wrong_name = deletion_input(&preview);
+    wrong_name["confirmedName"] = json!("work");
+    dispatcher.expect_error("CONFLICT", &mut admin, "admin.scope.delete", wrong_name);
+    let deleted = dispatcher.call(&mut admin, "admin.scope.delete", deletion_input(&preview));
     assert_eq!(deleted["status"], "completed");
     let config = config::read_optional(&file).unwrap().unwrap();
     assert_eq!(config.revision, 9);

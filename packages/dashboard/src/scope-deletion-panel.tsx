@@ -1,33 +1,32 @@
 import { useState, type ReactElement } from "react";
-import { asRecord, stringValue, type JsonRecord } from "./api.js";
+import {
+  adminOperationSchemas,
+  type AdminOperationOutput,
+} from "@memnive/contracts";
+import { DashboardApiError, type JsonRecord } from "./api.js";
 import { IconButton } from "./icon-button.js";
 import { ModelDialog } from "./model-dialog.js";
 import { PanelHeading } from "./panel-heading.js";
 import { dashboardErrorMessage } from "./read-messages.js";
-import { type DataActionResult, ErrorState, InfoItem } from "./view-shared.js";
+import { type DataWrite, ErrorState, InfoItem } from "./view-shared.js";
 
 export function ScopeDeletionPanel({
   scopeId,
-  name,
   busy,
   onRead,
   onDelete,
 }: {
   readonly scopeId: string;
-  readonly name: string;
   readonly busy: boolean;
   readonly onRead: (
     method: string,
     params: JsonRecord,
     message: string,
   ) => Promise<unknown>;
-  readonly onDelete: (
-    method: string,
-    params: JsonRecord,
-    message: string,
-  ) => Promise<DataActionResult | undefined>;
+  readonly onDelete: DataWrite;
 }): ReactElement {
-  const [preview, setPreview] = useState<JsonRecord>();
+  const [preview, setPreview] =
+    useState<AdminOperationOutput<"admin.scope.delete.preview">>();
   const [confirmation, setConfirmation] = useState("");
   const [error, setError] = useState<string>();
   const ready = preview?.scopeId === scopeId && confirmation === preview.name;
@@ -35,24 +34,37 @@ export function ScopeDeletionPanel({
     setPreview(undefined);
     setError(undefined);
     setConfirmation("");
-    setPreview(
-      asRecord(
-        await onRead(
-          "admin.scope.delete.preview",
-          { scopeId },
-          "Scope deletion preview ready.",
-        ),
-      ),
+    const method = "admin.scope.delete.preview";
+    const result = await onRead(
+      method,
+      { scopeId },
+      "Scope deletion preview ready.",
     );
+    setPreview(adminOperationSchemas[method].output.safeParse(result).data);
   }
   async function removeScope() {
     if (!ready) return;
     setError(undefined);
     const result = await onDelete(
       "admin.scope.delete",
-      { scopeId, confirmedName: confirmation },
+      {
+        scopeId,
+        confirmedName: confirmation,
+        expectedConfigRevision: preview.configRevision,
+        expectedLogScopeId: preview.logScope?.scopeId ?? null,
+      },
       "Scope and its memories deleted.",
+      preview.configRevision,
     ).catch((failure: unknown) => {
+      if (
+        failure instanceof DashboardApiError &&
+        (failure.kind === "conflict" || failure.code === "CONFLICT")
+      ) {
+        setPreview(undefined);
+        setConfirmation("");
+        setError("Scope settings changed. Preview scope deletion again.");
+        return undefined;
+      }
       setError(dashboardErrorMessage(failure));
       return undefined;
     });
@@ -61,7 +73,6 @@ export function ScopeDeletionPanel({
       setConfirmation("");
     }
   }
-  const references = asRecord(preview?.references);
   return (
     <>
       <IconButton
@@ -72,6 +83,7 @@ export function ScopeDeletionPanel({
         icon="trash"
         label="Preview scope deletion"
       />
+      {!preview && error && <ErrorState message={error} />}
       {preview && (
         <ModelDialog
           label="Delete scope"
@@ -85,7 +97,7 @@ export function ScopeDeletionPanel({
           </p>
           <p>Conversations saved in persona memory are kept.</p>
           <div className="detail-stack" aria-label="Scope deletion preview">
-            {asRecord(preview.logScope) && (
+            {preview.logScope && (
               <p>
                 Deleting this Scope also deletes its log and all records in that
                 log.
@@ -94,23 +106,15 @@ export function ScopeDeletionPanel({
             <div className="info-grid compact">
               <InfoItem
                 label="Directories"
-                value={
-                  Array.isArray(references?.directoryPaths)
-                    ? references.directoryPaths.length
-                    : 0
-                }
+                value={preview.references.directoryPaths.length}
               />
               <InfoItem
                 label="Pending sessions"
-                value={
-                  Array.isArray(references?.pendingSessionIds)
-                    ? references.pendingSessionIds.length
-                    : 0
-                }
+                value={preview.references.pendingSessionIds.length}
               />
             </div>
             <label className="field">
-              Type {stringValue(preview.name, name)} to confirm deletion
+              Type {preview.name} to confirm deletion
               <input
                 value={confirmation}
                 autoComplete="off"

@@ -272,6 +272,26 @@ impl Provider {
             .or_else(|| self.model().map(GenerationModel::default_api_key_env))
     }
 
+    pub(crate) fn embedding_endpoint(&self) -> Option<&str> {
+        self.input["endpoint"].as_str()
+    }
+
+    /// Bind server environment access to the exact endpoint, including its path.
+    pub(crate) fn environment_binding(&self) -> Option<(&str, &str)> {
+        // A saved key alone does not grant access to a model's implicit default.
+        // Explicit references still need protection while a saved key masks them.
+        if self.saved_key().is_some() && self.credential_reference().is_none() {
+            return None;
+        }
+        let name = self.credential()?;
+        let endpoint = self
+            .model()
+            .and_then(generation_endpoint)
+            .or_else(|| self.embedding_endpoint())
+            .expect("validated Provider destination");
+        Some((name, endpoint))
+    }
+
     pub(crate) fn saved_key(&self) -> Option<&str> {
         self.input["apiKey"].as_str()
     }
@@ -283,7 +303,7 @@ impl Provider {
     ) -> memnive_core::Result<HttpEndpoint> {
         let timeout = self.input["timeoutSeconds"].as_f64().unwrap_or(30.0) as u32;
         HttpEndpoint::new(
-            self.input["endpoint"].as_str().expect("validated endpoint"),
+            self.embedding_endpoint().expect("validated endpoint"),
             self.input["modelId"].as_str().expect("validated model"),
             key,
             timeout.min(timeout_limit.unwrap_or(timeout)),

@@ -67,8 +67,10 @@ impl CoreDispatcher<'_> {
                         .map(|s| project(s, peer))
                         .ok_or_else(not_found)
                 };
-                let log = self.config()?.log_scope_id(id).map(lookup).transpose()?;
+                let config = self.config()?;
+                let log = config.log_scope_id(id).map(lookup).transpose()?;
                 Ok(TransferReply::Preview {
+                    revision: config.revision,
                     main: lookup(id)?,
                     log,
                 })
@@ -153,9 +155,17 @@ pub(in crate::worker) fn run(
     let info = call(Transfer::Inspect)?;
     cancel.check()?;
     match (method, info) {
-        ("admin.scope.delete.preview", TransferReply::Preview { main, log }) => admin::preview(
+        (
+            "admin.scope.delete.preview",
+            TransferReply::Preview {
+                revision,
+                main,
+                log,
+            },
+        ) => admin::preview(
             &paths.home,
             peer,
+            revision,
             &scope(main, peer)?,
             log.map(|p| scope(p, peer)).transpose()?,
         ),

@@ -43,6 +43,9 @@ struct BackupV1 {
     bytes: u64,
     created_at: String,
     sha256: String,
+    // V1 records permissions in a separate file, never in backup.json.
+    #[serde(skip)]
+    includes_scope_permissions: bool,
     // Older databases may contain ordinary work under a now-reserved name.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     persona_scopes: BTreeSet<Uuid>,
@@ -54,6 +57,7 @@ impl BackupV1 {
             "backupId":self.backup_id,"kind":self.kind,"applicationVersion":self.application_version,
             "bytes":self.bytes,"createdAt":self.created_at,
             "format":"database","mayContainOriginals":true,"personaCount":0,
+            "includesScopePermissions":self.includes_scope_permissions,
         })
     }
 }
@@ -70,7 +74,7 @@ mod discard;
 pub(in crate::worker) use discard::recover_discard;
 mod handover;
 mod swap;
-pub(in crate::worker) use swap::Replacement;
+pub(in crate::worker) use swap::{Replacement, ReplacementSource};
 
 pub(crate) fn recover_replacement(paths: &PlatformPaths) -> io::Result<()> {
     bundle::recover_replacement(paths)?;
@@ -277,25 +281,43 @@ impl CoreDispatcher<'_> {
             ));
         }
         let backup = load_v1(&root, id)?;
-        let path = root.join(id.to_string()).join(DATABASE);
+        let mut path = root.join(id.to_string()).join(DATABASE);
         if digest(&path, &self.cancel)? != (backup.bytes, backup.sha256.clone()) {
             return Err(invalid("Backup size or SHA-256 does not match"));
         }
         let permissions = swap::permissions(&path, &backup.sha256).map_err(|e| backup_io(&e))?;
-        if dry_run {
-            let check = tempfile::tempdir_in(&root).map_err(|error| backup_io(&error))?;
-            let db = check.path().join(DATABASE);
+        if backup.includes_scope_permissions != permissions.is_some() {
+            return Err(conflict(
+                "Backup permissions changed. Preview the restore again.",
+            ));
+        }
+        // Plain V1 installs use Core::restore, which reads a single file.
+        // Keep a clean snapshot (including staged WAL changes) until it returns.
+        let stage;
+        if dry_run || (permissions.is_none() && !backup.persona_scopes.is_empty()) {
+            stage = platform::private_stage(&root).map_err(|e| backup_io(&e))?;
+            let db = stage.path().join(DATABASE);
             Core::restore(&db, &path).map_err(backup_core_error)?;
-            Core::open(db).map_err(backup_core_error)?;
-            if let Some(permissions) = permissions {
-                swap::replacement_config(self.paths, permissions).map_err(|e| backup_io(&e))?;
-            }
-            self.cancel.check()?;
-            return Ok(
-                json!({"status":"planned","backup":backup.summary(),"notices":[
+            let core = Core::open(db).map_err(backup_core_error)?;
+            swap::remove_recorded_persona_scopes(&core, &backup.persona_scopes, &self.cancel)
+                .map_err(|e| backup_io(&e))?;
+            if dry_run {
+                let replacement = if let Some(permissions) = permissions {
+                    let scopes = core.list_scopes(&self.cancel).map_err(backup_core_error)?;
+                    swap::permission_changes(self.paths, permissions, &scopes)
+                        .map_err(|e| backup_io(&e))?
+                } else {
+                    Value::Null
+                };
+                self.cancel.check()?;
+                return Ok(json!({"status":"planned","backup":backup.summary(),
+                    "scopePermissionReplacement":replacement,"notices":[
                     {"code":"FORGOTTEN_MEMORIES_RETURN","values":{}}
-                ]}),
-            );
+                ]}));
+            }
+            path = stage.path().join("clean.sqlite3");
+            core.backup(&path, &self.cancel)
+                .map_err(backup_core_error)?;
         }
 
         let client = self.client.clone();
@@ -313,6 +335,7 @@ impl CoreDispatcher<'_> {
                     &root,
                     &path,
                     permissions,
+                    ReplacementSource::V1(&backup.persona_scopes),
                     self.registry.is_some(),
                 )
             })
@@ -380,39 +403,10 @@ impl CoreDispatcher<'_> {
         }
         self.reopen_core();
         result?;
-        // Replacement has committed. Any remaining private Scopes stay hidden
-        // and remote snapshots independently remove them before transfer.
+        self.core()?;
         let mut result = json!({"status":"restored","backup":backup.summary()});
         if let Some(previous) = pre_restore {
             result["preRestoreBackupId"] = json!(previous);
-        }
-        let core = self.core()?;
-        let cancel = Cancel::new();
-        #[cfg(test)]
-        if CANCEL_CLEANUP.take() {
-            cancel.cancel();
-        }
-        // A reserved name alone may belong to a legacy work Scope.
-        if !backup.persona_scopes.is_empty()
-            && core.list_scopes(&cancel).map_or(true, |scopes| {
-                scopes.into_iter().any(|scope| {
-                    !crate::scope_host::is_work_scope(&scope.name)
-                        && backup
-                            .persona_scopes
-                            .contains(&Uuid::from_bytes(*scope.id.as_bytes()))
-                        && core.delete_scope(scope.id, &cancel).is_err()
-                })
-            })
-        {
-            let code = "PERSONA_SCOPE_CLEANUP_FAILED";
-            let _ = crate::worker_logs::append(
-                &self.paths.root.join("logs"),
-                "warning",
-                code,
-                "Could not remove all persona Scopes after restore.",
-                None,
-            );
-            result["notices"] = json!([{"code":code,"values":{}}]);
         }
         Ok(result)
     }
@@ -478,6 +472,7 @@ fn backup(
                 .expect("current date")
                 .into(),
             sha256,
+            includes_scope_permissions: config.is_some(),
             persona_scopes,
         };
         if let Some(config) = config {
@@ -669,15 +664,14 @@ fn load_v1(root: &Path, id: Uuid) -> DispatchResult<BackupV1> {
 
 fn parse_v1(root: &Path, id: Uuid, bytes: &[u8]) -> DispatchResult<BackupV1> {
     let directory = root.join(id.to_string());
-    let backup: BackupV1 =
+    let mut backup: BackupV1 =
         serde_json::from_slice(bytes).map_err(|_| invalid("Expected database backup"))?;
     for entry in fs::read_dir(&directory).map_err(|e| backup_io(&e))? {
         let entry = entry.map_err(|e| backup_io(&e))?;
-        if !matches!(
-            entry.file_name().to_str(),
-            Some(INVENTORY | DATABASE | swap::PERMISSIONS)
-        ) {
-            return Err(invalid("Unexpected database backup entry"));
+        match entry.file_name().to_str() {
+            Some(swap::PERMISSIONS) => backup.includes_scope_permissions = true,
+            Some(INVENTORY | DATABASE) => (),
+            _ => return Err(invalid("Unexpected database backup entry")),
         }
         platform::read_private_file(&entry.path()).map_err(|e| backup_io(&e))?;
     }
@@ -953,6 +947,78 @@ fn backup_core_error(error: Error) -> DispatchError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn v1_list_show_and_preview_report_permission_replacement() {
+        use crate::worker::dispatcher::tests::{call, cli, home};
+
+        let (_home, paths) = home();
+        let mut d = CoreDispatcher::new(&paths, Storage::open(&paths));
+        let mut admin = cli(&mut d, "global-admin");
+        let main = call(
+            &mut d,
+            &mut admin,
+            "admin.scope.create",
+            json!({"name":"work","allowGeneration":true}),
+        );
+        let plain = call(
+            &mut d,
+            &mut admin,
+            "admin.backup.create",
+            json!({"format":"database","kind":"manual"}),
+        );
+        assert_eq!(plain["includesScopePermissions"], false);
+        let saved =
+            backup_with_permissions(d.core().unwrap(), &paths, &d.cancel, &d.config().unwrap())
+                .unwrap();
+        call(
+            &mut d,
+            &mut admin,
+            "admin.scope.update",
+            json!({"scopeId":main["scopeId"],"allowEmbedding":true}),
+        );
+        let log = call(
+            &mut d,
+            &mut admin,
+            "admin.scope.create",
+            json!({"logOf":main["scopeId"]}),
+        );
+        let mut epochs = d.config().unwrap().value()["scopePermissions"].clone();
+        epochs[log["scopeId"].as_str().unwrap()]["captureEpoch"] = json!(Uuid::now_v7());
+        assert_eq!(
+            swap::permission_changes(&paths, epochs, &d.current_scopes().unwrap()).unwrap(),
+            json!({"added":0,"changed":0,"removed":0})
+        );
+        let list = call(&mut d, &mut admin, "admin.backup.list", json!({}));
+        for (id, included) in [
+            (plain["backupId"].clone(), false),
+            (json!(saved.backup_id), true),
+        ] {
+            let summary = call(
+                &mut d,
+                &mut admin,
+                "admin.backup.show",
+                json!({"backupId":id}),
+            );
+            assert_eq!(summary["format"], "database");
+            assert_eq!(summary["includesScopePermissions"], included);
+            assert!(list["items"].as_array().unwrap().contains(&summary));
+            let plan = call(
+                &mut d,
+                &mut admin,
+                "admin.backup.restore",
+                json!({"backupId":id,"dryRun":true}),
+            );
+            assert_eq!(plan["backup"], summary);
+            let expected = if included {
+                json!({"added":0,"changed":1,"removed":1})
+            } else {
+                Value::Null
+            };
+            assert_eq!(plan["scopePermissionReplacement"], expected);
+        }
+        assert_eq!(d.config().unwrap().scope_permissions.len(), 2);
+    }
 
     #[cfg(unix)]
     #[test]

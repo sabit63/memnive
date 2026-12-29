@@ -1311,11 +1311,12 @@ fn peer_bulk_deletions_leave_persona_turns_intact() {
         let mut admin = cli(&mut d, "global-admin");
         d.context = relay::Context::Local;
         if operation == "delete" {
-            d.call(
+            let preview = d.call(
                 &mut admin,
-                "admin.scope.delete",
-                json!({"scopeId":scope,"confirmedName":"archive"}),
+                "admin.scope.delete.preview",
+                json!({"scopeId":scope}),
             );
+            d.call(&mut admin, "admin.scope.delete", deletion_input(&preview));
             assert!(
                 !d.current_scopes()
                     .unwrap()

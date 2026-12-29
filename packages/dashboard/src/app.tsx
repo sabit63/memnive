@@ -322,7 +322,7 @@ export function App({
         });
         if (method === "admin.scope.delete") {
           const deleted = new Set([input.scopeId]);
-          const logId = scopesById.get(input.scopeId)?.logScopeId;
+          const logId = input.expectedLogScopeId;
           if (logId) deleted.add(logId);
           setSelected((current) => (deleted.has(current) ? "" : current));
           const linked = readRoute();
@@ -343,7 +343,7 @@ export function App({
         setBusyAction(undefined);
       }
     },
-    [api, onMutation, scopesById],
+    [api, onMutation],
   );
 
   const dataRead = useCallback(
