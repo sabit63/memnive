@@ -1,10 +1,12 @@
 import {
+  Component,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
   type ReactElement,
+  type ReactNode,
 } from "react";
 import {
   DashboardApi,
@@ -20,6 +22,7 @@ import { BackupsView } from "./backups-view.js";
 import { ScopeView } from "./scope-view.js";
 import { GraphView, type GraphTarget } from "./graph-view.js";
 import { IconButton } from "./icon-button.js";
+import { OverviewReads } from "./overview-read.js";
 import { dashboardErrorMessage } from "./read-messages.js";
 import { ScopeToolbar } from "./scope-toolbar.js";
 import type { SavedProfileSearch } from "./profile-search.js";
@@ -112,6 +115,33 @@ function reloadPage() {
   window.location.reload();
 }
 
+type ViewProps = { resetKey: string; children: ReactNode };
+
+class ViewErrorBoundary extends Component<ViewProps, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  // Reset only a failed view. Healthy views may keep state across Scopes.
+  componentDidUpdate(previous: ViewProps, state: { failed: boolean }) {
+    if (state.failed && previous.resetKey !== this.props.resetKey)
+      this.setState({ failed: false });
+  }
+
+  render() {
+    return this.state.failed ? (
+      <ErrorState
+        message="This view could not be displayed."
+        onRetry={() => this.setState({ failed: false })}
+      />
+    ) : (
+      this.props.children
+    );
+  }
+}
+
 export function App({
   dashboardApi,
   onExportDownload,
@@ -154,6 +184,7 @@ export function App({
   const remote = useRemote(api);
   const switching = stopsWorker(remote.state?.job);
   const [refresh, setRefresh] = useState(0);
+  const [overviewReads] = useState(() => new Set<AbortSignal>());
   const [busyAction, setBusyAction] = useState<string>();
   const [error, setError] = useState<string>();
   const [toast, setToast] = useState<string>();
@@ -188,14 +219,16 @@ export function App({
     // Reads wait for the switch. Too many would use up the browser's
     // connections, and the request to stop it could not be sent.
     if (view !== "overview" || switching) return;
-    const reload = () => setRefresh((count) => count + 1);
+    const reload = () => {
+      if (overviewReads.size === 0) setRefresh((count) => count + 1);
+    };
     const timer = window.setInterval(reload, 30_000);
     window.addEventListener("focus", reload);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("focus", reload);
     };
-  }, [records, searches, switching, view]);
+  }, [overviewReads, records, searches, switching, view]);
 
   useEffect(() => {
     if (!toast) return;
@@ -249,23 +282,27 @@ export function App({
   );
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
+    const { signal } = controller;
+    overviewReads.add(signal);
     setScopesLoading(true);
     setScopeError(undefined);
-    void invokeAllPages(api, "admin.scope.list", { limit: 100 })
+    void invokeAllPages(api, "admin.scope.list", { limit: 100 }, { signal })
       .then((page) => {
-        if (!cancelled) setScopes(itemsValue(page));
+        if (!signal.aborted) setScopes(itemsValue(page));
       })
       .catch((failure: unknown) => {
-        if (!cancelled) setScopeError(dashboardErrorMessage(failure));
+        if (!signal.aborted) setScopeError(dashboardErrorMessage(failure));
       })
       .finally(() => {
-        if (!cancelled) setScopesLoading(false);
+        overviewReads.delete(signal);
+        if (!signal.aborted) setScopesLoading(false);
       });
     return () => {
-      cancelled = true;
+      overviewReads.delete(signal);
+      controller.abort();
     };
-  }, [api, refresh]);
+  }, [api, overviewReads, refresh]);
 
   function select(id: string) {
     setSelected(id);
@@ -339,6 +376,10 @@ export function App({
           value: adminResultValue(response.result),
           configRevision: response.configRevision,
         };
+      } catch (failure) {
+        // The Worker may have applied a change before the reply was lost.
+        if (!input.dryRun) setRefresh((count) => count + 1);
+        throw failure;
       } finally {
         setBusyAction(undefined);
       }
@@ -511,99 +552,113 @@ export function App({
             {view !== "scope" && scopeError && (
               <ErrorState message={scopeError} onRetry={reload} />
             )}
-            {view === "overview" && (
-              <OverviewView api={api} scopeId={selectedId} refresh={refresh}>
-                <ConnectionPanel api={api} remote={remote} refresh={refresh} />
-              </OverviewView>
-            )}
-            {view === "graph" && (
-              <GraphView
-                api={api}
-                scopeId={selectedId}
-                key={JSON.stringify([selected, route.graph])}
-                saved={searches.get(selected)}
-                onSave={(value) => {
-                  if (value) searches.set(selected, value);
-                  else searches.delete(selected);
-                }}
-                target={route.graph}
-                refresh={refresh}
-              />
-            )}
-            {view === "sessions" && (
-              <SessionsView
-                key={JSON.stringify([selected, refresh])}
-                api={api}
-                scopeId={selectedId}
-              />
-            )}
-            {view === "records" && (
-              <RecordsView
-                api={api}
-                scopeId={selectedId}
-                key={selected}
-                refresh={refresh}
-                saved={records.get(selected)}
-                onSave={(value) => records.set(selected, value)}
-                onOpenGraph={openGraph}
-              />
-            )}
-            {view === "usage" && (
-              <UsageView api={api} scopeId={selectedId} refresh={refresh} />
-            )}
-            {/* A terminal cannot open what the page reads elsewhere: without
-                knowing which this device is, the page shows nothing of it. */}
-            {view === "persona" &&
-              (remote.state ? (
-                <PersonaView
+            <ViewErrorBoundary
+              resetKey={JSON.stringify([view, selected, route.graph])}
+            >
+              {view === "overview" && (
+                <OverviewReads.Provider value={overviewReads}>
+                  <OverviewView
+                    api={api}
+                    scopeId={selectedId}
+                    refresh={refresh}
+                  >
+                    <ConnectionPanel
+                      api={api}
+                      remote={remote}
+                      refresh={refresh}
+                    />
+                  </OverviewView>
+                </OverviewReads.Provider>
+              )}
+              {view === "graph" && (
+                <GraphView
                   api={api}
-                  scopes={scopes}
+                  scopeId={selectedId}
+                  key={JSON.stringify([selected, route.graph])}
+                  saved={searches.get(selected)}
+                  onSave={(value) => {
+                    if (value) searches.set(selected, value);
+                    else searches.delete(selected);
+                  }}
+                  target={route.graph}
                   refresh={refresh}
-                  terminal={remote.state.mode === "online"}
                 />
-              ) : (
-                remote.error && (
-                  <>
-                    <PageHeader title="Persona" />
-                    <ErrorState message={remote.error} />
-                  </>
-                )
-              ))}
-            {view === "settings" && (
-              <SettingsView
-                api={api}
-                refresh={refresh}
-                onMutation={onMutation}
-              />
-            )}
-            {view === "backups" && (
-              <BackupsView
-                api={api}
-                refresh={refresh}
-                busy={!!busyAction}
-                onRetry={reload}
-                onDataAction={(...args) =>
-                  dataWrite(...args).catch(reportDataFailure)
-                }
-              />
-            )}
-            {view === "scope" && (
-              <ScopeView
-                api={api}
-                refresh={refresh}
-                scopes={scopes}
-                selected={selected}
-                scopesLoading={scopesLoading}
-                scopeError={scopeError}
-                onSelect={select}
-                onRetry={reload}
-                onMutation={onMutation}
-                busyAction={busyAction}
-                onExport={exportData}
-                onWrite={dataWrite}
-                onRead={dataRead}
-              />
-            )}
+              )}
+              {view === "sessions" && (
+                <SessionsView
+                  key={JSON.stringify([selected, refresh])}
+                  api={api}
+                  scopeId={selectedId}
+                />
+              )}
+              {view === "records" && (
+                <RecordsView
+                  api={api}
+                  scopeId={selectedId}
+                  key={selected}
+                  refresh={refresh}
+                  saved={records.get(selected)}
+                  onSave={(value) => records.set(selected, value)}
+                  onOpenGraph={openGraph}
+                />
+              )}
+              {view === "usage" && (
+                <UsageView api={api} scopeId={selectedId} refresh={refresh} />
+              )}
+              {/* A terminal cannot open what the page reads elsewhere: without
+                knowing which this device is, the page shows nothing of it. */}
+              {view === "persona" &&
+                (remote.state ? (
+                  <PersonaView
+                    api={api}
+                    scopes={scopes}
+                    refresh={refresh}
+                    terminal={remote.state.mode === "online"}
+                  />
+                ) : (
+                  remote.error && (
+                    <>
+                      <PageHeader title="Persona" />
+                      <ErrorState message={remote.error} />
+                    </>
+                  )
+                ))}
+              {view === "settings" && (
+                <SettingsView
+                  api={api}
+                  refresh={refresh}
+                  onMutation={onMutation}
+                />
+              )}
+              {view === "backups" && (
+                <BackupsView
+                  api={api}
+                  refresh={refresh}
+                  busy={!!busyAction}
+                  onRetry={reload}
+                  onDataAction={(...args) =>
+                    dataWrite(...args).catch(reportDataFailure)
+                  }
+                />
+              )}
+              {view === "scope" && (
+                <ScopeView
+                  api={api}
+                  refresh={refresh}
+                  scopes={scopes}
+                  selected={selected}
+                  scopesLoading={scopesLoading}
+                  scopeError={scopeError}
+                  onSelect={select}
+                  onRetry={reload}
+                  onMutation={onMutation}
+                  busyAction={busyAction}
+                  onExport={exportData}
+                  onWrite={dataWrite}
+                  onRead={dataRead}
+                />
+              )}
+            </ViewErrorBoundary>
           </section>
         </ScopeNamesProvider>
       </main>

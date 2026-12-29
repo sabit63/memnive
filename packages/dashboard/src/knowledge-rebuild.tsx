@@ -2,7 +2,7 @@ import {
   adminOperationSchemas,
   type AdminOperationOutput,
 } from "@memnive/contracts";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DashboardApiError, invokeValue } from "./api.js";
 import { IconButton } from "./icon-button.js";
@@ -67,11 +67,15 @@ export function KnowledgeRebuild({
 }: KnowledgeActionProps) {
   const [dialog, setDialog] = useState<Dialog>({ kind: "closed" });
   const opener = useRef<HTMLButtonElement>(null);
-  const scoped = { scopeId, scopeScoped: true };
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
 
   async function load(list: List, cursor?: string) {
-    const loading = { ...list, kind: "loading" } as const;
-    setDialog(loading);
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    const { signal } = controller;
+    setDialog({ ...list, kind: "loading" });
     try {
       const result = await invokeValue(
         api,
@@ -81,8 +85,9 @@ export function KnowledgeRebuild({
           limit,
           ...(cursor && { cursor }),
         },
-        scoped,
+        { scopeId, scopeScoped: true, signal },
       );
+      if (signal.aborted) return;
       const parsed =
         adminOperationSchemas[sessionsMethod].output.safeParse(result);
       if (!parsed.success)
@@ -102,17 +107,15 @@ export function KnowledgeRebuild({
             .filter((item) => item.outdated)
             .slice(0, limit)
             .map((item) => item.id);
-      // A read may finish after the user closed or reopened this Scope.
-      setDialog((current) =>
-        current === loading ? { ...list, kind: "list", page, ids } : current,
-      );
+      setDialog({ ...list, kind: "list", page, ids });
     } catch (error) {
+      if (signal.aborted) return;
       const message = [list.message, dashboardErrorMessage(error)]
         .filter(Boolean)
         .join(" ");
-      setDialog((current) =>
-        current === loading ? { ...list, kind: "list", message } : current,
-      );
+      setDialog({ ...list, kind: "list", message });
+    } finally {
+      if (request.current === controller) request.current = null;
     }
   }
 
@@ -238,7 +241,10 @@ export function KnowledgeRebuild({
           label={confirming ? "Confirm rebuild" : `Sessions in ${name}`}
           busy={dialog.kind === "executing" || dialog.kind === "previewing"}
           returnFocusRef={opener}
-          onClose={() => setDialog({ kind: "closed" })}
+          onClose={() => {
+            request.current?.abort();
+            setDialog({ kind: "closed" });
+          }}
         >
           <PanelHeading
             title={confirming ? "Rebuild knowledge?" : `Sessions in ${name}`}

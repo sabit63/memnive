@@ -161,10 +161,8 @@ void test("Overview recovers from a partial failure without hiding the Scopes", 
   await screen.findByRole("option", { name: "global" });
   unavailable = false;
   const connection = screen.getByRole("button", { name: "Refresh" });
-  assert.equal(
-    screen.getByText("Standalone", { ignore: "h2" }).getAttribute("aria-live"),
-    "polite",
-  );
+  const status = document.getElementById("connection")!;
+  assert.equal(status.getAttribute("aria-live"), "polite");
   assert.equal(
     document.getElementById("view")!.hasAttribute("aria-live"),
     false,
@@ -172,7 +170,109 @@ void test("Overview recovers from a partial failure without hiding the Scopes", 
   fireEvent.click(connection);
   await screen.findByText("pass");
   await screen.findByText("2.0 KiB");
+  assert.equal(status.textContent, "Standalone");
   assert.equal(screen.queryByRole("alert"), null);
+});
+
+void test("Overview waits for in-flight reads on focus and on the 30 second timer", async (t) => {
+  const pending = Promise.withResolvers<void>();
+  const worker = stub(({ operation }) =>
+    operation === "system.diagnose" ? pending.promise : undefined,
+  );
+  const timers = t.mock.method(window, "setInterval");
+  const diagnoses = () =>
+    worker.calls.filter(({ operation }) => operation === "system.diagnose")
+      .length;
+  const focus = () => window.dispatchEvent(new dom.window.Event("focus"));
+  launch("overview", worker);
+  await screen.findByRole("option", { name: "Sample" });
+  await screen.findByText("2.0 KiB");
+  const tick = () => {
+    for (const {
+      arguments: [callback, delay],
+    } of timers.mock.calls)
+      if (delay === 30_000 && typeof callback === "function") callback();
+  };
+  await act(async () => {
+    tick();
+    focus();
+  });
+  assert.equal(diagnoses(), 1);
+  await act(async () => pending.resolve());
+  await screen.findByText("pass");
+  await act(async () => {
+    tick();
+  });
+  assert.equal(diagnoses(), 2);
+  await act(async () => {
+    focus();
+  });
+  assert.equal(diagnoses(), 3);
+});
+
+void test("Manual refresh and unmount abort pending Overview and Scope list reads", async (t) => {
+  const worker = stub(() => new Promise(() => {}));
+  const invoke = t.mock.method(worker.api, "invoke");
+  const signals = (method: string) =>
+    invoke.mock.calls
+      .filter(({ arguments: [operation] }) => operation === method)
+      .map(({ arguments: [, , options] }) => options?.signal?.aborted);
+  const { unmount } = launch("overview", worker);
+  const methods = [
+    "admin.scope.list",
+    "system.diagnose",
+    "system.work",
+    "admin.database.status",
+  ];
+  await waitFor(() => assert.equal(worker.calls.length, methods.length));
+  for (const method of methods) assert.deepEqual(signals(method), [false]);
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  for (const method of methods)
+    assert.deepEqual(signals(method), [true, false]);
+  unmount();
+  for (const method of methods) assert.deepEqual(signals(method), [true, true]);
+});
+
+void test("A render error leaves the sidebar usable and resets on retry, Scope or view change", async () => {
+  const worker = stub(() => undefined);
+  const invoke = worker.api.invoke.bind(worker.api);
+  const fault = new Error("Rendering diagnostics failed");
+  let broken = true;
+  worker.api.invoke = (method, input, options) => {
+    if (broken && method === "system.diagnose")
+      return Promise.resolve({
+        get checks() {
+          throw fault;
+        },
+      });
+    return invoke(method, input, options);
+  };
+  const caught: unknown[] = [];
+  window.localStorage.clear();
+  window.history.replaceState(null, "", "#/overview");
+  render(<App dashboardApi={worker.api} />, {
+    onCaughtError: (error) => caught.push(error),
+  });
+  const failure = () => screen.findByText("This view could not be displayed.");
+  await failure();
+  assert.deepEqual(caught, [fault]);
+  broken = false;
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  await screen.findByText("pass");
+  broken = true;
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  await failure();
+  broken = false;
+  fireEvent.change(screen.getByRole("combobox", { name: "Scope" }), {
+    target: { value: scopeId },
+  });
+  await screen.findByText("pass");
+  broken = true;
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  await failure();
+  fireEvent.click(screen.getByRole("button", { name: "Backups" }));
+  await screen.findByText("No backups");
+  assert.ok(!screen.queryByRole("alert"));
 });
 
 void test("Overview explains why the database is unavailable", async () => {
@@ -500,6 +600,24 @@ void test("Backups explains why the backup list could not load", async () => {
   assert.equal(
     (await screen.findByRole("alert")).textContent,
     "The database is unavailable. Check Worker diagnostics and try again.",
+  );
+});
+
+void test("A failed restore preview reports the error without refreshing", async () => {
+  const worker = stub(({ operation }) => {
+    if (operation === "admin.backup.list") return { items: [backup] };
+    if (operation === "admin.backup.restore") return failure("INTERNAL", 500);
+    return undefined;
+  });
+  launch("backups", worker);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Restore backup" }),
+  );
+  await screen.findByRole("alert");
+  assert.equal(
+    worker.calls.filter(({ operation }) => operation === "admin.backup.list")
+      .length,
+    1,
   );
 });
 
@@ -1050,6 +1168,57 @@ void test("A deletion conflict requires a new preview and confirmation", async (
     "",
   );
   assert.equal(previews, 2);
+});
+
+void test("A timed-out purge refreshes Scope permissions and the next write clears the error", async () => {
+  const message =
+    "Request timed out. Refresh and verify the result before retrying.";
+  let writes = 0;
+  const worker = stub(({ operation }) => {
+    if (operation === "admin.scope.list")
+      return {
+        items: [{ ...firstScope, allowGeneration: writes === 0 }, globalScope],
+      };
+    if (operation === "admin.data.purge") {
+      writes += 1;
+      if (writes === 1)
+        return Response.json(
+          { schemaVersion: 1, error: { code: 504, message } },
+          { status: 504 },
+        );
+      return { status: "purged", scopeId };
+    }
+    return undefined;
+  });
+  launch(`scope?scope=${scopeId}`, worker);
+  const permission = await screen.findByRole<HTMLInputElement>("switch", {
+    name: "Allow AI for Sample (/sample)",
+  });
+  assert.ok(permission.checked);
+  fireEvent.click(screen.getByText("Delete", { selector: "summary" }));
+  const purge = async () => {
+    const button = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Delete selected Scope data",
+    });
+    await waitFor(() => assert.ok(!button.disabled));
+    fireEvent.click(button);
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.click(dialog.getByRole("radio", { name: "All records" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Delete" }));
+  };
+  await purge();
+  await screen.findByText(message);
+  await waitFor(() => assert.ok(!permission.checked));
+  assert.equal(writes, 1);
+  assert.equal(
+    worker.calls.filter(({ operation }) => operation === "admin.scope.list")
+      .length,
+    2,
+  );
+  await purge();
+  await screen.findByText("Data in Sample (/sample) deleted.");
+  assert.ok(!screen.queryByRole("alert"));
+  assert.equal(writes, 2);
 });
 
 void test("Scope deletion and purge use distinct scopes and confirmations", async () => {

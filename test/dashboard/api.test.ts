@@ -37,6 +37,7 @@ void test("DashboardApi read sends the Worker operation and returns its typed va
           ok: true,
           value: {
             hits: [],
+            diagnostics: [],
             nextCursor: "following",
             knownAt: value.knownAt,
           },
@@ -86,6 +87,27 @@ void test("DashboardApi read sends the Worker operation and returns its typed va
     scopeId: STAGE_ID,
   });
   assert.deepEqual(reports, ["ready", "ready"]);
+});
+
+void test("DashboardApi validates each successful read against its operation", async (t) => {
+  const topics = { items: [], knownAt: "2026-11-14T00:00:00Z" };
+  mockFetch(t, [
+    ...sessionResponses(),
+    ...[topics, { hits: [] }, topics].map((value) =>
+      json({ schemaVersion: 1, result: { ok: true, value } }),
+    ),
+  ]);
+  const api = new DashboardApi();
+  assert.deepEqual(await api.read("topic.list", {}), topics);
+  for (const operation of ["memory.search", "memory.get"] as const) {
+    await assert.rejects(
+      api.read(operation, { query: "alpha" }),
+      (error) =>
+        error instanceof DashboardApiError &&
+        error.kind === "operation" &&
+        error.message.startsWith("The response is invalid."),
+    );
+  }
 });
 
 void test("DashboardApi read converts Worker failures including conflicts", async (t) => {

@@ -6,6 +6,7 @@ import {
   type DashboardApi,
   type JsonRecord,
 } from "./api.js";
+import { useOverviewRead } from "./overview-read.js";
 import { IconButton } from "./icon-button.js";
 import { PanelHeading } from "./panel-heading.js";
 import { dashboardErrorMessage, stateReasonMessage } from "./read-messages.js";
@@ -23,32 +24,7 @@ import {
   itemsValue,
 } from "./view-shared.js";
 
-type Loaded = { value?: unknown; error?: string };
-function useOperation(
-  api: DashboardApi,
-  operation: string,
-  refresh: number,
-  scopeId?: string,
-): Loaded {
-  const [result, setResult] = useState<Loaded>({});
-  useEffect(() => {
-    let cancelled = false;
-    const input = scopeId ? { scopeId } : {};
-    void invokeValue(api, operation, input)
-      .then((value) => {
-        if (!cancelled) setResult({ value });
-      })
-      .catch((failure: unknown) => {
-        if (!cancelled) setResult({ error: dashboardErrorMessage(failure) });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [api, operation, refresh, scopeId]);
-  return result;
-}
-
-function RequestState({ value, error }: Loaded) {
+function RequestState({ value, error }: ReturnType<typeof useOverviewRead>) {
   if (error) return <ErrorState message={error} />;
   return value === undefined ? (
     <LoadingState message="Loading Worker data…" />
@@ -66,27 +42,8 @@ export function OverviewView({
   readonly refresh: number;
   readonly children?: ReactNode;
 }) {
-  const database = useOperation(api, "admin.database.status", refresh);
-  const [diagnostics, setDiagnostics] = useState<Loaded>({});
-  const [diagnosing, setDiagnosing] = useState(false);
-  useEffect(() => {
-    let cancelled = false;
-    setDiagnosing(true);
-    void invokeValue(api, "system.diagnose", {})
-      .then((value) => {
-        if (!cancelled) setDiagnostics({ value });
-      })
-      .catch((failure: unknown) => {
-        if (!cancelled)
-          setDiagnostics({ error: dashboardErrorMessage(failure) });
-      })
-      .finally(() => {
-        if (!cancelled) setDiagnosing(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [api, refresh]);
+  const database = useOverviewRead(api, "admin.database.status", refresh);
+  const diagnostics = useOverviewRead(api, "system.diagnose", refresh);
   const db = asRecord(database.value);
   const diagnosis = asRecord(diagnostics.value);
   const pendingDeletions = db?.pendingScopeDeletions;
@@ -105,7 +62,7 @@ export function OverviewView({
       {children}
       <section aria-label="Diagnostics">
         <h2 className="visually-hidden">Diagnostics</h2>
-        {diagnosing && (
+        {diagnostics.loading && (
           <LoadingState
             message="Running diagnostics"
             label="Running diagnostics"
@@ -248,7 +205,7 @@ function ScopedWorkSummary({
   readonly scopeId?: string;
   readonly refresh: number;
 }) {
-  const result = useOperation(api, "system.work", refresh, scopeId);
+  const result = useOverviewRead(api, "system.work", refresh, scopeId);
   const [kind, setKind] = useState<WorkKind>();
   const [filter, setFilter] = useState<WorkFilter>("Active");
   const all = itemsValue(result.value);
@@ -457,7 +414,8 @@ function WorkerWarnings({
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(true);
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
+    const { signal } = controller;
     setLoading(true);
     setError(undefined);
     const { scopeId, ...input } = filter;
@@ -465,10 +423,10 @@ function WorkerWarnings({
       api,
       "admin.worker.logs",
       { ...input, limit: 100, ...request },
-      { scopeId },
+      { scopeId, signal },
     )
       .then((value) => {
-        if (cancelled) return;
+        if (signal.aborted) return;
         const page = asRecord(value);
         setItems((current) =>
           request.cursor
@@ -478,13 +436,13 @@ function WorkerWarnings({
         setCursor(stringValue(page?.nextCursor, "") || request.cursor);
       })
       .catch((failure: unknown) => {
-        if (!cancelled) setError(dashboardErrorMessage(failure));
+        if (!signal.aborted) setError(dashboardErrorMessage(failure));
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!signal.aborted) setLoading(false);
       });
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [api, filter, request]);
 

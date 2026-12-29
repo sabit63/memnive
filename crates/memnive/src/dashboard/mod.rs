@@ -500,7 +500,7 @@ impl State {
             Ok(Err(error)) => self.json(error.status, &error.body(), Contract::Error),
             Err(_) => self.json(
                 504,
-                &json!({"schemaVersion":1,"error":{"code":504,"message":"dashboard request timed out"}}),
+                &json!({"schemaVersion":1,"error":{"code":504,"message":"Request timed out. Refresh and verify the result before retrying."}}),
                 Contract::Error,
             ),
         }

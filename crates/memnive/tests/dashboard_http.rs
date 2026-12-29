@@ -693,7 +693,7 @@ async fn timed_out_worker_requests_close_the_channel_and_rpc_errors_stay_private
     assert_eq!(timed_out.status, 504);
     assert_eq!(
         serde_json::from_slice::<Value>(&timed_out.body).unwrap(),
-        json!({"schemaVersion":1,"error":{"code":504,"message":"dashboard request timed out"}})
+        json!({"schemaVersion":1,"error":{"code":504,"message":"Request timed out. Refresh and verify the result before retrying."}})
     );
     let denied = request(address, &query).await;
     assert_eq!(denied.status, 403);

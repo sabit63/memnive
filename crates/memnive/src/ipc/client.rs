@@ -14,8 +14,8 @@ pub struct WorkerIpcClient {
     stream: Option<Box<dyn LocalStream>>,
 }
 impl WorkerIpcClient {
-    /// Provides a framed in-memory peer for MCP request and replay tests.
-    #[cfg(all(test, feature = "mcp"))]
+    /// Provides a framed in-memory peer for request and replay tests.
+    #[cfg(all(test, any(feature = "mcp", feature = "dashboard-client")))]
     pub(crate) fn test_pair() -> (Self, tokio::io::DuplexStream) {
         let (client, peer) = tokio::io::duplex(8192);
         (

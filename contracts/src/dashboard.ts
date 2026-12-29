@@ -1,4 +1,7 @@
 import { z } from "zod";
+import * as memory from "./worker-memory-read.js";
+import * as profile from "./profile-read.js";
+import * as topic from "./topic-read.js";
 
 import {
   CoreIdSchema,
@@ -36,6 +39,36 @@ export const DashboardReadRequestV1Schema = z.strictObject({
   input: z.unknown(),
   scopeId: CoreIdSchema.optional(),
 });
+
+const readSchemas = {
+  "memory.conversations": { input: memory.MemoryConversationsInputSchema, output: memory.MemoryConversationsOutputSchema },
+  "memory.context": { input: memory.MemoryContextInputSchema, output: memory.MemoryContextOutputSchema },
+  "memory.find": { input: memory.MemoryFindInputSchema, output: memory.MemoryFindOutputSchema },
+  "memory.related": { input: memory.MemoryRelatedInputSchema, output: memory.MemoryRelatedOutputSchema },
+  "memory.search": { input: memory.MemorySearchInputSchema, output: memory.MemorySearchOutputSchema },
+  "memory.get": { input: memory.MemoryGetInputSchema, output: memory.MemoryGetOutputSchema },
+  "memory.sources": { input: memory.MemorySourcesInputSchema, output: memory.MemorySourcesOutputSchema },
+  "profile.list": { input: profile.ProfileListInputSchema, output: profile.ProfileListOutputSchema },
+  "profile.history": { input: profile.ProfileHistoryInputSchema, output: profile.ProfileHistoryOutputSchema },
+  "topic.list": { input: topic.TopicListInputSchema, output: topic.TopicListOutputSchema },
+} satisfies Record<
+  DashboardReadRequestV1["operation"],
+  { input: z.ZodType; output: z.ZodType }
+>;
+
+export type DashboardReads = {
+  [K in keyof typeof readSchemas]: {
+    input: z.infer<(typeof readSchemas)[K]["input"]>;
+    output: z.infer<(typeof readSchemas)[K]["output"]>;
+  };
+};
+
+export const dashboardReadSchemas: {
+  [K in keyof DashboardReads]: {
+    input: z.ZodType<DashboardReads[K]["input"]>;
+    output: z.ZodType<DashboardReads[K]["output"]>;
+  };
+} = readSchemas;
 
 export const DashboardTransferInputV1Schema = z.strictObject({
   kind: z.literal("export"),

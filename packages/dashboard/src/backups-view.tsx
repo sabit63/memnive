@@ -42,17 +42,18 @@ export function BackupsView({
 }) {
   const [data, setData] = useState<JsonRecord>({});
   useEffect(() => {
-    let cancelled = false;
-    void invokeAllPages(api, "admin.backup.list", { limit: 100 }).then(
+    const controller = new AbortController();
+    const { signal } = controller;
+    void invokeAllPages(api, "admin.backup.list", { limit: 100 }, { signal }).then(
       (backups) => {
-        if (!cancelled) setData({ backups });
+        if (!signal.aborted) setData({ backups });
       },
       (error: unknown) => {
-        if (!cancelled) setData({ backupsError: dashboardErrorMessage(error) });
+        if (!signal.aborted) setData({ backupsError: dashboardErrorMessage(error) });
       },
     );
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [api, refresh]);
   const backups = itemsValue(data.backups);

@@ -85,19 +85,21 @@ export function ScopeView({
   }>();
   const [outdated, setOutdated] = useState<JsonRecord[] | null>();
   const [readError, setReadError] = useState<string>();
-  const [writeError, setWriteError] = useState<string>();
+  const [writeError, setWriteError] = useState<{ scopeId: string; message: string }>();
   const [saving, setSaving] = useState(false);
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
+    const { signal } = controller;
     const load = async () => {
       const config = asRecord(
-        await invokeValue(api, "admin.config.get", { key: "revision" }),
+        await invokeValue(api, "admin.config.get", { key: "revision" }, { signal }),
       );
+      if (signal.aborted) return;
       const revision = config?.value;
       if (typeof revision !== "number" || !Number.isSafeInteger(revision))
         throw new Error("Current configuration revision is unavailable.");
-      const providers = await invokeAllPages(api, "admin.provider.list", {});
+      const providers = await invokeAllPages(api, "admin.provider.list", {}, { signal });
       const current = asRecord(providers.selection)?.generation;
       const model =
         stringValue(
@@ -106,7 +108,7 @@ export function ScopeView({
           )?.model,
           "",
         ) || null;
-      if (cancelled) return;
+      if (signal.aborted) return;
       setSettings({ api, refresh, reads, revision, model });
       setReadError(undefined);
       setOutdated(undefined);
@@ -114,14 +116,15 @@ export function ScopeView({
         api,
         "admin.knowledge.outdated",
         {},
+        { signal },
       ).then(itemsValue, () => null);
-      if (!cancelled) setOutdated(counts);
+      if (!signal.aborted) setOutdated(counts);
     };
     void load().catch((failure: unknown) => {
-      if (!cancelled) setReadError(dashboardErrorMessage(failure));
+      if (!signal.aborted) setReadError(dashboardErrorMessage(failure));
     });
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [api, refresh, reads]);
 
@@ -157,7 +160,7 @@ export function ScopeView({
       );
       onMutation("Scope permissions saved.");
     } catch (error) {
-      setWriteError(dashboardErrorMessage(error));
+      setWriteError({ scopeId: selected, message: dashboardErrorMessage(error) });
       onRetry();
     } finally {
       setSaving(false);
@@ -168,8 +171,12 @@ export function ScopeView({
   const pair = pairs.find(
     ({ main, log }) => main.scopeId === selected || log?.scopeId === selected,
   );
+  const write: DataWrite = (...args) => {
+    setWriteError(undefined);
+    return actions.onWrite(...args);
+  };
   const report = (error: unknown) => {
-    setWriteError(dashboardErrorMessage(error));
+    setWriteError({ scopeId: selected, message: dashboardErrorMessage(error) });
     return undefined;
   };
   const reloadSettings = () => setReads((n) => n + 1);
@@ -229,7 +236,9 @@ export function ScopeView({
     <section aria-label="Scopes" ref={panel} tabIndex={-1}>
       {scopeError && <ErrorState message={scopeError} onRetry={onRetry} />}
       {readError && <ErrorState message={readError} onRetry={reloadSettings} />}
-      {writeError && <ErrorState message={writeError} />}
+      {writeError && (!selected || writeError.scopeId === selected) && (
+        <ErrorState message={writeError.message} />
+      )}
       {outdated === null && (
         <ErrorState
           message="The knowledge made with another model could not be counted."
@@ -306,7 +315,7 @@ export function ScopeView({
                         }
                         onImport={async (mappings, revision) =>
                           (
-                            await actions.onWrite(
+                            await write(
                               "admin.history.import",
                               {
                                 version: 3,
@@ -333,13 +342,7 @@ export function ScopeView({
                     name={deletionName(pair, scope)}
                     revision={revision}
                     busy={busy}
-                    onWrite={(...args) =>
-                      actions.onWrite(...args).catch((error: unknown) => {
-                        // The Worker may have switched AI off before it failed.
-                        onRetry();
-                        return report(error);
-                      })
-                    }
+                    onWrite={(...args) => write(...args).catch(report)}
                   />
                 ))}
                 <tr>
@@ -348,10 +351,11 @@ export function ScopeView({
                     <ScopeDeletionPanel
                       scopeId={stringValue(pair.main.scopeId)}
                       busy={busy}
-                      onRead={(...args) =>
-                        actions.onRead(...args).catch(report)
-                      }
-                      onDelete={actions.onWrite}
+                      onRead={(...args) => {
+                        setWriteError(undefined);
+                        return actions.onRead(...args).catch(report);
+                      }}
+                      onDelete={write}
                     />
                   </td>
                 </tr>

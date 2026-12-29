@@ -1,6 +1,7 @@
 import {
   DashboardAdminResponseV1Schema,
   DashboardErrorV1Schema,
+  dashboardReadSchemas,
   DashboardResponseV1Schema,
   DashboardSessionV1Schema,
   DashboardRemoteStateV1Schema,
@@ -14,43 +15,10 @@ import type {
   DashboardTransferInputV1,
   DashboardVersionV1,
   DashboardTransferV1 as DashboardTransferDescriptorV1,
-  MemorySearchInput,
-  MemorySearchOutput,
-  MemoryGetInput,
-  MemoryGetOutput,
-  MemorySourcesInput,
-  MemorySourcesOutput,
-  MemoryContextInput,
-  MemoryContextOutput,
-  MemoryConversationsInput,
-  MemoryConversationsOutput,
-  MemoryFindInput,
-  MemoryFindOutput,
-  MemoryRelatedInput,
-  MemoryRelatedOutput,
-  ProfileHistoryInput,
-  ProfileHistoryOutput,
-  ProfileListInput,
-  ProfileListOutput,
+  DashboardReads,
 } from "@memnive/contracts";
 
-export interface DashboardReads {
-  "memory.conversations": {
-    input: MemoryConversationsInput;
-    output: MemoryConversationsOutput;
-  };
-  "memory.context": { input: MemoryContextInput; output: MemoryContextOutput };
-  "memory.find": { input: MemoryFindInput; output: MemoryFindOutput };
-  "memory.related": { input: MemoryRelatedInput; output: MemoryRelatedOutput };
-  "memory.search": { input: MemorySearchInput; output: MemorySearchOutput };
-  "memory.get": { input: MemoryGetInput; output: MemoryGetOutput };
-  "memory.sources": { input: MemorySourcesInput; output: MemorySourcesOutput };
-  "profile.history": {
-    input: ProfileHistoryInput;
-    output: ProfileHistoryOutput;
-  };
-  "profile.list": { input: ProfileListInput; output: ProfileListOutput };
-}
+export type { DashboardReads };
 
 export type ConnectionState = "pending" | "ready" | "error";
 
@@ -400,12 +368,13 @@ export class DashboardApi {
       } satisfies DashboardReadRequestV1,
       signal,
     );
-    if (!isRecord(value))
+    const parsed = dashboardReadSchemas[operation].output.safeParse(value);
+    if (!parsed.success)
       throw new DashboardApiError(
         "operation",
         "The response is invalid. Reload the Dashboard after updating the runtime.",
       );
-    return value as DashboardReads[K]["output"];
+    return parsed.data;
   }
 
   async #readValue(
@@ -791,6 +760,7 @@ export async function invokeAllPages(
   let firstPage: JsonRecord | undefined;
   let cursor: string | undefined;
   do {
+    options.signal?.throwIfAborted();
     const page = asRecord(
       await invokeValue(
         api,

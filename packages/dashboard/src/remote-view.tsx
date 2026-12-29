@@ -6,8 +6,9 @@ import {
   useState,
   type ReactElement,
 } from "react";
-import { asRecord, invokeValue, type DashboardApi } from "./api.js";
+import { asRecord, type DashboardApi } from "./api.js";
 import { AddDevice, Devices } from "./devices-view.js";
+import { useOverviewRead } from "./overview-read.js";
 import { IconButton } from "./icon-button.js";
 import { PanelHeading } from "./panel-heading.js";
 import { dashboardErrorMessage } from "./read-messages.js";
@@ -317,22 +318,9 @@ export function ConnectionPanel({
 }): ReactElement | null {
   const { state, error } = remote;
   const mode = state?.mode;
-  const [upstream, setUpstream] = useState<Record<string, unknown>>();
+  const status = useOverviewRead(api, mode === "online" ? "system.status" : undefined, refresh);
+  const upstream = asRecord(asRecord(status.value)?.upstream);
   const [additions, setAdditions] = useState(0);
-  useEffect(() => {
-    if (mode !== "online") return;
-    let cancelled = false;
-    void invokeValue(api, "system.status", {})
-      .then((value) => {
-        if (!cancelled) setUpstream(asRecord(asRecord(value)?.upstream));
-      })
-      .catch(() => {
-        if (!cancelled) setUpstream(undefined);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [api, mode, refresh]);
   if (!state)
     return error ? <ErrorState message={error} onRetry={remote.check} /> : null;
   const actions = available[state.mode];

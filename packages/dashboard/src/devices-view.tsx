@@ -1,12 +1,12 @@
-import { useEffect, useState, type ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import {
   adminResultValue,
   asRecord,
-  invokeValue,
   stringValue,
   type DashboardApi,
   type JsonRecord,
 } from "./api.js";
+import { useOverviewRead } from "./overview-read.js";
 import { IconButton } from "./icon-button.js";
 import { ModelDialog } from "./model-dialog.js";
 import { PanelHeading } from "./panel-heading.js";
@@ -201,26 +201,10 @@ export function Devices({
   readonly api: DashboardApi;
   readonly refresh: number;
 }): ReactElement {
-  const [list, setList] = useState<{
-    items?: readonly JsonRecord[];
-    error?: string;
-  }>({});
   const [reads, setReads] = useState(0);
   const reload = () => setReads((count) => count + 1);
-  useEffect(() => {
-    let cancelled = false;
-    void invokeValue(api, "admin.remote.devices", {}).then(
-      (value) => {
-        if (!cancelled) setList({ items: itemsValue(value) });
-      },
-      (failure: unknown) => {
-        if (!cancelled) setList({ error: dashboardErrorMessage(failure) });
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [api, refresh, reads]);
+  const list = useOverviewRead(api, "admin.remote.devices", refresh + reads);
+  const items = list.value === undefined ? undefined : itemsValue(list.value);
 
   const [removal, setRemoval] = useState<{
     readonly device: JsonRecord;
@@ -246,9 +230,9 @@ export function Devices({
     <>
       {list.error ? (
         <ErrorState message={list.error} onRetry={reload} />
-      ) : !list.items ? (
+      ) : !items ? (
         <LoadingState message="Loading devices…" />
-      ) : list.items.length === 0 ? (
+      ) : items.length === 0 ? (
         <EmptyState title="No devices" />
       ) : (
         <div className="table-wrap">
@@ -261,7 +245,7 @@ export function Devices({
               </tr>
             </thead>
             <tbody>
-              {list.items.map((device) => (
+              {items.map((device) => (
                 <tr key={stringValue(device.registrationId)}>
                   <td className="break">{stringValue(device.name)}</td>
                   <td className="nowrap">{formatDate(device.registeredAt)}</td>

@@ -2317,7 +2317,7 @@ void test("Scopes that could not be read again take no change and start no rebui
   await taken(true);
 });
 
-void test("Slow counts and failed or pending session reads leave Scope settings usable", async () => {
+void test("Slow counts and failed or pending session reads leave Scope settings usable", async (t) => {
   const delayed = Promise.withResolvers<Json>();
   let reads = 0;
   const worker = settingsWorker({}, ({ operation }) => {
@@ -2326,10 +2326,17 @@ void test("Slow counts and failed or pending session reads leave Scope settings 
       return ++reads === 1 ? delayed.promise : failure("INTERNAL", 500);
     return undefined;
   });
+  const invoke = t.mock.method(worker.api, "invoke");
   await launchScope(worker);
   viewSessions();
   dialog().getByText("Loading sessions…");
+  await waitFor(() => assert.equal(reads, 1));
+  const first = invoke.mock.calls.find(
+    ({ arguments: [method] }) => method === sessionsMethod,
+  )?.arguments[2]?.signal;
+  assert.equal(first?.aborted, false);
   closeSessions();
+  assert.equal(first?.aborted, true);
   viewSessions();
   await dialog().findByRole("alert");
   // The older request resolving must not replace the failed, newer list.
@@ -2341,4 +2348,22 @@ void test("Slow counts and failed or pending session reads leave Scope settings 
   });
   fireEvent.click(allow);
   await waitFor(() => assert.ok(worker.state.scope.allowGeneration));
+});
+
+void test("Leaving a Scope cancels a pending session list", async (t) => {
+  const worker = settingsWorker({}, ({ operation }) =>
+    operation === sessionsMethod ? new Promise(() => {}) : undefined,
+  );
+  const invoke = t.mock.method(worker.api, "invoke");
+  await launchScope(worker);
+  viewSessions();
+  await waitFor(() => assert.equal(worker.sent(sessionsMethod).length, 1));
+  const signal = invoke.mock.calls.find(
+    ({ arguments: [method] }) => method === sessionsMethod,
+  )?.arguments[2]?.signal;
+  assert.equal(signal?.aborted, false);
+  fireEvent.click(screen.getByRole("button", { name: "Overview" }));
+  await screen.findByText("pass");
+  assert.equal(signal?.aborted, true);
+  assert.ok(!screen.queryByRole("dialog"));
 });

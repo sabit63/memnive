@@ -339,13 +339,7 @@ impl SystemConnection {
         hello: Value,
         read_only: bool,
     ) -> Result<Value, Failure> {
-        let key = format!(
-            "{}{}",
-            hello["connectionKind"].as_str().unwrap(),
-            hello["scopeId"]
-                .as_str()
-                .map_or_default(|p| format!(":{p}"))
-        );
+        let kind = hello["connectionKind"].as_str().unwrap();
         let client = {
             let mut clients = self.clients.lock().await;
             // Failed or cancelled requests leave empty slots. Keep slots shared
@@ -354,6 +348,26 @@ impl SystemConnection {
                 Arc::strong_count(client) > 1
                     || client.try_lock().map_or(true, |slot| slot.is_some())
             });
+            // Only the local pool key changes. All three connections use the
+            // same system-read hello and permissions. Keep status off both
+            // ordinary queues so a heartbeat avoids client-side IPC queuing
+            // behind slow searches (Worker-side single-threaded dispatch still
+            // applies to synchronous local reads).
+            let key = if operation == "system.status" {
+                "system-health".to_owned()
+            } else if kind == "system-read" && read_only {
+                // Each active or queued request owns one Arc beyond the map's.
+                let load = |key: &str| clients.get(key).map_or(1, Arc::strong_count);
+                if load("system-read-extra") < load(kind) {
+                    "system-read-extra".to_owned()
+                } else {
+                    kind.to_owned()
+                }
+            } else if let Some(scope) = hello["scopeId"].as_str() {
+                format!("{kind}:{scope}")
+            } else {
+                kind.to_owned()
+            };
             if !clients.contains_key(&key)
                 && key.contains(':')
                 && clients.keys().filter(|k| k.contains(':')).count() >= 16

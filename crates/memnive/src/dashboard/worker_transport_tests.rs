@@ -35,6 +35,55 @@ async fn accept_admin(listener: &mut LocalListener) -> Box<dyn LocalStream> {
     peer
 }
 
+#[tokio::test]
+async fn heartbeat_completes_while_search_and_diagnostics_are_waiting() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = PlatformPaths::for_home(home.path()).unwrap();
+    let system = SystemConnection::new(paths, home.path().join("memnive"));
+    let destination = system.destination().unwrap();
+    let mut clients = system.clients.lock().await;
+    let mut install = |key: &str| {
+        let (client, peer) = WorkerIpcClient::test_pair();
+        clients.insert(key.to_owned(), Arc::new(Mutex::new(Some(client))));
+        peer
+    };
+    let mut search = install("system-read");
+    let mut diagnostics = install("system-read-extra");
+    let mut health = install("system-health");
+    drop(clients);
+
+    tokio::time::timeout(Duration::from_secs(2), async {
+        let slow = async {
+            let (first, second) = tokio::join!(biased;
+                system.read(&destination, "memory.search", json!({"query":"slow"}), None),
+                system.request(&destination, "system.diagnose", json!({})),
+            );
+            first.unwrap();
+            second.unwrap();
+        };
+        let worker = async {
+            let first = read_frame(&mut search).await;
+            let second = read_frame(&mut diagnostics).await;
+            assert_eq!(first["method"], "memory.search");
+            assert_eq!(second["method"], "system.diagnose");
+            let (status, ()) = tokio::join!(
+                system.request(&destination, "system.status", json!({})),
+                async {
+                    let call = read_frame(&mut health).await;
+                    assert_eq!(call["method"], "system.status");
+                    reply(&mut health, &call, json!({"ready":true})).await;
+                }
+            );
+            assert_eq!(status.unwrap()["ready"], true);
+            reply(&mut search, &first, json!({})).await;
+            reply(&mut diagnostics, &second, json!({})).await;
+        };
+        tokio::join!(slow, worker);
+    })
+    .await
+    .expect("a slow read blocked another read or the heartbeat");
+}
+
 #[cfg(feature = "mcp")]
 #[tokio::test]
 async fn only_device_listing_reconnects_after_losing_the_reply() {

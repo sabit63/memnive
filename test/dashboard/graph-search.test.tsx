@@ -129,6 +129,7 @@ function graph(
               claimId,
               attributes,
               text: "Original excerpt from Worker",
+              total: 28,
             },
           ],
           knownAt,
@@ -411,7 +412,7 @@ for (const kind of ["claim", "entity", "topic"] as const) {
     const worker = graph([hit], (c) => {
       if (c.operation === "profile.history" && !c.input.entity)
         return { knownAt, profile: null };
-      if (c.operation === "memory.related") return { hits: [related], knownAt };
+      if (c.operation === "memory.related") return { hits: [related], knownAt, diagnostics: [] };
     });
     const results = await search();
     fireEvent.click(results.getByRole("button"));
