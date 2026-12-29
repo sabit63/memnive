@@ -67,7 +67,8 @@ impl CoreDispatcher<'_> {
                         .map(|s| project(s, peer))
                         .ok_or_else(not_found)
                 };
-                let config = self.config()?;
+                let _permission = self.work.publish_config();
+                let config = self.reconcile_scope_delete()?;
                 let log = config.log_scope_id(id).map(lookup).transpose()?;
                 Ok(TransferReply::Preview {
                     revision: config.revision,

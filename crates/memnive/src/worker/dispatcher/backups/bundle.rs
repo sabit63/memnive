@@ -1,5 +1,6 @@
 //! Local snapshots contain originals. Only the authenticated local dispatcher
-//! can request them, and only a disposable copy is ever opened by the SDK.
+//! can request them. The SDK inspects live ownership read-only for retained
+//! scope cleanup. Snapshot validation opens only the disposable copy.
 use super::{
     CoreDispatcher, DATABASE, DispatchError, DispatchResult, INVENTORY, Kind, Storage,
     backup_core_error, backup_io, conflict, digest, digest_into, invalid, records, sync_directory,
@@ -355,6 +356,7 @@ impl CoreDispatcher<'_> {
                     .map_err(|e| disk(&e))?;
             }
         }
+        self.reclaim_retained_persona_scopes()?;
         let config = self.config()?;
         layout.prepare(stage).map_err(|e| disk(&e))?;
         write_json(

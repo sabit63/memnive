@@ -8,7 +8,7 @@ use crate::worker::work::Capability;
 use crate::{
     capture,
     platform::{
-        capture_since,
+        self, capture_since,
         config::{self, Config, PreparedConfig, ScopePermission},
         directories::{CodexDirectoryStore, DirectoryStore},
     },
@@ -19,11 +19,46 @@ use memnive_core::{
     ScopePathsUpdate, ScopeUpdate,
 };
 use serde_json::{Value, json};
-use std::{collections::BTreeSet, io, path::Path};
+use std::{collections::BTreeSet, fs, io, path::Path};
+use uuid::Uuid;
+
+pub(super) const PENDING_SCOPE_DELETE: &str = "pending-scope-delete.v1.json";
 
 impl CoreDispatcher<'_> {
     pub(super) fn config(&self) -> DispatchResult<Config> {
         self.work.read_config().map_err(config_error)
+    }
+
+    // A restored database may predate a log pair. Only a confirmed deletion
+    // authorizes pruning permissions, and only for targets already gone.
+    // Called under publish_config on startup and on live retries.
+    pub(super) fn reconcile_scope_delete(&self) -> DispatchResult<Config> {
+        let mut config = self.config()?;
+        let path = self.paths.root.join(PENDING_SCOPE_DELETE);
+        if !platform::present(&path).map_err(file_error)? {
+            return Ok(config);
+        }
+        let targets: Vec<Uuid> =
+            serde_json::from_reader(platform::read_private_file(&path).map_err(file_error)?)?;
+        let live = self.current_scopes()?;
+        let before = config.scope_permissions.len();
+        for id in targets {
+            if !live.iter().any(|s| s.id.as_bytes() == id.as_bytes()) {
+                config.scope_permissions.remove(&id.to_string());
+            }
+        }
+        if config.scope_permissions.len() != before {
+            self.prepare_config(&mut config)?
+                .commit()
+                .map_err(config_error)?;
+        }
+        self.clear_scope_delete()?;
+        Ok(config)
+    }
+
+    fn clear_scope_delete(&self) -> DispatchResult<()> {
+        fs::remove_file(self.paths.root.join(PENDING_SCOPE_DELETE)).map_err(file_error)?;
+        platform::sync_directory(&self.paths.root).map_err(file_error)
     }
 
     pub(super) fn prepare_config(&self, config: &mut Config) -> DispatchResult<PreparedConfig> {
@@ -84,7 +119,7 @@ impl CoreDispatcher<'_> {
                         .iter()
                         .find(|scope| scope.id == main)
                         .ok_or_else(not_found)?;
-                    let config = self.config()?;
+                    let config = self.reconcile_scope_delete()?;
                     if config.scope_permission(main).is_log() || config.log_scope_id(main).is_some()
                     {
                         return Err(conflict("Scope already belongs to a log pair"));
@@ -202,7 +237,7 @@ impl CoreDispatcher<'_> {
                     require_work_name(&scope.name)?;
                     require_work_name(name)?;
                 }
-                let mut config = self.config()?;
+                let mut config = self.reconcile_scope_delete()?;
                 let before = config.scope_permission(id);
                 if input.get("allowCapture").is_some() && !before.is_log() {
                     let log = config.log_scope_id(id);
@@ -358,7 +393,7 @@ impl CoreDispatcher<'_> {
                         "CONFIRMATION_REQUIRED",
                     ));
                 }
-                let mut config = self.config()?;
+                let mut config = self.reconcile_scope_delete()?;
                 let log = config.log_scope_id(id);
                 if super::integer::<i64>(&input["expectedConfigRevision"])? != Some(config.revision)
                     || input["expectedLogScopeId"] != json!(log.map(|id| id.to_string()))
@@ -386,6 +421,12 @@ impl CoreDispatcher<'_> {
                     };
                     deletions.push((target, prepared));
                 }
+                let targets: Vec<_> = deletions
+                    .iter()
+                    .map(|(id, _)| Uuid::from_bytes(*id.as_bytes()))
+                    .collect();
+                super::backups::write_json(&self.paths.root.join(PENDING_SCOPE_DELETE), &targets)
+                    .map_err(file_error)?;
                 let finish = memnive_core::Cancel::new();
                 let mut cancel = &self.cancel;
                 let _deletion = self.work.record_deletion();
@@ -400,6 +441,15 @@ impl CoreDispatcher<'_> {
                     if let Some(prepared) = prepared {
                         prepared.commit().map_err(config_error)?;
                     }
+                }
+                if self.clear_scope_delete().is_err() {
+                    let _ = crate::worker_logs::append(
+                        &self.paths.root.join("logs"),
+                        "warning",
+                        "SCOPE_DELETE_CLEANUP_FAILED",
+                        "Scope deletion committed, but could not remove the pending delete marker.",
+                        None,
+                    );
                 }
                 Ok(json!({"status":"completed"}))
             }
@@ -492,7 +542,10 @@ impl CoreDispatcher<'_> {
     }
 
     fn delete_preview(&self, scope: &Scope, connection: &Connection) -> DispatchResult {
-        let config = self.config()?;
+        let config = {
+            let _permission = self.work.publish_config();
+            self.reconcile_scope_delete()?
+        };
         let log = config
             .log_scope_id(scope.id)
             .map(|id| {

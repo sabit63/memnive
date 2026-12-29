@@ -48,6 +48,10 @@ pub(super) fn permissions(database: &Path, digest: &str) -> io::Result<Option<Va
 struct Journal {
     registration: Option<Uuid>,
     database: Option<Uuid>,
+    // Damaged-database restores commit by removing restore-pending.json
+    // while the replacement lock and all six rollback entries are still held.
+    #[serde(default)]
+    pending_restore: bool,
     existed: [bool; 6],
 }
 
@@ -109,6 +113,8 @@ fn recover(paths: &PlatformPaths) -> io::Result<()> {
                 return Err(io::Error::other("Registration changed during recovery."));
             }
             !settings.is_client()
+        } else if journal.pending_restore {
+            !platform::present(&super::pending_path(paths))?
         } else {
             false
         };
@@ -319,6 +325,9 @@ impl Replacement {
         let mut journal = Journal {
             registration,
             database,
+            pending_restore: registration.is_none()
+                && database.is_none()
+                && platform::present(&super::pending_path(paths))?,
             existed: [false; 6],
         };
         for (i, file) in files.iter().enumerate() {
@@ -376,9 +385,8 @@ impl Replacement {
             if let Some(id) = database {
                 write_json(&paths.root.join(DATABASE_ID), &id)?;
             }
-            // Standalone restore commits by removing its rollback record.
-            // A download commits by replacing worker.v1.json inside commit().
-            if registration.is_none() && database.is_none() {
+            // Only a standalone restore with no outer decision commits here.
+            if registration.is_none() && database.is_none() && !journal.pending_restore {
                 fs::remove_file(aside.join(JOURNAL))?;
                 sync_directory(&aside)?;
             }
@@ -400,6 +408,39 @@ mod tests {
     #[test]
     fn interrupted_replacement_recovers_each_rename_and_commit() {
         interruption(false);
+    }
+
+    #[test]
+    fn backup_v1_recovery_keeps_committed_generation_after_pending_marker_removal() {
+        let home = tempfile::tempdir().unwrap();
+        let paths = PlatformPaths::for_home(home.path()).unwrap();
+        platform::ensure_private_directory(&paths.root).unwrap();
+        for dir in ["data", "capture", ASIDE] {
+            platform::ensure_private_directory(&paths.root.join(dir)).unwrap();
+        }
+        let aside = paths.root.join(ASIDE);
+        let journal = Journal {
+            registration: None,
+            database: None,
+            pending_restore: true,
+            existed: [true; 6],
+        };
+        write_json(&super::super::pending_path(&paths), &Uuid::new_v4()).unwrap();
+        write_json(&aside.join(JOURNAL), &journal).unwrap();
+        for (i, file) in targets(&paths).iter().enumerate() {
+            fs::write(aside.join(i.to_string()), b"old").unwrap();
+            fs::write(file, b"new").unwrap();
+        }
+        super::super::clear_pending(&paths).unwrap();
+        // Simulate a crash before the swap journal can be retired.
+        assert!(aside.join(JOURNAL).is_file());
+        for _ in 0..2 {
+            recover_replacement(&paths).unwrap();
+            assert!(!aside.exists());
+            for file in targets(&paths) {
+                assert_eq!(fs::read(file).unwrap(), b"new");
+            }
+        }
     }
 
     fn interruption(server: bool) {
@@ -427,6 +468,7 @@ mod tests {
             let journal = Journal {
                 registration: (!server).then_some(id),
                 database: server.then_some(next),
+                pending_restore: false,
                 existed: [true, true, false, false, true, true],
             };
             write_json(&aside.join(JOURNAL), &journal).unwrap();

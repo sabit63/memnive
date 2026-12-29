@@ -1330,8 +1330,92 @@ fn scope_deletion_requires_the_previewed_revision_and_log() {
         d.call(&mut admin, "admin.scope.show", target.clone());
     }
     d.call(&mut admin, "admin.scope.delete", confirmed);
+    assert!(!paths.root.join(admin::PENDING_SCOPE_DELETE).exists());
     for target in [main, log] {
         d.expect_error("NOT_FOUND", &mut admin, "admin.scope.show", target);
+    }
+}
+
+#[test]
+fn admin_repairs_interrupted_log_deletion_before_rename_and_recreation() {
+    for restart in [false, true] {
+        let (_home, paths) = home();
+        let mut d = open(&paths);
+        let mut admin = cli(&mut d, "global-admin");
+        let main = project(&mut d, &mut admin, "project");
+        let log = d.call(&mut admin, "admin.scope.create", json!({"logOf":main}));
+        let id = log["scopeId"].as_str().unwrap();
+        let revision = d.config().unwrap().revision;
+        let intent = paths.root.join(admin::PENDING_SCOPE_DELETE);
+        backups::write_json(&intent, &json!([id, main])).unwrap();
+        // The first deletion committed, but its prepared config never did.
+        d.core()
+            .unwrap()
+            .delete_scope(id.parse().unwrap(), &d.cancel)
+            .unwrap();
+        assert!(d.config().unwrap().scope_permissions.contains_key(id));
+        if restart {
+            drop(d);
+            d = open(&paths);
+            admin = cli(&mut d, "global-admin");
+            assert!(!d.config().unwrap().scope_permissions.contains_key(id));
+        }
+        let renamed = d.call(
+            &mut admin,
+            "admin.scope.update",
+            json!({"scopeId":main,"name":"renamed"}),
+        );
+        assert_eq!(renamed["name"], "renamed");
+        assert!(renamed.get("logScopeId").is_none());
+        let repaired = d.config().unwrap();
+        assert!(!intent.exists());
+        assert!(!repaired.scope_permissions.contains_key(id));
+        assert_eq!(repaired.revision, revision + 1);
+        let replacement = d.call(&mut admin, "admin.scope.create", json!({"logOf":main}));
+        assert_ne!(replacement, log);
+    }
+}
+
+#[test]
+fn admin_scope_delete_repairs_only_confirmed_missing_targets() {
+    for (confirmed, missing) in [(false, 1), (true, 0), (true, 1), (true, 2)] {
+        let (_home, paths) = home();
+        let mut d = open(&paths);
+        let mut admin = cli(&mut d, "global-admin");
+        let main = d.call(
+            &mut admin,
+            "admin.scope.create",
+            json!({"name":"project","allowGeneration":true}),
+        );
+        let main = main["scopeId"].as_str().unwrap();
+        let log = d.call(&mut admin, "admin.scope.create", json!({"logOf":main}));
+        let log = log["scopeId"].as_str().unwrap();
+        let revision = d.config().unwrap().revision;
+        let intent = paths.root.join(admin::PENDING_SCOPE_DELETE);
+        // Without intent, a missing log represents an older database restore.
+        if confirmed {
+            backups::write_json(&intent, &json!([log, main])).unwrap();
+        }
+        for id in [log, main].into_iter().take(missing) {
+            d.core()
+                .unwrap()
+                .delete_scope(id.parse().unwrap(), &d.cancel)
+                .unwrap();
+        }
+        drop(d);
+        let d = open(&paths);
+        let config = d.config().unwrap();
+        let repaired = confirmed && missing > 0;
+        assert_eq!(config.scope_permissions.contains_key(main), missing != 2);
+        assert_eq!(config.scope_permissions.contains_key(log), !repaired);
+        assert_eq!(config.revision, revision + i64::from(repaired));
+        if !repaired {
+            assert_eq!(
+                config.log_scope_id(main.parse().unwrap()),
+                Some(log.parse().unwrap())
+            );
+        }
+        assert!(!intent.exists());
     }
 }
 

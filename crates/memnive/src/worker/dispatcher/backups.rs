@@ -386,17 +386,19 @@ impl CoreDispatcher<'_> {
             if needs_aside {
                 prepare_aside(self.paths, id)?;
             }
+            let commit = || {
+                if needs_aside {
+                    clear_pending(self.paths)?;
+                }
+                Ok(())
+            };
             if let Some(replacement) = replacement {
-                replacement
-                    .install(self.paths, None, || Ok(()))
-                    .map_err(|e| backup_io(&e))?;
+                replacement.install(self.paths, None, commit)
             } else {
                 Core::restore(&self.paths.database, path).map_err(backup_core_error)?;
+                commit()
             }
-            if needs_aside {
-                clear_pending(self.paths)?;
-            }
-            Ok(())
+            .map_err(|e| backup_io(&e))
         })();
         if let Err(e) = recover_replacement(self.paths) {
             return Err(backup_io(&e));
@@ -780,11 +782,10 @@ fn read_pending(paths: &PlatformPaths) -> DispatchResult<Option<Pending>> {
     }
 }
 
-fn clear_pending(paths: &PlatformPaths) -> DispatchResult<()> {
+fn clear_pending(paths: &PlatformPaths) -> io::Result<()> {
     let path = pending_path(paths);
-    fs::remove_file(&path).map_err(|error| backup_io(&error))?;
+    fs::remove_file(&path)?;
     sync_directory(path.parent().expect("restore journal has parent"))
-        .map_err(|error| backup_io(&error))
 }
 
 fn prepare_aside(paths: &PlatformPaths, id: Uuid) -> DispatchResult<()> {
@@ -826,6 +827,9 @@ fn abandon(paths: &PlatformPaths) -> DispatchResult<()> {
             "RESTORE_NOT_PENDING",
         ));
     };
+    // A previous in-process rollback may itself have failed. Resolve it
+    // before changing the marker that also decides the permission swap.
+    swap::recover_replacement(paths).map_err(|e| backup_io(&e))?;
     let _lock = try_database_lock(paths)?;
     let aside = paths.database.with_file_name(&pending.aside);
     if matches!(pending.phase, Phase::Restoring) {
@@ -851,7 +855,7 @@ fn abandon(paths: &PlatformPaths) -> DispatchResult<()> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => (),
         Err(error) => return Err(backup_io(&error)),
     }
-    clear_pending(paths)
+    clear_pending(paths).map_err(|e| backup_io(&e))
 }
 
 // A concurrent fork can retain the same open file description until exec.
@@ -947,6 +951,99 @@ fn backup_core_error(error: Error) -> DispatchError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn backup_v1_abandon_after_permission_install_restores_the_old_generation() {
+        for existed in [false, true] {
+            check_abandon(existed, false);
+        }
+    }
+
+    #[test]
+    fn backup_v1_failed_clear_pending_rolls_back_permissions_and_allows_abandon() {
+        check_abandon(true, true);
+    }
+
+    fn check_abandon(existed: bool, fail_clear: bool) {
+        use crate::worker::dispatcher::tests::home;
+
+        let (_home, paths) = home();
+        let d = CoreDispatcher::new(&paths, Storage::open(&paths));
+        let saved =
+            backup_with_permissions(d.core().unwrap(), &paths, &d.cancel, &d.config().unwrap())
+                .unwrap();
+        drop(d);
+        let old = b"damaged original database";
+        fs::write(&paths.database, old).unwrap();
+        let config = paths.root.join("config.json");
+        let policy = paths.root.join("capture/policy.json");
+        if existed {
+            write_json(&config, &json!({"schemaVersion":1,"revision":7})).unwrap();
+            write_json(&policy, &json!({"old":true})).unwrap();
+        } else {
+            fs::remove_file(&policy).unwrap();
+        }
+        let settings = || {
+            [&config, &policy]
+                .map(|path| path.try_exists().unwrap().then(|| fs::read(path).unwrap()))
+        };
+        let previous = settings();
+        let root = paths.root.join("backups");
+        let source = root.join(saved.backup_id.to_string()).join(DATABASE);
+        let replacement = Replacement::prepare(
+            &paths,
+            &root,
+            &source,
+            swap::permissions(&source, &saved.sha256).unwrap().unwrap(),
+            ReplacementSource::V1(&saved.persona_scopes),
+            false,
+        )
+        .unwrap();
+        prepare_aside(&paths, saved.backup_id).unwrap();
+        // Install all files, leaving the outer restore decision pending.
+        let installed = replacement.install(&paths, None, || {
+            assert_ne!(fs::read(&paths.database).unwrap(), old);
+            for (path, before) in [&config, &policy].into_iter().zip(&previous) {
+                assert_ne!(Some(fs::read(path).unwrap()), *before);
+            }
+            if fail_clear {
+                // Make unlink fail even when the tests run as root.
+                let marker = pending_path(&paths);
+                let saved = marker.with_extension("saved");
+                fs::rename(&marker, &saved)?;
+                fs::create_dir(&marker)?;
+                let result = clear_pending(&paths);
+                fs::remove_dir(&marker)?;
+                fs::rename(saved, marker)?;
+                return result;
+            }
+            Ok(())
+        });
+        assert_eq!(installed.is_err(), fail_clear);
+        assert!(read_pending(&paths).unwrap().is_some());
+        assert!(!paths.database.exists());
+        assert_eq!(settings(), previous);
+        recover_replacement(&paths).unwrap();
+        let mut d = CoreDispatcher::new(&paths, Storage::open(&paths));
+        d.backups("admin.backup.restore", &json!({"abandon":true}), false)
+            .unwrap();
+        assert_eq!(fs::read(&paths.database).unwrap(), old);
+        assert_eq!(settings(), previous);
+        assert!(!pending_path(&paths).exists());
+        assert!(!paths.root.join(swap::ASIDE).exists());
+
+        let id = saved.backup_id;
+        d.backups(
+            "admin.backup.restore",
+            &json!({"backupId":id,"confirmedBackupId":id,"dryRun":false}),
+            false,
+        )
+        .unwrap();
+        assert!(d.core().is_ok());
+        assert!(config.is_file() && policy.is_file());
+        assert!(!pending_path(&paths).exists());
+        assert!(!paths.root.join(swap::ASIDE).exists());
+    }
 
     #[test]
     fn v1_list_show_and_preview_report_permission_replacement() {

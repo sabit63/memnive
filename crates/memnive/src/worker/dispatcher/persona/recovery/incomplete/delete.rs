@@ -9,6 +9,7 @@ use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
+    io,
     path::{Path, PathBuf},
 };
 use uuid::Uuid;
@@ -48,12 +49,9 @@ fn settings(paths: &PlatformPaths) -> DispatchResult<config::Config> {
         .unwrap_or_default())
 }
 
-// A lost creation receipt or missing database must not strand the remaining
-// files. Only a readable SDK database can authorize removal of private scopes.
-fn inspect(dir: &Path) -> DispatchResult<State> {
-    platform::validate_private_directory(dir).map_err(|_| damaged())?;
-    let receipt = persona::read_creation(dir).map_err(|_| damaged())?;
-    let has_db = platform::present(&dir.join("persona.db")).map_err(|_| damaged())?;
+fn checked_database(dir: &Path) -> io::Result<bool> {
+    platform::validate_private_directory(dir)?;
+    let has_db = platform::present(&dir.join("persona.db"))?;
     for name in [
         "persona.db",
         "persona.db-shm",
@@ -61,10 +59,79 @@ fn inspect(dir: &Path) -> DispatchResult<State> {
         "persona.db-journal",
     ] {
         let path = dir.join(name);
-        if platform::present(&path).map_err(|_| damaged())? {
-            platform::read_private_sqlite_file(&path).map_err(|_| damaged())?;
+        if platform::present(&path)? {
+            platform::read_private_sqlite_file(&path)?;
         }
     }
+    Ok(has_db)
+}
+
+pub(super) enum OwnerBindings {
+    Known(Vec<Uuid>),
+    Damaged,
+}
+
+// A missing receipt does not invalidate readable SDK bindings. Without a
+// database, require an empty directory or a valid, unfinished creation.
+fn owner_database(dir: &Path) -> io::Result<bool> {
+    let has_db = platform::present(&dir.join("persona.db"))?;
+    if has_db && !platform::present(&dir.join(persona::CREATION_FILE))? {
+        return checked_database(dir);
+    }
+    // inspect_creation also rejects orphan sidecars and malformed receipts.
+    let receipt = persona::inspect_creation(dir, false)?;
+    if !has_db && receipt.is_some_and(|r| r.complete) {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    Ok(has_db)
+}
+
+// Only structural failures justify archiving with unknown ownership.
+// Propagate busy and I/O failures before publication, or keep replay pending.
+pub(super) fn other_bindings(dir: &Path) -> DispatchResult<OwnerBindings> {
+    use psynive_core::Error;
+    use rusqlite::ErrorCode;
+    match owner_database(dir) {
+        Ok(false) => return Ok(OwnerBindings::Known(Vec::new())),
+        Ok(true) => {}
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof
+            ) =>
+        {
+            return Ok(OwnerBindings::Damaged);
+        }
+        Err(e) => return Err(Error::Io(e).into()),
+    }
+    match super::inspect_bindings(dir) {
+        Ok(scopes) => Ok(OwnerBindings::Known(scopes)),
+        Err(Error::UnsupportedSchema { .. } | Error::Invalid(_) | Error::Json(_)) => {
+            Ok(OwnerBindings::Damaged)
+        }
+        Err(Error::Sqlite(e))
+            if matches!(
+                e.sqlite_error_code(),
+                Some(
+                    ErrorCode::DatabaseCorrupt
+                        | ErrorCode::NotADatabase
+                        | ErrorCode::TypeMismatch
+                        | ErrorCode::ConstraintViolation
+                        | ErrorCode::Unknown
+                )
+            ) =>
+        {
+            Ok(OwnerBindings::Damaged)
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+// A lost creation receipt or missing database must not strand the remaining
+// files. Only a readable SDK database can authorize removal of private scopes.
+fn inspect(dir: &Path) -> DispatchResult<State> {
+    let has_db = checked_database(dir).map_err(|_| damaged())?;
+    let receipt = persona::read_creation(dir).map_err(|_| damaged())?;
     Ok(State {
         complete: receipt.as_ref().is_some_and(|r| r.complete),
         background_count: receipt.as_ref().map_or(0, |r| r.background_count),
@@ -338,6 +405,248 @@ fn publish_deletion(paths: &PlatformPaths, store: &Store, settings: &config::Con
     };
     journal.publish(paths).unwrap();
     journal
+}
+
+#[cfg(test)]
+fn delete_mira(d: &CoreDispatcher<'_>) -> PathBuf {
+    let plan = d
+        .delete_persona(&json!({"personaId":"mira","dryRun":true}))
+        .unwrap();
+    let result = d.delete_persona(&json!({"personaId":"mira","dryRun":false,
+        "expectedConfigRevision":plan["configRevision"],"expectedDeleteDigest":plan["deleteDigest"]})).unwrap();
+    PathBuf::from(result["archivePath"].as_str().unwrap())
+}
+
+#[test]
+fn persona_delete_ignores_empty_and_unfinished_owners_without_a_database() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = PlatformPaths::for_home(home.path()).unwrap();
+    let d = test_dispatcher(&paths);
+    let scope = d.initialize_persona("mira").unwrap();
+    let root = paths.root.join("personas");
+    platform::ensure_private_directory(&root.join("empty")).unwrap();
+    let other = root.join("other");
+    platform::ensure_private_directory(&other).unwrap();
+    let mut receipt = persona::read_creation(&root.join("mira")).unwrap().unwrap();
+    receipt.complete = false;
+    super::write_json(&other.join(persona::CREATION_FILE), &receipt).unwrap();
+    delete_mira(&d);
+    assert!(
+        d.current_scopes()
+            .unwrap()
+            .iter()
+            .all(|s| s.id.as_bytes() != scope.as_bytes())
+    );
+    assert!(!paths.root.join(super::RETAINED).exists());
+
+    config::write_secure(&other.join("persona.db-wal"), b"orphan").unwrap();
+    assert!(matches!(other_bindings(&other), Ok(OwnerBindings::Damaged)));
+    std::fs::remove_file(other.join("persona.db-wal")).unwrap();
+    config::write_secure(&other.join(persona::CREATION_FILE), b"{").unwrap();
+    assert!(matches!(other_bindings(&other), Ok(OwnerBindings::Damaged)));
+}
+
+#[test]
+fn persona_delete_busy_owner_aborts_before_publication_and_allows_retry() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = PlatformPaths::for_home(home.path()).unwrap();
+    let d = test_dispatcher(&paths);
+    d.initialize_persona("mira").unwrap();
+    let root = paths.root.join("personas");
+    let other = root.join("other");
+    platform::ensure_private_directory(&other).unwrap();
+    let db = other.join("persona.db");
+    config::write_secure(&db, b"").unwrap();
+    let lock = Connection::open(db).unwrap();
+    lock.execute_batch("PRAGMA journal_mode=DELETE; BEGIN EXCLUSIVE;")
+        .unwrap();
+    let plan = d
+        .delete_persona(&json!({"personaId":"mira","dryRun":true}))
+        .unwrap();
+    let apply = json!({"personaId":"mira","dryRun":false,
+        "expectedConfigRevision":plan["configRevision"],"expectedDeleteDigest":plan["deleteDigest"]});
+    let error = d.delete_persona(&apply).unwrap_err();
+    assert!(error.retryable, "{error:?}");
+    assert!(root.join("mira").is_dir());
+    assert!(!paths.incomplete_journal().exists());
+    assert!(!paths.root.join(super::RETAINED).exists());
+    drop(lock);
+    d.delete_persona(&apply).unwrap();
+    assert!(!root.join("mira").exists());
+    assert!(!paths.root.join(super::RETAINED).exists());
+}
+
+#[test]
+fn persona_delete_recovers_retained_scopes_before_bundle_backup() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = PlatformPaths::for_home(home.path()).unwrap();
+    let mut d = test_dispatcher(&paths);
+    let scope = d.initialize_persona("mira").unwrap();
+    let other = paths.root.join("personas/other");
+    platform::ensure_private_directory(&other).unwrap();
+    config::write_secure(&other.join("persona.db"), b"broken").unwrap();
+    delete_mira(&d);
+    assert!(super::retained(&paths).unwrap().contains(&scope));
+    let backup = json!({"kind":"manual","format":"local-bundle"});
+    assert!(d.backups("admin.backup.create", &backup, false).is_err());
+    assert!(
+        d.current_scopes()
+            .unwrap()
+            .iter()
+            .any(|s| s.id.as_bytes() == scope.as_bytes())
+    );
+    drop(d);
+    std::fs::remove_dir_all(other).unwrap();
+    let mut d = CoreDispatcher::new(&paths, crate::worker::storage::Storage::open(&paths));
+    let result = d.backups("admin.backup.create", &backup, false).unwrap();
+    assert_eq!(result["personaCount"], 0);
+    assert!(
+        d.current_scopes()
+            .unwrap()
+            .iter()
+            .all(|s| s.id.as_bytes() != scope.as_bytes())
+    );
+    assert!(!paths.root.join(super::RETAINED).exists());
+}
+
+#[test]
+fn persona_backup_rechecks_ownership_and_scope_type_before_reclaiming() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = PlatformPaths::for_home(home.path()).unwrap();
+    let mut d = test_dispatcher(&paths);
+    let owned = d.initialize_persona("mira").unwrap();
+    let work = d
+        .core()
+        .unwrap()
+        .create_scope("project", &[], &[], &d.cancel)
+        .unwrap();
+    // A different database generation may already have removed a scope
+    // or restored its owner. A work scope must never be reclaimed here.
+    let stale = Uuid::new_v4();
+    super::write_json(
+        &paths.root.join(super::RETAINED),
+        &json!([owned, work.to_string(), stale]),
+    )
+    .unwrap();
+    let result = d
+        .backups(
+            "admin.backup.create",
+            &json!({"kind":"manual","format":"local-bundle"}),
+            false,
+        )
+        .unwrap();
+    assert_eq!(result["personaCount"], 1);
+    let live = d.current_scopes().unwrap();
+    assert!(live.iter().any(|s| s.id == work));
+    assert!(live.iter().any(|s| s.id.as_bytes() == owned.as_bytes()));
+    assert!(!super::retained(&paths).unwrap().contains(&stale));
+}
+
+#[test]
+fn persona_delete_preserves_scopes_when_other_databases_are_unreadable() {
+    for count in 1..=2 {
+        let home = tempfile::tempdir().unwrap();
+        let paths = PlatformPaths::for_home(home.path()).unwrap();
+        let d = test_dispatcher(&paths);
+        let scope = d.initialize_persona("mira").unwrap();
+        let root = paths.root.join("personas");
+        for id in ["missing", "corrupt"].into_iter().take(count) {
+            let dir = root.join(id);
+            platform::ensure_private_directory(&dir).unwrap();
+            std::fs::copy(
+                root.join("mira").join(persona::CREATION_FILE),
+                dir.join(persona::CREATION_FILE),
+            )
+            .unwrap();
+            if id == "corrupt" {
+                config::write_secure(&dir.join("persona.db"), b"broken").unwrap();
+            }
+        }
+        assert!(delete_mira(&d).join("personas/mira/persona.db").is_file());
+        assert!(!root.join("mira").exists());
+        assert!(d.config().unwrap().persona_id.is_none());
+        assert!(
+            d.current_scopes()
+                .unwrap()
+                .iter()
+                .any(|s| s.id.as_bytes() == scope.as_bytes())
+        );
+        assert!(!paths.incomplete_journal().exists());
+    }
+}
+
+#[test]
+fn persona_delete_checks_readable_bindings_even_without_a_receipt() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = PlatformPaths::for_home(home.path()).unwrap();
+    let d = test_dispatcher(&paths);
+    let scope = d.initialize_persona("mira").unwrap();
+    let root = paths.root.join("personas");
+    let other = root.join("other");
+    platform::ensure_private_directory(&other).unwrap();
+    std::fs::copy(root.join("mira/persona.db"), other.join("persona.db")).unwrap();
+    let plan = d
+        .delete_persona(&json!({"personaId":"mira","dryRun":true}))
+        .unwrap();
+    let err = d.delete_persona(&json!({"personaId":"mira","dryRun":false,
+        "expectedConfigRevision":plan["configRevision"],"expectedDeleteDigest":plan["deleteDigest"]})).unwrap_err();
+    assert_eq!(err.code, "CONFLICT");
+    assert!(!paths.incomplete_journal().exists());
+
+    // A missing receipt alone does not prevent a conclusive ownership check.
+    config::write_secure(&other.join("persona.db"), b"").unwrap();
+    assert!(delete_mira(&d).join("personas/mira/persona.db").is_file());
+    assert!(
+        d.current_scopes()
+            .unwrap()
+            .iter()
+            .all(|s| s.id.as_bytes() != scope.as_bytes())
+    );
+}
+
+#[test]
+fn persona_delete_and_replay_ignore_stray_files_and_keep_link_checks() {
+    for replay in [false, true] {
+        let home = tempfile::tempdir().unwrap();
+        let paths = PlatformPaths::for_home(home.path()).unwrap();
+        let d = test_dispatcher(&paths);
+        let root = paths.root.join("personas");
+        let stray = root.join(".DS_Store");
+        std::fs::write(&stray, b"finder").unwrap();
+        let archive = if replay {
+            let scope = d.initialize_persona("mira").unwrap();
+            let store = Store::local(&paths).unwrap();
+            let _queue = store.lock().unwrap();
+            let journal = publish_deletion(&paths, &store, &d.config().unwrap());
+            let other = root.join("other");
+            platform::ensure_private_directory(&other).unwrap();
+            config::write_secure(&other.join("persona.db"), b"broken").unwrap();
+            let archive = journal.archive(&paths);
+            std::fs::write(archive.join("personas/.DS_Store"), []).unwrap();
+            #[cfg(unix)]
+            {
+                let link = root.join("linked");
+                std::os::unix::fs::symlink(&stray, &link).unwrap();
+                assert!(super::resume_locked(&paths, d.core().unwrap()).is_err());
+                std::fs::remove_file(link).unwrap();
+            }
+            super::resume_locked(&paths, d.core().unwrap()).unwrap();
+            assert!(
+                d.current_scopes()
+                    .unwrap()
+                    .iter()
+                    .any(|s| s.id.as_bytes() == scope.as_bytes())
+            );
+            assert!(super::retained(&paths).unwrap().contains(&scope));
+            assert!(archive.join("personas/.DS_Store").is_file());
+            archive
+        } else {
+            delete_mira(&d)
+        };
+        assert!(archive.join("personas/mira/persona.db").is_file());
+        assert_eq!(std::fs::read(stray).unwrap(), b"finder");
+        assert!(!paths.incomplete_journal().exists());
+    }
 }
 
 #[test]

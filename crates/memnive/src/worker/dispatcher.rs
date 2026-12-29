@@ -140,6 +140,12 @@ impl<'a> CoreDispatcher<'a> {
             test_environment: None,
         };
         dispatcher.register_environment();
+        if matches!(dispatcher.storage, Storage::Available { .. }) {
+            let _permission = dispatcher.work.publish_config();
+            if let Err(error) = dispatcher.reconcile_scope_delete() {
+                dispatcher.log_error("reconcile_scope_delete", &error);
+            }
+        }
         // Recover before starting capture or resuming any accepted forget.
         // Keep a failed repair pending so the next conflicting request retries it.
         let _ = dispatcher.retry_pending_delivery();

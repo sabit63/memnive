@@ -16,7 +16,7 @@ use memnive_core::{Cancel, Core, ScopeId};
 use psynive_core::SharedPersona;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     fs, io,
     path::{Path, PathBuf},
 };
@@ -54,8 +54,11 @@ fn disk(error: io::Error) -> DispatchError {
 
 // Replay must still verify ownership after a crash has removed host scopes.
 fn bindings(dir: &Path) -> DispatchResult<Vec<Uuid>> {
-    let mut scopes: Vec<_> = SharedPersona::inspect_scope_bindings(dir)
-        .map_err(|_| damaged())?
+    inspect_bindings(dir).map_err(|_| damaged())
+}
+
+fn inspect_bindings(dir: &Path) -> psynive_core::Result<Vec<Uuid>> {
+    let mut scopes: Vec<_> = SharedPersona::inspect_scope_bindings(dir)?
         .into_iter()
         .map(|(scope, _)| Uuid::from_bytes(*scope.as_bytes()))
         .collect();
@@ -82,13 +85,19 @@ fn directories(root: &Path) -> DispatchResult<BTreeMap<String, PathBuf>> {
     }
     for entry in fs::read_dir(root).map_err(disk)? {
         let entry = entry.map_err(disk)?;
+        let kind = entry.file_type().map_err(disk)?;
+        // Finder metadata and other regular files are not persona directories.
+        // Never skip links, even when their names look like metadata.
+        if kind.is_file() {
+            continue;
+        }
         let name = entry.file_name();
         let id = name
             .to_str()
             .filter(|id| persona::valid_id(id))
             .ok_or_else(|| inspection_error(&persona::unexpected(None, &name)))?
             .to_owned();
-        if !entry.file_type().map_err(disk)?.is_dir() {
+        if !kind.is_dir() {
             return Err(inspection_error(&persona::unexpected(None, &name)));
         }
         dirs.insert(id, entry.path());
@@ -154,6 +163,65 @@ fn digest(targets: &Targets, revision: i64) -> DispatchResult<Option<String>> {
     ))?)))
 }
 
+const RETAINED: &str = "retained-persona-scopes.v1.json";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum ScopePlan {
+    Delete(Vec<ScopeId>),
+    Retain(Vec<ScopeId>),
+}
+
+fn retained(paths: &PlatformPaths) -> DispatchResult<BTreeSet<Uuid>> {
+    let path = paths.root.join(RETAINED);
+    if !platform::present(&path).map_err(disk)? {
+        return Ok(BTreeSet::new());
+    }
+    Ok(serde_json::from_reader(
+        platform::read_private_file(&path).map_err(disk)?,
+    )?)
+}
+
+impl CoreDispatcher<'_> {
+    // Called under the bundle's delivery, persona-link and queue locks, with
+    // no pending archive. Never infer deletion from an unbound scope alone.
+    pub(in crate::worker::dispatcher) fn reclaim_retained_persona_scopes(
+        &self,
+    ) -> DispatchResult<()> {
+        let mut pending = retained(self.paths)?;
+        if pending.is_empty() {
+            return Ok(());
+        }
+        let mut owned = HashSet::new();
+        for dir in directories(&self.paths.root.join("personas"))?.values() {
+            self.cancel.check()?;
+            match delete::other_bindings(dir)? {
+                delete::OwnerBindings::Known(ids) => owned.extend(ids),
+                delete::OwnerBindings::Damaged => return Ok(()),
+            }
+        }
+        // Recheck the reserved name in the current database. Missing scopes
+        // include those deleted before a previous cleanup was interrupted.
+        let core = self.core()?;
+        for scope in self.current_scopes()? {
+            let id = Uuid::from_bytes(*scope.id.as_bytes());
+            if pending.contains(&id)
+                && !owned.contains(&id)
+                && psynive_core::is_shared_scope_name(&scope.name)
+            {
+                core.delete_scope(scope.id, &self.cancel)?;
+            }
+        }
+        pending.retain(|id| owned.contains(id));
+        let path = self.paths.root.join(RETAINED);
+        if pending.is_empty() {
+            fs::remove_file(path).map_err(disk)?;
+            sync_directory(&self.paths.root).map_err(disk)
+        } else {
+            write_json(&path, &pending).map_err(disk)
+        }
+    }
+}
+
 impl Journal {
     fn namespace(&self) -> &'static str {
         if self.deletion.is_some() {
@@ -178,7 +246,7 @@ impl Journal {
         paths: &PlatformPaths,
         core: &Core,
         replay: bool,
-    ) -> DispatchResult<Vec<ScopeId>> {
+    ) -> DispatchResult<ScopePlan> {
         let mut dirs = directories(&paths.root.join("personas"))?;
         if replay {
             let archive = self.archive(paths);
@@ -195,7 +263,7 @@ impl Journal {
         if let Some(deletion) = &self.deletion {
             deletion.check_targets(&self.targets, &dirs)?;
             if self.targets.is_empty() {
-                return Ok(Vec::new());
+                return Ok(ScopePlan::Delete(Vec::new()));
             }
         } else if self.targets.is_empty() || self.targets.keys().any(|id| !dirs.contains_key(id)) {
             return Err(damaged());
@@ -208,14 +276,21 @@ impl Journal {
             .collect();
         let mut owned = HashSet::new();
         let mut remove = Vec::new();
-        for (id, dir) in dirs {
-            let target = self.targets.get(&id);
-            let observed = if self.deletion.is_some() && target.is_some() {
-                delete::target_state(&dir)?
+        // A new incomplete-import discard still requires a clean inventory.
+        // Explicit deletion and published decisions only need other owners
+        // for scopes that would actually be removed.
+        let check_bindings_only = self.deletion.is_some() || replay;
+        for (id, dir) in &dirs {
+            let target = self.targets.get(id);
+            if check_bindings_only && target.is_none() {
+                continue;
+            }
+            let observed = if self.deletion.is_some() {
+                delete::target_state(dir)?
             } else {
-                let receipt = persona::inspect_creation(&dir, self.deletion.is_none())
-                    .map_err(|e| inspection_error(&e))?;
-                state(&dir, receipt)?
+                let receipt =
+                    persona::inspect_creation(dir, true).map_err(|e| inspection_error(&e))?;
+                state(dir, receipt)?
             };
             if target.is_some_and(|expected| {
                 (self.deletion.is_none() && observed.complete) || expected != &observed
@@ -235,7 +310,30 @@ impl Journal {
                 }
             }
         }
-        Ok(remove)
+        let mut unknown = false;
+        if check_bindings_only && !remove.is_empty() {
+            for (id, dir) in dirs {
+                if self.targets.contains_key(&id) {
+                    continue;
+                }
+                let delete::OwnerBindings::Known(scopes) = delete::other_bindings(&dir)? else {
+                    // Still check the remaining directories for conflicts or transient errors.
+                    unknown = true;
+                    continue;
+                };
+                if scopes
+                    .iter()
+                    .any(|id| owned.contains(&ScopeId::from_bytes(*id.as_bytes())))
+                {
+                    return Err(damaged());
+                }
+            }
+        }
+        Ok(if unknown {
+            ScopePlan::Retain(remove)
+        } else {
+            ScopePlan::Delete(remove)
+        })
     }
 
     // References gate publication only. After publication, scopes may
@@ -272,7 +370,7 @@ impl Journal {
         write_json(&paths.incomplete_journal(), self)
     }
 
-    fn finish(&self, paths: &PlatformPaths, core: &Core, scopes: Vec<ScopeId>) -> DispatchResult {
+    fn finish(&self, paths: &PlatformPaths, core: &Core, scopes: ScopePlan) -> DispatchResult {
         let source = paths.root.join("personas");
         let archive = self.archive(paths);
         let destination = archive.join("personas");
@@ -297,8 +395,19 @@ impl Journal {
         if let Some(deletion) = &self.deletion {
             deletion.finish(paths)?;
         }
-        for scope in scopes {
-            core.delete_scope(scope, &Cancel::new())?;
+        match scopes {
+            ScopePlan::Delete(scopes) => {
+                for scope in scopes {
+                    core.delete_scope(scope, &Cancel::new())?;
+                }
+            }
+            ScopePlan::Retain(scopes) => {
+                // Persist before moving the owner or retiring the journal. A
+                // replay after either write can safely merge the same IDs.
+                let mut pending = retained(paths)?;
+                pending.extend(scopes.iter().map(|s| Uuid::from_bytes(*s.as_bytes())));
+                write_json(&paths.root.join(RETAINED), &pending).map_err(disk)?;
+            }
         }
         for (live, archived) in moves {
             // Deleting scopes can take time. Recheck before a replacing rename.
@@ -435,7 +544,7 @@ fn persona_recovery_replays_deleted_scopes_and_partial_moves_on_startup() {
     fs::write(&collision, b"obstruction").unwrap();
     let core = d.core().unwrap();
     let scopes = journal.verify(&paths, core, false).unwrap();
-    assert!(!scopes.is_empty());
+    assert!(matches!(&scopes, ScopePlan::Delete(ids) if !ids.is_empty()));
     assert!(journal.finish(&paths, core, scopes.clone()).is_err());
     assert_eq!(journal.verify(&paths, core, false).unwrap(), scopes);
     assert!(personas.join("empty").is_dir());
@@ -504,7 +613,11 @@ fn persona_recovery_retries_a_pending_journal_on_the_live_dispatcher() {
     journal.publish(&paths).unwrap();
     let archived = journal.archive(&paths).join("personas/empty");
     fs::write(&archived, b"obstruction").unwrap();
-    assert!(journal.finish(&paths, d.core().unwrap(), vec![]).is_err());
+    assert!(
+        journal
+            .finish(&paths, d.core().unwrap(), ScopePlan::Delete(vec![]))
+            .is_err()
+    );
     assert!(target.is_dir());
     assert_eq!(fs::read(&archived).unwrap(), b"obstruction");
     assert!(d.persona_recover(&json!({"dryRun":true})).is_err());
