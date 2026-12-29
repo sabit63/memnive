@@ -747,8 +747,8 @@ pub(super) enum ConfigCommand {
     /// List public Worker settings.
     #[command(name = "ls")]
     List(Output),
-    /// Read a public setting (schemaVersion, revision, waitHours, generationConcurrency, or
-    /// queryVectorCache).
+    /// Read a public setting (schemaVersion, revision, waitHours, generationConcurrency,
+    /// personaFullContextInterval, or queryVectorCache).
     ///
     /// Run memnive config get revision to read the current revision.
     Get {
@@ -764,6 +764,8 @@ pub(super) enum ConfigCommand {
     /// generationConcurrency limits concurrent generation calls across extraction,
     /// entity judgments and persona learning
     /// (integer from 1 to 8, default 4).
+    /// personaFullContextInterval repeats full persona context every N turns
+    /// (0 or unset disables refresh, 1 sends full context every turn).
     /// queryVectorCache takes true or false (default true).
     /// Run memnive config set waitHours 2 --dry-run to review a change.
     Set {
@@ -781,6 +783,8 @@ pub(super) enum ConfigCommand {
 
 #[derive(Clone, Copy, ValueEnum)]
 pub(super) enum ConfigKey {
+    #[value(name = "personaFullContextInterval")]
+    PersonaFullContextInterval,
     #[value(name = "waitHours")]
     WaitHours,
     #[value(name = "generationConcurrency")]

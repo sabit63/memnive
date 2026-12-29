@@ -14,6 +14,10 @@ pub(super) fn config_patch(
     value: &str,
 ) -> std::result::Result<Value, &'static str> {
     match key {
+        ConfigKey::PersonaFullContextInterval => value
+            .parse::<u32>()
+            .map(|interval| json!({"personaFullContextInterval":interval}))
+            .map_err(|_| "personaFullContextInterval must be an integer from 0 to 4294967295."),
         ConfigKey::WaitHours => value
             .parse::<u64>()
             .map(|hours| json!({"waitHours":hours}))

@@ -927,6 +927,7 @@ fn restore_preserves_persona_scopes_and_rotates_home_identities() {
     current.persona_embedding.clear();
     current.persona_directories.clear();
     current.wait_hours = Some(4);
+    current.persona_full_context_interval = Some(3);
     current.revision = 21;
     config::save(&config_path, &current).unwrap();
     let old_id = Uuid::new_v4();
@@ -958,6 +959,7 @@ fn restore_preserves_persona_scopes_and_rotates_home_identities() {
     assert_eq!(scopes[0].id.as_bytes(), notes.as_bytes());
     assert_eq!(d.initialize_persona("mira").unwrap(), notes);
     config.wait_hours = Some(4);
+    config.persona_full_context_interval = Some(3);
     config.revision = 22;
     assert_eq!(d.config().unwrap().value(), config.value());
     assert_ne!(relay::config::database_id(&paths).unwrap(), old_id);

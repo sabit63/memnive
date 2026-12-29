@@ -60,19 +60,21 @@ impl CoreDispatcher<'_> {
         let target = self.http_target(connection, input)?;
         let unavailable =
             || conflict("Persona context unavailable. Retry or save without a ticket");
+        // HTTP clients may replace the system prompt on every request. Keep
+        // the SDK session for conversation selection, independent of Hook history.
         let rendered = self.render_context(
             &target.access.persona,
-            &target.access.binding,
-            target.session.clone(),
+            &target.access.binding.persona_id,
+            &target.session,
+            &super::session::History::default(),
             input["query"].as_str().expect("validated query"),
             search,
         )?;
         if search.pending() {
             return Ok(Value::Null);
         }
-        let context = rendered
-            .and_then(|output| output.text)
-            .ok_or_else(unavailable)?;
+        let rendered = rendered.ok_or_else(unavailable)?;
+        let context = rendered.text.ok_or_else(unavailable)?;
         let epoch = self.restore_epoch()?;
         let ticket = Store::local(self.paths)
             .and_then(|store| {
@@ -87,6 +89,7 @@ impl CoreDispatcher<'_> {
             })
             .map_err(DispatchError::internal_with_cause)?
             .ok_or_else(unavailable)?;
+        self.cancel.check()?;
         Ok(json!({"context":context,"contextTicket":ticket}))
     }
 

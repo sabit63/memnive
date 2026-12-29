@@ -363,6 +363,12 @@
       "confirmed": false
     },
     {
+      "args": ["config", "set", "personaFullContextInterval", "3", "--yes"],
+      "operation": "admin.config.init",
+      "input": { "configPatch": { "personaFullContextInterval": 3 } },
+      "confirmed": true
+    },
+    {
       "args": ["config", "set", "queryVectorCache", "true", "--yes"],
       "operation": "admin.config.init",
       "input": { "configPatch": { "queryVectorCache": true } },

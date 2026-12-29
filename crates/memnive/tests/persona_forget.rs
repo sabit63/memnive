@@ -218,7 +218,9 @@ async fn either_work_original_forgets_the_pair_and_belief_but_keeps_the_note() {
             0
         );
         bind(&paths, Some("mira"));
-        let after = context(&mut d, &store, "after");
+        // Check retention and deletion in a fresh session so delta suppression cannot mask either.
+        let after = context_value(&mut d, &store, "after", "verify-forgotten");
+        let after = after.as_str().unwrap();
         assert!(after.contains("Keep this note"));
         assert!(!after.contains("private question") && !after.contains("private answer"));
     }

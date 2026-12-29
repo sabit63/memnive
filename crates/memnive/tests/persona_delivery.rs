@@ -46,7 +46,7 @@ async fn check_persona_delivery(host: Host) {
     .await;
     select_mira(&mut admin).await;
 
-    for (turn, case) in ["supplied", "timeout", "flush", "empty", "failed"]
+    for (turn, case) in ["flush", "supplied", "timeout", "empty", "failed"]
         .into_iter()
         .enumerate()
     {
@@ -86,8 +86,12 @@ async fn check_persona_delivery(host: Host) {
                 } else {
                     &json["hookSpecificOutput"]["additionalContext"]
                 };
-                let injected = text.as_str().is_some_and(|s| s.contains("Evening star"));
-                assert_eq!(injected, (case == "supplied") != retry);
+                let text = text.as_str().unwrap_or_default();
+                let injected = (case == "supplied") != retry;
+                assert_eq!(text.contains("Respond as mira."), injected);
+                // The initial flush failed. A successful retry cannot confirm
+                // the original attempt, so the next turn still needs the profile.
+                assert_eq!(text.contains("Evening star"), injected && turn <= 1);
             }
         }
         let stop = host_stop(home, host, turn);
@@ -115,7 +119,7 @@ async fn check_persona_delivery(host: Host) {
         .unwrap()
         .collect::<Result<_, _>>()
         .unwrap();
-    assert_eq!(delivered, [true, false, false, false, false]);
+    assert_eq!(delivered, [false, true, false, false, false]);
     let index =
         rusqlite::Connection::open(home.join(".memnive/capture/persona-links.v1.sqlite")).unwrap();
     let inputs: i64 = index

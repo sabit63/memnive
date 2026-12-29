@@ -204,6 +204,22 @@ fn settings_default_validate_and_reset() {
     assert_error("STORAGE_UNAVAILABLE", &error);
     for (key, default, patches, invalid_values) in [
         (
+            "personaFullContextInterval",
+            json!(0),
+            vec![
+                (json!(1.0), json!(1)),
+                (json!(u32::MAX), json!(u32::MAX)),
+                (json!(0), json!(0)),
+            ],
+            vec![
+                json!(-1),
+                json!(4294967296_u64),
+                json!(1.5),
+                json!("2"),
+                Value::Null,
+            ],
+        ),
+        (
             "queryVectorCache",
             json!(true),
             vec![(json!(false), json!(false))],
@@ -260,6 +276,8 @@ fn settings_default_validate_and_reset() {
         assert_eq!(get(&mut dispatcher, &mut admin), default);
     }
     for (key, value) in [
+        ("personaFullContextInterval", json!(4294967296_u64)),
+        ("personaFullContextInterval", Value::Null),
         ("queryVectorCache", json!(1)),
         ("queryVectorCache", Value::Null),
         ("generationConcurrency", Value::Null),

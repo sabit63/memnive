@@ -78,6 +78,7 @@ pub(super) struct CoreDispatcher<'a> {
     unavailable_generation: Uuid,
     knowledge_deletions: u64,
     query_cache_epoch: Cell<u64>,
+    persona_sessions: persona::session::Sessions,
     last_persona_error: Cell<Option<std::borrow::Cow<'static, str>>>,
     last_background_search_error: Cell<Option<std::mem::Discriminant<psynive_core::Error>>>,
     used_confirmations: HashSet<[u8; 32]>,
@@ -119,6 +120,7 @@ impl<'a> CoreDispatcher<'a> {
             unavailable_generation: Uuid::new_v4(),
             knowledge_deletions: 0,
             query_cache_epoch: Cell::new(0),
+            persona_sessions: Default::default(),
             last_persona_error: Cell::new(None),
             last_background_search_error: Cell::new(None),
             used_confirmations: HashSet::new(),
@@ -194,6 +196,7 @@ impl<'a> CoreDispatcher<'a> {
         self.reset_learning();
         self.work.lock().reset_database();
         self.used_confirmations.clear();
+        self.persona_sessions = Default::default();
         self.storage = Storage::RestorePending;
     }
 

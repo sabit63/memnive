@@ -15,6 +15,13 @@
             "minimum": 1,
             "type": "integer"
           },
+          "personaFullContextInterval": {
+            "default": 0,
+            "description": "Repeat full persona context every N turns. Zero disables periodic refresh. One sends full context every turn.",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
           "providerSelection": {
             "additionalProperties": false,
             "properties": {

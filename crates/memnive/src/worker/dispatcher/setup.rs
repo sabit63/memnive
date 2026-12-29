@@ -81,6 +81,9 @@ impl CoreDispatcher<'_> {
             {
                 return Err(conflict("Configuration revision changed"));
             }
+            if let Some(interval) = patch.get("personaFullContextInterval") {
+                next.persona_full_context_interval = super::integer(interval)?;
+            }
             if let Some(hours) = patch.get("waitHours") {
                 next.wait_hours = super::integer(hours)?;
             }
@@ -111,6 +114,7 @@ impl CoreDispatcher<'_> {
             // Scope permissions and Vector targets are managed by their own operations.
             let defaults = Config::default();
             next.wait_hours = defaults.wait_hours;
+            next.persona_full_context_interval = defaults.persona_full_context_interval;
             next.generation_concurrency = defaults.generation_concurrency;
             next.query_vector_cache = defaults.query_vector_cache;
         }

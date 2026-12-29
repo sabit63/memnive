@@ -207,12 +207,9 @@ async fn explicit_offline_ends_an_open_turn_and_keeps_completed_pairs_at_origin(
     let terminal = worker(&home).await;
     let send = async |turn: &str, stop| submit(&home, host, &id, turn, stop).await;
     for turn in ["completed", "open"] {
-        assert!(
-            send(turn, false)
-                .await
-                .to_string()
-                .contains("星空の案内人 mira")
-        );
+        let response = send(turn, false).await.to_string();
+        assert!(response.contains("Respond as mira."));
+        assert!(response.contains("星空の案内人 mira"));
     }
     server.shutdown().await.unwrap();
     send("completed", true).await;

@@ -1,37 +1,48 @@
 # Create a persona with Memnive
 
-The user invoked this skill as the author of a new persona: a character that
-the Agent speaks as in every directory, with its own memory. Treat any text
-that follows the invocation as the brief. You draft the persona's seed and
-backgrounds with the author, create it, inspect it, and then offer to switch
-to it.
+Help the author create a persona with its own memory. The Agent speaks as
+that persona wherever the author selects it. Treat any text following the
+invocation as the brief. Draft the seed and backgrounds with the author,
+create the persona, inspect it and offer to switch to it.
 
 ## Gate and safety boundaries
 
-- Proceed only when the author explicitly invoked this skill. Never start it
-  from a request made in conversation with a persona.
-- **Check first, before reading or asking for any material.** Run
-  `memnive persona status --json` in the directory where this conversation
-  was started. If the command fails or the required fields are missing, say
-  so and stop. If `data.reason` is `remote`, explain that personas cannot be
-  created on this machine and stop.
-- **Stop if `data.directoryEnabled` is true and either `data.effective` is
-  non-null or `data.explicitIntegrations` is non-empty.** This conversation
-  may be saved to a persona even when an empty `MEMNIVE_PERSONA` makes
-  `data.reason` read `disabled`. Do not read files, ask for the brief or
-  repeat material the author already gave. Delegation cannot bypass this gate.
-  - If a persona is effective, name it. If the shell has a non-empty
-    `MEMNIVE_PERSONA`, report its exact persona ID and advise clearing the
-    variable. For a home default, advise running `memnive persona off`.
-    If `data.source` is `directory`, report `data.personaDirectory` and advise
-    removing that selection by running
-    `memnive persona use --inherit --directory <PATH>` with that path.
-  - For every explicit integration, report its `adapterId`, `integrationId`
-    and exact `--persona <personaId>` override. Advise updating that setting
-    even if the home default is off.
-  - Ask the author to clear the applicable overrides and recheck status, or
-    use a directory stopped with `memnive uninit`. Have them invoke the skill
-    again in a new conversation.
+- Use this skill only when the author explicitly invokes it.
+- **Check first, before reading or asking for material.** Run
+  `memnive persona status --json` where this conversation started. Check for
+  `data.reason`, `data.directoryEnabled`, `data.effective`, `data.source`,
+  `data.personaDirectory` and `data.explicitIntegrations`. Both
+  `data.effective` and `data.personaDirectory` may be null. If the command
+  fails or required fields are missing, explain what failed and stop. If
+  `data.reason` is `remote`, explain that personas cannot be created on
+  this machine and stop.
+- When `data.directoryEnabled` is true, check `data.explicitIntegrations`
+  for an override matching the current host's `adapterId` and, when known,
+  `integrationId`. Use its `personaId` even if `data.effective` is null.
+  Otherwise use `data.effective`. Ignore overrides for unrelated hosts.
+- If either check identifies an active persona, name it. If several entries
+  could match this host, name the possible personas and explain the uncertainty.
+  Warn the author that this conversation in this
+  directory will be saved to that persona's memory and its voice and context
+  may influence replies. Ask whether to continue here as-is or restart cleanly.
+  Wait for their choice before reading, requesting or repeating material.
+  - Offer `memnive persona off --directory <PATH>` first to disable the
+    persona here while keeping work memory. Offer `memnive uninit` here to
+    stop both. Explain applicable overrides and alternatives. Clear
+    `MEMNIVE_PERSONA` in the launching shell, use `memnive persona off` to
+    clear the home default, or remove the selection at `data.personaDirectory`
+    with `memnive persona unset --directory <PATH>`. Removing a selection
+    restores inheritance and may activate another persona.
+  - For a clean restart, have the author verify status and invoke the skill
+    in a new conversation. Never change settings without approval.
+  - If the author confirms continuing here, proceed. Keep the active persona's
+    voice, traits and framing out of the new seed, backgrounds and creative
+    samples. Use only the author's brief and approved sources for them.
+- If `data.effective` is null and no override matches this host, proceed
+  without confirmation. Unrelated adapters never block creation.
+  For a matching override, explain that `--persona <personaId>` takes
+  precedence over directory and home choices. Offer
+  `memnive install --agent <agent> --inherit-persona` to restore inheritance.
 - Right after that check, run `memnive persona list --json` and keep the IDs it
   lists. If this or any later `memnive` command reports the issue code
   `WORKER_ACCESS_DENIED`, a sandbox or file permissions kept it from Memnive's
@@ -39,8 +50,8 @@ to it.
   If approval is not available here, tell the author that this session cannot
   reach Memnive and stop. Never look for another way around the denial.
 - Turning the persona off does not stop the directory's own memory. Before the
-  author shares material, tell them once: where Memnive saves conversations
-  automatically, this one is saved as usual, and a directory stopped with
+  author shares material, explain once that automatic work capture still
+  saves this conversation wherever enabled. A directory stopped with
   `memnive uninit` keeps it out.
 - Use the shell and the `memnive persona` commands below. With `--json`, the
   fields this skill names are under `data`. Never use Memnive's MCP tools
@@ -214,22 +225,22 @@ Both can incur model charges.
 
 ## 7. Offer to switch, as the last step
 
-Once the author accepts the inspection, ask whether to use this persona now.
-Say what switching does: the persona applies in every directory except
-those stopped with `memnive uninit`. In Claude Code, Codex, Gemini CLI and
-Antigravity CLI, the Agent speaks as the persona there and the conversations are saved
-to its memory. Switching changes the home default. A directory selection, an
-explicit integration setting or `MEMNIVE_PERSONA` can still override it.
+Once the author accepts the inspection, ask which selection they want.
 
-```sh
-memnive persona use aoi --dry-run --json
-memnive persona use aoi --yes --json
-```
+- Set the home default with `memnive persona use <id>`.
+- Assign the persona to a specific directory and its inheriting descendants
+  with `memnive persona use <id> --directory <PATH>`.
+- Keep the current selection. Leave all settings unchanged.
 
-Apply only after explicit approval. Switching takes effect from the next
-message, so make it the last thing you do: afterwards, tell the author to
-start a new conversation to talk with the persona, and end this one without
-repeating any material. If the author declines, tell them that
-`memnive persona use <id>` switches later.
+Explain that where the new persona takes effect the Agent will speak as it
+and save conversations to its memory. Directory selections override the home
+default. Mention any relevant explicit integration or `MEMNIVE_PERSONA`
+overrides. A directory stopped with `memnive uninit` remains stopped.
+
+If the author wants to switch, preview the chosen command with
+`--dry-run --json`. Apply that same selection
+with `--yes --json` only after explicit approval. Switching takes effect from
+the next message. Make it the last action, invite the author to start a new
+conversation and end this one without repeating any material.
 
 Reply in the user's language.
