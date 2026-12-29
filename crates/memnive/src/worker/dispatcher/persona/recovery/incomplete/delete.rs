@@ -553,9 +553,9 @@ fn persona_delete_preserves_scopes_when_other_databases_are_unreadable() {
         for id in ["missing", "corrupt"].into_iter().take(count) {
             let dir = root.join(id);
             platform::ensure_private_directory(&dir).unwrap();
-            std::fs::copy(
-                root.join("mira").join(persona::CREATION_FILE),
-                dir.join(persona::CREATION_FILE),
+            config::write_secure(
+                &dir.join(persona::CREATION_FILE),
+                &std::fs::read(root.join("mira").join(persona::CREATION_FILE)).unwrap(),
             )
             .unwrap();
             if id == "corrupt" {
