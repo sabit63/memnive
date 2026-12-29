@@ -1923,9 +1923,28 @@ fn persist_json(path: &Path, record: &impl Serialize) -> io::Result<()> {
     serde_json::to_writer(temporary.as_file_mut(), record)?;
     temporary.as_file_mut().write_all(b"\n")?;
     temporary.as_file().sync_all()?;
-    temporary
-        .persist(platform::long_path(path)?)
-        .map_err(|e| e.error)?;
+    let target = platform::long_path(path)?;
+    #[cfg(windows)]
+    {
+        const RETRIES: usize = 20;
+        const RETRY_DELAY: Duration = Duration::from_millis(5);
+        let mut attempt = 0;
+        loop {
+            match temporary.persist(&target) {
+                Ok(_) => break,
+                Err(err)
+                    if attempt < RETRIES && matches!(err.error.raw_os_error(), Some(5 | 32)) =>
+                {
+                    temporary = err.file;
+                    attempt += 1;
+                    std::thread::sleep(RETRY_DELAY);
+                }
+                Err(err) => return Err(err.error),
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    temporary.persist(&target).map_err(|e| e.error)?;
     sync_directory(directory)
 }
 
