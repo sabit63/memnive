@@ -3,7 +3,9 @@ import { invokeValue, type DashboardApi } from "./api.js";
 import { dashboardErrorMessage } from "./read-messages.js";
 
 // The timer and focus listener must wait for every read they would restart.
-export const OverviewReads = createContext<Set<AbortSignal> | undefined>(undefined);
+export const OverviewReads = createContext<Set<AbortSignal> | undefined>(
+  undefined,
+);
 
 export function useOverviewRead(
   api: DashboardApi,

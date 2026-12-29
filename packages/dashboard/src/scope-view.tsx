@@ -86,7 +86,10 @@ export function ScopeView({
   }>();
   const [outdated, setOutdated] = useState<JsonRecord[] | null>();
   const [readError, setReadError] = useState<string>();
-  const [writeError, setWriteError] = useState<{ scopeId: string; message: string }>();
+  const [writeError, setWriteError] = useState<{
+    scopeId: string;
+    message: string;
+  }>();
   const [saving, setSaving] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const panel = useRef<HTMLElement>(null);
@@ -95,13 +98,23 @@ export function ScopeView({
     const { signal } = controller;
     const load = async () => {
       const config = asRecord(
-        await invokeValue(api, "admin.config.get", { key: "revision" }, { signal }),
+        await invokeValue(
+          api,
+          "admin.config.get",
+          { key: "revision" },
+          { signal },
+        ),
       );
       if (signal.aborted) return;
       const revision = config?.value;
       if (typeof revision !== "number" || !Number.isSafeInteger(revision))
         throw new Error("Current configuration revision is unavailable.");
-      const providers = await invokeAllPages(api, "admin.provider.list", {}, { signal });
+      const providers = await invokeAllPages(
+        api,
+        "admin.provider.list",
+        {},
+        { signal },
+      );
       const current = asRecord(providers.selection)?.generation;
       const model =
         stringValue(
@@ -162,7 +175,10 @@ export function ScopeView({
       );
       onMutation("Scope permissions saved.");
     } catch (error) {
-      setWriteError({ scopeId: selected, message: dashboardErrorMessage(error) });
+      setWriteError({
+        scopeId: selected,
+        message: dashboardErrorMessage(error),
+      });
       onRetry();
     } finally {
       setSaving(false);

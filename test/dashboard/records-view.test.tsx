@@ -406,7 +406,8 @@ void test("Records details fold to a strip until a record is picked, and the div
   const worker = stub(({ operation }) => {
     if (operation === "memory.find")
       return { hits: [topicItem], knownAt, diagnostics: [] };
-    if (operation === "memory.related") return { hits: [], knownAt, diagnostics: [] };
+    if (operation === "memory.related")
+      return { hits: [], knownAt, diagnostics: [] };
     if (operation === "memory.get") return { record: null };
     if (operation === "memory.sources") return { items: [], knownAt };
     return undefined;

@@ -41,16 +41,46 @@ export const DashboardReadRequestV1Schema = z.strictObject({
 });
 
 const readSchemas = {
-  "memory.conversations": { input: memory.MemoryConversationsInputSchema, output: memory.MemoryConversationsOutputSchema },
-  "memory.context": { input: memory.MemoryContextInputSchema, output: memory.MemoryContextOutputSchema },
-  "memory.find": { input: memory.MemoryFindInputSchema, output: memory.MemoryFindOutputSchema },
-  "memory.related": { input: memory.MemoryRelatedInputSchema, output: memory.MemoryRelatedOutputSchema },
-  "memory.search": { input: memory.MemorySearchInputSchema, output: memory.MemorySearchOutputSchema },
-  "memory.get": { input: memory.MemoryGetInputSchema, output: memory.MemoryGetOutputSchema },
-  "memory.sources": { input: memory.MemorySourcesInputSchema, output: memory.MemorySourcesOutputSchema },
-  "profile.list": { input: profile.ProfileListInputSchema, output: profile.ProfileListOutputSchema },
-  "profile.history": { input: profile.ProfileHistoryInputSchema, output: profile.ProfileHistoryOutputSchema },
-  "topic.list": { input: topic.TopicListInputSchema, output: topic.TopicListOutputSchema },
+  "memory.conversations": {
+    input: memory.MemoryConversationsInputSchema,
+    output: memory.MemoryConversationsOutputSchema,
+  },
+  "memory.context": {
+    input: memory.MemoryContextInputSchema,
+    output: memory.MemoryContextOutputSchema,
+  },
+  "memory.find": {
+    input: memory.MemoryFindInputSchema,
+    output: memory.MemoryFindOutputSchema,
+  },
+  "memory.related": {
+    input: memory.MemoryRelatedInputSchema,
+    output: memory.MemoryRelatedOutputSchema,
+  },
+  "memory.search": {
+    input: memory.MemorySearchInputSchema,
+    output: memory.MemorySearchOutputSchema,
+  },
+  "memory.get": {
+    input: memory.MemoryGetInputSchema,
+    output: memory.MemoryGetOutputSchema,
+  },
+  "memory.sources": {
+    input: memory.MemorySourcesInputSchema,
+    output: memory.MemorySourcesOutputSchema,
+  },
+  "profile.list": {
+    input: profile.ProfileListInputSchema,
+    output: profile.ProfileListOutputSchema,
+  },
+  "profile.history": {
+    input: profile.ProfileHistoryInputSchema,
+    output: profile.ProfileHistoryOutputSchema,
+  },
+  "topic.list": {
+    input: topic.TopicListInputSchema,
+    output: topic.TopicListOutputSchema,
+  },
 } satisfies Record<
   DashboardReadRequestV1["operation"],
   { input: z.ZodType; output: z.ZodType }

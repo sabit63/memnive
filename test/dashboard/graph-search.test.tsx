@@ -413,7 +413,8 @@ for (const kind of ["claim", "entity", "topic"] as const) {
     const worker = graph([hit], (c) => {
       if (c.operation === "profile.history" && !c.input.entity)
         return { knownAt, profile: null };
-      if (c.operation === "memory.related") return { hits: [related], knownAt, diagnostics: [] };
+      if (c.operation === "memory.related")
+        return { hits: [related], knownAt, diagnostics: [] };
     });
     const results = await search();
     fireEvent.click(results.getByRole("button"));

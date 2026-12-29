@@ -44,12 +44,18 @@ export function BackupsView({
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    void invokeAllPages(api, "admin.backup.list", { limit: 100 }, { signal }).then(
+    void invokeAllPages(
+      api,
+      "admin.backup.list",
+      { limit: 100 },
+      { signal },
+    ).then(
       (backups) => {
         if (!signal.aborted) setData({ backups });
       },
       (error: unknown) => {
-        if (!signal.aborted) setData({ backupsError: dashboardErrorMessage(error) });
+        if (!signal.aborted)
+          setData({ backupsError: dashboardErrorMessage(error) });
       },
     );
     return () => {

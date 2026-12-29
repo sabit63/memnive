@@ -318,7 +318,11 @@ export function ConnectionPanel({
 }): ReactElement | null {
   const { state, error } = remote;
   const mode = state?.mode;
-  const status = useOverviewRead(api, mode === "online" ? "system.status" : undefined, refresh);
+  const status = useOverviewRead(
+    api,
+    mode === "online" ? "system.status" : undefined,
+    refresh,
+  );
   const upstream = asRecord(asRecord(status.value)?.upstream);
   const [additions, setAdditions] = useState(0);
   if (!state)
