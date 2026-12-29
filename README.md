@@ -16,6 +16,27 @@ Codex・Claude Code・Gemini CLI・Antigravity CLI などの AI エージェン�
 - **複数端末からの利用（任意）**: [`memnive remote`](docs/user-guide.md#複数のマシンで-1-つの記憶を共有するmemnive-remote) で Worker を共有するか、[`memnive serve --http`](docs/user-guide.md#別のマシンのエージェントから-mcp-で使うmemnive-serve---http) で MCP を提供できます。リレー通信は平文です。信頼できるネットワーク内で使ってください。
 - **Desktop アプリ & Web Dashboard**: 記憶の検索・知識グラフの閲覧・過去の会話履歴の取込み・バックアップ・設定管理を GUI で行えます。
 
+## 仕組み（全体像）
+
+```mermaid
+flowchart LR
+  Agent["AI エージェント<br/>(Codex / Claude Code /<br/>Gemini CLI / Antigravity CLI)"]
+  UI["CLI / Desktop アプリ /<br/>Web Dashboard"]
+  Worker["Memnive Worker"]
+  DB[("ローカル DB<br/>memory.sqlite3<br/>(会話原文・知識・Scope)")]
+  Persona[("人格データ<br/>psynive-core 経由<br/>(任意)")]
+  Provider["外部 Provider<br/>生成モデル / Embedding<br/>(任意・既定 Off)"]
+  Remote["他マシンの Worker<br/>memnive remote<br/>(任意)"]
+
+  Agent -- "MCP (検索・保存・忘却)" --> Worker
+  Agent -- "Hook (自動保存・人格文脈)" --> Worker
+  UI --> Worker
+  Worker --> DB
+  Worker -.-> Persona
+  Worker -. "許可した Scope / 人格のみ" .-> Provider
+  Worker -. "平文リレー (信頼NW内)" .-> Remote
+```
+
 ## 対応環境
 
 | 項目                               | 対応内容                                                                                               |
@@ -91,9 +112,29 @@ memnive init
 - **知識の保存（`memory_write`）**: エージェントは、このセッションを超えて役立つ決定とその理由・教訓・好みなどを知識用の Scope に保存します。「これを覚えておいて」と頼むこともできます。
 - **忘却（`memory_forget`）**: 削除対象をプレビューで確認してから安全に削除できます。
 
-人格を選ぶと `init` していない場所でも会話と覚え書きを使えます。`memnive uninit` で止めた場所では明示した人格も働きません。`memnive persona use <ID> --directory [PATH]` でディレクトリと配下を 1 つの人格に固定でき、`memnive persona off --directory [PATH]` で人格だけを止められます。`memnive persona status --json` の `data` には、`MEMNIVE_PERSONA` を反映した選択（`selected`）、現在地で有効な手元の人格（`effective`）、理由（`reason`）、ディレクトリの有効状態（`directoryEnabled`）、選択の出所（`source`）、効いている指定のディレクトリ（`personaDirectory`）、人格 ID を明示した連携（`explicitIntegrations`）が出ます。`memnive remote` でつないでいる端末ではディレクトリの指定は効かず、サーバーの既定に従います。
+#### 人格と話す（任意）
 
-[人格作成 Skill](docs/user-guide.md#ai-と話しながら人格を作る) は `directoryEnabled` が `true` で、かつ（`effective` が `null` 以外、または `explicitIntegrations` が空でない）ときに停止します。確認に失敗した場合、必要な項目が欠けた場合、`reason` が `remote` の場合も停止します。ホームの既定は `memnive persona off` で外し、環境変数は解除し、連携別の指定は `memnive install --agent <agent> --inherit-persona` で外します。状態を再確認し、新しい会話で呼び直してください。
+人格を選ぶと、`memnive init` していない場所でも会話と覚え書きをエージェント間で共有できます（`memnive uninit` で止めた場所では明示した人格も働きません）。
+
+```sh
+memnive persona use <ID>                       # ホームの既定の人格を選ぶ
+memnive persona use <ID> --directory [PATH]    # ディレクトリと配下を 1 つの人格に固定する
+memnive persona off --directory [PATH]         # ディレクトリと配下で人格だけを止める
+memnive persona use --inherit --directory [PATH] # ディレクトリの指定を消す
+memnive persona status                         # いまのディレクトリで有効な人格を確認する
+```
+
+- `memnive remote` でつないでいる端末でもディレクトリの指定は効きます。端末のディレクトリ表で選んだ人格 ID をサーバーで使い、該当する指定がない場合はサーバーの既定に従います。
+- 詳しい運用や優先順位は [ユーザーガイド「人格と話す」](docs/user-guide.md#人格と話すmemnive-persona) を参照してください。
+
+<details>
+<summary><code>memnive persona status --json</code> の出力と人格作成 Skill の停止条件</summary>
+
+`memnive persona status --json` の `data` には、`MEMNIVE_PERSONA` を反映した選択（`selected`）、現在地で有効な手元の人格（`effective`）、理由（`reason`）、ディレクトリの有効状態（`directoryEnabled`）、選択の出所（`source`）、効いている指定のディレクトリ（`personaDirectory`）、人格 ID を明示した連携（`explicitIntegrations`）が出ます。
+
+[人格作成 Skill](docs/user-guide.md#ai-と話しながら人格を作る) は `directoryEnabled` が `true` で、かつ（`effective` が `null` 以外、または `explicitIntegrations` が空でない）ときに停止します。確認に失敗した場合、必要な項目が欠けた場合、`reason` が `remote` の場合も停止します。解除するには、ホームの既定を `memnive persona off` で外し、ディレクトリの指定を `memnive persona use --inherit --directory <PATH>` で消す（または `memnive persona off --directory <PATH>` で止める）ほか、環境変数を解除し、連携別の指定を `memnive install --agent <agent> --inherit-persona` で外して状態を再確認し、新しい会話で呼び直してください。
+
+</details>
 
 ### Dashboard で閲覧・管理する
 
@@ -174,6 +215,7 @@ v0.1.1 から更新すると、登録済みの連携も自動で更新されま�
 | [MCP インターフェースと検索仕様](docs/mcp-interface-and-search.md) | MCP 公開ツール（`memory_read` / `memory_write` / `memory_forget` / `memory_admin`）、検索条件、忘却フロー、エラーコード |
 | [ベンチマーク](benchmarks/README.md)                               | 日本語合成コーパスでのローカル検索・知識グラフ＋意味検索の測定結果と再現手順                                            |
 | [開発ガイド](docs/development.md)                                  | 開発環境、ビルド、コード構成、共有契約（`contracts/`）、テスト・CI                                                      |
+| [人格・Relay・Hook の内部仕様](docs/persona-internals.md)          | 人格の解決、文脈、保存、Relay、忘却、学び、管理 IPC                                                                     |
 | [リリースの手順](docs/release.md)                                  | 版を上げてから、4 つの対象の実行ファイルを作り、GitHub Release で公開するまで                                           |
 
 ## ライセンス

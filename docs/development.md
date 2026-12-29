@@ -1,6 +1,6 @@
 # 開発ガイド
 
-Memnive のコードに貢献する人向けに、開発環境、ビルド、コードの配置、共有契約、テストの実行方法をまとめたガイドです。Backend は Rust で、TypeScript は共有契約と Dashboard に使います。利用者向けの使い方は [ユーザーガイド](user-guide.md) を参照してください。
+Memnive をソースからビルド・改変・テストする開発者向けに、開発環境、ビルド、コードの配置、共有契約、テストの実行方法をまとめたガイドです。Backend は Rust で、TypeScript は共有契約と Dashboard に使います。利用者向けの使い方は [ユーザーガイド](user-guide.md) を参照してください。
 
 Worker は `memnive-core` を通じて DB を開き、共有契約に従って CLI・MCP・Dashboard・Hook の要求を処理します。人格（`memnive persona`）の保存・文脈・学び・忘却は、人格の SDK である `psynive-core` を通じて行います。
 
@@ -15,13 +15,13 @@ Worker は `memnive-core` を通じて DB を開き、共有契約に従って C
 
 ## 必要な環境
 
-| ツール            | 用途                                                                             |
-| ----------------- | -------------------------------------------------------------------------------- |
-| Node.js           | 共有契約・Dashboard・テストに使います（対応版は`package.json`の`engines`）       |
-| pnpm              | Node.jsの依存の導入とスクリプトの実行に使います（版は`packageManager`）          |
-| Rust              | 本体・Desktopのビルドに使います。`rust-toolchain.toml`の版を`rustup`が入れます   |
-| C/C++コンパイラー | ネイティブ依存のビルドに使います                                                 |
-| Chromium          | `rust-product-browser`が使います。`pnpm run dashboard:browser:install`で入れます |
+| ツール            | 用途                                                                                                                       |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Node.js           | 共有契約・Dashboard・テストに使います（対応版は`package.json`の`engines`）                                                 |
+| pnpm              | Node.jsの依存の導入とスクリプトの実行に使います（版は`packageManager`）                                                    |
+| Rust              | 本体・Desktopのビルドに使います。`rust-toolchain.toml`の版を`rustup`が入れます                                             |
+| C/C++コンパイラー | ネイティブ依存のビルドに使います                                                                                           |
+| Chromium          | 任意です。ブラウザー検証の`rust-product-browser`を実行するときだけ必要です。`pnpm run dashboard:browser:install`で入れます |
 
 Linuxでは、Desktop（Tauri 2）のビルドに、WebKitGTK 4.1やGTK 3の開発パッケージなど、[Tauriの前提パッケージ](https://tauri.app/start/prerequisites/)が要ります。`install.sh --local` と `memnive update --local` も Desktop をビルドします。`pnpm test`と`pnpm run ci`はCargo workspace全体をビルドするので、これらが無い環境では失敗します。Desktop を含めずに試験する場合は、初回に `pnpm run build` で契約と Web Dashboard の資産を用意してから `pnpm run test:runtime` を実行します。
 
@@ -278,3 +278,4 @@ pnpm run dashboard:debug -- --port 4173
 | [README](../README.md)                                        | 概要、クイックスタート、基本コマンド                          |
 | [ユーザーガイド](user-guide.md)                               | 導入、日常の使い方、Dashboard、モデル設定、運用・メンテナンス |
 | [MCP インターフェースと検索仕様](mcp-interface-and-search.md) | MCP 公開ツール、検索条件、忘却フロー、エラーコード            |
+| [人格・Relay・Hook の内部仕様](persona-internals.md)          | 人格の解決、文脈、保存、Relay、忘却、学び、管理 IPC           |
