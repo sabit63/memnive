@@ -72,10 +72,18 @@ mod tests {
 
     #[test]
     fn capture_and_persona_turn_validate_custom_sources_only() {
-        let inputs: Value =
-            serde_json::from_str(include_str!("../worker/operation_inputs.json")).unwrap();
-        for method in ["memory.capture", "persona.http-turn"] {
-            let mut input = inputs[method].clone();
+        let hex = "a".repeat(64);
+        let inputs = [
+            (
+                "memory.capture",
+                json!({"session":hex,"event":hex,"speaker":"user","body":"hello"}),
+            ),
+            (
+                "persona.http-turn",
+                json!({"session":hex,"turn":hex,"fingerprint":hex,"prompt":"hello","reply":"world"}),
+            ),
+        ];
+        for (method, mut input) in inputs {
             assert!(validate_command_or_session(method, &input).is_ok());
             for source in ["0", "cli", "a-b.c_2", &"a".repeat(64)] {
                 input["sourceTag"] = json!(source);
