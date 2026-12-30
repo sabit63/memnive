@@ -140,11 +140,19 @@ Workerは操作ごとのJSONを返します。他の端末で保存した記録�
 
 操作の入出力は Worker の契約で定義します。MCP と CUI（`memnive tool`）は tool と action から Worker の操作を呼び、Worker の応答と tool の構造化出力をそれぞれの契約で検証します。CUI は 1 コマンドごとに Hook なし・管理権限なしで Worker に接続します。`list` も `session.get` で覚え書き用 Scope への書込み権限を調べて人格用 action の公開を決めます。
 
+`memory_forget` の契約は人格に依存しないため、`prepare_tool` では `session.get` を呼びません。作業用 Scope の解決は `forgetting.rs` の `workOnly: true` に任せ、保留中の人格ターンを忘却前に配達するのを防ぎます。
+
+エージェントが選べる `--dir`・`--read-scopes` などは安全境界になりません。権限を固定するラッパーでは起動引数と環境変数を管理し、本文はプロセス一覧への露出と引数長制限を避けるため標準入力で渡します。再送時は `--source` を固定します。`capture` は出どころをイベントの識別に含め、`persona_turn` は出どころをターンの識別に含めず、初回の作業ログのタグを保持します。
+
+旧 `memnive call` からは `export` と `topic.rebuild` を `memnive serve --admin` の `memory_admin` に移行し、ほかの操作は廃止しました。
+
 CUI の標準出力の契約は [`cui.ts`](../contracts/src/cui.ts) に定義し、[`registry.ts`](../contracts/src/registry.ts) に登録します。[`contract.rs`](../crates/memnive-protocol/src/contract.rs) で生成済みの JSON Schema を埋め込み、出力直前に検証します。
 
 - [`cui.tools-list`](../contracts/generated/cui/tools-list.schema.v1.json) の成功は `ok: true` と `tools` 配列です。各要素に `name`・`description`・`inputSchema`・任意の `outputSchema` と、4 つの真偽値（`readOnlyHint`・`destructiveHint`・`idempotentHint`・`openWorldHint`）を持つ `annotations` が入ります。
 - [`cui.tool-call`](../contracts/generated/cui/tool-call.schema.v1.json) の成功は `ok: true`・`text` と任意の `structuredContent` です。後者には HTTP 用の読取り・書込みまたは忘却の出力契約を使います。
 - 共通の失敗は `ok: false` と `error`（`CoreErrorSchema` に任意の `requestId` を追加）です。出力が契約に合わなければ `INTERNAL` に置き換えます。成功は終了コード `0`、失敗は `1` です。
+
+Relay の失敗では `error.details.kind` に区分だけを返します。`UpstreamUnavailable` は再試行可能です。`RelayIncompatible`・`RelayRejected`・`RelayWriteUnknown` は自動再試行せず、特に `RelayWriteUnknown` は書込み済みか確認します。標準入力または JSON-RPC 包装後の送信データが 8 MiB を超える場合は `PAYLOAD_TOO_LARGE`（再試行不可）です。
 
 Dashboard の HTTP と Desktop は `{schemaVersion: 1, operation, input}` を共通部分とする次の 3 種の封筒を使います。入口は封筒を検証し、管理操作の許可は Worker で元の接続に対して調べます。封筒と転送の契約は [`dashboard.ts`](../contracts/src/dashboard.ts)、クライアントごとの操作権限の正本は [`PERMISSIONS`](../crates/memnive-protocol/src/methods.rs) にあります。
 

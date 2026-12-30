@@ -108,7 +108,7 @@ CUI でも `memnive tool list` と `memnive tool call <tool_name> [--json <JSON>
 
 - 各 tool の `action` は必須です。MCP の正常時は `isError: false` と `content[0].text` を返します。本文は `persona_context` では JSON 文字列、ほかの action では Markdown です。書込み・忘却・管理は `structuredContent` も返します。
 - 人格指定 HTTP と人格が有効な CUI の `memory_read` は全 action に `outputSchema` と `structuredContent` があり、通常の読取りでは `{ "text": "…" }` を返します。`persona_context` はチケットを記録するので、この接続では `memory_read` 全体の `readOnlyHint` と `idempotentHint` が `false` です。
-- CUI の一覧・実行はともに `session.get` の `writeScopes` で人格の覚え書きに書き込めるかを確認します。人格が無効な場合、`memory_read` の一覧には `outputSchema` がなく、実行結果にも `structuredContent` は付きません。`persona_context` と `persona_turn` は `INVALID_ARGUMENT` になります。
+- CUI の一覧と `memory_read`・`memory_write` の実行は `session.get` の `writeScopes` で人格の覚え書きに書き込めるかを確認します。人格が無効な場合、`memory_read` の一覧には `outputSchema` がなく、実行結果にも `structuredContent` は付きません。`persona_context` と `persona_turn` は `SCOPE_DENIED` を返します。人格が一時的に利用できない場合は再試行可能な `FAILED_PRECONDITION` を返します。作業用 Scope の `memory_forget` は保留中の人格ターンを配達しないよう、人格の事前照会を省き、`workOnly: true` で権限を確認します。
 - それ以外の接続のアノテーションは、`readOnlyHint` と `idempotentHint` が `true` なのは `memory_read` のみ、`destructiveHint` は読取り・追記（`memory_write`）で `false`、削除を含む `memory_forget`・`memory_admin` で `true`、すべて `openWorldHint: false` です。
 
 ### 公開参照と cursor
@@ -274,12 +274,12 @@ CUI の `memnive tool` では `--persona ID`・`--no-persona`、`MEMNIVE_PERSONA
 
 HTTP MCP と CUI の `persona_context` には任意の `contextMode` を指定できます。
 
-- `"full"`（省略時）はシステムプロンプトを毎回置き換える場合に使います。予算内で毎回全体を組み直します。前の会話の差分は SDK で判定します。チケット発行後、この全体を次の差分の基準にします。
-- `"incremental"` は過去の文脈を保持して追記する場合に使います。初回は全体、以降は変更された覚え書きや未引用の検索結果などを渡します。`persona_turn` の保存を待たずに履歴が進みます。`personaFullContextInterval` で全体を定期再送できます。
+- `"full"`（省略時）はシステムプロンプトを毎回置き換える場合に使います。予算内で毎回全体を組み直します。前の会話の差分は SDK で判定します。チケット発行後、既に追跡中の会話だけ差分の基準を更新します。未追跡の会話は新規登録しないため、次に `"incremental"` を指定したときも全体を返します。
+- `"incremental"` は過去の文脈を保持して追記する場合に使います。初回は全体、以降は変更された覚え書きや未引用の検索結果などを渡します。`persona_turn` の保存を待たずに履歴が進むため、同じ会話では取得した文脈をモデルに適用し終えてから、次の `persona_context` を呼びます。`personaFullContextInterval` で全体を定期再送できます。
 - タイムアウトや中断で文脈を受け取れなかった場合は、同じ `conversationId` の次のターンで `contextMode: "full"` を指定してください。受け取った全体で文脈を置き換え、その次のターンから `"incremental"` を再開できます。
 - 差分用の `Sessions` は Hook と共通の Worker 内メモリです。同じ人格・覚え書き用 Scope の世代・SDK 会話 ID なら、HTTP と CUI をまたいでも短縮履歴を共有します。Worker 全体で最大 256 会話、会話ごとに引用履歴と前の会話の候補を各 4,096 件まで保持します。再起動や上限超過で状態が失われると次回は自動で全体を組み直します。
 
-`structuredContent.context` に Hook と同じ形式の人格文脈、`structuredContent.contextTicket` にチケットが入ります。`content[0].text` にも同じオブジェクトを JSON 文字列で返します。AI に渡すのは `context` です。チケットは人格、その世代、会話、ターンの組に対して発行します。`query` は 1〜1,048,576 文字（UTF-16 コード単位）で、Hook と同じ処理でマスクしてから Worker に渡します。文脈を用意できないときとチケットを発行できないときは `CONFLICT`（`Persona context unavailable. Retry or save without a ticket`）を返します。やり直すか、`contextTicket` を省いて保存します。
+`structuredContent.context` に Hook と同じ形式の人格文脈、`structuredContent.contextTicket` にチケットが入ります。`structuredContent.contextKind` は実際に返した文脈が全体なら `"full"`、差分なら `"incremental"` です。MCP の `content[0].text` と CUI の `text` にも同じオブジェクトを JSON 文字列で返します。AI に渡すのは `context` です。チケットは人格、その世代、会話、ターンの組に対して発行します。`query` は 1〜1,048,576 文字（UTF-16 コード単位）で、Hook と同じ処理でマスクしてから Worker に渡します。文脈を用意できないときとチケットを発行できないときは `CONFLICT`（`Persona context unavailable. Retry or save without a ticket`）を返します。やり直すか、`contextTicket` を省いて保存します。
 
 3. 最終応答が確定したら、同じ ID で `memory_write` を呼びます。例のチケットは受け取った値に置き換えます。
 
@@ -296,7 +296,7 @@ HTTP MCP と CUI の `persona_context` には任意の `contextMode` を指定�
 ```
 
 - 両方の ID はそれぞれ 1〜512 文字です。`conversationId` は再接続後も固定します。同じホームを共有する独立した CUI クライアント間では、`editor-42` と `chat-42` のように接頭辞で区別してください。`--source` は人格の会話を区別しません。人格の会話にはこの ID から変換したセッションを使います。`Mcp-Session-Id` が変わっても同じ会話です。`turnId` は会話内の各ターンに固有の値を付けます。
-- `prompt` と `reply` は両方必須です。文脈を渡せなかった場合は `contextTicket` を省きます。チケットの照合で `CONFLICT` になるのは、復元後に期限切れと判定された場合だけです。省略時やそれ以外の不一致（別の会話・ターンなど）では `contextSupplied: false` として保存を続けます。期限切れの場合は同じ ID で `persona_context` を再取得し、新しいチケットを使ってください。`observedAt` は任意で、Unix エポック以降の RFC 3339 形式です。省略すると初回の保存時刻を使います。
+- `prompt` と `reply` は両方必須です。文脈を渡せなかった場合は `contextTicket` を省きます。別人格・別世代への発行が確認できたチケット、または復元後に失効と判定されたチケットは `CONFLICT` で保存を拒否します。現在の人格を確認し、`persona_context` を再取得して応答を作り直してください。省略時やそれ以外の不一致（未知のチケット、同じ人格・世代の別会話・別ターンなど）は `contextSupplied: false` で保存します。`observedAt` は任意で、Unix エポック以降の RFC 3339 形式です。省略すると初回の保存時刻を使います。
 - 成功時の `structuredContent` は `status: "stored"`、`stored: true`、文脈提供を記録したかを示す `contextSupplied`、作業ログにも両方を保存したかを示す `captured` を返します。同じ人格・世代・会話・ターンに同じ本文を再送しても増えません。最初の時刻と提供状態を保ち、本文の変更や忘却後の再送は拒否します。
 - `prompt` と `reply` は、マスクした後もそれぞれ 1,048,576 UTF-16 コード単位までです。超えると `INVALID_ARGUMENT` になります。`contextTicket` は 512 文字までです。同じターンに別の本文を送ったとき（`The persona turn already has different content`）、忘却済みのターンを送り直したとき（`The persona turn was forgotten`）、人格へ届けられなかったときは `CONFLICT` を返します。
 - 作業ログに保存するかどうかは、ターンを受け付けた時点の原文用 Scope の許可で決め、そのときの許可の世代（`captureEpoch`）を控えに記録します。人格への保存が済んで作業ログへ書くときに世代が変わっていれば（受付のあとで Off にしてから On に戻した場合など）、まだ保存していない待機中の原文は作業ログに書きません（発言と応答の両方が作業ログにそろわなければ `captured` は `false`）。発言と応答には次節の `capture` と同じ規則で出どころを記録します。

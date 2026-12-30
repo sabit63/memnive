@@ -29,7 +29,9 @@ export const CaptureSkippedSchema = z.strictObject({
 export const MemoryCaptureInputSchema = z.strictObject({
   sourceTag: z
     .string()
-    .regex(/^[a-z0-9][a-z0-9._-]{0,63}$/u)
+    .regex(
+      /^(?!(?:codex|claude-code|agy|gemini|mcp-http)$)[a-z0-9][a-z0-9._-]{0,63}$/u,
+    )
     .optional(),
   session: HexSha256Schema,
   event: HexSha256Schema,

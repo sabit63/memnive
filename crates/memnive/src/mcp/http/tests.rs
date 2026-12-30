@@ -495,8 +495,16 @@ mod persona {
     }
 
     async fn success(client: &Client, tool: &str, args: Value) -> Value {
+        let context = args["action"] == "persona_context";
         let result = call(client, tool, args).await;
         assert_eq!(result["isError"], false, "{result}");
+        if context {
+            assert_eq!(
+                serde_json::from_str::<Value>(result["content"][0]["text"].as_str().unwrap())
+                    .unwrap(),
+                result["structuredContent"]
+            );
+        }
         result["structuredContent"].clone()
     }
 
@@ -521,6 +529,7 @@ mod persona {
         };
         let first = connect(home, &worker, None, Some("mira")).await.unwrap();
         let result = success(&first, "memory_read", query("one")).await;
+        assert_eq!(result["contextKind"], "full");
         let full = result["context"].as_str().unwrap();
         assert!(
             full.contains("Evening") && full.contains("Orion background"),
@@ -535,6 +544,7 @@ mod persona {
         );
         let next = connect(home, &worker, None, Some("mira")).await.unwrap();
         let slim = success(&next, "memory_read", query("two")).await;
+        assert_eq!(slim["contextKind"], "incremental");
         let text = slim["context"].as_str().unwrap();
         assert!(
             text.contains("Respond as Mira.")
@@ -557,6 +567,7 @@ mod persona {
         let worker = Worker::start_initialized(home, None).await.unwrap();
         let after = connect(home, &worker, None, Some("mira")).await.unwrap();
         let reset = success(&after, "memory_read", query("five")).await;
+        assert_eq!(reset["contextKind"], "full");
         assert!(
             reset["context"].as_str().unwrap().contains("Evening"),
             "{reset}"
@@ -599,6 +610,15 @@ mod persona {
                 "turnId":tag,"query":"Orion","contextMode":if source.is_none() {"full"} else {"incremental"}});
             let result = tools.cui_call("memory_read", query).await;
             assert!(schema.is_valid(&result));
+            // Explicit full did not register the conversation for incremental delivery.
+            assert_eq!(
+                result["structuredContent"]["contextKind"], "full",
+                "{result}"
+            );
+            assert_eq!(
+                serde_json::from_str::<Value>(result["text"].as_str().unwrap()).unwrap(),
+                result["structuredContent"]
+            );
             pair["contextTicket"] = result["structuredContent"]["contextTicket"].clone();
             let saved = tools.cui_call("memory_write", pair).await;
             assert!(schema.is_valid(&saved));
@@ -883,26 +903,11 @@ mod persona {
         }
     }
 
-    async fn interrupt_link(
-        home: &Path,
-        worker: &Worker,
-        config: Config,
-        source: Option<&str>,
-    ) -> Client {
+    async fn interrupt_link(home: &Path, worker: &Worker, config: Config) -> Client {
         enable_capture(worker, &config).await;
-        let client = if let Some(tag) = source {
-            let tools = with_worker(
-                worker,
-                McpServer::connect_for_tools(home, options(home, Some("log")), Some(tag)),
-            )
+        let client = connect(home, worker, Some("log"), Some("mira"))
             .await
             .unwrap();
-            http_session(tools).await
-        } else {
-            connect(home, worker, Some("log"), Some("mira"))
-                .await
-                .unwrap()
-        };
         let capture = home.join(".memnive/capture");
         platform::ensure_private_directory(&capture).unwrap();
         let blocked = capture.join("persona-linking");
@@ -959,7 +964,7 @@ mod persona {
     async fn persona_http_restart_recovers_the_original_pair_and_ticket() {
         let (home, worker, config) = setup().await;
         let home = home.path();
-        drop(interrupt_link(home, &worker, config, None).await);
+        drop(interrupt_link(home, &worker, config).await);
         worker.shutdown().await.unwrap();
         let worker = Worker::start_initialized(home, None).await.unwrap();
         let client = connect(home, &worker, Some("log"), Some("mira"))
@@ -1006,7 +1011,7 @@ mod persona {
     async fn persona_http_interrupted_link_is_repaired_before_work_only_forget() {
         let (home, worker, config) = setup().await;
         let home = home.path();
-        let client = interrupt_link(home, &worker, config, Some("repair-test")).await;
+        let client = interrupt_link(home, &worker, config).await;
         let pending = home.join(".memnive/capture/persona/pending");
         let selected = refs(&client, "log", "questioninterrupted").await;
         assert_eq!(selected.len(), 1);

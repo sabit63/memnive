@@ -86,10 +86,10 @@ async fn connect(home: &Path, context: ToolContext) -> Result<McpServer, Value> 
         None => {
             memnive::directory_settings::read_for_tools(home, &directory)
                 .await
-                .map_err(|_| {
+                .map_err(|error| {
                     failure(
                         "FAILED_PRECONDITION",
-                        "Could not resolve directory permissions.",
+                        memnive::directory_settings::tool_error_message(&error),
                         false,
                     )
                 })?

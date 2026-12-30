@@ -71,7 +71,11 @@ test("tool calls distinguish text, structured results and Core errors", () => {
       success,
       {
         ...success,
-        structuredContent: { context: success.text, contextTicket: requestId },
+        structuredContent: {
+          context: success.text,
+          contextTicket: requestId,
+          contextKind: "full",
+        },
       },
       {
         ...success,
@@ -90,6 +94,10 @@ test("tool calls distinguish text, structured results and Core errors", () => {
     ],
     [
       { ok: true },
+      {
+        ...success,
+        structuredContent: { context: success.text, contextTicket: requestId },
+      },
       { ...success, structuredContent: { context: "missing ticket" } },
       { ...failure, text: "mixed" },
       { ok: false, error: { ...error, requestId: "invalid" } },
@@ -124,6 +132,47 @@ test("context mode is optional and limited to full or incremental", () => {
         inputSchema.safeParse({ ...input, contextMode }).success,
         contextMode === "full" || contextMode === "incremental",
       );
+    }
+  }
+});
+
+test("only custom capture sources exclude official hosts", () => {
+  const session = "a".repeat(64);
+  for (const [id, input] of [
+    [
+      "memory.capture",
+      { session, event: session, speaker: "user", body: "hi" },
+    ],
+    [
+      "persona.http-turn",
+      {
+        session,
+        turn: session,
+        fingerprint: session,
+        prompt: "hi",
+        reply: "ok",
+      },
+    ],
+    ["memory.remember", { body: "hi" }],
+  ]) {
+    const { inputSchema } = contractRegistry.find(
+      (entry) => entry.operationId === id,
+    );
+    const validate = ajv.compile(
+      read(`../generated/${id.replace(".", "/")}.contract.v1.json`).inputSchema,
+    );
+    for (const sourceTag of [
+      "codex",
+      "claude-code",
+      "agy",
+      "gemini",
+      "mcp-http",
+      "codex-custom",
+    ]) {
+      const expected = id === "memory.remember" || sourceTag === "codex-custom";
+      const value = { ...input, sourceTag };
+      assert.equal(inputSchema.safeParse(value).success, expected, id);
+      assert.equal(validate(value), expected, id);
     }
   }
 });

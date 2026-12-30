@@ -71,7 +71,14 @@ async fn assert_unavailable(home: &Path, code: &str) {
     .await;
     for result in [list, call] {
         assert_eq!(result["error"]["code"], code, "{result}");
-        assert_eq!(result["error"]["retryable"], false, "{result}");
+        let offline = code == "STORAGE_UNAVAILABLE";
+        assert_eq!(result["error"]["retryable"], offline, "{result}");
+        if offline {
+            assert_eq!(
+                result["error"]["details"],
+                json!({"kind":"UpstreamUnavailable"})
+            );
+        }
     }
     assert_eq!(fixture::pending(home), 0);
 }
@@ -307,6 +314,11 @@ async fn inherited_persona_tickets_and_capture_across_processes() {
         read.extend_from_slice(flags);
         let input = json!({"action":"persona_context","conversationId":"chat","turnId":mode,"query":"Orion","contextMode":mode});
         let context = tool(home, &read, Some(input), true).await;
+        assert_eq!(context["structuredContent"]["contextKind"], "full");
+        assert_eq!(
+            serde_json::from_str::<Value>(context["text"].as_str().unwrap()).unwrap(),
+            context["structuredContent"]
+        );
         let ticket = &context["structuredContent"]["contextTicket"];
         assert!(ticket.is_string());
         let mut write = vec!["tool", "call", "memory_write"];
@@ -320,4 +332,93 @@ async fn inherited_persona_tickets_and_capture_across_processes() {
         assert!(saved["structuredContent"]["ref"].is_string());
     }
     worker.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn inherited_persona_rejects_a_ticket_after_switching() {
+    let home = fixture::temporary_home();
+    let home = home.path();
+    let worker = fixture::worker(home).await;
+    for id in ["mira", "yuki"] {
+        fixture::persona::create(&worker, id).await;
+    }
+    fixture::persona::select(home, Some("mira"));
+    let query = |turn| json!({"action":"persona_context","conversationId":"chat","turnId":turn,"query":"hello","contextMode":"incremental"});
+    let read = &["tool", "call", "memory_read"];
+    let write = &["tool", "call", "memory_write"];
+    let first = tool(home, read, Some(query("one")), true).await;
+    assert_eq!(first["structuredContent"]["contextKind"], "full");
+    let next = tool(home, read, Some(query("two")), true).await;
+    assert_eq!(
+        next["structuredContent"]["contextKind"], "incremental",
+        "{next}"
+    );
+    assert_eq!(
+        serde_json::from_str::<Value>(next["text"].as_str().unwrap()).unwrap(),
+        next["structuredContent"]
+    );
+    fixture::persona::select(home, Some("yuki"));
+    let mut turn = json!({"action":"persona_turn","conversationId":"chat","turnId":"two","prompt":"hello","reply":"from Mira","contextTicket":next["structuredContent"]["contextTicket"]});
+    let failed = tool(home, write, Some(turn.clone()), false).await;
+    assert_eq!(failed["error"]["code"], "CONFLICT", "{failed}");
+    // A different reply can still be saved for this ID. No turn leaked to Yuki.
+    turn["reply"] = json!("from Yuki");
+    turn["contextTicket"] = json!(uuid::Uuid::new_v4());
+    let saved = tool(home, write, Some(turn), true).await;
+    assert_eq!(saved["structuredContent"]["contextSupplied"], false);
+    worker.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn persona_turn_fits_stdin_but_exceeds_the_worker_frame() {
+    let home = fixture::temporary_home();
+    let home = home.path();
+    let worker = fixture::worker(home).await;
+    fixture::persona::create(&worker, "mira").await;
+    fixture::persona::select(home, Some("mira"));
+    let limit = memnive_protocol::frame::MAX_JSON_PAYLOAD_BYTES;
+    let mut turn = json!({"action":"persona_turn","conversationId":"chat","turnId":"one","prompt":"hi","reply":"ok"});
+    // Each control character costs six JSON bytes but only one UTF-16 unit.
+    let remaining = limit - turn.to_string().len();
+    let escaped = "\u{1}".repeat(remaining / 12);
+    turn["prompt"] = json!(format!("hi{escaped}"));
+    turn["reply"] = json!(format!("ok{escaped}{}", "x".repeat(remaining % 12)));
+    assert_eq!(turn.to_string().len(), limit);
+    let result = tool(home, &["tool", "call", "memory_write"], Some(turn), false).await;
+    assert_eq!(result["error"]["code"], "PAYLOAD_TOO_LARGE", "{result}");
+    assert_eq!(result["error"]["retryable"], false);
+    assert!(result["error"]["requestId"].is_string());
+    worker.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn registered_codex_lookup_failure_never_falls_back_to_shared_permissions() {
+    use memnive::platform::directories::{CodexDirectoryStore, DirectoryStore};
+    let home = fixture::temporary_home();
+    let home = home.path();
+    memnive::host_setup::bootstrap(home).unwrap();
+    DirectoryStore::for_home(home)
+        .unwrap()
+        .upsert(None, home, true, &fixture::access())
+        .unwrap();
+    CodexDirectoryStore::for_home(home)
+        .unwrap()
+        .record(home)
+        .unwrap();
+    let child = home.join("private-project");
+    std::fs::create_dir(&child).unwrap();
+    // invoke isolates PATH in the empty test home.
+    let result = tool(
+        home,
+        &["tool", "list", "--dir", "private-project"],
+        None,
+        false,
+    )
+    .await;
+    assert_eq!(result["error"]["code"], "FAILED_PRECONDITION");
+    assert_eq!(
+        result["error"]["message"],
+        "Could not run Codex app-server."
+    );
+    assert!(!result.to_string().contains("private-project"));
 }

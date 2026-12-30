@@ -140,7 +140,9 @@ impl McpServer {
         {
             client.session = None;
         }
-        if self.tool_source.is_none() {
+        // Forget has one contract. Its own work-only lookup must run before
+        // any session query that could deliver a queued persona turn.
+        if self.tool_source.is_none() || matches!(call, Some(("memory_forget", _))) {
             return Ok(self.persona_mcp());
         }
         // Use the live grants for both schema selection and the operation itself.
@@ -208,7 +210,7 @@ impl McpServer {
         let persona = self
             .prepare_tool(
                 &request,
-                input["action"].as_str().map(|action| (name, action)),
+                Some((name, input["action"].as_str().unwrap_or_default())),
             )
             .await?;
         let contract = tool_contract(name, self.hookless(), persona);
@@ -272,9 +274,20 @@ impl McpServer {
         request: &str,
     ) -> Result<Value, Value> {
         let client = &mut self.open(request).await?.client;
-        let Ok(reply) = client.request(method, params, request).await else {
-            self.client = None;
-            return Err(unavailable_result(request));
+        let reply = match client.request(method, params, request).await {
+            Ok(reply) => reply,
+            Err(error) if error.kind() == io::ErrorKind::FileTooLarge => {
+                return Err(failure(
+                    request,
+                    "PAYLOAD_TOO_LARGE",
+                    "Worker request exceeds 8 MiB.",
+                    false,
+                ));
+            }
+            Err(_) => {
+                self.client = None;
+                return Err(unavailable_result(request));
+            }
         };
         if reply.get("error").is_some() {
             let error = worker_error(&reply, request);

@@ -293,8 +293,14 @@ const httpTurn = {
   turnId: captureId.describe("Unique within the conversation. Reuse on retry."),
 };
 
-export const PersonaContextModeSchema = z
-  .enum(["full", "incremental"])
+const contextKind = z.enum(["full", "incremental"]);
+export const PersonaContextOutputSchema = z.strictObject({
+  context: z.string(),
+  contextTicket: z.uuid(),
+  contextKind,
+});
+
+export const PersonaContextModeSchema = contextKind
   .describe(
     "Use full to replace the system prompt each turn (default). Use incremental to append updates to retained conversation history.",
   )
@@ -447,7 +453,7 @@ export const MemoryWriteOutputSchema = z.strictObject({
 });
 export const HttpMemoryReadOutputSchema = z.union([
   MemoryReadOutputSchema,
-  z.strictObject({ context: z.string(), contextTicket: z.uuid() }),
+  PersonaContextOutputSchema,
 ]);
 export const CaptureMemoryWriteOutputSchema = z.union([
   MemoryWriteOutputSchema,

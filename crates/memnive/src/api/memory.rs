@@ -106,6 +106,10 @@ mod tests {
                     "{source}"
                 );
                 input["sourceTag"] = json!(source);
+                assert!(
+                    !contract::operation_input(method, &input),
+                    "{method} {source}"
+                );
                 assert_eq!(
                     validate_command_or_session(method, &input)
                         .unwrap_err()

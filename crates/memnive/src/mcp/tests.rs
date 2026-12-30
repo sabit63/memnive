@@ -2075,3 +2075,80 @@ async fn cui_unavailable_persona_actions_are_retryable() {
         assert_eq!(result["error"]["retryable"], true);
     }
 }
+
+#[tokio::test]
+async fn cui_relay_errors_only_expose_the_public_kind() {
+    use tokio::io::AsyncWriteExt;
+    let home = tempfile::tempdir().unwrap();
+    for kind in [
+        "UpstreamUnavailable",
+        "RelayIncompatible",
+        "RelayRejected",
+        "RelayWriteUnknown",
+        "Private",
+    ] {
+        let (mut tools, mut peer) = reconnect::connected(home.path());
+        tools.tool_source = Some("cli".into());
+        let retryable = kind == "UpstreamUnavailable";
+        let worker = async {
+            let query = reply_to_read(&mut peer, &reconnect::session()).await;
+            assert_eq!(query["method"], "session.get");
+            let write = reconnect::receive(&mut peer).await;
+            assert_eq!(write["method"], "memory.remember");
+            let reply = json!({"jsonrpc":"2.0","id":write["id"],"error":{
+                "code":-32004,"message":"Relay failed","data":{
+                    "code":"STORAGE_UNAVAILABLE","reason":"DATABASE_USAGE_UNAVAILABLE",
+                    "requestId":write["requestId"],"retryable":retryable,
+                    "values":{"kind":kind,"token":"private-token","state":"unreachable"}
+                }
+            }});
+            peer.write_all(&memnive_protocol::frame::encode_frame(&reply).unwrap())
+                .await
+                .unwrap();
+        };
+        let (result, ()) = tokio::join!(
+            tools.cui_call(
+                "memory_write",
+                json!({"action":"remember","content":"hello"})
+            ),
+            worker
+        );
+        assert!(memnive_protocol::contract::cui_tool_call().is_valid(&result));
+        let error = &result["error"];
+        assert_eq!(error["code"], "STORAGE_UNAVAILABLE", "{result}");
+        assert_eq!(error["retryable"], retryable);
+        if kind == "Private" {
+            assert!(error.get("details").is_none());
+        } else {
+            assert_eq!(error["details"], json!({"kind":kind}));
+        }
+    }
+}
+
+#[tokio::test]
+async fn cui_oversized_turn_is_rejected_before_writing_the_frame() {
+    let home = tempfile::tempdir().unwrap();
+    MemoryKeyStore::for_home(home.path())
+        .unwrap()
+        .ensure_base_keys()
+        .unwrap();
+    let (mut tools, mut peer) = reconnect::connected(home.path());
+    tools.tool_source = Some("cli".into());
+    let mut session = reconnect::session();
+    session["writeScopes"][0]["name"] = json!("psynive-0123456789abcdef0123456789abcdef");
+    let text = format!("hi{}", "\u{1}".repeat(699_040));
+    let input = json!({"action":"persona_turn","conversationId":"chat","turnId":"one","prompt":text,"reply":text});
+    assert!(input.to_string().len() < memnive_protocol::frame::MAX_JSON_PAYLOAD_BYTES);
+    let (result, query) = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        tokio::join!(
+            tools.cui_call("memory_write", input),
+            reply_to_read(&mut peer, &session)
+        )
+    })
+    .await
+    .unwrap();
+    assert_eq!(query["method"], "session.get");
+    assert_eq!(result["error"]["code"], "PAYLOAD_TOO_LARGE", "{result}");
+    assert_eq!(result["error"]["retryable"], false);
+    assert!(tools.client.is_some());
+}

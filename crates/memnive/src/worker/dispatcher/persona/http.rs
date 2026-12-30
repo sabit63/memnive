@@ -8,7 +8,7 @@ use super::{
 use crate::{
     capture::{
         persona::{Admission, HttpLog, HttpPair, Message, Turn},
-        persona_links::HttpReceipt,
+        persona_links::{HttpReceipt, TicketStatus},
     },
     encoding::sha256_hex,
 };
@@ -105,8 +105,13 @@ impl CoreDispatcher<'_> {
             .map_err(DispatchError::internal_with_cause)?
             .ok_or_else(unavailable)?;
         // A full render refreshes the baseline for an already tracked session.
+        let kind = if rendered.delivery.full {
+            "full"
+        } else {
+            "incremental"
+        };
         self.record_context(request, rendered.delivery, search)?;
-        Ok(json!({"context":context,"contextTicket":ticket}))
+        Ok(json!({"context":context,"contextTicket":ticket,"contextKind":kind}))
     }
 
     fn http_epoch(&self, store: &Store, scope: Uuid) -> DispatchResult<Option<Uuid>> {
@@ -188,26 +193,30 @@ impl CoreDispatcher<'_> {
             }
             Ok(message)
         };
-        // Only tickets classified as stale after restore cause CONFLICT.
-        // Other mismatches still save the turn with contextSupplied: false.
+        // Look up the issuing turn, since the current key changes with the persona.
         let supplied = if let Some(ticket) = input["contextTicket"].as_str() {
-            if store
-                .stale_ticket(self.restore_epoch()?, ticket)
+            match store
+                .ticket_status(self.restore_epoch()?, ticket)
                 .map_err(DispatchError::internal_with_cause)?
             {
-                return Err(conflict(
-                    "Persona context is unknown or expired after restore. Request persona_context again",
-                ));
+                TicketStatus::Unknown => false,
+                TicketStatus::Stale => {
+                    return Err(conflict(
+                        "Persona context is unknown or expired after restore. Request persona_context again",
+                    ));
+                }
+                TicketStatus::Issued {
+                    turn,
+                    persona_id,
+                    generation: issued,
+                    session: origin,
+                } => {
+                    if persona_id != access.binding.persona_id || issued != generation {
+                        return Err(conflict("Persona changed. Request persona_context again"));
+                    }
+                    turn == key && origin == session
+                }
             }
-            store
-                .remote_issue(&key)
-                .map_err(DispatchError::internal_with_cause)?
-                .is_some_and(|issue| {
-                    issue.ticket == ticket
-                        && issue.persona_id == access.binding.persona_id
-                        && issue.generation == generation
-                        && issue.session == session
-                })
         } else {
             false
         };

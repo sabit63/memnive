@@ -240,6 +240,7 @@ pub(in crate::worker) fn failure(status: &Value) -> DispatchError {
         _ => ("UpstreamUnavailable", "The upstream Worker is unavailable."),
     };
     let mut e = DispatchError::new("STORAGE_UNAVAILABLE", -32004, message);
+    e.retryable = kind == "UpstreamUnavailable";
     e.reason = Some("DATABASE_USAGE_UNAVAILABLE");
     let mut values = status.clone();
     values["kind"] = json!(kind);
@@ -418,6 +419,7 @@ impl Link {
         status["state"] = json!("unreachable");
         let mut error = failure(&status);
         if self.writing {
+            error.retryable = false;
             error.message = if self.import.is_some() {
                 "The upstream connection failed during import. The last batch's outcome is unknown. Check before retrying."
             } else {

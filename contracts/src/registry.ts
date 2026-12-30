@@ -60,7 +60,7 @@ const operations = [
       contextMode: mcpMemory.PersonaContextModeSchema,
       query: writes.MemoryCaptureInputSchema.shape.body,
     }),
-    z.strictObject({ context: z.string(), contextTicket: z.uuid() }),
+    mcpMemory.PersonaContextOutputSchema,
   ),
   operation(
     "persona.http-turn",

@@ -1,5 +1,5 @@
 //! Resolve directory grants from Codex or the Memnive-owned directory store.
-use crate::providers::codex_app_server::Session;
+use crate::providers::codex_app_server::{Error as CodexError, Session};
 use memnive_protocol::access::MemoryAccess;
 use serde_json::Value;
 use std::{collections::BTreeMap, io, path::Path, time::Duration};
@@ -80,7 +80,19 @@ pub async fn read_for_tools(home: &Path, directory: &Path) -> io::Result<Directo
     use crate::platform::directories::{CodexDirectoryStore, directory_key, match_key};
     let key = match_key(directory)?;
     for initialized in CodexDirectoryStore::for_home(home)?.read()? {
-        if Path::new(&key).starts_with(directory_key(&initialized)?) {
+        // A broken registration elsewhere (for example a symlink loop)
+        // must not block this project. Never ignore a matching ancestor.
+        let registered = match directory_key(&initialized) {
+            Ok(path) => path,
+            Err(error)
+                if directory.starts_with(&initialized)
+                    || Path::new(&key).starts_with(&initialized) =>
+            {
+                return Err(error);
+            }
+            Err(_) => continue,
+        };
+        if Path::new(&key).starts_with(registered) {
             // A transport failure must not override an explicit Off with a shared grant.
             let environment = crate::process_environment::read()?;
             let settings = read_effective(directory, &environment, Duration::from_secs(15)).await?;
@@ -174,19 +186,64 @@ impl EffectiveSettings {
     }
 }
 
+#[derive(Debug)]
+struct CodexFailure {
+    operation: &'static str,
+    directory: std::path::PathBuf,
+    cause: CodexError,
+}
+
+impl std::fmt::Display for CodexFailure {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            out,
+            "{} for {}: {:?}",
+            self.operation,
+            self.directory.display(),
+            self.cause
+        )
+    }
+}
+
+impl std::error::Error for CodexFailure {}
+
+/// Only fixed categories are safe to include in a tool response.
+pub fn tool_error_message(error: &io::Error) -> &'static str {
+    if let Some(failure) = error
+        .get_ref()
+        .and_then(|e| e.downcast_ref::<CodexFailure>())
+    {
+        return match failure.cause {
+            CodexError::Process => "Could not run Codex app-server.",
+            CodexError::Timeout => "Codex settings lookup timed out.",
+            CodexError::Protocol | CodexError::Limit => "Invalid Codex settings response.",
+            CodexError::Cancelled => "Codex settings lookup was cancelled.",
+        };
+    }
+    match error.kind() {
+        io::ErrorKind::InvalidInput | io::ErrorKind::InvalidData => {
+            "Invalid directory settings or environment."
+        }
+        io::ErrorKind::PermissionDenied => "Access to directory settings was denied.",
+        _ => "Could not read directory settings.",
+    }
+}
+
 pub(crate) async fn read_effective(
     directory: &Path,
     environment: &BTreeMap<String, String>,
     timeout: Duration,
 ) -> io::Result<EffectiveSettings> {
+    let failure = |operation, cause| {
+        io::Error::other(CodexFailure {
+            operation,
+            directory: directory.to_owned(),
+            cause,
+        })
+    };
     let mut session = Session::start(directory, environment, None, timeout)
         .await
-        .map_err(|error| {
-            io::Error::other(format!(
-                "Could not start Codex app-server for {}: {error:?}",
-                directory.display()
-            ))
-        })?;
+        .map_err(|error| failure("Could not start Codex app-server", error))?;
     let result = session
         .request(
             "config/read",
@@ -195,12 +252,7 @@ pub(crate) async fn read_effective(
         .await;
     session.close().await;
     let value = result
-        .map_err(|error| {
-            io::Error::other(format!(
-                "Codex config/read failed for {}: {error:?}",
-                directory.display()
-            ))
-        })?
+        .map_err(|error| failure("Codex config/read failed", error))?
         .ok_or_else(invalid)?;
     parse_effective(&value, environment)
 }
@@ -431,10 +483,43 @@ read -r next
         assert_eq!(error.kind(), io::ErrorKind::Other);
         assert!(error.to_string().contains("config/read"));
         assert!(error.to_string().contains("Timeout"));
+        assert_eq!(
+            tool_error_message(&error),
+            "Codex settings lookup timed out."
+        );
         assert!(
             error
                 .to_string()
                 .contains(&*directory.path().to_string_lossy())
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn tool_ignores_an_unrelated_broken_codex_directory() {
+        let home = tempfile::tempdir().unwrap();
+        let broken = home.path().join("broken");
+        std::fs::create_dir(&broken).unwrap();
+        crate::platform::directories::CodexDirectoryStore::for_home(home.path())
+            .unwrap()
+            .record(&broken)
+            .unwrap();
+        std::fs::remove_dir(&broken).unwrap();
+        std::os::unix::fs::symlink(&broken, &broken).unwrap();
+        let access = MemoryAccess {
+            read_scopes: vec!["work".into()],
+            ..Default::default()
+        };
+        DirectoryStore::for_home(home.path())
+            .unwrap()
+            .upsert(None, home.path(), true, &access)
+            .unwrap();
+        assert_eq!(
+            read_for_tools(home.path(), home.path())
+                .await
+                .unwrap()
+                .access,
+            access
         );
     }
 

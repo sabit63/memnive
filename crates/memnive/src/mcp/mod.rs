@@ -526,8 +526,20 @@ fn worker_error(reply: &Value, id: &str) -> Value {
                 format!("{message} Run memnive init in the directory to use memories.").into();
         }
     }
-    if source["data"]["values"]["kind"] == "ForgettingAccepted" {
-        error["details"] = source["data"]["values"].clone();
+    let values = &source["data"]["values"];
+    match values["kind"].as_str() {
+        Some("ForgettingAccepted") => {
+            error["details"] = json!({"kind":"ForgettingAccepted","ids":values["ids"]});
+        }
+        Some(
+            kind @ ("UpstreamUnavailable"
+            | "RelayIncompatible"
+            | "RelayRejected"
+            | "RelayWriteUnknown"),
+        ) => {
+            error["details"] = json!({"kind":kind});
+        }
+        _ => {}
     }
     if !contract::core_error().is_valid(&error) {
         return failure(

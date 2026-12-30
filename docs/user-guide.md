@@ -1011,12 +1011,12 @@ memnive completion fish
 
 ### 記憶の保存・検索・取得（`memnive tool`）
 
-`memnive tool list` でその接続の tool と入出力のスキーマを確認し、`memnive tool call <tool_name> [--json <JSON>]` で 1 回実行します。`--json` には `action` を含む引数を渡します。省略すると標準入力から JSON を 1 つ読みます（上限 8 MiB）。使えるのは `memory_read`・`memory_write`・`memory_forget` です。
+`memnive tool list` でその接続の tool と入出力のスキーマを確認し、`memnive tool call <tool_name> [--json <JSON>]` で 1 回実行します。`--json` には `action` を含む引数を渡します。省略すると標準入力から JSON を 1 つ読みます（上限 8 MiB）。本文はプロセス一覧への露出と OS の引数長制限を避けるため、標準入力で渡してください。Worker に送る JSON-RPC も 8 MiB が上限です。使えるのは `memory_read`・`memory_write`・`memory_forget` です。
 
 ```sh
 memnive tool list
 printf '%s\n' '{"action":"session"}' | memnive tool call memory_read
-memnive tool call memory_write --json '{"action":"remember","content":"引き継ぎの確認を金曜に行う"}'
+printf '%s\n' '{"action":"remember","content":"引き継ぎの確認を金曜に行う"}' | memnive tool call memory_write
 memnive tool call memory_read --json '{"action":"search","query":"引き継ぎ"}'
 # ref は保存時の structuredContent.ref に置き換えます
 memnive tool call memory_read --json '{"action":"get","ref":"m_0123456789abcdef0123456789abcdef"}'
@@ -1029,6 +1029,10 @@ memnive tool call memory_read --json '{"action":"get","ref":"m_0123456789abcdef0
 #### 接続と権限
 
 一覧・実行ともセットアップ済みのホームが必要です。手元の Worker が停止中なら自動で起動します。ホームは共通オプション `--home PATH` に絶対パスで指定できます（既定は `HOME`、Windows は `USERPROFILE`）。`memnive remote` で接続中は端末の Worker を経由してサーバーを使います。通信できないときに書込みを Hook のオフラインキューへ預ける機能はありません。
+
+旧 `memnive call` の `export` と `topic.rebuild` は `memnive serve --admin` の `memory_admin` から呼びます。旧コマンドのほかの操作は廃止しました。
+
+`--dir` や `--read-scopes` などのフラグは、引数を自由に選べるエージェント自身に対する安全境界にはなりません。権限を限定するには、ラッパー側で引数と環境変数を固定し、エージェントにはそのラッパーだけを実行させてください。
 
 次のオプションは `list` と `call` で共通です。呼出しごとに接続するので、一覧と実行で同じ設定を指定してください。
 
@@ -1047,6 +1051,8 @@ memnive tool call memory_read --json '{"action":"get","ref":"m_0123456789abcdef0
 人格と作業用 Scope の指定を両方とも省くと、ディレクトリの指定、ホームの既定の順に人格を継承します。フラグまたは環境変数で Scope を 1 項目でも指定すると、`--persona ID` または `MEMNIVE_PERSONA=ID` で明示した人格だけを使います。たとえば `--read-scopes work` だけなら、ホームに既定の人格があっても無効です。`memnive uninit` で停止中の場所では人格を明示しても使えません。人格が有効なら [HTTP と同じ手順](#http-で人格と話す)で `persona_context` と `persona_turn` を呼べます。
 
 `--source` は ASCII の小文字・数字で始まる 1〜64 文字で、2 文字目以降には `.`・`_`・`-` も使えます。`codex`・`claude-code`・`gemini`・`agy`・`mcp-http` は予約名です。CUI はこの値を Worker に `sourceTag` として渡します。HTTP MCP の作業ログでは `mcp-http` が既定です。`remember` の出どころは JSON の `source` で別に指定します。
+
+再送時は `--source` も固定してください。`capture` はこの値を重複判定に使うため、変えると同じ発言が別の記録として残り得ます。`persona_turn` は人格・世代・会話・ターンの組で重複を判定し、同じ本文を再送しても最初の作業ログのタグを変更しません。
 
 同じホームで複数の CUI クライアントを使う場合は、`editor-42` と `chat-42` のように `conversationId` にクライアント別の接頭辞を付けてください。`--source` を変えても人格の会話は分かれません。
 
@@ -1394,6 +1400,8 @@ HTTP MCP と `memnive tool` のどちらでも、`persona_context` の `contextM
 
 - `"full"`（既定）はシステムプロンプトを毎回置き換える場合に使います。毎回予算内で人物像、覚え書き、考えを組み直し、前の会話の発言は差分で渡します。
 - `"incremental"` は履歴を保持して追記する場合に使います。初回は全体、以降は変更された覚え書きや新しい検索結果などを渡します。`personaFullContextInterval` で全体を定期的に送り直せます。Worker の `Sessions` は Hook と共通で、同じ人格・世代・会話なら HTTP と CUI の間でも状態を引き継ぎます。最大 256 会話、引用履歴は 1 会話 4,096 件です。Worker の再起動や保持件数の上限超過で状態を失うと、次回は自動で全体を渡します。
+
+`contextKind` で実際の返却内容を確認し、`"full"` なら文脈全体を置き換え、`"incremental"` なら差分を追記します。同じ会話の次の取得は適用が終わってから行ってください。`contextMode: "full"` が差分の基準を更新するのは追跡中の会話だけです。未追跡の会話では、最初の `"incremental"` 指定時にも全体が届きます。
 
 タイムアウトや中断で文脈を受け取れなかった場合は、次のターンで `contextMode: "full"` を指定してください。届いた全体を基準に、その次のターンから `"incremental"` を再開できます。
 
