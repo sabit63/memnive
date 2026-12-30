@@ -2106,3 +2106,6 @@ fn persona_delete_refuses_active_learning_and_pending_forgetting() {
     assert!(paths.root.join("personas/mira/persona.db").is_file());
     assert!(!paths.incomplete_journal().exists());
 }
+
+#[path = "persona_belief_tests.rs"]
+mod belief_deletion;

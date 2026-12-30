@@ -387,6 +387,9 @@ pub(super) enum Persona {
         #[command(flatten)]
         change: Change,
     },
+    /// List beliefs or delete a learned belief and its dependents.
+    #[command(subcommand)]
+    Belief(Belief),
     /// Archive one persona and remove its private scopes, pending turns and settings.
     Delete {
         #[arg(value_name = "ID")]
@@ -525,6 +528,25 @@ pub(super) enum WorkBoundary {
         persona: String,
         #[command(flatten)]
         output: Output,
+    },
+}
+
+#[derive(Subcommand)]
+pub(super) enum Belief {
+    /// Show belief IDs, statements, status, scope and seed protection.
+    #[command(visible_alias = "ls")]
+    List {
+        persona: String,
+        #[command(flatten)]
+        output: Output,
+    },
+    /// Delete a learned belief and all dependent beliefs. Keep the original conversations.
+    Delete {
+        persona: String,
+        #[arg(value_parser = clap::value_parser!(i64).range(1..=9_007_199_254_740_991))]
+        belief_id: i64,
+        #[command(flatten)]
+        change: Change,
     },
 }
 

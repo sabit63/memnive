@@ -14,7 +14,7 @@ pub(crate) fn interpret_reply(method: &str, reply: &Value) -> Option<AdminReply>
         if !contract::error_response().is_valid(reply) {
             return None;
         }
-        return failure(method, &reply["error"]["data"], ErrorSource::Rpc);
+        return failure(method, &reply["error"], ErrorSource::Rpc);
     }
     let result = &reply["result"];
     if !contract::core_result().is_valid(result) {
@@ -45,6 +45,11 @@ enum ErrorSource {
 }
 
 fn failure(method: &str, error: &Value, source: ErrorSource) -> Option<AdminReply> {
+    let unknown_method = source == ErrorSource::Rpc && error["code"] == -32601;
+    let error = match source {
+        ErrorSource::Rpc => &error["data"],
+        ErrorSource::Core => error,
+    };
     let code = error["code"].as_str()?;
     let reason = error["reason"].as_str().unwrap_or(code);
     let import = (method == "admin.data.import" && code == "INVALID_ARGUMENT")
@@ -88,6 +93,24 @@ fn failure(method: &str, error: &Value, source: ErrorSource) -> Option<AdminRepl
         message.to_owned()
     } else if method == "admin.persona.select" && code == "CONFLICT" {
         "Configuration changed. Review the persona selection again.".to_owned()
+    } else if method == "admin.persona.belief.delete" && code == "CONFLICT" {
+        if reason == "PERSONA_BUSY" {
+            "Wait for persona learning to finish, then preview deletion again."
+        } else {
+            "The persona or its beliefs changed. Preview deletion again with --dry-run."
+        }
+        .to_owned()
+    } else if method == "admin.persona.belief.delete" && unknown_method {
+        "The running Worker does not support belief deletion. Update or restart the Worker."
+            .to_owned()
+    } else if method == "admin.persona.belief.delete" && code == "NOT_FOUND" {
+        "Persona or belief not found. Check the IDs with memnive persona belief list <ID>."
+            .to_owned()
+    } else if method == "admin.persona.belief.delete"
+        && code == "INVALID_ARGUMENT"
+        && error["values"]["kind"] == "SeedBelief"
+    {
+        "Only learned beliefs can be deleted. Seed beliefs are protected.".to_owned()
     } else if method == "admin.persona.delete" && code == "NOT_FOUND" {
         "No persona, settings or pending turns found for this ID.".to_owned()
     } else if method == "admin.persona.delete" && code == "CONFLICT" {
@@ -169,6 +192,7 @@ fn failure(method: &str, error: &Value, source: ErrorSource) -> Option<AdminRepl
             | "admin.persona.learning"
             | "admin.persona.export"
             | "admin.persona.inspect"
+            | "admin.persona.state"
             | "admin.persona.embedding"
             | "admin.persona.work-boundary"
     ) && code == "NOT_FOUND"
@@ -180,6 +204,7 @@ fn failure(method: &str, error: &Value, source: ErrorSource) -> Option<AdminRepl
             | "admin.persona.learning"
             | "admin.persona.export"
             | "admin.persona.inspect"
+            | "admin.persona.state"
             | "admin.persona.embedding"
             | "admin.persona.work-boundary"
     ) && code == "INVALID_ARGUMENT"
@@ -366,4 +391,21 @@ pub(super) fn safe_rpc_message(code: &str, reason: &str, values: &Value) -> Stri
         _ => "The command could not be completed.",
     }
     .to_owned()
+}
+
+#[test]
+fn belief_deletion_distinguishes_worker_and_input_errors() {
+    for (code, rpc, expected) in [
+        ("NOT_FOUND", -32601, "does not support belief deletion"),
+        ("NOT_FOUND", -32002, "Persona or belief not found"),
+        ("INVALID_ARGUMENT", -32602, "Invalid command arguments"),
+    ] {
+        let reply =
+            memnive_protocol::error::RpcError::new(code, rpc, "test").response(&json!(1), None);
+        let (_, issues, _) = interpret_reply("admin.persona.belief.delete", &reply).unwrap();
+        assert!(
+            issues[0]["message"].as_str().unwrap().contains(expected),
+            "{issues:?}"
+        );
+    }
 }

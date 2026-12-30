@@ -3559,6 +3559,30 @@ fieldset:where(.detail-stack, .form-grid) {
 .persona-entry.disclosure > .persona-entry:last-child {
   padding-bottom: 0;
 }
+/* Takes the focus once a belief and its button are gone, also after a click. */
+.persona-beliefs:focus {
+  outline: 2px solid var(--ring);
+  outline-offset: 0.375rem;
+}
+/* The deletion stands beside the belief: inside its summary it would open it. */
+.persona-belief {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 0.5rem;
+  align-items: start;
+  border-top: 1px solid var(--border);
+}
+.persona-belief > .persona-entry {
+  border-top: 0;
+}
+.persona-belief > .button {
+  margin-top: 0.375rem;
+}
+.persona-dependents {
+  margin: 0.375rem 0 0;
+  padding: 0;
+  list-style: none;
+}
 .persona-context {
   max-height: 28rem;
   margin: 0;

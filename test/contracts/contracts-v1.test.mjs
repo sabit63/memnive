@@ -870,6 +870,7 @@ test("persona IDs use the same bounds in requests and replies", () => {
     "admin.persona.memory",
     "admin.persona.seed",
     "admin.persona.state",
+    "admin.persona.belief.delete",
     "admin.persona.inspect",
     "admin.persona.learning",
     "admin.persona.delete",
@@ -1301,6 +1302,62 @@ test("JSONL transports complete Memory records and conversation IDs", () => {
   assert.equal(entry.schema.safeParse(row).success, true);
   assert.equal(validate(row), true);
   assert.equal(validate({ ...row, claims: [] }), false);
+});
+
+test("belief deletion binds the preview to the persona generation and state", () => {
+  const op = "admin.persona.belief.delete";
+  const preview = { personaId: "mira", beliefId: 1, dryRun: true };
+  const apply = {
+    ...preview,
+    dryRun: false,
+    expectedStateVersion: 0,
+    expectedPersonaGeneration: id,
+  };
+  check(
+    op,
+    "input",
+    [preview, apply],
+    [
+      { ...preview, beliefId: 0 },
+      { ...preview, beliefId: 1.5 },
+      { ...apply, dryRun: true },
+      { ...preview, dryRun: false, expectedStateVersion: 0 },
+      { ...preview, dryRun: false, expectedPersonaGeneration: id },
+      { ...apply, expectedPersonaGeneration: "" },
+      { ...apply, expectedStateVersion: -1 },
+    ],
+  );
+  const target = {
+    beliefId: 1,
+    statement: "Tea.",
+    status: "active",
+    scope: "partner",
+  };
+  const output = {
+    ...preview,
+    stateVersion: 0,
+    personaGeneration: id,
+    deletedBeliefs: [
+      target,
+      { ...target, beliefId: 2, statement: "Green tea.", scope: "global" },
+    ],
+    links: 2,
+    replacements: 1,
+    exceptions: 0,
+  };
+  check(
+    op,
+    "output",
+    [output, { ...output, dryRun: false, stateVersion: 1 }],
+    [
+      { ...output, deletedBeliefs: [] },
+      { ...output, deletedBeliefs: [target, { beliefId: 2 }] },
+      { ...output, deletedBeliefs: [{ ...target, status: "unknown" }] },
+      { ...output, deletedBeliefs: [{ ...target, scope: "other" }] },
+      { ...output, links: -1 },
+      { ...output, personaGeneration: "bad" },
+    ],
+  );
 });
 
 test("persona deletion requires a reviewed revision and digest", () => {

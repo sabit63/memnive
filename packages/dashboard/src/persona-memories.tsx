@@ -1,7 +1,8 @@
 import type { AdminOperationOutput } from "@memnive/contracts";
-import { useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { MemoryBody } from "./memory-body.js";
 import { IconButton } from "./icon-button.js";
+import { BeliefDeletion } from "./persona-belief-deletion.js";
 import {
   Choices,
   DisclosurePages,
@@ -188,12 +189,124 @@ function label(name: string) {
   );
 }
 
-export function Beliefs(target: Target) {
+export function Beliefs({
+  busy: held,
+  blocked,
+  claim,
+  release,
+  onSaving,
+  ...target
+}: Target & {
+  /** A change is being saved, or the inventory is being read again. */
+  busy: boolean;
+  /** A change of the persona itself is previewed or asks for confirmation. */
+  blocked: boolean;
+  /** Asks to open a deletion, which another open dialog refuses. */
+  claim: () => boolean;
+  release: () => void;
+  /** Told while a deletion is being saved. */
+  onSaving: (saving: boolean) => void;
+}) {
   const { api, personaId } = target;
-  const { data, status } = usePersonaRequest((signal) =>
-    readPersona(api, "admin.persona.state", { personaId }, signal),
+  // Evidence and history belong to the beliefs they were read with: a persona
+  // made again uses the same belief IDs for other beliefs.
+  const epoch = useRef(0);
+  async function readState(signal: AbortSignal) {
+    const state = await readPersona(
+      api,
+      "admin.persona.state",
+      { personaId },
+      signal,
+    );
+    return { state, epoch: ++epoch.current };
+  }
+  const { data, run, status, busy } = usePersonaRequest(readState);
+  /** The belief whose deletion was opened last. */
+  const [opened, setOpened] = useState<number>();
+  const [open, setOpen] = useState(false);
+  // The section takes the focus only when the button cannot, so that a click
+  // on its text does not.
+  const [landing, setLanding] = useState(false);
+  const sectionRef = useRef<HTMLElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const returnFocusRef = useRef<HTMLElement>(null);
+  function close(deleted = false) {
+    const lands = deleted || !triggerRef.current || busy || held;
+    returnFocusRef.current = (lands ? sectionRef : triggerRef).current;
+    setLanding(lands);
+    setOpen(false);
+    release();
+  }
+  return (
+    <section
+      className="detail-stack persona-beliefs"
+      aria-label="Beliefs"
+      tabIndex={landing ? -1 : undefined}
+      onBlur={(event) => {
+        if (event.target === event.currentTarget) setLanding(false);
+      }}
+      ref={sectionRef}
+    >
+      {!data || (!busy && status) ? (
+        // After a failed read, what was read before may be out of date.
+        status
+      ) : (
+        <BeliefList
+          target={target}
+          data={data.state}
+          epoch={data.epoch}
+          busy={busy || held || blocked || open}
+          opened={opened}
+          triggerRef={triggerRef}
+          onDelete={(beliefId) => {
+            if (!claim()) return;
+            setOpened(beliefId);
+            setOpen(true);
+          }}
+        />
+      )}
+      {open && opened !== undefined && (
+        <BeliefDeletion
+          key={opened}
+          {...target}
+          beliefId={opened}
+          busy={held}
+          onSaving={onSaving}
+          // Nothing read before is shown again: it can be of another persona.
+          onOutdated={() => void run(readState)}
+          onDeleted={() => {
+            close(true);
+            // The list stays in place until it is read again.
+            void run(readState, true);
+          }}
+          onClose={() => close()}
+          returnFocusRef={returnFocusRef}
+        />
+      )}
+    </section>
   );
-  if (!data) return status;
+}
+
+function BeliefList({
+  target,
+  data,
+  epoch,
+  busy,
+  opened,
+  triggerRef,
+  onDelete,
+}: {
+  target: Target;
+  data: State;
+  /** Changes with every read of `data`. */
+  epoch: number;
+  busy: boolean;
+  /** The belief whose button `triggerRef` holds. */
+  opened: number | undefined;
+  triggerRef: RefObject<HTMLButtonElement | null>;
+  onDelete: (beliefId: number) => void;
+}) {
+  const { api, personaId } = target;
   const statements = new Map(
     data.beliefs.map((b) => [b.beliefId, b.statement]),
   );
@@ -220,65 +333,83 @@ export function Beliefs(target: Target) {
             <section key={group} className="detail-stack">
               <h3>{capitalize(group)}</h3>
               {beliefs.map((b) => (
-                <DisclosurePages
-                  key={b.beliefId}
-                  label={b.statement}
-                  summary={
-                    <>
-                      <span>
-                        <strong>{b.statement}</strong>
-                        {b.seed && (
-                          <Mark>{b.revisable ? "Revisable seed" : "Seed"}</Mark>
-                        )}
-                      </span>
-                      {b.replaces !== null && (
-                        <span className="persona-meta">
-                          Replaces · {belief(b.replaces)}
+                <div className="persona-belief" key={b.beliefId}>
+                  <DisclosurePages
+                    epoch={epoch}
+                    label={b.statement}
+                    summary={
+                      <>
+                        <span>
+                          <strong>{b.statement}</strong>
+                          {b.seed && (
+                            <Mark>
+                              {b.revisable ? "Revisable seed" : "Seed"}
+                            </Mark>
+                          )}
                         </span>
-                      )}
-                      <span className="persona-meta">
-                        {capitalize(b.scope)} · {formatDate(b.createdAt)} ·
-                        Direct support {b.support.traces} · Direct counter{" "}
-                        {b.counter.traces}
-                      </span>
-                    </>
-                  }
-                  read={(signal, cursor?: string) =>
-                    readPersona(
-                      api,
-                      "admin.persona.evidence",
-                      { personaId, beliefId: b.beliefId, cursor },
-                      signal,
-                    )
-                  }
-                >
-                  {(items) =>
-                    items.length ? (
-                      items.map((item) => (
-                        <div
-                          className="persona-entry"
-                          key={item.utterance.inputId}
-                        >
-                          {item.links.map((link) => (
-                            <span className="persona-meta" key={link.beliefId}>
-                              {capitalize(link.stance)}
-                              {link.origin && " · Origin"}
-                              {link.beliefId !== b.beliefId &&
-                                ` · ${belief(link.beliefId)}`}
-                            </span>
-                          ))}
-                          <Pair
-                            target={target}
-                            utterance={item.utterance}
-                            reply={item.reply}
-                          />
-                        </div>
-                      ))
-                    ) : (
-                      <EmptyState title="No evidence" />
-                    )
-                  }
-                </DisclosurePages>
+                        {b.replaces !== null && (
+                          <span className="persona-meta">
+                            Replaces · {belief(b.replaces)}
+                          </span>
+                        )}
+                        <span className="persona-meta">
+                          {capitalize(b.scope)} · {formatDate(b.createdAt)} ·
+                          Direct support {b.support.traces} · Direct counter{" "}
+                          {b.counter.traces}
+                        </span>
+                      </>
+                    }
+                    read={(signal, cursor?: string) =>
+                      readPersona(
+                        api,
+                        "admin.persona.evidence",
+                        { personaId, beliefId: b.beliefId, cursor },
+                        signal,
+                      )
+                    }
+                  >
+                    {(items) =>
+                      items.length ? (
+                        items.map((item) => (
+                          <div
+                            className="persona-entry"
+                            key={item.utterance.inputId}
+                          >
+                            {item.links.map((link) => (
+                              <span
+                                className="persona-meta"
+                                key={link.beliefId}
+                              >
+                                {capitalize(link.stance)}
+                                {link.origin && " · Origin"}
+                                {link.beliefId !== b.beliefId &&
+                                  ` · ${belief(link.beliefId)}`}
+                              </span>
+                            ))}
+                            <Pair
+                              target={target}
+                              utterance={item.utterance}
+                              reply={item.reply}
+                            />
+                          </div>
+                        ))
+                      ) : (
+                        <EmptyState title="No evidence" />
+                      )
+                    }
+                  </DisclosurePages>
+                  {/* Beside the disclosure, which it must not open. */}
+                  {!b.seed && (
+                    <IconButton
+                      className="button ghost destructive"
+                      icon="trash"
+                      label={`Delete belief: ${b.statement}`}
+                      ref={b.beliefId === opened ? triggerRef : undefined}
+                      disabled={busy}
+                      onClick={() => onDelete(b.beliefId)}
+                    />
+                  )}
+                </div>
               ))}
             </section>
           );
@@ -286,6 +417,7 @@ export function Beliefs(target: Target) {
       )}
       <h3>History</h3>
       <Pages
+        key={epoch}
         read={async (signal, cursor?: number) => {
           const page = await readPersona(
             api,

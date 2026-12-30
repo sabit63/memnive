@@ -108,6 +108,11 @@
     "bounds": ["1970-01-01T00:00:00Z", "1970-01-01T00:00:01Z"]
   },
   "admin.persona.usage.show": { "personaId": "a" },
+  "admin.persona.belief.delete": {
+    "personaId": "a",
+    "beliefId": 1,
+    "dryRun": true
+  },
   "admin.persona.delete": { "personaId": "a", "dryRun": true },
   "admin.persona.recover": { "dryRun": true },
   "admin.persona.select": {

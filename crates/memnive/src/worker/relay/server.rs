@@ -478,6 +478,7 @@ mod tests {
             "admin.persona.usage.intervals",
             "admin.persona.usage.show",
             "admin.persona.learning",
+            "admin.persona.belief.delete",
             "admin.persona.delete",
             "admin.persona.recover",
             "admin.persona.select",

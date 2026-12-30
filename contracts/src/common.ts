@@ -24,11 +24,12 @@ export const CoreIdSchema = z
     /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u,
   );
 
-// Both IDs are caller-supplied 16-byte values.
+// These UUIDs can use different versions, including restore-derived generations.
 const uuid = z
   .string()
   .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u);
 
+export const PersonaGenerationSchema = uuid;
 export const ConversationIdSchema = uuid;
 export const EnvironmentIdSchema = uuid;
 

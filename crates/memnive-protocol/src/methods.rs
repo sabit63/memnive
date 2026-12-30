@@ -85,6 +85,7 @@ operations! {
     ("admin.knowledge.rebuild", [G, 0, S, 0], G | S | R, Upstream, Execute, Revision, NoDeadline),
     ("admin.knowledge.rejudge", [G, 0, S, 0], G | S | R, Upstream, Execute, Revision, NoDeadline),
     ("admin.knowledge.sessions", [G, 0, S | R, 0], G | S | R, Upstream, Never, Replay, NoDeadline),
+    ("admin.persona.belief.delete", [G, 0, G, 0], G | S, Local, Never, RevisionUnlessDryRun, NoDeadline),
     ("admin.persona.conversations", [0, 0, G, 0], G | S, Local, Never, Replay),
     ("admin.persona.create", [G, 0, 0, 0], G | S, Local, Never),
     ("admin.persona.delete", [G, 0, G, 0], G | S, Local, Never, RevisionUnlessDryRun, NoDeadline),
@@ -101,7 +102,7 @@ operations! {
     ("admin.persona.recover", [G, 0, 0, 0], G | S, Local, Never),
     ("admin.persona.seed", [0, 0, G, 0], G | S, Local, Never, Replay),
     ("admin.persona.select", [G, 0, G, 0], G | S, Local, Always, Revision),
-    ("admin.persona.state", [0, 0, G, 0], G | S, Local, Never, Replay),
+    ("admin.persona.state", [G, 0, G, 0], G | S, Local, Never, Replay),
     ("admin.persona.usage.intervals", [G, 0, R, 0], G | S, Local, Never, Replay),
     ("admin.persona.usage.show", [G, 0, R, 0], G | S, Local, Never, Replay),
     ("admin.persona.work-boundary", [G, 0, G, 0], G | S, Local, Always, RevisionUnlessDryRun, PersonaToggle),
@@ -200,7 +201,7 @@ pub fn can_replay(method: &str) -> bool {
     has(method, Attribute::Replay)
 }
 
-/// Persona deletion and permission previews supply the revision for the subsequent change.
+/// Dashboard mutations can require a config revision on apply while allowing previews without one.
 pub fn dashboard_revision_required(method: &str, input: &serde_json::Value) -> bool {
     has(method, Attribute::Revision)
         || (has(method, Attribute::RevisionUnlessDryRun) && input["dryRun"] != true)
@@ -353,6 +354,7 @@ mod tests {
         assert!(!can_replay("persona.http-context"));
         let preview = json!({"dryRun":true});
         for method in [
+            "admin.persona.belief.delete",
             "admin.persona.delete",
             "admin.persona.embedding",
             "admin.persona.work-boundary",
@@ -393,19 +395,22 @@ mod tests {
     }
 
     #[test]
-    fn persona_delete_is_local_and_dashboard_requires_global_admin() {
-        let method = "admin.persona.delete";
-        assert_eq!(route(method), Some(Route::Local));
-        assert_eq!(relay_write(method), RelayWrite::Never);
-        assert!(waits_without_deadline(method));
-        assert!(!persona_toggle(method));
-        for kind in ["global-admin", "scoped", "system-read"] {
-            assert_eq!(
-                permission(method, kind, "dashboard").allowed,
-                kind == "global-admin"
-            );
-            for client in ["mcp", "hook"] {
-                assert!(!permission(method, kind, client).allowed);
+    fn persona_deletions_require_local_cli_or_dashboard_global_admin() {
+        for method in ["admin.persona.delete", "admin.persona.belief.delete"] {
+            assert_eq!(route(method), Some(Route::Local));
+            assert_eq!(relay_write(method), RelayWrite::Never);
+            assert!(waits_without_deadline(method));
+            assert!(!persona_toggle(method));
+            for kind in ["global-admin", "scoped", "system-read"] {
+                for client in ["cli", "dashboard"] {
+                    assert_eq!(
+                        permission(method, kind, client).allowed,
+                        kind == "global-admin"
+                    );
+                }
+                for client in ["mcp", "hook"] {
+                    assert!(!permission(method, kind, client).allowed);
+                }
             }
         }
     }

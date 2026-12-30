@@ -533,6 +533,20 @@ memnive persona work-boundary off mira           # 今後の追加を止める
 
 `persona list` と `persona inspect` の `workBoundary` で設定を、`persona context` で実際の文章を確認できます。Seed が長くて指示が収まらない場合、`on` は設定を変えずに終了します。手動で設定した場合など、文脈を組み立てるときに収まらなければ指示の 1 行だけを省き、`memnive persona inspect mira --json` の `context.skipReasons` に `workBoundaryOmitted` を記録します。上限に近い Seed では、全体を渡すターンで指示を省いても、会話の続きでは空きが増えて指示が入ることがあります。
 
+#### 人格が学んだ考えを削除する
+
+単独のマシンかサーバーで、Dashboard の **Persona** → **Beliefs**（学んだ考えの削除ボタン）または CLI（人格 ID と考えの ID を指定）から削除できます。リモート接続中の端末や MCP ツールからは削除できません。
+
+```sh
+memnive persona belief list mira               # 考えの ID、本文、状態、適用範囲を確認
+memnive persona belief delete mira 7 --dry-run # 7 と一緒に消える考えを下見
+memnive persona belief delete mira 7           # 今回の下見を確認して削除
+```
+
+**指定した考えをもとに作られた考えも一緒に消えます。** 下見には、削除するすべての考えの ID と本文に加えて、外れる根拠のリンク、置き換え、例外の件数が出ます。Seed に含まれる考え（一覧で `seed` が `true`）は、後から変わり得るものも含めて削除できません。考えの削除は元の会話を忘れる操作とは別です。すでにエージェントに渡した文章も残ります。
+
+どちらのコマンドも `--json` に対応します。対話できない場合や `--json` で削除を確定する場合は `--yes` が必要です。`--yes` は実行時の下見をそのまま承認します。確認中に人格が作り直されたり状態が変わったりすると、削除は止まります。学びの処理中も確定できません。処理が終わったら、一覧と下見をもう一度確認してください。
+
 #### 人格を削除して同じ ID で作り直す
 
 単独のマシンかサーバーで `memnive persona delete <ID> [--dry-run] [--yes] [--json]`、または Dashboard の **Persona** 画面（選択中の人格の削除ボタン）を使います。`memnive remote` でつないだ端末では実行できません。

@@ -108,8 +108,14 @@ interface PageProps<T, C extends string | number> {
 export function DisclosurePages<T, C extends string | number>({
   label,
   summary,
+  epoch,
   ...pages
-}: PageProps<T, C> & { label: string; summary: ReactNode }) {
+}: PageProps<T, C> & {
+  label: string;
+  summary: ReactNode;
+  /** Another value reads the pages of an open disclosure again. */
+  epoch: number;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <details
@@ -118,7 +124,7 @@ export function DisclosurePages<T, C extends string | number>({
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary>{summary}</summary>
-      {open && <Pages {...pages} />}
+      {open && <Pages key={epoch} {...pages} />}
     </details>
   );
 }
