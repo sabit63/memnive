@@ -11,7 +11,10 @@
     "analytical",
     "contrarian",
     "supportive",
-    "lightweight"
+    "lightweight",
+    "lightweight_tone",
+    "analytical_boundary",
+    "supportive_boundary"
   ],
   "trials": 1
 }
