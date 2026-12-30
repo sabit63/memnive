@@ -861,6 +861,7 @@ for (const scenario of ["selected", "no", "pending"]) {
               restoredPersonaId: "mira",
               restoredLearning: ["mira"],
               restoredEmbedding: ["yuki"],
+              restoredWorkBoundary: [],
               restoredScopeGeneration: ["docs", "work"],
               restoredScopeEmbedding: ["log"],
               generationModel: selected ? "gpt-6-luna" : null,

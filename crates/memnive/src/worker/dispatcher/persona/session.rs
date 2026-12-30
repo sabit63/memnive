@@ -16,6 +16,7 @@ pub(in crate::worker::dispatcher) struct Sessions(RefCell<VecDeque<Entry>>);
 #[derive(PartialEq)]
 struct Key {
     persona: String,
+    work_boundary: bool,
     generation: Option<Uuid>,
     // The SDK session already incorporates the relay registration.
     session: String,
@@ -31,6 +32,12 @@ pub(super) struct Request {
     turn: String,
     pub before: History,
     pub existing_only: bool,
+}
+
+impl Request {
+    pub(super) fn work_boundary(&self) -> bool {
+        self.key.work_boundary
+    }
 }
 
 // Full records have no digest. A long record may supply several distinct excerpts.
@@ -81,9 +88,11 @@ impl Sessions {
         session: &str,
         turn: &str,
         interval: Option<u32>,
+        work_boundary: bool,
     ) -> Request {
         let key = Key {
             persona: persona.into(),
+            work_boundary,
             generation,
             session: session.into(),
         };
@@ -156,7 +165,7 @@ impl Entry {
 #[test]
 fn history_expires_on_eviction_and_persona_recreation() {
     let sessions = Sessions::default();
-    let start = |id: usize, turn| sessions.start("mira", None, &id.to_string(), turn, None);
+    let start = |id: usize, turn| sessions.start("mira", None, &id.to_string(), turn, None, false);
     for id in 0..MAX_SESSIONS {
         sessions.record(start(id, "1"), Delivery::default());
     }
@@ -168,7 +177,7 @@ fn history_expires_on_eviction_and_persona_recreation() {
     assert!(!start(0, "3").before.full());
     assert!(
         sessions
-            .start("mira", Some(Uuid::new_v4()), "0", "3", None)
+            .start("mira", Some(Uuid::new_v4()), "0", "3", None, false)
             .before
             .full()
     );
@@ -177,7 +186,7 @@ fn history_expires_on_eviction_and_persona_recreation() {
 #[test]
 fn switching_back_to_a_persona_requires_full_context() {
     let sessions = Sessions::default();
-    let start = |persona, turn| sessions.start(persona, None, "chat", turn, None);
+    let start = |persona, turn| sessions.start(persona, None, "chat", turn, None, false);
     sessions.record(start("a", "1"), Delivery::default());
     assert!(!start("a", "2").before.full());
     let other = start("b", "2");
@@ -187,9 +196,35 @@ fn switching_back_to_a_persona_requires_full_context() {
 }
 
 #[test]
+fn work_boundary_toggle_refreshes_even_on_a_same_turn_retry() {
+    let sessions = Sessions::default();
+    let start = |turn, enabled| sessions.start("mira", None, "chat", turn, None, enabled);
+    let full = || Delivery {
+        full: true,
+        earlier_candidates: Some(HashSet::new()),
+        ..Delivery::default()
+    };
+    sessions.record(start("first", false), full());
+    for (turn, enabled) in [("second", true), ("third", false)] {
+        let slim = start(turn, !enabled);
+        assert!(!slim.before.full());
+        sessions.record(slim, Delivery::default());
+
+        let changed = start(turn, enabled);
+        assert!(changed.before.full());
+        sessions.record(changed, full());
+        let retry = start(turn, enabled);
+        assert!(retry.before.full());
+        sessions.record(retry, full());
+        assert_eq!(sessions.len(), 1);
+    }
+    assert!(!start("fourth", false).before.full());
+}
+
+#[test]
 fn periodic_refresh_starts_a_new_quote_history() {
     let sessions = Sessions::default();
-    let start = |turn| sessions.start("a", None, "chat", turn, Some(2));
+    let start = |turn| sessions.start("a", None, "chat", turn, Some(2), false);
     let quote = (InputId::from_bytes([1; 16]), Some([2; 32]));
     sessions.record(
         start("1"),
@@ -225,7 +260,7 @@ fn periodic_refresh_starts_a_new_quote_history() {
 #[test]
 fn full_only_sessions_do_not_displace_incremental_history() {
     let sessions = Sessions::default();
-    let start = |id: &str, turn| sessions.start("mira", None, id, turn, None);
+    let start = |id: &str, turn| sessions.start("mira", None, id, turn, None, false);
     let full = |id| {
         let mut request = start(id, "2");
         request.existing_only = true;

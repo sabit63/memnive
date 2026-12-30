@@ -345,6 +345,7 @@ impl Journal {
             if settings.selected_personas().any(|selected| selected == id)
                 || settings.persona_learning.contains_key(id)
                 || settings.persona_embedding.contains_key(id)
+                || settings.persona_work_boundary.contains_key(id)
                 || store.has_pending_persona_turn(id).map_err(disk)?
                 || !store.permits_learning(id).map_err(disk)?
             {

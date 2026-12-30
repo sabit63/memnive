@@ -76,6 +76,7 @@ impl BackupV2 {
         config.persona_directories = saved.persona_directories;
         config.persona_learning = saved.persona_learning;
         config.persona_embedding = saved.persona_embedding;
+        config.persona_work_boundary = saved.persona_work_boundary;
         config.scope_permissions = saved.scope_permissions;
         let policy = swap::restored_policy(&core, &mut config, d.registry.is_some())
             .map_err(|e| disk(&e))?;
@@ -187,6 +188,11 @@ impl CoreDispatcher<'_> {
                 .keys()
                 .filter(|id| saved.embeds(id))
                 .collect();
+            let work_boundary: Vec<_> = saved
+                .persona_work_boundary
+                .keys()
+                .filter(|id| saved.work_boundary(id))
+                .collect();
             let mut notices = vec![json!({"code":"FORGOTTEN_MEMORIES_RETURN","values":{}})];
             if !learning.is_empty() {
                 notices.push(json!({"code":"PERSONA_LEARNING_RESTORED","values":{}}));
@@ -210,6 +216,7 @@ impl CoreDispatcher<'_> {
                 "restoredPersonas":layout.ids,
                 "currentPersonaId":current.persona_id,"restoredPersonaId":saved.persona_id,
                 "restoredLearning":learning,"restoredEmbedding":embedding,
+                "restoredWorkBoundary":work_boundary,
                 "restoredScopeGeneration":scope_generation,"restoredScopeEmbedding":scope_embedding,
                 "generationModel":generation_model,"vectorProvider":vector_provider,
             }));

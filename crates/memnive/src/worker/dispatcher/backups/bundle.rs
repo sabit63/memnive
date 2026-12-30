@@ -94,6 +94,8 @@ struct PersonaConfig {
     persona_directories: BTreeMap<String, Option<String>>,
     persona_learning: BTreeMap<String, bool>,
     persona_embedding: BTreeMap<String, bool>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    persona_work_boundary: BTreeMap<String, bool>,
     scope_permissions: BTreeMap<String, ScopePermission>,
 }
 
@@ -366,6 +368,7 @@ impl CoreDispatcher<'_> {
                 persona_directories: config.persona_directories,
                 persona_learning: config.persona_learning,
                 persona_embedding: config.persona_embedding,
+                persona_work_boundary: config.persona_work_boundary,
                 scope_permissions: config.scope_permissions,
             },
         )

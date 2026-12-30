@@ -327,6 +327,12 @@ function RestorePreview({ plan }: { plan: Plan }) {
           inspection queries) to {vector}
         </p>
       )}
+      {plan.restoredWorkBoundary.length > 0 && (
+        <p>
+          The technical work boundary will be enabled for{" "}
+          {plan.restoredWorkBoundary.join(", ")}.
+        </p>
+      )}
       {plan.restoredScopeGeneration.length > 0 && (
         <p>
           Restoring Scope permissions for{" "}

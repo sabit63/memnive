@@ -108,6 +108,9 @@ fn failure(method: &str, error: &Value, source: ErrorSource) -> Option<AdminRepl
             (Some("ExistingEmbeddingPermission"), Some(id)) => format!(
                 "Embedding is still enabled for {id}. Run memnive persona embedding off {id} before creating a new persona."
             ),
+            (Some("ExistingWorkBoundary"), Some(id)) => format!(
+                "A work boundary setting remains for {id}. Run memnive persona work-boundary off {id} before creating a new persona."
+            ),
             (Some("ExistingLearningPermission"), Some(id)) => format!(
                 "Learning is still enabled for {id}. Run memnive persona learning off {id} before creating a new persona."
             ),
@@ -138,6 +141,14 @@ fn failure(method: &str, error: &Value, source: ErrorSource) -> Option<AdminRepl
         } else {
             format!("Invalid {position}. Check the backgrounds file.")
         }
+    } else if method == "admin.persona.work-boundary" && code == "CONFLICT" {
+        "Configuration changed. Review the work boundary setting again.".to_owned()
+    } else if method == "admin.persona.work-boundary"
+        && code == "INVALID_ARGUMENT"
+        && error["values"]["kind"] == "SeedContextTooLong"
+    {
+        "The seed leaves too little space for the technical work boundary. Create a new persona with a shorter seed."
+            .to_owned()
     } else if method == "admin.persona.embedding" && code == "CONFLICT" {
         "Configuration changed. Review the embedding settings again.".to_owned()
     } else if matches!(method, "admin.persona.create" | "admin.persona.select")
@@ -159,6 +170,7 @@ fn failure(method: &str, error: &Value, source: ErrorSource) -> Option<AdminRepl
             | "admin.persona.export"
             | "admin.persona.inspect"
             | "admin.persona.embedding"
+            | "admin.persona.work-boundary"
     ) && code == "NOT_FOUND"
     {
         "Persona not found. Run memnive persona create first.".to_owned()
@@ -169,6 +181,7 @@ fn failure(method: &str, error: &Value, source: ErrorSource) -> Option<AdminRepl
             | "admin.persona.export"
             | "admin.persona.inspect"
             | "admin.persona.embedding"
+            | "admin.persona.work-boundary"
     ) && code == "INVALID_ARGUMENT"
     {
         "Invalid persona ID or seed. Check the persona ID and seed name.".to_owned()

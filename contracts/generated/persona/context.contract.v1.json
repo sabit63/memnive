@@ -311,7 +311,8 @@
                 "notesUnchanged",
                 "followUpBeliefsSuppressed",
                 "noRelevantSearchHits",
-                "allQuotesDeduplicated"
+                "allQuotesDeduplicated",
+                "workBoundaryOmitted"
               ],
               "type": "string"
             },

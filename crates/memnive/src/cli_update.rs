@@ -29,10 +29,17 @@ const INSTALLER: &str = if cfg!(windows) {
 };
 const CHECKSUMS: &str = "SHA256SUMS";
 
-fn require_data_home_support(paths: &memnive::platform::PlatformPaths, target: &str) -> Result<()> {
+fn require_target_support(paths: &memnive::platform::PlatformPaths, target: &str) -> Result<()> {
     if paths.separate_data() && compare_versions(target, "0.2.1").is_le() {
         return Err(Error::state(
             "Update blocked because Memnive 0.2.1 and earlier ignore --data-home and would use the wrong data directory.",
+        ));
+    }
+    if compare_versions(target, "0.2.4").is_le()
+        && memnive::host_setup::has_work_boundary_setting(paths)?
+    {
+        return Err(Error::state(
+            "Memnive 0.2.4 and earlier cannot read personaWorkBoundary in config.json. Run memnive persona work-boundary off <ID> for each affected persona before updating or rolling back. If the key remains, stop the Worker, back up config.json and remove the key. Backup bundles created with the work boundary enabled cannot be restored on those versions.",
         ));
     }
     Ok(())
@@ -41,7 +48,7 @@ fn require_data_home_support(paths: &memnive::platform::PlatformPaths, target: &
 pub(super) fn require_standalone(home: &Path, target: Option<&str>) -> Result<()> {
     let paths = memnive::platform::PlatformPaths::for_home(home)?;
     if let Some(version) = target {
-        require_data_home_support(&paths, version)?;
+        require_target_support(&paths, version)?;
     }
     let _remote_lock = if paths.root.join("remote.lock").try_exists()? {
         Some(
@@ -214,10 +221,11 @@ async fn execute(home: &Path, args: &Update) -> Result<Report> {
         }
         return Ok(report);
     }
-    // A local build can carry the same version as a release without this support.
-    require_data_home_support(&memnive::platform::PlatformPaths::for_home(home)?, &version)?;
     if order == Ordering::Less {
         require_standalone(home, Some(&version))?;
+    } else {
+        // A local build can carry the same version as a release without this support.
+        require_target_support(&memnive::platform::PlatformPaths::for_home(home)?, &version)?;
     }
     if automatic_downgrade(order, args.version.as_deref()) {
         return Err(integrity_error(&format!(
@@ -423,6 +431,11 @@ async fn run_installer(
             worker_paths = memnive::platform::PlatformPaths::for_home(&paths.home)?;
             rollback = memnive::WorkerSettings::rotate_for_downgrade(&worker_paths)?;
         }
+    } else {
+        require_target_support(
+            &memnive::platform::PlatformPaths::for_home(&paths.home)?,
+            version,
+        )?;
     }
     let configure = |command: &mut Command| {
         installer_args(
@@ -666,6 +679,34 @@ mod tests {
         let registered = memnive::WorkerSettings::read(&paths).unwrap().unwrap();
         memnive::WorkerSettings::replace(&paths, Some(&registered.offline())).unwrap();
         require_standalone(home.path(), Some("0.1.1")).unwrap();
+    }
+
+    #[test]
+    fn work_boundary_requires_a_target_newer_than_0_2_4() {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        memnive::host_setup::bootstrap(home).unwrap();
+        let file = home.join(".memnive/config.json");
+        require_standalone(home, Some("0.2.4")).unwrap();
+        for entries in [json!({"mira":true}), json!({"mira":false}), json!({})] {
+            let bytes = serde_json::to_vec(&json!({
+                "schemaVersion":1, "revision":1, "personaWorkBoundary":entries
+            }))
+            .unwrap();
+            fs::write(&file, &bytes).unwrap();
+            for target in ["0.1.1", "0.2.0", "0.2.1", "0.2.2", "0.2.3", "0.2.4"] {
+                let error = require_standalone(home, Some(target)).unwrap_err();
+                assert_eq!(error.status, 78);
+                assert!(
+                    error
+                        .message
+                        .contains("memnive persona work-boundary off <ID>")
+                );
+                assert!(error.message.contains("Backup bundles"));
+            }
+            require_standalone(home, Some("0.2.5")).unwrap();
+            assert_eq!(fs::read(&file).unwrap(), bytes);
+        }
     }
 
     #[test]

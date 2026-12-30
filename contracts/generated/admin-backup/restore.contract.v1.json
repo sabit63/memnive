@@ -443,6 +443,13 @@
             },
             "type": "array"
           },
+          "restoredWorkBoundary": {
+            "items": {
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+              "type": "string"
+            },
+            "type": "array"
+          },
           "status": {
             "const": "planned",
             "type": "string"
@@ -487,6 +494,7 @@
           "restoredPersonaId",
           "restoredLearning",
           "restoredEmbedding",
+          "restoredWorkBoundary",
           "restoredScopeGeneration",
           "restoredScopeEmbedding",
           "generationModel",

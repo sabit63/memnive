@@ -96,6 +96,11 @@
     "action": "status",
     "dryRun": false
   },
+  "admin.persona.work-boundary": {
+    "personaId": "a",
+    "action": "status",
+    "dryRun": false
+  },
   "admin.persona.export": { "personaId": "a" },
   "admin.persona.inspect": { "personaId": "a" },
   "admin.persona.inventory": {},

@@ -39,6 +39,7 @@ pub(in crate::worker::dispatcher) const QUERY_LIMIT: usize = 2_048;
 pub(in crate::worker::dispatcher) const SEARCH_TIME: Duration = Duration::from_millis(1_000);
 // Reserve the longest label at creation so later level changes still fit.
 const LONGEST_LEVEL: LevelLabel = LevelLabel::VeryHigh;
+const WORK_BOUNDARY: &str = "\nIn technical work (including delegation and synthesis), this persona shapes wording only; keep scope, findings, severity, evidence, uncertainty and failures evidence-based.";
 // The same persona spans directories and sessions. Writers include remote MCP clients.
 const NOTES: &str = "\n\n## Persona notes\nWritten via MCP (HTTP, registered devices) for all directories and sessions, in saved order:\n";
 const UPDATED_NOTES: &str = "\n\n## Persona notes\nUpdated MCP notes in saved order. This list replaces the previous persona notes.\n";
@@ -209,6 +210,20 @@ fn fits(out: &str) -> bool {
 
 pub(super) fn seed_fits(seed: &Seed) -> bool {
     fixed(seed, None).is_some()
+}
+
+pub(super) fn seed_fits_with_boundary(seed: &Seed) -> bool {
+    fixed(seed, None).is_some_and(|mut out| append_boundary(&mut out))
+}
+
+fn append_boundary(out: &mut String) -> bool {
+    let end = out.len();
+    out.push_str(WORK_BOUNDARY);
+    if fits(out) {
+        return true;
+    }
+    out.truncate(end);
+    false
 }
 
 // Fingerprint the ordered source before packing. A shorter reminder leaves
@@ -551,17 +566,31 @@ pub(crate) fn persona_query(prompt: &str) -> String {
 pub(super) enum Retrieval<'a> {
     Hook {
         history: &'a History,
+        work_boundary: bool,
         preferred_directory: Option<[u8; 32]>,
     },
-    Incremental(&'a History),
-    Explicit,
+    Incremental {
+        history: &'a History,
+        work_boundary: bool,
+    },
+    Explicit {
+        work_boundary: bool,
+    },
 }
 
 impl<'a> Retrieval<'a> {
+    fn work_boundary(self) -> bool {
+        match self {
+            Self::Hook { work_boundary, .. }
+            | Self::Incremental { work_boundary, .. }
+            | Self::Explicit { work_boundary } => work_boundary,
+        }
+    }
+
     fn history(self) -> Option<&'a History> {
         match self {
-            Self::Hook { history, .. } | Self::Incremental(history) => Some(history),
-            Self::Explicit => None,
+            Self::Hook { history, .. } | Self::Incremental { history, .. } => Some(history),
+            Self::Explicit { .. } => None,
         }
     }
 
@@ -576,7 +605,7 @@ impl<'a> Retrieval<'a> {
                     preferred_directory,
                     ..
                 } => preferred_directory,
-                Self::Explicit | Self::Incremental(_) => None,
+                Self::Explicit { .. } | Self::Incremental { .. } => None,
             },
             lexical_filter: self.history().map(|_| HOOK_LEXICAL_FILTER),
             min_similarity: None,
@@ -650,6 +679,11 @@ impl Plan<'_> {
 }
 
 #[cfg(test)]
+const EXPLICIT: Retrieval<'static> = Retrieval::Explicit {
+    work_boundary: false,
+};
+
+#[cfg(test)]
 fn render(
     persona: &SharedPersona,
     session_id: String,
@@ -658,15 +692,7 @@ fn render(
     search: &Cancel,
     cancel: &Cancel,
 ) -> psynive_core::Result<Rendered> {
-    render_session(
-        Retrieval::Explicit,
-        persona,
-        session_id,
-        prompt,
-        extra,
-        search,
-        cancel,
-    )
+    render_session(EXPLICIT, persona, session_id, prompt, extra, search, cancel)
 }
 
 pub(super) fn render_session(
@@ -777,6 +803,7 @@ fn render_turn(
 }
 
 struct Draft {
+    work_boundary_omitted: bool,
     delivery: Delivery,
     out: String,
     fixed_end: usize,
@@ -805,6 +832,8 @@ fn select_earlier(
         let reminder = identity(seed, None);
         fits(&reminder).then_some(reminder)?
     };
+    // A restored or manually enabled setting must never displace a valid persona.
+    let work_boundary_omitted = plan.retrieval.work_boundary() && !append_boundary(&mut out);
     sections.fixed.units = units(&out);
     let fixed_end = out.len();
     let notes = notes_digest(&context.notes);
@@ -892,6 +921,7 @@ fn select_earlier(
     }
     left -= sections.earlier.units;
     Some(Draft {
+        work_boundary_omitted,
         delivery,
         out,
         fixed_end,
@@ -1007,6 +1037,7 @@ fn finish_render(
     let name = &plan.seed.name;
     let mut semantic = SemanticSearch::NotRequested;
     let Some(Draft {
+        work_boundary_omitted,
         mut delivery,
         mut out,
         fixed_end,
@@ -1132,6 +1163,9 @@ fn finish_render(
     let text = (units(&out) <= budget()).then_some(out);
     let persona_len = persona_end + statements.len();
     let mut rendered = Rendered::new(text, persona_len, sections, semantic, cancel);
+    if work_boundary_omitted {
+        rendered.metrics.skip(SkipReason::WorkBoundaryOmitted);
+    }
     rendered.delivery = delivery;
     rendered
 }
@@ -1147,7 +1181,7 @@ fn evidence_also_found_by_search_is_not_an_omitted_memory() {
     .unwrap();
     persona.import_seed(&seed).unwrap();
     let cancel = Cancel::new();
-    let input = Retrieval::Explicit.turn_input("next".into(), "Beacon");
+    let input = EXPLICIT.turn_input("next".into(), "Beacon");
     let pattern = query_pattern(&input.query);
     let (mut context, draft) = persona
         .prepare_turn_context_with_selection(&input, &cancel, |context| {
@@ -1155,7 +1189,7 @@ fn evidence_also_found_by_search_is_not_an_omitted_memory() {
             let output = select_earlier(
                 &Plan {
                     seed: &seed,
-                    retrieval: Retrieval::Explicit,
+                    retrieval: EXPLICIT,
                     simulated: false,
                 },
                 context,
@@ -1181,7 +1215,7 @@ fn evidence_also_found_by_search_is_not_an_omitted_memory() {
     let result = finish_render(
         &Plan {
             seed: &seed,
-            retrieval: Retrieval::Explicit,
+            retrieval: EXPLICIT,
             simulated: false,
         },
         pattern.as_ref(),
@@ -1274,7 +1308,7 @@ fn expired_search_keeps_notes_and_earlier_but_skips_background() {
 
     search.cancel();
     let (hits, inspection) = matches(
-        Retrieval::Explicit,
+        EXPLICIT,
         &persona,
         &seed,
         "Beacon",
@@ -1372,10 +1406,7 @@ fn fixed_belief_estimate_matches_imported_ids_and_statements() {
     .unwrap();
     persona.import_seed(&seed).unwrap();
     let live = persona
-        .prepare_turn_context(
-            &Retrieval::Explicit.turn_input("session".into(), ""),
-            &Cancel::new(),
-        )
+        .prepare_turn_context(&EXPLICIT.turn_input("session".into(), ""), &Cancel::new())
         .unwrap();
     let imported: Vec<_> = live
         .beliefs
@@ -1402,10 +1433,7 @@ fn fixed_keeps_live_levels_with_their_traits_and_values() {
     .unwrap();
     persona.import_seed(&seed).unwrap();
     let mut live = persona
-        .prepare_turn_context(
-            &Retrieval::Explicit.turn_input("session".into(), ""),
-            &Cancel::new(),
-        )
+        .prepare_turn_context(&EXPLICIT.turn_input("session".into(), ""), &Cancel::new())
         .unwrap();
     live.traits.reverse();
     live.values.reverse();
@@ -1418,6 +1446,33 @@ fn fixed_keeps_live_levels_with_their_traits_and_values() {
     assert!(output.contains("Trait (VeryHigh): Curious"));
     assert!(output.contains("Value (CoreValue, VeryHigh): Share"));
     assert!(!output.contains("Calm") && !output.contains("Care"));
+}
+
+#[test]
+fn work_boundary_fits_exactly_but_not_one_utf16_unit_over() {
+    let reserve =
+        units(NOTES) + units(&omitted_notes(usize::MAX)) + units(RECORDS) + units(WARNING);
+    let mut seed: Seed = serde_json::from_value(serde_json::json!({
+        "name":"mira", "profile":"🌌", "beliefs":[],
+        "traits":[{"id":"calm","label":"Calm","baseline":0.3}]
+    }))
+    .unwrap();
+    // Preflight must reserve VeryHigh even when the live level uses fewer units.
+    let prefix = "Respond as mira.\n\n🌌\nTrait (VeryHigh): Calm ";
+    let padding = budget() - reserve - units(prefix) - units(WORK_BOUNDARY);
+    seed.profile.push_str(&"x".repeat(padding));
+    assert!(seed_fits_with_boundary(&seed));
+    let mut exact = fixed(&seed, None).unwrap();
+    assert!(append_boundary(&mut exact));
+    assert_eq!(units(&exact) + reserve, budget());
+
+    seed.profile.push('x');
+    assert!(seed_fits(&seed));
+    assert!(!seed_fits_with_boundary(&seed));
+    let mut over = fixed(&seed, None).unwrap();
+    let original = over.clone();
+    assert!(!append_boundary(&mut over));
+    assert_eq!(over, original);
 }
 
 #[test]
@@ -1557,6 +1612,7 @@ fn hook_render(persona: &SharedPersona, history: &History, query: &str) -> Rende
     let cancel = Cancel::new();
     render_session(
         Retrieval::Hook {
+            work_boundary: false,
             history,
             preferred_directory: None,
         },
@@ -1659,7 +1715,7 @@ fn unsupplied_first_render_resends_earlier_messages_on_the_next_turn() {
     let persona = hook_persona(dir.path());
     save_turn(&persona, "past", 1, "Beacon rollout", "Friday morning");
     let sessions = Sessions::default();
-    let start = |turn| sessions.start("mira", None, "current", turn, None);
+    let start = |turn| sessions.start("mira", None, "current", turn, None, false);
     let first = start("1");
     let rendered = hook_render(&persona, &first.before, "");
     assert!(rendered.delivery.full);
@@ -1685,7 +1741,7 @@ fn periodic_refresh_includes_turns_saved_before_a_supplied_slim_follow_up() {
     let sessions = Sessions::default();
     let now = || chrono::Utc::now().timestamp_millis();
     let turn = |key: &str| {
-        let request = sessions.start("mira", None, "current", key, Some(2));
+        let request = sessions.start("mira", None, "current", key, Some(2), false);
         let rendered = hook_render(&persona, &request.before, "");
         sessions.record(request, rendered.delivery);
         (
@@ -1710,7 +1766,7 @@ fn periodic_refresh_includes_turns_saved_before_a_supplied_slim_follow_up() {
     // Both commits must precede the slim turn even on a fast clock.
     let slim = (start + 4).max(now() + 1_000);
     save_turn(&persona, "current", slim, "Continue", "Sure");
-    let input = Retrieval::Explicit.turn_input("current".into(), "");
+    let input = EXPLICIT.turn_input("current".into(), "");
     let sdk = persona
         .prepare_turn_context(&input, &Cancel::new())
         .unwrap();
@@ -1755,7 +1811,7 @@ fn hook_follow_ups_search_unquoted_conversations_and_backgrounds_by_topic() {
     let cancel = Cancel::new();
     let save = |session, time, text, reply| save_turn(&persona, session, time, text, reply);
     let sessions = Sessions::default();
-    let start = |turn| sessions.start("mira", None, "current", turn, None);
+    let start = |turn| sessions.start("mira", None, "current", turn, None, false);
     let ask = |history: &History, query: &str| hook_render(&persona, history, query);
     save("past", 1, "Orion launch", "Orion is ready");
     let first = start("one");
@@ -1803,7 +1859,7 @@ fn hook_follow_ups_search_unquoted_conversations_and_backgrounds_by_topic() {
     save("other", 7, "保存期間の変更", "来月からです。");
     save("other", 9, "OAuth migration", "Use the new SDK");
     save("other", 11, noise, "無事に帰還した。");
-    let refresh = sessions.start("mira", None, "current", "two", Some(1));
+    let refresh = sessions.start("mira", None, "current", "two", Some(1), false);
     let refreshed = ask(&refresh.before, "push");
     assert!(refreshed.delivery.full);
     assert!(refreshed.metrics.sections.earlier.included > 0);
@@ -1921,6 +1977,7 @@ fn fresh_worker_restores_full_beliefs_but_keeps_only_new_earlier_messages() {
     history.earlier_baseline = first.delivery.earlier_candidates.clone();
     let (_, slim) = matches(
         Retrieval::Hook {
+            work_boundary: false,
             history: &history,
             preferred_directory: None,
         },
@@ -2039,7 +2096,7 @@ fn interleaved_turns_keep_the_latest_pair_in_chronological_order() {
 
     // When both pairs fit, the original order crosses the turn boundaries.
     let mut context = persona
-        .prepare_turn_context(&Retrieval::Explicit.turn_input("next".into(), ""), &cancel)
+        .prepare_turn_context(&EXPLICIT.turn_input("next".into(), ""), &cancel)
         .unwrap();
     for m in &mut context.earlier {
         m.text.truncate(m.text.find(" x").unwrap());
@@ -2048,7 +2105,7 @@ fn interleaved_turns_keep_the_latest_pair_in_chronological_order() {
     let draft = select_earlier(
         &Plan {
             seed: &seed,
-            retrieval: Retrieval::Explicit,
+            retrieval: EXPLICIT,
             simulated: false,
         },
         &context,
@@ -2076,7 +2133,7 @@ fn interleaved_turns_keep_the_latest_pair_in_chronological_order() {
     let draft = select_earlier(
         &Plan {
             seed: &seed,
-            retrieval: Retrieval::Explicit,
+            retrieval: EXPLICIT,
             simulated: false,
         },
         &context,
@@ -2426,6 +2483,54 @@ fn beliefs_leave_room_for_search_and_full_notes_skip_semantic_retrieval() {
 }
 
 #[test]
+fn work_boundary_precedes_revisable_beliefs_and_notes_and_keeps_quotes_out_of_persona_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let core = Arc::new(memnive_core::Core::open(dir.path().join("host.db")).unwrap());
+    let persona = SharedPersona::open(dir.path(), core).unwrap();
+    let seed = serde_json::from_value(serde_json::json!({
+        "name":"mira", "profile":"🌌", "beliefs":["Fixed."],
+        "revisable_beliefs":["Check first."]
+    }))
+    .unwrap();
+    persona.import_seed(&seed).unwrap();
+    let cancel = Cancel::new();
+    persona
+        .record_note(PARTNER_ID, "覚え書き", 1, &cancel)
+        .unwrap();
+    save_turn(&persona, "past", 2, "Prior question", "Prior answer");
+    let rendered = render_session(
+        Retrieval::Explicit {
+            work_boundary: true,
+        },
+        &persona,
+        "new".into(),
+        "",
+        |_| None,
+        &cancel,
+        &cancel,
+    )
+    .unwrap();
+    let fixed = format!("Respond as mira.\n\n🌌\nBelief 1: Fixed.{WORK_BOUNDARY}");
+    let expected = format!("{fixed}\nBelief 2: Check first.{NOTES}- 覚え書き\n");
+    let text = rendered.text.unwrap();
+    assert_eq!(rendered.persona_len, expected.len());
+    let (persona_text, quoted) = text.split_at(rendered.persona_len);
+    assert_eq!(persona_text, expected);
+    assert!(quoted.starts_with(RECORDS) && quoted.contains("Prior question"));
+    let sections = rendered.metrics.sections;
+    assert_eq!(sections.fixed.units, units(&fixed));
+    assert_eq!(
+        sections.fixed.units + sections.beliefs.units + sections.notes.units,
+        units(persona_text)
+    );
+    assert_eq!(
+        sections.framing.units + sections.earlier.units,
+        units(quoted)
+    );
+    assert_eq!(rendered.metrics.total_units, units(&text));
+}
+
+#[test]
 fn persona_text_ends_before_the_quoted_records() {
     use memnive_core::Core;
     use psynive_core::BeliefScope;
@@ -2495,7 +2600,7 @@ fn inspection_overflow_and_late_timeout_report_actual_skips() {
     let cancel = Cancel::new();
     let inspect = |seed: &Seed| {
         matches(
-            Retrieval::Explicit,
+            EXPLICIT,
             &persona,
             seed,
             "unmatched",

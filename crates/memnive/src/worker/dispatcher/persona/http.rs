@@ -63,19 +63,25 @@ impl CoreDispatcher<'_> {
         let unavailable =
             || conflict("Persona context unavailable. Retry or save without a ticket");
         // Rebuild the snapshot on resume, after any intervening turns.
+        let config = self.config()?;
+        let work_boundary = config.work_boundary(&target.access.binding.persona_id);
         let mut request = self.persona_sessions.start(
             &target.access.binding.persona_id,
             Some(target.generation),
             &target.session,
             &target.key,
-            self.config()?.persona_full_context_interval,
+            config.persona_full_context_interval,
+            work_boundary,
         );
         let retrieval = if input["contextMode"] == "incremental" {
-            Retrieval::Incremental(&request.before)
+            Retrieval::Incremental {
+                history: &request.before,
+                work_boundary,
+            }
         } else {
             // Full-only callers should not evict incremental sessions.
             request.existing_only = true;
-            Retrieval::Explicit
+            Retrieval::Explicit { work_boundary }
         };
         let rendered = self.render_context(
             &target.access.persona,

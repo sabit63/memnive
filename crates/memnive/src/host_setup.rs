@@ -398,18 +398,26 @@ pub fn integrations(home: &Path) -> io::Result<Vec<Value>> {
         .map_err(|error| invalid(error.message))
 }
 
+fn stored_settings(paths: &PlatformPaths, name: &str) -> io::Result<Value> {
+    let file = match platform::read_private_file(&paths.root.join(name)) {
+        Ok(file) => file,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Value::Null),
+        Err(e) => return Err(e),
+    };
+    platform::validate_private_directory(&paths.root)?;
+    Ok(serde_json::from_reader(file)?)
+}
+
+/// Older releases reject the key itself, even if its entries are false.
+pub fn has_work_boundary_setting(paths: &PlatformPaths) -> io::Result<bool> {
+    Ok(stored_settings(paths, "config.json")?
+        .get("personaWorkBoundary")
+        .is_some())
+}
+
 /// Inspect the stored keys because v0.1.1 rejects even empty or null new fields.
 pub fn downgrade_blocker(paths: &PlatformPaths) -> io::Result<Option<&'static str>> {
-    let read = |name: &str| -> io::Result<Value> {
-        let file = match platform::read_private_file(&paths.root.join(name)) {
-            Ok(file) => file,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Value::Null),
-            Err(e) => return Err(e),
-        };
-        platform::validate_private_directory(&paths.root)?;
-        Ok(serde_json::from_reader(file)?)
-    };
-    let config = read("config.json")?;
+    let config = stored_settings(paths, "config.json")?;
     if ["personaId", "personaLearning", "personaEmbedding"]
         .iter()
         .any(|key| config.get(key).is_some())
@@ -430,7 +438,10 @@ pub fn downgrade_blocker(paths: &PlatformPaths) -> io::Result<Option<&'static st
             "Run memnive worker start in standalone mode to clear captureEpoch from scopePermissions.",
         ));
     }
-    if read("directories.v1.json")?.get("codexEnabled").is_some() {
+    if stored_settings(paths, "directories.v1.json")?
+        .get("codexEnabled")
+        .is_some()
+    {
         return Ok(Some(
             "Run memnive worker stop, back up directories.v1.json and remove the codexEnabled field. Keep the directories entries and Codex project settings.",
         ));

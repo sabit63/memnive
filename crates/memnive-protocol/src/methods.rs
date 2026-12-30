@@ -104,6 +104,7 @@ operations! {
     ("admin.persona.state", [0, 0, G, 0], G | S, Local, Never, Replay),
     ("admin.persona.usage.intervals", [G, 0, R, 0], G | S, Local, Never, Replay),
     ("admin.persona.usage.show", [G, 0, R, 0], G | S, Local, Never, Replay),
+    ("admin.persona.work-boundary", [G, 0, G, 0], G | S, Local, Always, RevisionUnlessDryRun, PersonaToggle),
     ("admin.provider.add", [G, 0, G, 0], G, Both, Always, Revision, WakeLanes),
     ("admin.provider.credential.check", [G, 0, G, 0], G, Upstream, Never, Replay),
     ("admin.provider.credentials", [G, 0, G, 0], G, Upstream, Never, Replay),
@@ -205,7 +206,7 @@ pub fn dashboard_revision_required(method: &str, input: &serde_json::Value) -> b
         || (has(method, Attribute::RevisionUnlessDryRun) && input["dryRun"] != true)
 }
 
-/// Whether the method previews or changes persona learning or embedding permission.
+/// Whether the method previews or changes a per-persona toggle.
 pub fn persona_toggle(method: &str) -> bool {
     has(method, Attribute::PersonaToggle)
 }
@@ -354,6 +355,7 @@ mod tests {
         for method in [
             "admin.persona.delete",
             "admin.persona.embedding",
+            "admin.persona.work-boundary",
             "admin.persona.learning",
         ] {
             assert!(dashboard_revision_required(

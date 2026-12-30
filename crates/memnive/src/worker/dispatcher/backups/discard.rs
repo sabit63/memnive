@@ -103,11 +103,13 @@ fn archive_locked(paths: &PlatformPaths) -> io::Result<PathBuf> {
         || !settings.persona_directories.is_empty()
         || !settings.persona_learning.is_empty()
         || !settings.persona_embedding.is_empty()
+        || !settings.persona_work_boundary.is_empty()
     {
         settings.persona_id = None;
         settings.persona_directories.clear();
         settings.persona_learning.clear();
         settings.persona_embedding.clear();
+        settings.persona_work_boundary.clear();
         settings.revision = settings
             .revision
             .checked_add(1)

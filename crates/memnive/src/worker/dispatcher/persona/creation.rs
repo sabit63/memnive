@@ -49,6 +49,11 @@ fn check_previous_persona(store: &Store, id: &str) -> DispatchResult<config::Con
             "ExistingLearningPermission",
             "Revoke the previous persona's learning permission first",
         )
+    } else if config.persona_work_boundary.contains_key(id) {
+        (
+            "ExistingWorkBoundary",
+            "Clear the previous persona's work boundary first",
+        )
     } else if config.persona_id.as_deref() == Some(id) {
         (
             "ExistingPersonaSelection",
