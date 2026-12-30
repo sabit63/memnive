@@ -1627,6 +1627,7 @@ fn persona_settings_reject_stale_revision_before_opening_persona() {
         d.select_persona(&input),
         d.persona_learning(&input),
         d.persona_embedding(&input),
+        d.persona_work_boundary(&input),
     ] {
         assert_eq!(result.unwrap_err().code, "CONFLICT");
     }

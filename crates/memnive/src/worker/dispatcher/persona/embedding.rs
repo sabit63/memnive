@@ -202,14 +202,12 @@ impl CoreDispatcher<'_> {
                 .map_err(|_| super::invalid("Invalid inspection directory"))?;
             preferred_directory = self.persona_directory_key(&path)?;
         }
-        let interval = if prior.is_some() {
-            self.config()?.persona_full_context_interval
-        } else {
-            None
-        };
+        let config = self.config()?;
+        let work_boundary = config.work_boundary(id);
+        let interval = prior.and(config.persona_full_context_interval);
         self.with_persona(id, false, |persona| {
             let seed = persona.seed()?;
-            let mut result = json!({"personaId":id, "seed":seed});
+            let mut result = json!({"personaId":id, "seed":seed, "workBoundary":work_boundary});
             let mut snapshot = None;
             let query = input["query"].as_str();
             // Semantic dedup can free space for a search that a lexical-only
@@ -237,14 +235,22 @@ impl CoreDispatcher<'_> {
             }
             let sessions = super::session::Sessions::default();
             let mut inspect = |index: usize, prompt: &str| -> DispatchResult<_> {
-                let turn = sessions.start(id, None, "inspect", &index.to_string(), interval);
+                let turn = sessions.start(
+                    id,
+                    None,
+                    "inspect",
+                    &index.to_string(),
+                    interval,
+                    work_boundary,
+                );
                 let retrieval = if request.simulation {
                     context::Retrieval::Hook {
                         history: &turn.before,
+                        work_boundary,
                         preferred_directory,
                     }
                 } else {
-                    context::Retrieval::Explicit
+                    context::Retrieval::Explicit { work_boundary }
                 };
                 cancel.check()?;
                 request.provider_timed_out = false;

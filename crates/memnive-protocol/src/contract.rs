@@ -96,6 +96,7 @@ fn operation_schema(method: &str) -> Option<(&'static str, &'static OnceLock<Ope
         "admin.persona.state" => checks!("admin-persona/state"),
         "admin.persona.usage.intervals" => checks!("admin-persona/usage-intervals"),
         "admin.persona.usage.show" => checks!("admin-persona/usage-show"),
+        "admin.persona.work-boundary" => checks!("admin-persona/work-boundary"),
         "admin.provider.add" => checks!("admin-provider/add"),
         "admin.provider.credential.check" => checks!("admin-provider/credential-check"),
         "admin.provider.credentials" => checks!("admin-provider/credentials"),
@@ -378,27 +379,19 @@ mod tests {
             if !directory.is_dir() || directory.ends_with("mcp") {
                 continue;
             }
-            let group = directory.file_name().unwrap().to_str().unwrap();
             for file in fs::read_dir(&directory).unwrap() {
                 let path = file.unwrap().path();
                 let name = path.file_name().unwrap().to_str().unwrap();
-                let Some(action) = name.strip_suffix(".contract.v1.json") else {
+                if !name.ends_with(".contract.v1.json") {
                     continue;
-                };
-                let method = match group {
-                    "ipc" => action.replace('-', "."),
-                    "persona" => format!("persona.{action}"),
-                    _ => format!("{group}.{action}").replace('-', "."),
-                };
-                assert!(
-                    registered.remove(method.as_str()),
-                    "unexpected contract {method}"
-                );
-                let (source, _) = super::operation_schema(&method).unwrap();
-                assert!(
-                    source == fs::read_to_string(path).unwrap(),
-                    "wrong schema for {method}"
-                );
+                }
+                // Slugs use hyphens both literally (work-boundary) and for dots (usage.show).
+                let contents = fs::read_to_string(path).unwrap();
+                let schema: serde_json::Value = serde_json::from_str(&contents).unwrap();
+                let method = schema["operationId"].as_str().unwrap();
+                assert!(registered.remove(method), "unexpected contract {method}");
+                let (source, _) = super::operation_schema(method).unwrap();
+                assert!(source == contents, "wrong schema for {method}");
             }
         }
         assert!(registered.is_empty(), "missing contracts {registered:?}");

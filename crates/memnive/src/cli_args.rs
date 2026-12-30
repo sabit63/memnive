@@ -428,7 +428,7 @@ pub(super) enum Persona {
         #[command(flatten)]
         output: Output,
     },
-    /// List local personas, seed names, learning settings and availability.
+    /// List persona IDs, seed names, learning, embedding, work boundary and availability.
     #[command(visible_alias = "ls")]
     List(Output),
     /// Inspect pending saves and incomplete personas or discard one reviewed category.
@@ -479,6 +479,9 @@ pub(super) enum Persona {
     /// Manage semantic background search for this persona across all directories.
     #[command(subcommand)]
     Embedding(Embedding),
+    /// Limit persona influence to wording during technical work in all directories.
+    #[command(subcommand)]
+    WorkBoundary(WorkBoundary),
     /// Clear the home default. Explicit integration and connection selections still apply.
     /// With --directory, use no persona in that directory and below instead.
     Off {
@@ -504,6 +507,20 @@ pub(super) enum Embedding {
     /// Stop sending backgrounds and queries for this persona.
     Off(PersonaChange),
     /// Show permission, the destination and background embedding counts.
+    Status {
+        persona: String,
+        #[command(flatten)]
+        output: Output,
+    },
+}
+
+#[derive(Subcommand)]
+pub(super) enum WorkBoundary {
+    /// Add the technical work instruction to full and follow-up turns.
+    On(PersonaChange),
+    /// Stop adding the instruction. Start a new conversation to clear earlier instructions.
+    Off(PersonaChange),
+    /// Show whether the technical work instruction is enabled.
     Status {
         persona: String,
         #[command(flatten)]

@@ -617,6 +617,10 @@ function DeletionPreview({ item, plan }: { item: Persona; plan: Deletion }) {
           value={plan.embeddingPermission ? "Present" : "None"}
         />
         <InfoItem
+          label="Work boundary setting"
+          value={plan.workBoundarySetting ? "Present" : "None"}
+        />
+        <InfoItem
           label="Learning permission"
           value={plan.learningPermission ? "Present" : "None"}
         />
@@ -654,6 +658,10 @@ function Seed({ api, item }: { api: DashboardApi; item: Persona }) {
           value={item.learningEnabled ? "On" : "Off"}
         />
         <InfoItem label="Background" value={data.backgroundCount} />
+        <InfoItem
+          label="Work boundary"
+          value={item.workBoundary ? "On" : "Off"}
+        />
       </div>
       <h3>Profile</h3>
       <p className="persona-text">{seed.profile}</p>

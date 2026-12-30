@@ -75,6 +75,7 @@ const InitInputSchema = z.strictObject({
   configPatch: MemniveConfigV1Schema.omit({
     personaLearning: true,
     personaEmbedding: true,
+    personaWorkBoundary: true,
     personaId: true,
   })
     .partial()
@@ -261,6 +262,7 @@ const BackupRestoreOutputSchema = z.union([
     restoredPersonaId: PersonaIdSchema.nullable(),
     restoredLearning: z.array(PersonaIdSchema),
     restoredEmbedding: z.array(PersonaIdSchema),
+    restoredWorkBoundary: z.array(PersonaIdSchema),
     restoredScopeGeneration: z.array(z.string()),
     restoredScopeEmbedding: z.array(z.string()),
     generationModel: z.string().nullable(),
@@ -356,6 +358,7 @@ export const PersonaContextMetricsSchema = z.strictObject({
       "followUpBeliefsSuppressed",
       "noRelevantSearchHits",
       "allQuotesDeduplicated",
+      "workBoundaryOmitted",
     ]),
   ),
   sections: z.strictObject({
@@ -370,6 +373,12 @@ export const PersonaContextMetricsSchema = z.strictObject({
     memories: ContextQuotesSchema,
     background: ContextQuotesSchema,
   }),
+});
+
+const PersonaToggleInputSchema = PersonaBindingSchema.extend({
+  action: z.enum(["on", "off", "status"]),
+  dryRun: z.boolean(),
+  expectedConfigRevision: CountSchema.optional(),
 });
 
 const PersonaInspectInputSchema = PersonaBindingSchema.extend({
@@ -409,12 +418,15 @@ export const adminOperationSchemas = {
       totalBytes: CountSchema,
     }),
   },
-  "admin.persona.embedding": {
-    input: PersonaBindingSchema.extend({
-      action: z.enum(["on", "off", "status"]),
-      dryRun: z.boolean(),
-      expectedConfigRevision: CountSchema.optional(),
+  "admin.persona.work-boundary": {
+    input: PersonaToggleInputSchema,
+    output: PersonaBindingSchema.extend({
+      configRevision: CountSchema,
+      enabled: z.boolean(),
     }),
+  },
+  "admin.persona.embedding": {
+    input: PersonaToggleInputSchema,
     output: PersonaBindingSchema.extend({
       configRevision: CountSchema,
       enabled: z.boolean(),
@@ -451,6 +463,7 @@ export const adminOperationSchemas = {
     output: PersonaBindingSchema.extend({
       seed: z.record(z.string(), z.unknown()),
       context: PersonaContextMetricsSchema,
+      workBoundary: z.boolean(),
       priorTurns: z.array(PersonaContextMetricsSchema).max(20).optional(),
       text: z.string().nullable(),
       personaText: z.string().nullable(),
@@ -480,6 +493,7 @@ export const adminOperationSchemas = {
           seedName: z.string().nullable(),
           learningEnabled: z.boolean(),
           embeddingEnabled: z.boolean(),
+          workBoundary: z.boolean(),
           available: z.boolean(),
         }),
       ),
@@ -552,6 +566,7 @@ export const adminOperationSchemas = {
       directoryPins: CountSchema,
       learningPermission: z.boolean(),
       embeddingPermission: z.boolean(),
+      workBoundarySetting: z.boolean(),
       pendingTurns: CountSchema,
     }),
   },

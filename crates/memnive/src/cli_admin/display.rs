@@ -366,6 +366,13 @@ fn restore(data: &Value) -> String {
         if !embedding.is_empty() {
             lines.push(format!("Embedding for {} will send background texts and every message (including inspection queries) to {vector}.", text(&comma_list(embedding))));
         }
+        let boundaries = entries(data, "restoredWorkBoundary");
+        if !boundaries.is_empty() {
+            lines.push(format!(
+                "The technical work boundary will be enabled for {}.",
+                text(&comma_list(boundaries))
+            ));
+        }
         let scopes = entries(data, "restoredScopeGeneration");
         if !scopes.is_empty() {
             lines.push(format!(

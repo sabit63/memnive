@@ -76,6 +76,114 @@ fn ready(d: &mut CoreDispatcher<'_>, admin: &mut Session) {
 }
 
 #[test]
+fn work_boundary_refreshes_active_sessions_and_matches_both_inspection_modes() {
+    const METHOD: &str = "admin.persona.work-boundary";
+    const LINE: &str = "\nIn technical work (including delegation and synthesis), this persona shapes wording only; keep scope, findings, severity, evidence, uncertainty and failures evidence-based.";
+    let (_temp, paths) = home();
+    let (mut d, mut admin) = admin_worker(&paths, None, None);
+    create(&mut d, &mut admin, "sky", &json!([]));
+    let full = "Respond as sky.\n\nprofile";
+    let slim = "Respond as sky.";
+    assert_eq!(hook_turn(&mut d, "hello", true), full);
+    assert_eq!(hook_turn(&mut d, "continue", true), slim);
+    for (action, suffix) in [("on", LINE), ("off", "")] {
+        let revision = d.config().unwrap().revision;
+        let mut input = json!({"personaId":"sky","action":action,"dryRun":false,"expectedConfigRevision":revision});
+        let saved = d.call(&mut admin, METHOD, input.clone());
+        assert_eq!(saved["configRevision"], revision + 1);
+        assert_eq!(saved["enabled"], action == "on");
+        d.expect_error("CONFLICT", &mut admin, METHOD, input.clone());
+        input["expectedConfigRevision"] = saved["configRevision"].clone();
+        assert_eq!(d.call(&mut admin, METHOD, input), saved);
+        for (base, follow_up) in [(full, false), (slim, true)] {
+            let expected = format!("{base}{suffix}");
+            assert_eq!(hook_turn(&mut d, "continue", true), expected);
+            let report = d.call(
+                &mut admin,
+                "admin.persona.inspect",
+                json!({"personaId":"sky","followUp":follow_up}),
+            );
+            assert_eq!(report["workBoundary"], action == "on");
+            assert_eq!(report["personaText"], expected);
+            let metrics = &report["context"];
+            assert_eq!(metrics["full"], !follow_up);
+            assert_eq!(
+                metrics["sections"]["fixed"]["units"],
+                expected.encode_utf16().count()
+            );
+            assert_eq!(
+                metrics["totalUnits"],
+                report["text"].as_str().unwrap().encode_utf16().count()
+            );
+        }
+    }
+    assert!(
+        d.config()
+            .unwrap()
+            .value()
+            .get("personaWorkBoundary")
+            .is_none()
+    );
+}
+
+#[test]
+fn work_boundary_rejects_a_tight_seed_but_manual_opt_in_keeps_the_persona() {
+    const METHOD: &str = "admin.persona.work-boundary";
+    let (_temp, paths) = home();
+    let (mut d, mut admin) = admin_worker(&paths, None, None);
+    // Leave room for the mandatory notes and framing reserve but not the extra line.
+    let profile = "x".repeat(crate::hook::persona_context_limit() - 450);
+    d.call(
+        &mut admin,
+        "admin.persona.create",
+        json!({
+            "personaId":"sky","dryRun":false,
+            "seedJson":json!({"name":"sky","profile":profile,"beliefs":[]}).to_string()
+        }),
+    );
+    let mut config = d.config().unwrap();
+    let before = inspect(&mut d, &mut admin, "");
+    for dry_run in [true, false] {
+        let reply = d.send(&mut admin, METHOD, json!({
+            "personaId":"sky","action":"on","dryRun":dry_run,"expectedConfigRevision":config.revision
+        }));
+        assert_error("INVALID_ARGUMENT", &reply);
+        assert_eq!(
+            reply["error"]["data"]["values"]["kind"], "SeedContextTooLong",
+            "{reply}"
+        );
+        assert_eq!(d.config().unwrap().value(), config.value());
+    }
+    config.persona_work_boundary.insert("sky".into(), true);
+    config::save(&paths.root.join("config.json"), &config).unwrap();
+    let report = inspect(&mut d, &mut admin, "");
+    assert_eq!(report["workBoundary"], true);
+    assert_eq!(report["text"], format!("Respond as sky.\n\n{profile}"));
+    assert_eq!(report["text"], before["text"]);
+    let metrics = &report["context"];
+    assert_eq!(metrics["overflowed"], false);
+    assert_eq!(metrics["full"], true);
+    assert_eq!(
+        metrics["skipReasons"],
+        json!(["emptyQuery", "workBoundaryOmitted"])
+    );
+    assert_eq!(metrics["sections"], before["context"]["sections"]);
+    assert_eq!(metrics["totalUnits"], metrics["sections"]["fixed"]["units"]);
+    let follow_up = d.call(
+        &mut admin,
+        "admin.persona.inspect",
+        json!({"personaId":"sky","followUp":true}),
+    );
+    assert!(
+        follow_up["personaText"]
+            .as_str()
+            .unwrap()
+            .contains("\nIn technical work")
+    );
+    assert_eq!(follow_up["context"]["skipReasons"], json!(["emptyQuery"]));
+}
+
+#[test]
 fn dashboard_persona_embedding_requires_confirmation_with_revision() {
     let (_temp, paths) = home();
     let (mut d, mut admin) = admin_worker(&paths, None, None);
@@ -115,7 +223,11 @@ fn revocation_requires_a_valid_id_but_no_database() {
     let (_temp, paths) = home();
     let (mut d, mut admin) = admin_worker(&paths, None, None);
     let revision = d.config().unwrap().revision;
-    for method in [METHOD, "admin.persona.learning"] {
+    for method in [
+        METHOD,
+        "admin.persona.learning",
+        "admin.persona.work-boundary",
+    ] {
         let off = |id: &str| json!({"personaId":id,"action":"off","dryRun":false,"expectedConfigRevision":revision});
         for id in ["", "../evil"] {
             d.expect_error("INVALID_ARGUMENT", &mut admin, method, off(id));
@@ -429,6 +541,7 @@ fn enabled_persona_recovers_background_bindings_missed_at_startup() {
 fn a_missing_persona_cannot_pass_its_settings_to_a_new_creation() {
     for (kind, method) in [
         ("ExistingEmbeddingPermission", METHOD),
+        ("ExistingWorkBoundary", "admin.persona.work-boundary"),
         ("ExistingLearningPermission", "admin.persona.learning"),
         ("ExistingPersonaSelection", "admin.persona.select"),
         ("ExistingPersonaDirectorySelection", "admin.persona.select"),

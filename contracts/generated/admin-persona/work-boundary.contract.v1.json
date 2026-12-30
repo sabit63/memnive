@@ -1,0 +1,62 @@
+{
+  "$id": "urn:memnive:contract:admin-persona:work-boundary:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "action": {
+        "enum": [
+          "on",
+          "off",
+          "status"
+        ],
+        "type": "string"
+      },
+      "dryRun": {
+        "type": "boolean"
+      },
+      "expectedConfigRevision": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "personaId": {
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "personaId",
+      "action",
+      "dryRun"
+    ],
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "admin.persona.work-boundary",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "configRevision": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "enabled": {
+        "type": "boolean"
+      },
+      "personaId": {
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "personaId",
+      "configRevision",
+      "enabled"
+    ],
+    "type": "object"
+  }
+}

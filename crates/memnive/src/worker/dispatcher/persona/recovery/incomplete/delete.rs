@@ -216,7 +216,14 @@ impl Deletion {
             .count();
         let learning = settings.persona_learning.contains_key(id);
         let embedding = settings.persona_embedding.contains_key(id);
-        if directory.is_none() && !home && pins == 0 && !learning && !embedding && turns.is_empty()
+        let boundary = settings.persona_work_boundary.contains_key(id);
+        if directory.is_none()
+            && !home
+            && pins == 0
+            && !learning
+            && !embedding
+            && !boundary
+            && turns.is_empty()
         {
             return Err(missing());
         }
@@ -230,7 +237,7 @@ impl Deletion {
             "personaId":id, "configRevision":settings.revision, "deleteDigest":digest,
             "archivePath":paths.root.join("discarded-personas").join("deleted").join("<uuid>").display().to_string(),
             "directoryPresent":directory.is_some(), "homeDefault":home, "directoryPins":pins,
-            "learningPermission":learning, "embeddingPermission":embedding, "pendingTurns":deletion.turns.len(),
+            "learningPermission":learning, "embeddingPermission":embedding, "workBoundarySetting":boundary, "pendingTurns":deletion.turns.len(),
         });
         Ok((deletion, result))
     }
@@ -276,6 +283,7 @@ impl Deletion {
             || config.selected_personas().any(|selected| selected == id)
             || config.persona_learning.contains_key(id)
             || config.persona_embedding.contains_key(id)
+            || config.persona_work_boundary.contains_key(id)
         {
             if config.revision >= config::MAX_REVISION {
                 return Err(conflict("Configuration revision is exhausted"));
@@ -288,6 +296,7 @@ impl Deletion {
                 .retain(|_, pin| pin.as_ref() != Some(id));
             config.persona_learning.remove(id);
             config.persona_embedding.remove(id);
+            config.persona_work_boundary.remove(id);
             config.revision += 1;
             config::prepare_save(&paths.root.join("config.json"), &config)
                 .map_err(config_error)?
@@ -699,6 +708,7 @@ fn persona_delete_replays_after_unrelated_config_change_before_cleanup() {
         .insert(pin, Some("mira".into()));
     settings.persona_learning.insert("mira".into(), true);
     settings.persona_embedding.insert("mira".into(), false);
+    settings.persona_work_boundary.insert("mira".into(), false);
     config::save(&file, &settings).unwrap();
     let journal = publish_deletion(&paths, &store, &settings);
 
@@ -717,6 +727,7 @@ fn persona_delete_replays_after_unrelated_config_change_before_cleanup() {
     assert!(saved.persona_directories.is_empty());
     assert!(!saved.persona_learning.contains_key("mira"));
     assert!(!saved.persona_embedding.contains_key("mira"));
+    assert!(!saved.persona_work_boundary.contains_key("mira"));
     assert!(!paths.incomplete_journal().exists());
     assert!(
         journal

@@ -2,7 +2,7 @@ mod template;
 
 use super::{Error, Result, confirm, finish, worker};
 use crate::{
-    cli_args::{Change, Confirm, Embedding, Learning, Persona, PersonaArgs},
+    cli_args::{Change, Confirm, Embedding, Learning, Persona, PersonaArgs, WorkBoundary},
     cli_ui,
 };
 use memnive::{
@@ -81,6 +81,13 @@ pub(super) async fn run(home: &Path, action: Persona) -> u8 {
             Embedding::On(args) => ("persona embedding on", args.change),
             Embedding::Off(args) => ("persona embedding off", args.change),
             Embedding::Status { output, .. } => ("persona embedding status", read(output.json)),
+        },
+        Persona::WorkBoundary(action) => match action {
+            WorkBoundary::On(args) => ("persona work-boundary on", args.change),
+            WorkBoundary::Off(args) => ("persona work-boundary off", args.change),
+            WorkBoundary::Status { output, .. } => {
+                ("persona work-boundary status", read(output.json))
+            }
         },
         Persona::Learning(learning) => match learning {
             Learning::On(args) => ("persona learning on", args.change),
@@ -404,6 +411,24 @@ async fn apply(home: &Path, action: Persona, change: Change) -> Result<Value> {
                 |id, data| embedding_prompt(action, id, data),
             )
             .await;
+        }
+        Persona::WorkBoundary(action) => {
+            let (action, id) = match action {
+                WorkBoundary::On(args) => ("on", args.persona),
+                WorkBoundary::Off(args) => ("off", args.persona),
+                WorkBoundary::Status { persona, .. } => ("status", persona),
+            };
+            return permission(
+                action,
+                id,
+                change,
+                async |input| request(home, "admin.persona.work-boundary", input).await,
+                |id, _| if action == "on" {
+                    format!("In technical work, ask {id} to shape wording only and keep judgments evidence-based?")
+                } else {
+                    format!("Stop adding the technical work instruction for {id}? Start a new conversation to clear earlier instructions.")
+                },
+            ).await;
         }
         Persona::Learning(action) => {
             // A new permission or retry can outlive this CLI.

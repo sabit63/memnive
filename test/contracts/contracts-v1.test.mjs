@@ -807,6 +807,29 @@ test("Persona usage keeps its identity and stages separate from Scope usage", ()
   );
 });
 
+test("work boundary changes use a local persona toggle without provider fields", () => {
+  const method = "admin.persona.work-boundary";
+  const on = { personaId: "sky", action: "on", dryRun: true };
+  check(
+    method,
+    "input",
+    [on, { ...on, action: "off", dryRun: false, expectedConfigRevision: 2 }],
+    [
+      { ...on, action: "retry" },
+      { ...on, model: "x" },
+      { ...on, dryRun: 0 },
+    ],
+  );
+  const status = { personaId: "sky", configRevision: 2, enabled: false };
+  check(method, "output", [status], [{ ...status, enabled: "false" }]);
+  check(
+    "admin.config.init",
+    "input",
+    [],
+    [{ configPatch: { personaWorkBoundary: { sky: true } } }],
+  );
+});
+
 test("persona IDs use the same bounds in requests and replies", () => {
   const valid = ["0", "a-b_c", "z".repeat(40)];
   const invalid = [
@@ -825,6 +848,7 @@ test("persona IDs use the same bounds in requests and replies", () => {
       { personaId },
       { personaLearning: { [personaId]: true } },
       { personaEmbedding: { [personaId]: false } },
+      { personaWorkBoundary: { [personaId]: true } },
     ]) {
       const config = { schemaVersion: 1, revision: 0, ...patch };
       assert.equal(
@@ -837,6 +861,7 @@ test("persona IDs use the same bounds in requests and replies", () => {
   for (const method of [
     "admin.persona.create",
     "admin.persona.embedding",
+    "admin.persona.work-boundary",
     "admin.persona.export",
     "admin.persona.conversations",
     "admin.persona.evidence",
@@ -1044,6 +1069,7 @@ test("Backup is database-wide and restore can abandon a pending attempt", () => 
     restoredPersonaId: "mira",
     restoredLearning: ["mira"],
     restoredEmbedding: ["mira"],
+    restoredWorkBoundary: ["mira"],
     restoredScopeGeneration: ["Project A"],
     restoredScopeEmbedding: [],
     generationModel: "gpt-6-luna",
@@ -1100,6 +1126,7 @@ test("Backup is database-wide and restore can abandon a pending attempt", () => 
       { ...plan, currentPersonas: ["../mira"] },
       { ...plan, restoredLearning: ["_mira"] },
       { ...plan, restoredEmbedding: [""] },
+      { ...plan, restoredWorkBoundary: [""] },
       { ...plan, restoredScopeGeneration: undefined },
       { ...plan, restoredScopeEmbedding: undefined },
       { ...plan, restoredScopeEmbedding: [42] },

@@ -380,7 +380,8 @@
                 "notesUnchanged",
                 "followUpBeliefsSuppressed",
                 "noRelevantSearchHits",
-                "allQuotesDeduplicated"
+                "allQuotesDeduplicated",
+                "workBoundaryOmitted"
               ],
               "type": "string"
             },
@@ -718,7 +719,8 @@
                   "notesUnchanged",
                   "followUpBeliefsSuppressed",
                   "noRelevantSearchHits",
-                  "allQuotesDeduplicated"
+                  "allQuotesDeduplicated",
+                  "workBoundaryOmitted"
                 ],
                 "type": "string"
               },
@@ -758,12 +760,16 @@
           "string",
           "null"
         ]
+      },
+      "workBoundary": {
+        "type": "boolean"
       }
     },
     "required": [
       "personaId",
       "seed",
       "context",
+      "workBoundary",
       "text",
       "personaText",
       "backgroundCount",

@@ -465,6 +465,7 @@ mod tests {
             "admin.persona.create",
             "admin.persona.discard",
             "admin.persona.embedding",
+            "admin.persona.work-boundary",
             "admin.persona.export",
             "admin.persona.conversations",
             "admin.persona.evidence",

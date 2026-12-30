@@ -423,7 +423,12 @@ mod tests {
                 valid,
                 "{id:?}"
             );
-            for field in ["personaId", "personaLearning", "personaEmbedding"] {
+            for field in [
+                "personaId",
+                "personaLearning",
+                "personaEmbedding",
+                "personaWorkBoundary",
+            ] {
                 let mut settings = json!({"schemaVersion":1,"revision":0});
                 settings[field] = if field == "personaId" {
                     json!(id)

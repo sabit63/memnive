@@ -87,6 +87,7 @@ pub(crate) struct Config {
     /// Canonical directory match key to persona ID; None explicitly disables persona.
     pub persona_directories: BTreeMap<String, Option<String>>,
     pub persona_embedding: BTreeMap<String, bool>,
+    pub persona_work_boundary: BTreeMap<String, bool>,
     pub persona_learning: BTreeMap<String, bool>,
     pub provider_selection: ProviderSelection,
     pub scope_permissions: BTreeMap<String, ScopePermission>,
@@ -113,6 +114,10 @@ impl Config {
 
     pub(crate) fn embeds(&self, id: &str) -> bool {
         self.persona_embedding.get(id) == Some(&true)
+    }
+
+    pub(crate) fn work_boundary(&self, id: &str) -> bool {
+        self.persona_work_boundary.get(id) == Some(&true)
     }
 
     pub(crate) fn learns(&self, id: &str) -> bool {
@@ -170,6 +175,9 @@ impl Config {
         }
         if !self.persona_embedding.is_empty() {
             value["personaEmbedding"] = json!(self.persona_embedding);
+        }
+        if !self.persona_work_boundary.is_empty() {
+            value["personaWorkBoundary"] = json!(self.persona_work_boundary);
         }
         if !self.persona_learning.is_empty() {
             value["personaLearning"] = json!(self.persona_learning);
@@ -249,6 +257,7 @@ pub(crate) fn parse(path: &Path, value: &Value) -> Result<Config> {
                 | "personaId"
                 | "personaDirectories"
                 | "personaEmbedding"
+                | "personaWorkBoundary"
                 | "personaLearning"
                 | "providerSelection"
         )
@@ -347,6 +356,7 @@ pub(crate) fn parse(path: &Path, value: &Value) -> Result<Config> {
     };
     let persona_learning = permissions("personaLearning");
     let persona_embedding = permissions("personaEmbedding");
+    let persona_work_boundary = permissions("personaWorkBoundary");
     let provider_selection =
         value
             .get("providerSelection")
@@ -381,6 +391,7 @@ pub(crate) fn parse(path: &Path, value: &Value) -> Result<Config> {
         persona_directories,
         persona_learning,
         persona_embedding,
+        persona_work_boundary,
         provider_selection,
         scope_permissions,
     })
@@ -547,8 +558,10 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let file = home.path().join(".memnive/config.json");
         for grants in [json!({"../mira":true}), json!({"mira":"yes"}), Value::Null] {
-            let value = json!({"schemaVersion":1,"revision":0,"personaEmbedding":grants});
-            assert!(parse(&file, &value).is_err());
+            for key in ["personaEmbedding", "personaLearning", "personaWorkBoundary"] {
+                let value = json!({"schemaVersion":1,"revision":0,(key):grants});
+                assert!(parse(&file, &value).is_err());
+            }
         }
         for id in [Value::Null, json!("../mira"), json!(""), json!(true)] {
             let value = json!({"schemaVersion":1,"revision":0,"personaId":id});

@@ -41,6 +41,7 @@ export const MemniveConfigV1Schema = z.strictObject({
   personaId: PersonaIdSchema.optional(),
   personaLearning: z.record(PersonaIdSchema, z.boolean()).optional(),
   personaEmbedding: z.record(PersonaIdSchema, z.boolean()).optional(),
+  personaWorkBoundary: z.record(PersonaIdSchema, z.boolean()).optional(),
   scopePermissions: z
     .record(
       CoreIdSchema,

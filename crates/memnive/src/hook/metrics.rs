@@ -75,6 +75,7 @@ pub(crate) enum SkipReason {
     FollowUpBeliefsSuppressed,
     NoRelevantSearchHits,
     AllQuotesDeduplicated,
+    WorkBoundaryOmitted,
 }
 
 impl ContextMetrics {

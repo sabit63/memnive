@@ -123,6 +123,7 @@ fn persona_backup_requires_local_discard_and_never_replays_into_recreated_id() {
     let mut config = d.config().unwrap();
     config.persona_learning.insert("mira".into(), true);
     config.persona_embedding.insert("mira".into(), true);
+    config.persona_work_boundary.insert("mira".into(), true);
     config.persona_directories.insert(
         crate::platform::directories::match_key(&paths.home).unwrap(),
         Some("mira".into()),
@@ -174,6 +175,7 @@ fn persona_backup_requires_local_discard_and_never_replays_into_recreated_id() {
     assert!(has_text(&original));
     assert!(d.config().unwrap().persona_learning.is_empty());
     assert!(d.config().unwrap().persona_embedding.is_empty());
+    assert!(d.config().unwrap().persona_work_boundary.is_empty());
     assert!(d.config().unwrap().persona_directories.is_empty());
     let entry = DirectoryStore::for_home(&paths.home)
         .unwrap()
@@ -905,6 +907,7 @@ fn local_bundle_restores_private_turn_scope_and_pending_queue_together() {
     let mut saved = d.config().unwrap();
     saved.persona_learning.insert("mira".into(), true);
     saved.persona_embedding.insert("yuki".into(), true);
+    saved.persona_work_boundary.insert("mira".into(), true);
     config::save(&config_path, &saved).unwrap();
     assert!(!saved.scope_permissions.is_empty());
     let mut admin = cli(&mut d, "global-admin");
@@ -930,6 +933,7 @@ fn local_bundle_restores_private_turn_scope_and_pending_queue_together() {
     changed.scope_permissions.clear();
     changed.persona_learning.clear();
     changed.persona_embedding.clear();
+    changed.persona_work_boundary.clear();
     config::save(&config_path, &changed).unwrap();
     d.publish_capture();
     assert!(!store.allows_capture("archive"));
@@ -946,6 +950,7 @@ fn local_bundle_restores_private_turn_scope_and_pending_queue_together() {
     assert_eq!(plan["restoredPersonaId"], "mira");
     assert_eq!(plan["restoredLearning"], json!(["mira"]));
     assert_eq!(plan["restoredEmbedding"], json!(["yuki"]));
+    assert_eq!(plan["restoredWorkBoundary"], json!(["mira"]));
     assert_eq!(plan["notices"][0]["code"], "FORGOTTEN_MEMORIES_RETURN");
     let confirmed = confirm_bundle(&plan);
     for (key, value) in [
@@ -992,6 +997,7 @@ fn local_bundle_restores_private_turn_scope_and_pending_queue_together() {
         let settings = d.config().unwrap();
         assert_eq!(settings.scope_permissions, saved.scope_permissions);
         assert!(settings.learns("mira") && settings.embeds("yuki"));
+        assert_eq!(settings.persona_work_boundary, saved.persona_work_boundary);
         assert_eq!(settings.persona_id.as_deref(), Some("mira"));
         assert!(store.allows_capture("archive"));
         assert_eq!(store.persona_turns(log, &ids).unwrap(), links);

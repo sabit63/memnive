@@ -5434,7 +5434,7 @@ async fn persona_commands_preserve_work_access_and_allow_a_persona_alone() {
     assert!(!file.exists());
     assert_eq!(
         cli(home, &["persona", "list", "--json"]).await["personas"],
-        json!([{"personaId":"first","seedName":"mira","embeddingEnabled":false,"learningEnabled":false,"available":true}])
+        json!([{"personaId":"first","seedName":"mira","embeddingEnabled":false,"workBoundary":false,"learningEnabled":false,"available":true}])
     );
     assert!(!settings.exists());
     let store = DirectoryStore::for_home(home).unwrap();
@@ -6224,7 +6224,7 @@ async fn persona_status_uses_only_settings_and_off_survives_a_broken_database() 
     assert_eq!(fs::read(db).unwrap(), b"broken");
     assert_eq!(
         cli(home, &["persona", "list", "--json"]).await["personas"],
-        json!([{"personaId":"mira","seedName":null,"embeddingEnabled":false,"learningEnabled":false,"available":false}])
+        json!([{"personaId":"mira","seedName":null,"embeddingEnabled":false,"workBoundary":false,"learningEnabled":false,"available":false}])
     );
     cli(home, &["persona", "off", "--yes", "--json"]).await;
     assert_eq!(persona_status(home, home).await["reason"], "unselected");
@@ -6637,6 +6637,22 @@ async fn persona_backgrounds_preview_errors_and_inspection() {
     fs::write(&config, learning.to_string()).unwrap();
     check_conflict("memnive persona learning off sky").await;
 
+    let mut boundary = settings.clone();
+    boundary["personaWorkBoundary"] = json!({"sky":false});
+    fs::write(&config, boundary.to_string()).unwrap();
+    check_conflict("memnive persona work-boundary off sky").await;
+    cli(
+        home,
+        &["persona", "work-boundary", "off", "sky", "--yes", "--json"],
+    )
+    .await;
+    assert!(
+        serde_json::from_slice::<Value>(&fs::read(&config).unwrap())
+            .unwrap()
+            .get("personaWorkBoundary")
+            .is_none()
+    );
+
     settings["personaEmbedding"] = json!({"sky":true});
     settings["personaId"] = json!("sky");
     fs::write(&config, settings.to_string()).unwrap();
@@ -6652,6 +6668,70 @@ async fn persona_backgrounds_preview_errors_and_inspection() {
         document(&run("--yes").await, 0)["data"]["backgroundCount"],
         1
     );
+}
+
+#[tokio::test]
+async fn persona_work_boundary_is_opt_in_and_shared_by_inspection_and_context() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    fs::write(
+        home.join("seed.json"),
+        r#"{"name":"sky","profile":"Star","beliefs":[]}"#,
+    )
+    .unwrap();
+    cli(
+        home,
+        &[
+            "persona",
+            "create",
+            "sky",
+            "--seed",
+            "seed.json",
+            "--yes",
+            "--json",
+        ],
+    )
+    .await;
+    let status = async || {
+        cli(
+            home,
+            &["persona", "work-boundary", "status", "sky", "--json"],
+        )
+        .await
+    };
+    let toggle = async |action: &str, flag: &str| {
+        cli(
+            home,
+            &["persona", "work-boundary", action, "sky", flag, "--json"],
+        )
+        .await
+    };
+    let context = async || cli(home, &["persona", "context", "sky", "--json"]).await;
+    let before = context().await;
+    let initial = status().await;
+    assert_eq!(initial["enabled"], false);
+    assert_eq!(toggle("on", "--dry-run").await["outcome"], "planned");
+    assert_eq!(status().await, initial);
+    assert_eq!(toggle("on", "--yes").await["enabled"], true);
+    assert_eq!(status().await["enabled"], true);
+    let list = cli(home, &["persona", "list", "--json"]).await;
+    assert_eq!(list["personas"][0]["workBoundary"], true);
+    let report = cli(
+        home,
+        &["persona", "inspect", "sky", "--follow-up", "--json"],
+    )
+    .await;
+    assert_eq!(report["workBoundary"], true);
+    assert_eq!(report["context"]["full"], false);
+    assert!(
+        context().await["text"]
+            .as_str()
+            .unwrap()
+            .contains("\nIn technical work")
+    );
+    assert_eq!(toggle("off", "--dry-run").await["enabled"], true);
+    assert_eq!(toggle("off", "--yes").await["enabled"], false);
+    assert_eq!(context().await, before);
 }
 
 #[tokio::test]
@@ -7021,6 +7101,38 @@ async fn data_home_refuses_the_runtime_directory_that_uninstall_deletes() {
 }
 
 #[tokio::test]
+async fn work_boundary_blocks_equal_release_switch_and_rollback_before_download() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    native_uninstall_fixture(home);
+    host_setup::bootstrap(home).unwrap();
+    let paths = memnive::release::Paths::new(home, &BTreeMap::new()).unwrap();
+    let mut receipt = paths.load().unwrap().unwrap();
+    receipt.current.version = "0.2.4".into();
+    receipt.previous = Some(receipt.current.clone());
+    let saved = serde_json::to_vec(&receipt).unwrap();
+    fs::write(&paths.receipt, &saved).unwrap();
+    let lease = paths.lock().unwrap();
+    paths.record_checkout(&receipt.current, Some(home)).unwrap();
+    drop(lease);
+    let config = home.join(".memnive/config.json");
+    let settings = r#"{"schemaVersion":1,"revision":1,"personaWorkBoundary":{"mira":true}}"#;
+    fs::write(&config, settings).unwrap();
+    for target in ["0.2.3", "v0.2.4", "--rollback"] {
+        let error = document(
+            &invoke(home, home, &["update", target, "--yes", "--json"]).await,
+            78,
+        );
+        assert!(
+            error.to_string().contains("persona work-boundary off"),
+            "{error}"
+        );
+        assert_eq!(fs::read(&paths.receipt).unwrap(), saved);
+        assert_eq!(fs::read_to_string(&config).unwrap(), settings);
+    }
+}
+
+#[tokio::test]
 async fn data_home_blocks_old_update_and_rollback_before_downloading_or_switching() {
     let home = tempfile::tempdir().unwrap();
     let home = home.path();
@@ -7298,6 +7410,7 @@ async fn persona_delete_reviews_archives_only_one_id_and_allows_immediate_reuse(
     let (mira, yuki, off) = (pin("one"), pin("two"), pin("three"));
     let settings = json!({"schemaVersion":1,"revision":9,"personaId":"mira",
         "personaLearning":{"mira":true,"yuki":true},"personaEmbedding":{"mira":true,"yuki":false},
+        "personaWorkBoundary":{"mira":false,"yuki":true},
         "personaDirectories":{(mira):"mira",(yuki.clone()):"yuki",(off.clone()):null}});
     write_private_fixture(&config, settings.to_string().as_bytes());
     let before = [&config, &target, &other].map(|path| fs::read(path).unwrap());
@@ -7311,6 +7424,7 @@ async fn persona_delete_reviews_archives_only_one_id_and_allows_immediate_reuse(
         "homeDefault",
         "learningPermission",
         "embeddingPermission",
+        "workBoundarySetting",
     ] {
         assert_eq!(plan[field], true, "{plan}");
     }
@@ -7344,6 +7458,7 @@ async fn persona_delete_reviews_archives_only_one_id_and_allows_immediate_reuse(
     assert!(saved.get("personaId").is_none());
     assert_eq!(saved["personaLearning"], json!({"yuki":true}));
     assert_eq!(saved["personaEmbedding"], json!({"yuki":false}));
+    assert_eq!(saved["personaWorkBoundary"], json!({"yuki":true}));
     assert_eq!(
         saved["personaDirectories"],
         json!({(yuki):"yuki",(off):null})

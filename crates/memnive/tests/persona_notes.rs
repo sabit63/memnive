@@ -270,6 +270,40 @@ fn hook_reminders_track_notes_and_refresh_only_on_distinct_turns() {
 }
 
 #[test]
+fn http_work_boundary_refreshes_incremental_context_and_applies_to_full_requests() {
+    let (_temp, paths) = home();
+    let (mut d, _, _, _) = setup(&paths);
+    let mut admin = cli(&mut d, "global-admin");
+    let mut input = persona_hello(&paths);
+    input["memoryAccess"] = json!(MemoryAccess::default());
+    input["personaSelection"] = json!(PersonaSelection::Explicit("mira".into()));
+    let (mut client, _) = hello(&mut d, input);
+    let mut send = |d: &mut CoreDispatcher<'_>, mode: &str, kind: &str, enabled: bool| {
+        let response = d.call(
+            &mut client,
+            "persona.http-context",
+            json!({"session":"a".repeat(64), "turn":Uuid::now_v7().simple().to_string().repeat(2),
+                   "query":"hello", "contextMode":mode}),
+        );
+        assert_eq!(response["contextKind"], kind);
+        let text = response["context"].as_str().unwrap();
+        assert_eq!(text.contains("Evening star"), kind == "full", "{text}");
+        assert_eq!(text.contains("\nIn technical work"), enabled, "{text}");
+    };
+    send(&mut d, "incremental", "full", false);
+    send(&mut d, "incremental", "incremental", false);
+    for (action, enabled) in [("on", true), ("off", false)] {
+        let revision = d.config().unwrap().revision;
+        d.call(&mut admin, "admin.persona.work-boundary",
+            json!({"personaId":"mira", "action":action, "dryRun":false, "expectedConfigRevision":revision}));
+        send(&mut d, "incremental", "full", enabled);
+        send(&mut d, "incremental", "incremental", enabled);
+        send(&mut d, "full", "full", enabled);
+        send(&mut d, "incremental", "incremental", enabled);
+    }
+}
+
+#[test]
 fn http_context_remains_full_after_a_supplied_turn() {
     const PROMPT: &str = "コアライブラリも触っていい。ただ実装の後は検証してね。";
     const BACKGROUND: &str = "作戦の後、仲間と合流した。";

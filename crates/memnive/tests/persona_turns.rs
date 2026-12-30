@@ -711,8 +711,8 @@ fn inventory_isolates_unreadable_personas_and_reports_learning_independently() {
     assert_eq!(
         inventory["personas"],
         json!([
-            {"personaId":"mira","seedName":null,"embeddingEnabled":false,"learningEnabled":false,"available":false},
-            {"personaId":"yuki","seedName":"yuki","embeddingEnabled":false,"learningEnabled":true,"available":true}
+            {"personaId":"mira","seedName":null,"embeddingEnabled":false,"workBoundary":false,"learningEnabled":false,"available":false},
+            {"personaId":"yuki","seedName":"yuki","embeddingEnabled":false,"workBoundary":false,"learningEnabled":true,"available":true}
         ])
     );
     assert_eq!(dispatcher.config().unwrap().revision, settings.revision);

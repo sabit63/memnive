@@ -480,6 +480,7 @@ impl<'a> CoreDispatcher<'a> {
             | "admin.persona.state" => self.read_persona(method, input)?,
             "admin.persona.create" => self.create_persona(input)?,
             "admin.persona.embedding" => self.persona_embedding(input)?,
+            "admin.persona.work-boundary" => self.persona_work_boundary(input)?,
             "admin.persona.export" => self.export_persona(input)?,
             "admin.persona.inventory" => self.list_personas(connection)?,
             "admin.persona.usage.show" => self.persona_usage(input)?,

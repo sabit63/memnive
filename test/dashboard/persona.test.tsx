@@ -26,6 +26,7 @@ function person(personaId: string, seedName: string | null) {
     available: !!seedName,
     learningEnabled: false,
     embeddingEnabled: false,
+    workBoundary: false,
   };
 }
 const inventory = {
@@ -444,6 +445,7 @@ void test("Inspector runs on submission only and shows the exact text and sectio
           failedEmbeddings: 0,
           text: "First\n  Second",
           personaText: "First",
+          workBoundary: false,
           context: {
             hostLimit: 100,
             nudgeReserved: 1,
@@ -759,6 +761,7 @@ const deletion = {
   directoryPins: 12,
   learningPermission: false,
   embeddingPermission: true,
+  workBoundarySetting: false,
   pendingTurns: 34,
 };
 /** A Worker that removes a persona once its deletion is confirmed. */

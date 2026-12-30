@@ -231,6 +231,43 @@ impl CoreDispatcher<'_> {
         Ok(self.work.lock())
     }
 
+    pub(super) fn persona_work_boundary(&self, input: &Value) -> DispatchResult {
+        self.require_local_personas()?;
+        let id = input["personaId"].as_str().expect("validated persona");
+        Home::resolve(Some(&self.paths.root))?.persona_dir(id)?;
+        let action = input["action"].as_str().expect("validated action");
+        let apply = input["dryRun"] == false && action != "status";
+        let mut config = self.persona_config(input, apply)?;
+        // Always allow clearing a stale entry, including an explicit false.
+        if action != "off" {
+            self.with_persona(id, false, |persona| {
+                let seed = persona.seed()?;
+                check_seed_name(&seed.name)?;
+                if action == "on" && !context::seed_fits_with_boundary(&seed) {
+                    let mut error = invalid(
+                        "The seed leaves too little space for the technical work boundary.",
+                    );
+                    error.values = Some(Box::new(json!({"kind":"SeedContextTooLong"})));
+                    return Err(error);
+                }
+                Ok(())
+            })?;
+        }
+        if apply {
+            let changed = if action == "on" {
+                config.persona_work_boundary.insert(id.into(), true) != Some(true)
+            } else {
+                config.persona_work_boundary.remove(id).is_some()
+            };
+            if changed {
+                drop(self.commit_persona_config(Some(&mut config))?);
+            }
+        }
+        Ok(json!({
+            "personaId":id, "configRevision":config.revision, "enabled":config.work_boundary(id)
+        }))
+    }
+
     // The relay fetches the server list for this request only. A failed
     // lookup must never fall through to the terminal's own persona store.
     fn terminal_inventory(&self) -> DispatchResult<Option<&Value>> {
@@ -403,6 +440,7 @@ impl CoreDispatcher<'_> {
                 "seedName":name,
                 "learningEnabled":config.learns(&binding.persona_id),
                 "embeddingEnabled":config.embeds(&binding.persona_id),
+                "workBoundary":config.work_boundary(&binding.persona_id),
                 "available":name.is_some()
             }));
         }
@@ -567,12 +605,14 @@ impl CoreDispatcher<'_> {
                 if binding != &turn.binding {
                     return Ok(None);
                 }
+                let config = self.config()?;
                 let request = self.persona_sessions.start(
                     &binding.persona_id,
                     self.generation(&persona)?,
                     &turn.session,
                     key,
-                    self.config()?.persona_full_context_interval,
+                    config.persona_full_context_interval,
+                    config.work_boundary(&binding.persona_id),
                 );
                 let Some(rendered) = self.render_context(
                     &persona,
@@ -580,6 +620,7 @@ impl CoreDispatcher<'_> {
                     &turn.session,
                     context::Retrieval::Hook {
                         history: &request.before,
+                        work_boundary: request.work_boundary(),
                         preferred_directory: self.persona_directory_key(&turn.directory)?,
                     },
                     &turn.prompt.text,
@@ -723,12 +764,14 @@ impl CoreDispatcher<'_> {
             if epoch.generation(notes) != request.generation {
                 return Ok(Reply::StaleGeneration);
             }
+            let config = self.config()?;
             let turn = self.persona_sessions.start(
                 &binding.persona_id,
                 Some(notes),
                 &request.session,
                 &request.key,
-                self.config()?.persona_full_context_interval,
+                config.persona_full_context_interval,
+                config.work_boundary(&binding.persona_id),
             );
             let rendered = self.render_context(
                 &persona,
@@ -736,6 +779,7 @@ impl CoreDispatcher<'_> {
                 &request.session,
                 context::Retrieval::Hook {
                     history: &turn.before,
+                    work_boundary: turn.work_boundary(),
                     preferred_directory: None,
                 },
                 &request.query,
