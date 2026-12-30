@@ -1,6 +1,7 @@
 #![cfg(all(feature = "cli", unix))]
 
 use super::cli_invoke::invoke;
+use memnive::ipc::{WorkerEndpoint, WorkerIpcClient};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -10,6 +11,7 @@ use std::{
     time::Duration,
 };
 use tokio::process::Command;
+use uuid::Uuid;
 
 /// Run the CLI from a project directory separate from the home, so the
 /// project's Codex settings are not the user's.
@@ -73,55 +75,54 @@ async fn cli_memory_export_uses_worker_records_without_splitting_them() {
 
     let first_body = "first memory record ".repeat(20);
     let second_body = "second memory record ".repeat(20);
-    let first_input = json!({"body":first_body}).to_string();
-    let first = document(
-        &invoke_in(
+    let remember = async |body: &str| {
+        let input = json!({"action":"remember","content":body}).to_string();
+        let output = invoke_in(
             home.path(),
             &project,
-            &["call", "memory.remember", "--input", &first_input],
+            &["tool", "call", "memory_write", "--json", &input],
         )
-        .await,
-    );
-    let second_input = json!({"body":second_body}).to_string();
-    let second = document(
-        &invoke_in(
-            home.path(),
-            &project,
-            &["call", "memory.remember", "--input", &second_input],
-        )
-        .await,
-    );
-    assert_eq!(first["ok"], true, "{first}");
-    assert_eq!(second["ok"], true, "{second}");
-    let ids = json!([first["value"]["id"], second["value"]["id"]]);
+        .await;
+        let reply = document(&output);
+        assert!(memnive_protocol::contract::cui_tool_call().is_valid(&reply));
+        let reference = reply["structuredContent"]["ref"].as_str().unwrap();
+        Uuid::parse_str(reference.strip_prefix("m_").unwrap()).unwrap()
+    };
+    let ids = [remember(&first_body).await, remember(&second_body).await];
 
-    let full_input = json!({"ids":ids,"charBudget":256000}).to_string();
-    let full = document(
-        &invoke_in(
-            home.path(),
-            &project,
-            &["call", "memory.export", "--input", &full_input],
+    // Export is a Worker operation outside the public tool set.
+    let endpoint = WorkerEndpoint::for_home(home.path()).unwrap();
+    let mut client = WorkerIpcClient::connect(&endpoint).await.unwrap();
+    let hello = json!({"protocolVersion":1,"connectionKind":"system-read","client":{"kind":"cli"}});
+    let reply = client
+        .request("system.hello", hello, &Uuid::now_v7().to_string())
+        .await
+        .unwrap();
+    assert!(reply.get("result").is_some(), "{reply}");
+    let mut export = async |budget| {
+        let reply = memnive::memory_export::request(
+            &mut client,
+            json!({"ids":ids}),
+            &Uuid::now_v7().to_string(),
+            budget,
         )
-        .await,
-    );
-    let full_markdown = full["value"]["markdown"].as_str().unwrap();
-    assert_eq!(full["value"]["truncated"], false);
+        .await
+        .unwrap();
+        assert_eq!(reply["result"]["ok"], true, "{reply}");
+        reply["result"]["value"].clone()
+    };
+    let full = export(256000).await;
+    let full_markdown = full["markdown"].as_str().unwrap();
+    assert_eq!(full["truncated"], false);
     assert!(full_markdown.contains(&first_body));
     assert!(full_markdown.contains(&second_body));
 
-    let limited_input = json!({"ids":ids,"charBudget":1000}).to_string();
-    let limited = document(
-        &invoke_in(
-            home.path(),
-            &project,
-            &["call", "memory.export", "--input", &limited_input],
-        )
-        .await,
-    );
-    let limited_markdown = limited["value"]["markdown"].as_str().unwrap();
-    assert_eq!(limited["value"]["truncated"], true);
+    let limited = export(1000).await;
+    let limited_markdown = limited["markdown"].as_str().unwrap();
+    assert_eq!(limited["truncated"], true);
     assert!(limited_markdown.contains(&first_body));
     assert!(!limited_markdown.contains("second memory record"));
 
+    drop(client);
     document(&invoke(home.path(), &["worker", "stop", "--yes", "--json"], None).await);
 }

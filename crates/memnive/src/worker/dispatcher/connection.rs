@@ -20,6 +20,7 @@ pub(super) struct Connection {
     pub(super) dashboard_scope: Option<ScopeId>,
     pub(super) external_session: Option<String>,
     pub(super) persona_mcp: bool,
+    pub(super) tool_client: bool,
     pub(super) persona_selection: PersonaSelection,
     pub(super) project_path: Option<String>,
     pub(super) capture_scope: Option<Scope>,
@@ -83,6 +84,7 @@ impl CoreDispatcher<'_> {
             peer,
             external_session: input["externalSessionId"].as_str().map(str::to_owned),
             persona_mcp: crate::hook::Host::persona_mcp(input),
+            tool_client: crate::hook::Host::is_tool_client(&input["client"]),
             project_path: input["projectPath"].as_str().map(str::to_owned),
             ..Connection::default()
         };

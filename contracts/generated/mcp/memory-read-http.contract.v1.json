@@ -814,6 +814,15 @@
             "description": "Get persona context before composing the reply. Pass its ticket back only if the context was supplied.",
             "type": "string"
           },
+          "contextMode": {
+            "default": "full",
+            "description": "Use full to replace the system prompt each turn (default). Use incremental to append updates to retained conversation history.",
+            "enum": [
+              "full",
+              "incremental"
+            ],
+            "type": "string"
+          },
           "conversationId": {
             "$ref": "#/$defs/d42",
             "allOf": [
@@ -885,6 +894,13 @@
           "context": {
             "type": "string"
           },
+          "contextKind": {
+            "enum": [
+              "full",
+              "incremental"
+            ],
+            "type": "string"
+          },
           "contextTicket": {
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -893,7 +909,8 @@
         },
         "required": [
           "context",
-          "contextTicket"
+          "contextTicket",
+          "contextKind"
         ],
         "type": "object"
       }

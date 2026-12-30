@@ -30,6 +30,7 @@ pub(super) struct Request {
     key: Key,
     turn: String,
     pub before: History,
+    pub existing_only: bool,
 }
 
 // Full records have no digest. A long record may supply several distinct excerpts.
@@ -95,13 +96,18 @@ impl Sessions {
             key,
             turn: turn.into(),
             before,
+            existing_only: false,
         }
     }
 
     pub(super) fn record(&self, mut request: Request, delivered: Delivery) {
         let mut entries = self.0.borrow_mut();
+        let previous_len = entries.len();
         // A different persona has replaced the previous one in the host's history.
         entries.retain(|e| e.request.key.session != request.key.session);
+        if request.existing_only && entries.len() == previous_len {
+            return;
+        }
         if delivered.full {
             // Evict if the candidate set was too large to snapshot safely.
             if delivered.earlier_candidates.is_none() {
@@ -214,4 +220,28 @@ fn periodic_refresh_starts_a_new_quote_history() {
     let fourth = start("4").before;
     assert!(fourth.quoted.is_empty());
     assert_eq!(fourth.earlier_baseline, Some(HashSet::new()));
+}
+
+#[test]
+fn full_only_sessions_do_not_displace_incremental_history() {
+    let sessions = Sessions::default();
+    let start = |id: &str, turn| sessions.start("mira", None, id, turn, None);
+    let full = |id| {
+        let mut request = start(id, "2");
+        request.existing_only = true;
+        sessions.record(
+            request,
+            Delivery {
+                full: true,
+                earlier_candidates: Some(HashSet::new()),
+                notes: [1; 32],
+                ..Delivery::default()
+            },
+        );
+    };
+    sessions.record(start("tracked", "1"), Delivery::default());
+    full("untracked");
+    assert_eq!(sessions.len(), 1);
+    full("tracked");
+    assert_eq!(start("tracked", "3").before.notes, Some([1; 32]));
 }

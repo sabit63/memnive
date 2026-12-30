@@ -113,7 +113,8 @@ CLI・MCP・Dashboard・Hookは、どれも共有のWorker APIを通します。
 | `packages/dashboard/src`                                                                                                                                                   | Dashboard の画面と API クライアント。検索結果の管理は `search-results.ts`、知識の再生成と再比較の通信は `knowledge-change.ts`                                              |
 | `crates/memnive/src/worker`                                                                                                                                                | 起動・停止、接続・取消し、coreへの操作、LLM・Vectorの仕事                                                                                                                  |
 | `crates/memnive/src/mcp`・`crates/memnive/src/cli_mcp.rs`                                                                                                                  | MCP の入口。stdio は `stdio.rs`、Streamable HTTP（`mcp-http` feature）は `http.rs`、接続時と会話ごとの権限の解決は `mod.rs`、`serve` の引数と環境変数の解釈は `cli_mcp.rs` |
-| `crates/memnive/src/hook`・`hook.rs`・`cli_personal.rs`                                                                                                                    | Hook の入力の正規化（ホスト別は `hook/agy.rs`・`hook/gemini.rs`）、出力の組み立て、`memnive __hook` と `memnive call` の実行                                               |
+| `crates/memnive/src/cli_tool.rs`                                                                                                                                           | `memnive tool list`・`memnive tool call` の入力、Worker 接続、CUI の出力検証と終了コード。Scope 引数の解決は `cli_mcp.rs` と共有                                           |
+| `crates/memnive/src/hook`・`hook.rs`・`cli_personal.rs`                                                                                                                    | Hook の入力の正規化（ホスト別は `hook/agy.rs`・`hook/gemini.rs`）、出力の組み立て、`memnive __hook` の実行（`cli_personal.rs` は Hook 専用）                               |
 | `crates/memnive/src/worker/dispatcher/persona`・`crates/memnive/src/capture/persona.rs`・`persona_links.rs`・`remote_persona.rs`・`crates/memnive/src/platform/persona.rs` | 人格。psynive-core の呼出し（文脈・保存・忘却・学び・埋め込み・HTTP・復旧）、ターンの控えと作業の原文との対応表、人格の選択とディレクトリごとの停止の判定                  |
 | `crates/memnive/src/worker/dispatcher/backups`・`transfer.rs`・`crates/memnive/src/transfer_ledger.rs`                                                                     | バックアップと復元（一体形式は `backups/bundle`）、端末とサーバーの間の記憶の転送とその台帳                                                                                |
 | `crates/memnive/src/presentation`                                                                                                                                          | 読取りのMarkdownと表示範囲                                                                                                                                                 |
@@ -137,7 +138,23 @@ Workerは操作ごとのJSONを返します。他の端末で保存した記録�
 | 公開ファイル形式             | 利用者向けの設定形式、JSONL 版 2 の Environment 行・Memory 行の形式             |
 | RustとTypeScriptの共有データ | Dashboardが送受信する操作の入力・出力・検証に必要な型                           |
 
-操作の入出力は Worker の契約で定義します。CLI は `memnive call <操作> --input '<JSON>'`、MCP は tool と action から Worker の操作を呼びます。MCP は Worker の応答と自身の構造化出力をそれぞれの契約で検証します。Dashboard の HTTP と Desktop は `{schemaVersion: 1, operation, input}` を共通部分とする次の 3 種の封筒を使います。入口は封筒を検証し、管理操作の許可は Worker で元の接続に対して調べます。封筒と転送の契約は [`dashboard.ts`](../contracts/src/dashboard.ts)、クライアントごとの操作権限の正本は [`PERMISSIONS`](../crates/memnive-protocol/src/methods.rs) にあります。
+操作の入出力は Worker の契約で定義します。MCP と CUI（`memnive tool`）は tool と action から Worker の操作を呼び、Worker の応答と tool の構造化出力をそれぞれの契約で検証します。CUI は 1 コマンドごとに Hook なし・管理権限なしで Worker に接続します。`list` も `session.get` で覚え書き用 Scope への書込み権限を調べて人格用 action の公開を決めます。
+
+`memory_forget` の契約は人格に依存しないため、`prepare_tool` では `session.get` を呼びません。作業用 Scope の解決は `forgetting.rs` の `workOnly: true` に任せ、保留中の人格ターンを忘却前に配達するのを防ぎます。
+
+エージェントが選べる `--dir`・`--read-scopes` などは安全境界になりません。権限を固定するラッパーでは起動引数と環境変数を管理し、本文はプロセス一覧への露出と引数長制限を避けるため標準入力で渡します。再送時は `--source` を固定します。`capture` は出どころをイベントの識別に含め、`persona_turn` は出どころをターンの識別に含めず、初回の作業ログのタグを保持します。
+
+旧 `memnive call` からは `export` と `topic.rebuild` を `memnive serve --admin` の `memory_admin` に移行し、ほかの操作は廃止しました。
+
+CUI の標準出力の契約は [`cui.ts`](../contracts/src/cui.ts) に定義し、[`registry.ts`](../contracts/src/registry.ts) に登録します。[`contract.rs`](../crates/memnive-protocol/src/contract.rs) で生成済みの JSON Schema を埋め込み、出力直前に検証します。
+
+- [`cui.tools-list`](../contracts/generated/cui/tools-list.schema.v1.json) の成功は `ok: true` と `tools` 配列です。各要素に `name`・`description`・`inputSchema`・任意の `outputSchema` と、4 つの真偽値（`readOnlyHint`・`destructiveHint`・`idempotentHint`・`openWorldHint`）を持つ `annotations` が入ります。
+- [`cui.tool-call`](../contracts/generated/cui/tool-call.schema.v1.json) の成功は `ok: true`・`text` と任意の `structuredContent` です。後者には HTTP 用の読取り・書込みまたは忘却の出力契約を使います。
+- 共通の失敗は `ok: false` と `error`（`CoreErrorSchema` に任意の `requestId` を追加）です。出力が契約に合わなければ `INTERNAL` に置き換えます。成功は終了コード `0`、失敗は `1` です。
+
+Relay の失敗では `error.details.kind` に区分だけを返します。`UpstreamUnavailable` は再試行可能です。`RelayIncompatible`・`RelayRejected`・`RelayWriteUnknown` は自動再試行せず、特に `RelayWriteUnknown` は書込み済みか確認します。標準入力または JSON-RPC 包装後の送信データが 8 MiB を超える場合は `PAYLOAD_TOO_LARGE`（再試行不可）です。
+
+Dashboard の HTTP と Desktop は `{schemaVersion: 1, operation, input}` を共通部分とする次の 3 種の封筒を使います。入口は封筒を検証し、管理操作の許可は Worker で元の接続に対して調べます。封筒と転送の契約は [`dashboard.ts`](../contracts/src/dashboard.ts)、クライアントごとの操作権限の正本は [`PERMISSIONS`](../crates/memnive-protocol/src/methods.rs) にあります。
 
 | 封筒                             | 追加できるフィールドと用途                                                                                                                                   |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |

@@ -116,6 +116,8 @@ pub(crate) struct HttpPair {
 #[derive(Serialize, Deserialize)]
 pub(crate) struct HttpLog {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_tag: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session: Option<String>,
     pub scope: Uuid,
     pub epoch: Option<Uuid>,

@@ -1,26 +1,25 @@
 #![cfg(feature = "cli")]
 use super::cli_invoke::invoke;
 use serde_json::json;
+
 #[tokio::test]
-async fn cli_rejects_missing_or_unlisted_operations_before_starting_worker() {
+async fn cli_rejects_removed_call_and_unknown_tools_before_starting_worker() {
     let home = tempfile::tempdir().unwrap();
-    let input = json!({"query":"example"});
-    for (args, stdin) in [
-        (&["call"][..], Some(&input)),
-        (&["call", "--input", "{}"], Some(&input)),
-        (&["call", "system.status", "--input", "{}"], None),
-        (&["call", "memory.unknown", "--input", "{}"], None),
-        (&["call", "unknown", "--input", "{}"], None),
+    let output = invoke(home.path(), &["call", "session.get"], None).await;
+    assert_eq!(output.status.code(), Some(64));
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("unrecognized subcommand 'call'"));
+    for args in [
+        &["tool", "call"][..],
+        &["tool", "call", "memory_admin", "--json", "{}"],
+        &["tool", "call", "system.status"],
+        &["tool", "call", "unknown"],
     ] {
-        let result = invoke(home.path(), args, stdin).await;
-        assert_eq!(result.status.code(), Some(64));
-        assert!(result.stdout.is_empty());
-        let stderr = String::from_utf8_lossy(&result.stderr);
-        assert!(
-            stderr.contains("<OPERATION>")
-                && (stdin.is_none() || stderr.contains("Usage: memnive call")),
-            "{args:?}: {stderr}"
-        );
+        let output = invoke(home.path(), args, None).await;
+        assert_eq!(output.status.code(), Some(1), "{args:?}: {output:?}");
+        let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert!(memnive_protocol::contract::cui_tool_call().is_valid(&result));
+        assert_eq!(result["error"]["code"], "INVALID_ARGUMENT");
     }
     assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 0);
 }

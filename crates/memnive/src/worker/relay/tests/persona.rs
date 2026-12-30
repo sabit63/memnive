@@ -163,6 +163,36 @@ async fn relay_mcp_explicit_selection_survives_switches_and_requires_a_live_hell
     assert!(notes[0]["id"].is_string(), "{notes}");
     let default = scopes(&mut inherited).await;
     assert!(default[0]["id"].is_string() && default[0]["id"] != notes[0]["id"]);
+    let (mut tools, reply) = connect(json!({"mode":"inherit"}), crate::hook::TOOL_ADAPTER).await;
+    assert!(!reply.closed, "{}", reply.value);
+    let query = json!({"session":"d".repeat(64),"turn":"e".repeat(64),"query":"Evening","contextMode":"incremental"});
+    let context = call(&mut tools, "persona.http-context", query.clone()).await;
+    assert!(
+        context["context"]
+            .as_str()
+            .unwrap()
+            .contains("Respond as mira.")
+    );
+    let pair = json!({"session":query["session"],"turn":query["turn"],"sourceTag":"my-bot",
+        "fingerprint":"f".repeat(64),"prompt":"Evening","reply":"Hi","contextTicket":context["contextTicket"]});
+    assert_eq!(
+        call(&mut tools, "persona.http-turn", pair.clone()).await["contextSupplied"],
+        true
+    );
+    let (mut off, _) = connect(json!({"mode":"disabled"}), crate::hook::TOOL_ADAPTER).await;
+    for conn in [&mut off, &mut inherited] {
+        for (method, body) in [
+            ("persona.http-context", &query),
+            ("persona.http-turn", &pair),
+        ] {
+            let denied = conn.request(request(method, body.clone())).await.unwrap();
+            assert_eq!(
+                denied.value["error"]["data"]["code"], "SCOPE_DENIED",
+                "{}",
+                denied.value
+            );
+        }
+    }
     let write = json!({"scope":notes[0]["id"],"body":"Yuki private note"});
     let saved = call(&mut selected, "memory.remember", write.clone()).await;
     assert!(saved["id"].is_string(), "{saved}");
@@ -210,6 +240,18 @@ async fn relay_mcp_explicit_selection_survives_switches_and_requires_a_live_hell
         .upsert(None, &b.home, false, &MemoryAccess::default())
         .unwrap();
     assert_eq!(scopes(&mut selected).await, json!([]));
+    select(&mut admin, Some("mira")).await;
+    for (method, body) in [
+        ("persona.http-context", &query),
+        ("persona.http-turn", &pair),
+    ] {
+        let denied = tools.request(request(method, body.clone())).await.unwrap();
+        assert_eq!(
+            denied.value["error"]["data"]["code"], "SCOPE_DENIED",
+            "{}",
+            denied.value
+        );
+    }
     let (socket, mut upstream) = tokio::io::duplex(4096);
     selected.link.as_mut().unwrap().attach(socket);
     let query = json!({"session":pair["session"],"turn":pair["turn"],"query":"private"});
@@ -403,11 +445,13 @@ async fn terminal_directory_is_resolved_for_each_known_mcp_hello_and_each_hook_p
         .unwrap();
     assert_eq!(notes(&mut stopped).await, json!([]));
     let (mut pinned, _) = connect("codex", None).await;
+    let (mut tools, _) = connect(crate::hook::TOOL_ADAPTER, None).await;
     let (mut explicit, _) = connect("codex", Some("yuki")).await;
     let (mut generic, _) = connect("personal:directory", None).await;
     let yuki = notes(&mut explicit).await;
     assert!(yuki[0]["id"].is_string());
     assert_eq!(notes(&mut pinned).await, yuki);
+    assert_eq!(notes(&mut tools).await, yuki);
     assert_eq!(notes(&mut generic).await, json!([]));
     let ask = async |key: &str| {
         client

@@ -4,13 +4,18 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 pub(crate) async fn tool(
     home: &Path,
-    host: crate::hook::Host,
+    host: impl Into<Option<crate::hook::Host>>,
     name: &str,
     input: Value,
     mut dispatch: impl FnMut(&Value) -> Value,
 ) -> Value {
     let mut mcp = tests::server_without_worker(home);
-    mcp.hello = json!({"client":{"kind":"mcp","adapterId":host.source()}});
+    let host = host.into();
+    let adapter = host.map_or(crate::hook::TOOL_ADAPTER, |host| host.source());
+    mcp.hello = json!({"client":{"kind":"mcp","adapterId":adapter}});
+    if host.is_none() {
+        mcp.tool_source = Some("cli".into());
+    }
     let (client, mut peer) = WorkerIpcClient::test_pair();
     mcp.client = Some(Connection {
         client,
@@ -29,7 +34,13 @@ pub(crate) async fn tool(
         }
     };
     tokio::select! {
-        reply = mcp.call_tool(name, input) => reply,
+        reply = async {
+            if host.is_none() {
+                mcp.cui_call(name, input).await
+            } else {
+                mcp.call_tool(name, input).await
+            }
+        } => reply,
         () = serve => unreachable!(),
     }
 }

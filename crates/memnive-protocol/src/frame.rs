@@ -17,7 +17,13 @@ pub const MAX_JSON_PAYLOAD_BYTES: usize = 8 * 1024 * 1024;
 pub fn encode_frame(value: &Value) -> io::Result<Vec<u8>> {
     require_object(value)?;
     let bytes = serde_json::to_vec(value)?;
-    check_length(bytes.len())?;
+    // An oversized outbound request is distinguishable from malformed inbound data.
+    if bytes.len() > MAX_JSON_PAYLOAD_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::FileTooLarge,
+            "JSON payload exceeds 8 MiB",
+        ));
+    }
     let mut frame = Vec::with_capacity(4 + bytes.len());
     frame.extend_from_slice(&(bytes.len() as u32).to_be_bytes());
     frame.extend_from_slice(&bytes);

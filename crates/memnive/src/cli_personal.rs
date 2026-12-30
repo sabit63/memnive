@@ -1,4 +1,4 @@
-use super::cli_args::{Hook, HookHost, MemoryCall};
+use super::cli_args::{Hook, HookHost};
 use memnive::{
     capture::{
         Store,
@@ -7,62 +7,11 @@ use memnive::{
     },
     directory_settings::{self, DirectorySettings},
     hook::{self, CaptureKind, Host},
-    ipc::WorkerIpcClient,
-    process_environment::InvalidEnvironment,
 };
 use memnive_protocol::access::PersonaSelection;
 use serde_json::{Value, json};
 use std::{io, path::Path, time::Duration};
-use tokio::io::AsyncReadExt;
 use uuid::Uuid;
-
-pub(crate) const OPERATIONS: &[&str] = &[
-    "memory.search",
-    "memory.find",
-    "memory.context",
-    "memory.recent",
-    "memory.remembered",
-    "memory.related",
-    "memory.get",
-    "memory.sources",
-    "memory.export",
-    "profile.list",
-    "profile.history",
-    "topic.list",
-    "memory.remember",
-    "memory.forget",
-    "topic.rebuild",
-    "session.get",
-];
-pub(super) async fn run(home: &Path, args: MemoryCall) -> u8 {
-    match call(home, &args).await {
-        Ok(result) => {
-            println!("{result}");
-            u8::from(!(result["ok"] == true && result["value"]["state"] != "changed"))
-        }
-        Err(error) => {
-            if let Some(status) = super::report_worker_access_denied(&error) {
-                return status;
-            }
-            let message = if let Some(cause) = error
-                .get_ref()
-                .and_then(|source| source.downcast_ref::<InvalidEnvironment>())
-            {
-                format!(
-                    "{}: {}",
-                    InvalidEnvironment::REASON,
-                    super::cli_admin::text(&cause.to_string())
-                )
-            } else if error.kind() == io::ErrorKind::InvalidInput {
-                error.to_string()
-            } else {
-                "The command could not be completed.".to_owned()
-            };
-            eprintln!("memnive call: {message}");
-            1
-        }
-    }
-}
 
 #[derive(Default)]
 struct HookStats {
@@ -146,23 +95,7 @@ fn invalid() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, "Invalid command arguments")
 }
 async fn read_input() -> io::Result<Value> {
-    serde_json::from_slice(&read_input_bytes().await?).map_err(|_| invalid())
-}
-
-async fn read_input_bytes() -> io::Result<Vec<u8>> {
-    let limit = memnive_protocol::frame::MAX_JSON_PAYLOAD_BYTES as u64;
-    let mut bytes = Vec::new();
-    super::cli_mcp::stdin()
-        .take(limit + 1)
-        .read_to_end(&mut bytes)
-        .await?;
-    if bytes.len() as u64 > limit {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "Input exceeds 8 MiB.",
-        ));
-    }
-    Ok(bytes)
+    serde_json::from_slice(&super::cli_mcp::read_input_bytes().await?).map_err(|_| invalid())
 }
 
 // Stdout suppresses invalid-handle errors. A duplicate pins the actual
@@ -236,7 +169,7 @@ async fn capture(home: &Path, args: Hook) -> io::Result<HookResponse> {
         None => Host::Codex,
     };
     if std::env::var_os("MEMNIVE_NO_CAPTURE").is_some_and(|value| value == "1") {
-        read_input_bytes().await?;
+        super::cli_mcp::read_input_bytes().await?;
         return Ok(Default::default());
     }
     let input = read_input().await?;
@@ -273,68 +206,6 @@ async fn capture(home: &Path, args: Hook) -> io::Result<HookResponse> {
         persona_context,
     )
     .await
-}
-
-async fn call(home: &Path, args: &MemoryCall) -> io::Result<Value> {
-    let mut input = match &args.input {
-        Some(text) => serde_json::from_str(text).map_err(|_| invalid())?,
-        None => read_input().await?,
-    };
-    let export_budget = if args.operation == "memory.export" {
-        Some(memnive::memory_export::take_budget(&mut input)?)
-    } else {
-        None
-    };
-    let directory = std::env::current_dir()?;
-    let settings = directory_settings::read_for_call(
-        home,
-        &directory,
-        &memnive::process_environment::read()?,
-        Duration::from_secs(15),
-    )
-    .await?;
-    call_with_settings(
-        args,
-        input,
-        export_budget,
-        &directory,
-        &settings,
-        async |hello| super::cli_worker::connect_hello(home, hello).await,
-    )
-    .await
-}
-
-async fn call_with_settings(
-    args: &MemoryCall,
-    input: Value,
-    export_budget: Option<usize>,
-    directory: &Path,
-    settings: &DirectorySettings,
-    connect: impl AsyncFnOnce(Value) -> io::Result<WorkerIpcClient>,
-) -> io::Result<Value> {
-    let scope_field = match args.operation.as_str() {
-        "memory.remember" | "memory.forget" | "topic.rebuild" => Some("scope"),
-        "session.get" => None,
-        _ => Some("scopes"),
-    };
-    if settings.access.read_scopes.is_empty()
-        && settings.access.write_scopes.is_empty()
-        && !scope_field.is_some_and(|field| input.get(field).is_some())
-    {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "Memnive is not enabled in this directory. Run memnive init in this directory.",
-        ));
-    }
-    let hello = scoped_hello("cli", directory, settings, args.session.as_deref());
-    let mut client = connect(hello).await?;
-    let request = Uuid::now_v7().to_string();
-    let reply = if let Some(budget) = export_budget {
-        memnive::memory_export::request(&mut client, input, &request, budget).await?
-    } else {
-        client.request(&args.operation, input, &request).await?
-    };
-    worker_result(&reply, &request)
 }
 
 async fn capture_settings(
@@ -524,12 +395,7 @@ async fn capture_hook(
             .is_err_and(|error| error.kind() == io::ErrorKind::Other);
     let enqueue = record
         .filter(|_| enabled.is_some() || deferred || matches!(event.kind, CaptureKind::Forget(_)));
-    let hello = scoped_hello(
-        "hook",
-        directory,
-        enabled.unwrap_or(&denied),
-        Some(event.session),
-    );
+    let hello = hook_hello(directory, enabled.unwrap_or(&denied), event.session);
     // Start the context deadline after reading agent settings, but before
     // admission lets the work consumer send an unlinked original.
     let remote = destination.as_ref().and_then(|s| {
@@ -577,7 +443,7 @@ async fn capture_hook(
         && result["forgotten"] == true
     {
         if result["status"] == "queued" {
-            let hello = scoped_hello("hook", directory, &denied, Some(event.session));
+            let hello = hook_hello(directory, &denied, event.session);
             wake_worker(hello).await;
         }
         return Ok(Default::default());
@@ -615,7 +481,7 @@ async fn capture_hook(
             })
         });
     if let Some((input, deadline)) = request {
-        let mut hello = scoped_hello("hook", directory, &denied, Some(event.session));
+        let mut hello = hook_hello(directory, &denied, event.session);
         if remote.is_none()
             && let Some(request) = &local
         {
@@ -689,26 +555,18 @@ async fn capture_hook(
     })
 }
 
-fn scoped_hello(
-    kind: &str,
-    directory: &Path,
-    settings: &DirectorySettings,
-    session: Option<&str>,
-) -> Value {
-    let mut hello = json!({
+fn hook_hello(directory: &Path, settings: &DirectorySettings, session: &str) -> Value {
+    json!({
         "protocolVersion": 1,
         "connectionKind": "scoped",
         "client": {
-            "kind": kind,
+            "kind": "hook",
             "adapterId": format!("personal:{}", settings.connection.as_deref().unwrap_or("directory"))
         },
         "projectPath": directory,
         "memoryAccess": settings.access,
-    });
-    if let Some(session) = session {
-        hello["externalSessionId"] = json!(session);
-    }
-    hello
+        "externalSessionId": session,
+    })
 }
 fn registered_hook(records: &[Value], adapter: &str, id: Option<&str>) -> bool {
     let Some(id) = id else {
@@ -721,34 +579,6 @@ fn registered_hook(records: &[Value], adapter: &str, id: Option<&str>) -> bool {
                 .as_array()
                 .is_some_and(|components| components.iter().any(|component| component == "hook"))
     })
-}
-fn worker_result(reply: &Value, request: &str) -> io::Result<Value> {
-    let result = if let Some(error) = reply.get("error") {
-        let mut result = json!({"ok":false,"requestId":request,"error":{"code":error["data"]["code"].as_str().unwrap_or("INTERNAL"),"message":error["message"].as_str().unwrap_or("The command could not be completed."),"retryable":error["data"]["retryable"].as_bool().unwrap_or(false)}});
-        if let Some(reason) = error["data"].get("reason") {
-            result["error"]["reason"] = reason.clone();
-            if result["error"]["code"] == "SCOPE_DENIED" && reason == "WORKING_DIRECTORY_UNVERIFIED"
-            {
-                result["error"]["message"] = json!(
-                    "The working directory could not be verified. Run memnive init in the directory to use memories."
-                );
-            }
-        }
-        // Worker operations explain an error with values, not text: pass them on.
-        if let Some(values) = error["data"]
-            .get("values")
-            .filter(|values| values.as_object().is_some_and(|values| !values.is_empty()))
-        {
-            result["error"]["values"] = values.clone();
-        }
-        result
-    } else {
-        reply
-            .get("result")
-            .cloned()
-            .ok_or_else(|| io::Error::other("Invalid Worker response"))?
-    };
-    Ok(result)
 }
 #[cfg(test)]
 mod tests {
@@ -2204,78 +2034,6 @@ mod tests {
         run_capture(home, Host::Codex, &tool).await;
         run_capture(home, Host::Codex, &stop_event(home)).await;
         assert_eq!(pending_count(home), 0);
-    }
-
-    #[tokio::test]
-    async fn memory_call_checks_directory_access_before_connecting() {
-        let settings = DirectorySettings {
-            connection: None,
-            access: MemoryAccess::default(),
-        };
-        let id = "01900000-0000-4000-8000-000000000001";
-        for (operation, input, should_connect) in [
-            ("memory.search", json!({"query":"example"}), false),
-            (
-                "memory.search",
-                json!({"query":"example","scope":{"kinds":["memory"]}}),
-                false,
-            ),
-            ("session.get", json!({}), false),
-            ("memory.export", json!({"ids":[id]}), false),
-            (
-                "memory.search",
-                json!({"query":"example","scopes":[id]}),
-                true,
-            ),
-            (
-                "memory.remember",
-                json!({"body":"example","scope":id}),
-                true,
-            ),
-            ("memory.forget", json!({"mode":"preview","scope":id}), true),
-            ("topic.rebuild", json!({"scope":id}), true),
-        ] {
-            let mut connected = false;
-            let args = MemoryCall {
-                operation: operation.into(),
-                session: None,
-                input: None,
-            };
-            let error = call_with_settings(
-                &args,
-                input,
-                None,
-                Path::new("."),
-                &settings,
-                async |hello| {
-                    connected = true;
-                    assert_eq!(hello["memoryAccess"], json!(settings.access));
-                    Err(io::Error::other("Worker reached"))
-                },
-            )
-            .await
-            .unwrap_err();
-            assert_eq!(connected, should_connect, "{operation}");
-            if !connected {
-                assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
-                assert!(
-                    error
-                        .to_string()
-                        .contains("Run memnive init in this directory.")
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn directory_reason_restores_cli_guidance() {
-        let reply = json!({"error":{"message":"The working directory could not be verified.","data":{"code":"SCOPE_DENIED","reason":"WORKING_DIRECTORY_UNVERIFIED","retryable":false}}});
-        let result = worker_result(&reply, "request").unwrap();
-        assert_eq!(
-            result["error"]["message"],
-            "The working directory could not be verified. Run memnive init in the directory to use memories."
-        );
-        assert_eq!(result["error"]["reason"], "WORKING_DIRECTORY_UNVERIFIED");
     }
 
     #[test]

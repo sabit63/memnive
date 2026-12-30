@@ -791,7 +791,7 @@ async fn help_and_completion_cover_the_command_tree_without_node_or_home_writes(
             listed_commands(help),
             [
                 ("Setup", vec!["install", "init", "uninit", "uninstall"]),
-                ("Daily use", vec!["status", "dashboard"]),
+                ("Daily use", vec!["status", "dashboard", "tool"]),
                 (
                     "Settings and history",
                     vec!["connect", "provider", "config", "history", "persona"]
@@ -808,13 +808,15 @@ async fn help_and_completion_cover_the_command_tree_without_node_or_home_writes(
         "history scan",
         "admin usage",
         "worker clear-cache",
+        "tool list",
+        "tool call",
         "admin scope delete",
         "config set",
         "worker restart",
     ] {
         assert!(checked.iter().any(|checked| checked == topic), "{topic}");
     }
-    for hidden in ["serve", "call", "completion"] {
+    for hidden in ["serve", "completion"] {
         assert!(!checked.iter().any(|topic| topic == hidden));
         let output = invoke(home.path(), home.path(), &["help", hidden]).await;
         assert_status(&output, 0);
@@ -963,20 +965,28 @@ async fn non_unicode_environment_is_filtered_for_install_dry_run() {
 
 #[cfg(unix)]
 #[tokio::test]
-async fn non_unicode_environment_is_reported_on_memory_call_stderr() {
+async fn tool_reports_non_unicode_scope_environment_without_leaking_values() {
     use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
 
     let fixture = tempfile::tempdir().unwrap();
     let home = fixture.path();
-    let mut command = isolated_command(home, home, &["call", "session.get", "--input", "{}"]);
-    command.env("CODEX_HOME", OsStr::from_bytes(b"private-value-\xff"));
+    let mut command = isolated_command(home, home, &["tool", "list"]);
+    command.env(
+        "MEMNIVE_READ_SCOPES",
+        OsStr::from_bytes(b"private-value-\xff"),
+    );
     let output = command_output(command).await;
-    assert_status(&output, 1);
-    assert!(output.stdout.is_empty());
-    let stderr = String::from_utf8(output.stderr).unwrap();
-    assert!(stderr.contains("PROCESS_ENVIRONMENT_INVALID"), "{stderr}");
-    assert!(stderr.contains("CODEX_HOME"), "{stderr}");
-    assert!(!stderr.contains("private-value"), "{stderr}");
+    let reply = document(&output, 1);
+    assert!(memnive_protocol::contract::cui_tools_list().is_valid(&reply));
+    assert_eq!(reply["error"]["code"], "INVALID_ARGUMENT");
+    assert!(
+        reply["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("MEMNIVE_READ_SCOPES")
+    );
+    assert!(!reply.to_string().contains("private-value"));
+    assert!(output.stderr.is_empty());
 }
 
 #[tokio::test]
@@ -5147,24 +5157,6 @@ mod worker_access {
         );
     }
 
-    async fn call_denied(home: &Path, operation: &str) {
-        memnive::platform::directories::DirectoryStore::for_home(home)
-            .unwrap()
-            .upsert(None, home, true, &Default::default())
-            .unwrap();
-        stderr_denied(
-            home,
-            &[
-                "call",
-                "memory.search",
-                "--input",
-                r#"{"scopes":["work"],"query":"test"}"#,
-            ],
-            operation,
-        )
-        .await;
-    }
-
     async fn denied(home: &Path, args: &[&str], operation: &str) -> Value {
         let reply = document(&invoke(home, home, args).await, 78);
         assert_eq!(reply.get("data"), Some(&Value::Null));
@@ -5243,9 +5235,22 @@ mod worker_access {
                 .await
                 .unwrap_or_else(|_| panic!("waiting for Worker readiness: {args:?}"));
         }
-        tokio::time::timeout(Duration::from_secs(5), call_denied(home, operation))
-            .await
-            .expect("waiting for Worker readiness during call");
+        let output = tokio::time::timeout(
+            Duration::from_secs(5),
+            invoke(home, home, &["tool", "list"]),
+        )
+        .await
+        .expect("tool list waited for Worker readiness despite lock denial");
+        let reply = document(&output, 1);
+        assert!(memnive_protocol::contract::cui_tools_list().is_valid(&reply));
+        assert_eq!(reply["error"]["code"], "FAILED_PRECONDITION");
+        assert_eq!(reply["error"]["retryable"], false);
+        assert!(
+            reply["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains(operation)
+        );
         #[cfg(feature = "dashboard-http")]
         stderr_denied(home, &["dashboard", "--http"], operation).await;
     }
@@ -5271,7 +5276,29 @@ mod worker_access {
         stderr_denied(home, &["serve"], operation).await;
         #[cfg(feature = "dashboard-http")]
         stderr_denied(home, &["dashboard", "--http"], operation).await;
-        call_denied(home, operation).await;
+        let reply = document(
+            &invoke(
+                home,
+                home,
+                &[
+                    "tool",
+                    "call",
+                    "memory_read",
+                    "--json",
+                    r#"{"action":"session"}"#,
+                ],
+            )
+            .await,
+            1,
+        );
+        assert!(memnive_protocol::contract::cui_tool_call().is_valid(&reply));
+        assert_eq!(reply["error"]["code"], "FAILED_PRECONDITION");
+        assert!(
+            reply["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains(operation)
+        );
         for args in [
             &["status", "--json"][..],
             &["status", "--diagnose", "--json"],
@@ -7111,20 +7138,25 @@ async fn data_home_adopts_unlinked_data_and_keeps_agent_files_in_the_user_home()
     stop_worker(home).await;
     // Simulate an old service with --home pointing at the data parent.
     cli(data, &["admin", "scope", "ls", "--json"]).await;
-    let call = async |method: &str, input: Value| {
-        let args = ["call", method, "--input", &input.to_string()];
+    let call = async |name: &str, input: Value| {
+        let args = ["tool", "call", name, "--json", &input.to_string()];
         let output = command_output(default_home_command(home, &project, &args)).await;
         let reply = document(&output, 0);
+        assert!(memnive_protocol::contract::cui_tool_call().is_valid(&reply));
         assert_eq!(reply["ok"], true, "{reply}");
-        reply["value"].clone()
+        reply
     };
-    let memory = call("memory.remember", json!({"body":"shared storage"})).await;
-    let record = call(
-        "memory.get",
-        json!({"target":{"kind":"memory","id":memory["id"]}}),
+    let memory = call(
+        "memory_write",
+        json!({"action":"remember","content":"shared storage"}),
     )
     .await;
-    assert!(record.to_string().contains("shared storage"));
+    let record = call(
+        "memory_read",
+        json!({"action":"get","ref":memory["structuredContent"]["ref"]}),
+    )
+    .await;
+    assert!(record["text"].as_str().unwrap().contains("shared storage"));
     stop_worker(home).await;
     let message = project.join("initialize.json");
     let initialize = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{

@@ -82,6 +82,17 @@ fn derived_uuid(domain: &str, epoch: Uuid, notes: Uuid, key: &str) -> Uuid {
     uuid::Builder::from_custom_bytes(bytes).into_uuid()
 }
 
+pub(crate) enum TicketStatus {
+    Unknown,
+    Stale,
+    Issued {
+        turn: String,
+        persona_id: String,
+        generation: Uuid,
+        session: String,
+    },
+}
+
 pub(crate) struct RemoteIssue {
     pub ticket: String,
     pub persona_id: String,
@@ -225,28 +236,57 @@ impl Store {
     // conversation keeps its normal mismatch semantics. A restore can remove
     // the issuing row entirely, and reissuance replaces the old ticket.
     pub(crate) fn stale_ticket(&self, epoch: RestoreEpoch, ticket: &str) -> io::Result<bool> {
+        Ok(epoch.0.is_some() && matches!(self.ticket_status(epoch, ticket)?, TicketStatus::Stale))
+    }
+
+    pub(crate) fn ticket_status(
+        &self,
+        epoch: RestoreEpoch,
+        ticket: &str,
+    ) -> io::Result<TicketStatus> {
         // Non-UUID strings have never been issued and remain ordinary mismatches.
-        if epoch.0.is_none() || Uuid::try_parse(ticket).is_err() {
-            return Ok(false);
+        if Uuid::try_parse(ticket).is_err() {
+            return Ok(TicketStatus::Unknown);
         }
+        let missing = if epoch.0.is_some() {
+            TicketStatus::Stale
+        } else {
+            TicketStatus::Unknown
+        };
         let Some(db) = self.read_index()? else {
-            return Ok(true);
+            return Ok(missing);
         };
         let row = db
             .query_row(
-                "SELECT turn,generation FROM remote_turns WHERE ticket=?",
+                "SELECT turn,persona_id,generation,session FROM remote_turns WHERE ticket=?",
                 [ticket],
-                |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get(3)?,
+                    ))
+                },
             )
             .optional()
             .map_err(io::Error::other)?;
-        let Some((key, notes)) = row else {
-            return Ok(true);
+        let Some((turn, persona_id, notes, session)) = row else {
+            return Ok(missing);
         };
-        let notes = notes.parse().map_err(io::Error::other)?;
-        Ok(epoch
-            .ticket(notes, &key)
-            .is_none_or(|expected| expected.to_string() != ticket))
+        let generation = notes.parse().map_err(io::Error::other)?;
+        if epoch
+            .ticket(generation, &turn)
+            .is_some_and(|expected| expected.to_string() != ticket)
+        {
+            return Ok(TicketStatus::Stale);
+        }
+        Ok(TicketStatus::Issued {
+            turn,
+            persona_id,
+            generation,
+            session,
+        })
     }
 
     pub(crate) fn remote_issue(&self, key: &str) -> io::Result<Option<RemoteIssue>> {

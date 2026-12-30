@@ -69,17 +69,42 @@ pub async fn connect(
     options: ConnectionOptions,
     host: Option<memnive::hook::Host>,
 ) -> io::Result<McpServer> {
+    connect_on_demand(
+        || McpServer::connect_for_host(home, options.clone(), host),
+        launch(home, LaunchMode::OnDemand),
+    )
+    .await
+}
+
+pub(super) async fn connect_for_tools(
+    home: &Path,
+    options: ConnectionOptions,
+    source: Option<&str>,
+) -> io::Result<McpServer> {
+    connect_on_demand(
+        || McpServer::connect_for_tools(home, options.clone(), source),
+        async {
+            // Report lock denial here, before a detached Worker loses its stderr.
+            #[cfg(unix)]
+            WorkerLease::check_access(&memnive::platform::PlatformPaths::for_home(home)?)?;
+            launch(home, LaunchMode::OnDemand).await
+        },
+    )
+    .await
+}
+
+async fn connect_on_demand<T, F: Future<Output = io::Result<T>>>(
+    connect: impl Fn() -> F,
+    start: impl Future<Output = io::Result<Option<u32>>>,
+) -> io::Result<T> {
     let deadline = Instant::now() + CONNECT_TIMEOUT;
-    let mut launched = false;
+    let mut start = Some(start);
     loop {
         // After a launch, keep waiting: the winning Worker may still be
         // validating a large database under the same owner lock.
-        let result = timeout_at(
-            deadline,
-            McpServer::connect_for_host(home, options.clone(), host),
-        )
-        .await
-        .map_err(|_| worker_ready_timeout())?;
+        let result = timeout_at(deadline, connect())
+            .await
+            .map_err(|_| worker_ready_timeout())?;
         match result {
             Ok(server) => return Ok(server),
             Err(error)
@@ -88,11 +113,10 @@ pub async fn connect(
                     io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
                 ) =>
             {
-                if !launched {
-                    timeout_at(deadline, launch(home, LaunchMode::OnDemand))
+                if let Some(launch) = start.take() {
+                    timeout_at(deadline, launch)
                         .await
                         .map_err(|_| worker_ready_timeout())??;
-                    launched = true;
                 }
             }
             Err(error)
@@ -201,6 +225,31 @@ fn connect_error(error: ConnectError) -> io::Error {
             io::Error::new(io::ErrorKind::PermissionDenied, "Worker hello rejected")
         }
     }
+}
+
+#[tokio::test]
+async fn on_demand_launch_waits_for_the_endpoint_without_relaunching() {
+    use std::{cell::Cell, future::ready};
+
+    let attempts = Cell::new(0);
+    let launched = Cell::new(false);
+    let connect = || {
+        let attempt = attempts.get();
+        attempts.set(attempt + 1);
+        assert_eq!(launched.get(), attempt > 0);
+        ready(match attempt {
+            0 => Err(io::ErrorKind::NotFound.into()),
+            1 => Err(io::ErrorKind::ConnectionRefused.into()),
+            _ => Ok(()),
+        })
+    };
+    connect_on_demand(connect, async {
+        assert!(!launched.replace(true));
+        Ok(None)
+    })
+    .await
+    .unwrap();
+    assert_eq!(attempts.get(), 3);
 }
 
 #[test]

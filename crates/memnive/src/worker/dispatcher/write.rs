@@ -136,7 +136,12 @@ impl CoreDispatcher<'_> {
             scope_id: log.id,
             body: input["body"].as_str().expect("validated body").to_owned(),
             speaker: input["speaker"].as_str().map(str::to_owned),
-            source_tag: Some("mcp-http".into()),
+            source_tag: Some(
+                input["sourceTag"]
+                    .as_str()
+                    .unwrap_or(crate::capture::HTTP_SOURCE)
+                    .into(),
+            ),
             occurred_at: records::time(&input["occurredAt"])?,
             conversation_id: Some(conversation),
             // Same per-Scope key as a single Hook chunk. The event includes the

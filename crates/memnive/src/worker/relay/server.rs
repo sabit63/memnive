@@ -363,7 +363,7 @@ async fn respond(
     let id = value["id"].clone();
     match send(stream, &Reply::Response { value, closed }).await {
         // Encoding fails before the first byte, so the stream is still aligned.
-        Err(error) if error.kind() == io::ErrorKind::InvalidData => {
+        Err(error) if error.kind() == io::ErrorKind::FileTooLarge => {
             let value = crate::worker::ipc_server::oversized(&id, Some(request_id));
             send(stream, &Reply::Response { value, closed }).await
         }

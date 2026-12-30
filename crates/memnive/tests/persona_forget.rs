@@ -675,6 +675,52 @@ async fn check_queued_forget(host: Host) {
     );
 }
 
+#[tokio::test]
+async fn cui_cancels_a_queued_pair_without_delivering_it_during_scope_lookup() {
+    let (_temp, paths) = home();
+    let (mut d, store, scope, access) = setup(&paths);
+    bind(&paths, Some("mira"));
+    let key = capture_pair(&d, &store, &access);
+    let id = work_ids(&d, scope)[1];
+    let (mut session, _) = hello(
+        &mut d,
+        json!({
+            "protocolVersion":1,"connectionKind":"scoped",
+            "client":{"kind":"mcp","adapterId":crate::hook::TOOL_ADAPTER},
+            "projectPath":paths.home,"memoryAccess":access
+        }),
+    );
+    let mut forget = async |input| {
+        crate::mcp::mcp_peer::tool(&paths.home, None, "memory_forget", input, |request| {
+            if request["method"] == "session.get" {
+                assert_eq!(request["params"], json!({"workOnly":true}));
+            }
+            crate::worker::runtime::receive(&mut session, &mut d, request)
+                .unwrap()
+                .0
+                .value
+        })
+        .await
+    };
+    let preview = forget(json!({"action":"preview","refs":[format!("m_{}",id.simple())]})).await;
+    assert!(
+        preview
+            .to_string()
+            .contains("neither the utterance nor the reply"),
+        "{preview}"
+    );
+    let result = forget(preview["structuredContent"]["nextCalls"][0]["arguments"].clone()).await;
+    assert_eq!(result["ok"], true, "{result}");
+    d.drain_personas();
+    assert!(store.persona_pair(&key, None).unwrap().is_none());
+    assert!(
+        sdk(&d, "mira")
+            .turn_inputs(PARTNER, &crate::capture::persona::utterance_key(&key))
+            .unwrap()
+            .is_none()
+    );
+}
+
 #[test]
 fn interrupted_sdk_delivery_is_repaired_then_forgotten_even_after_rebinding() {
     for interrupt_sdk in [true, false] {

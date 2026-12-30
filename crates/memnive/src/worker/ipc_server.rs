@@ -132,8 +132,7 @@ fn encode_reply(
     request_id: Option<&serde_json::Value>,
 ) -> std::io::Result<Vec<u8>> {
     encode_frame(response).or_else(|error| {
-        // Protocol replies are JSON objects, so a rejected frame is oversized.
-        if error.kind() != std::io::ErrorKind::InvalidData {
+        if error.kind() != std::io::ErrorKind::FileTooLarge {
             return Err(error);
         }
         encode_frame(&oversized(&response["id"], request_id))

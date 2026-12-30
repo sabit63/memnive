@@ -26,6 +26,7 @@ mod cli_provider;
 mod cli_release;
 mod cli_remote;
 mod cli_setup;
+mod cli_tool;
 mod cli_ui;
 mod cli_update;
 mod cli_worker;
@@ -48,11 +49,15 @@ fn terminal_write(mut stream: impl Write, args: std::fmt::Arguments<'_>) -> io::
 }
 
 fn finish_stdout(result: io::Result<()>) {
+    finish_stdout_with_status(result, 0);
+}
+
+fn finish_stdout_with_status(result: io::Result<()>, status: u8) {
     if result
         .as_ref()
         .is_err_and(|e| e.kind() == io::ErrorKind::BrokenPipe)
     {
-        std::process::exit(0);
+        std::process::exit(status.into());
     }
     finish_stderr(result);
 }
@@ -106,7 +111,7 @@ async fn main() -> ExitCode {
     }
 }
 
-// Servers and `call` reserve stdout for their own protocols.
+// Servers and `tool` reserve stdout for their own protocols.
 fn report_worker_access_denied(error: &io::Error) -> Option<u8> {
     let denied = cli_setup::Error::worker_access_denied(error)?;
     eprintln!(
@@ -184,7 +189,7 @@ async fn run() -> Result<ExitCode, Box<dyn std::error::Error>> {
                 #[cfg(unix)]
                 if explicit
                     && socket_path_error(&error).is_some()
-                    && !matches!(command, Command::Hook(_))
+                    && !matches!(command, Command::Hook(_) | Command::Tool(_))
                 {
                     return Ok(ExitCode::from(cli_admin::argument_failure(
                         &cli_args::recognized_command(&args),
@@ -215,9 +220,13 @@ fn parse_failure(args: &[OsString], error: &clap::Error) -> io::Result<u8> {
                 return Ok(cli_personal::print_hook(&serde_json::json!({})));
             }
             let usage = cli_setup::Error::usage("Invalid command arguments.");
-            if args.iter().skip(1).any(|arg| arg == "--json") {
+            let command = cli_args::recognized_command(args);
+            if matches!(command.as_str(), "tool list" | "tool call") {
+                return Ok(cli_tool::argument_failure(&command, error));
+            }
+            if command != "tool" && args.iter().skip(1).any(|arg| arg == "--json") {
                 Ok(cli_admin::argument_failure(
-                    &cli_args::recognized_command(args),
+                    &command,
                     &uuid::Uuid::now_v7().to_string(),
                     &usage,
                     true,
@@ -245,6 +254,9 @@ fn home_failure(args: &[OsString], command: &Command, error: io::Error) -> io::R
     #[cfg(unix)]
     if matches!(command, Command::LaunchWorker(_)) {
         return Err(error);
+    }
+    if let Command::Tool(tool) = command {
+        return Ok(cli_tool::home_failure(tool));
     }
     if matches!(command, Command::Hook(_)) {
         return Ok(cli_personal::print_hook(&serde_json::json!({})));
@@ -291,10 +303,6 @@ fn home_failure(args: &[OsString], command: &Command, error: io::Error) -> io::R
         }
         return Ok(2);
     }
-    if matches!(command, Command::Call(_)) {
-        eprintln!("memnive call: The command could not be completed.");
-        return Ok(1);
-    }
     Ok(cli_setup::finish(
         &cli_args::recognized_command(args),
         cli_args::Confirm {
@@ -316,7 +324,7 @@ async fn dispatch(home: &Path, command: Command) -> Result<u8, Box<dyn std::erro
             cli_mcp::run(home, args).await?;
             0
         }
-        Command::Call(args) => cli_personal::run(home, args).await,
+        Command::Tool(args) => cli_tool::run(home, args).await,
         Command::Status(args) => run(invocation::status(home, args)).await,
         Command::Dashboard(args) => {
             #[cfg(feature = "dashboard-http")]

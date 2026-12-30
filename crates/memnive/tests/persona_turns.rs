@@ -455,6 +455,55 @@ fn persona_hello_inherits_the_live_default_unless_disabled() {
 }
 
 #[test]
+fn inherited_tool_turn_rejects_tickets_for_another_persona_or_generation() {
+    let (_temp, paths) = home();
+    let (mut d, store, _, access) = setup(&paths);
+    bind(&paths, Some("mira"));
+    let (mut client, _) = hello(
+        &mut d,
+        json!({
+            "protocolVersion":1,"connectionKind":"scoped",
+            "client":{"kind":"mcp","adapterId":crate::hook::TOOL_ADAPTER},
+            "projectPath":paths.home,"memoryAccess":access
+        }),
+    );
+    let context = d.call(
+        &mut client,
+        "persona.http-context",
+        json!({
+            "session":"a".repeat(64),"turn":"b".repeat(64),"query":"hello"
+        }),
+    );
+    let mut turn = json!({
+        "session":"a".repeat(64),"turn":"b".repeat(64),"fingerprint":"c".repeat(64),
+        "prompt":"hello","reply":"world","contextTicket":context["contextTicket"]
+    });
+    bind(&paths, Some("yuki"));
+    d.expect_error("CONFLICT", &mut client, "persona.http-turn", turn.clone());
+    // A known ticket from a previous Notes Scope must also block the write.
+    let ticket = store
+        .issue_remote_turn(
+            &"d".repeat(64),
+            "yuki",
+            Uuid::new_v4(),
+            d.restore_epoch().unwrap(),
+            &"e".repeat(40),
+            std::time::Instant::now() + std::time::Duration::from_secs(5),
+        )
+        .unwrap()
+        .unwrap();
+    turn["contextTicket"] = json!(ticket);
+    d.expect_error("CONFLICT", &mut client, "persona.http-turn", turn.clone());
+    turn["contextTicket"] = json!(Uuid::new_v4());
+    turn["fingerprint"] = json!("f".repeat(64));
+    turn["reply"] = json!("new reply");
+    assert_eq!(
+        d.call(&mut client, "persona.http-turn", turn)["contextSupplied"],
+        false
+    );
+}
+
+#[test]
 fn persona_hello_hook_context_requires_the_selected_turn_binding() {
     let (_temp, paths) = home();
     let (mut d, store, _, _) = setup(&paths);

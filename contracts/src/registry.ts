@@ -6,6 +6,7 @@ import {
   DataEnvironmentRowSchema,
 } from "./admin-operations.js";
 import * as common from "./common.js";
+import * as cui from "./cui.js";
 import * as dashboard from "./dashboard.js";
 import * as core from "./core-operations.js";
 import * as maintenance from "./topic-rebuild.js";
@@ -56,14 +57,16 @@ const operations = [
     "persona.http-context",
     z.strictObject({
       ...httpTurn,
+      contextMode: mcpMemory.PersonaContextModeSchema,
       query: writes.MemoryCaptureInputSchema.shape.body,
     }),
-    z.strictObject({ context: z.string(), contextTicket: z.uuid() }),
+    mcpMemory.PersonaContextOutputSchema,
   ),
   operation(
     "persona.http-turn",
     z.strictObject({
       ...httpTurn,
+      sourceTag: writes.MemoryCaptureInputSchema.shape.sourceTag,
       fingerprint: common.HexSha256Schema,
       prompt: writes.MemoryCaptureInputSchema.shape.body,
       reply: writes.MemoryCaptureInputSchema.shape.body,
@@ -197,6 +200,8 @@ const schemas = {
   "dashboard.worker-code": dashboard.DashboardWorkerCodeSchema,
   "common.core-error": common.CoreErrorSchema,
   "common.core-result": common.CoreResultSchema,
+  "cui.tools-list": cui.ToolsListSchema,
+  "cui.tool-call": cui.ToolCallSchema,
   "ipc.error-response": core.IpcErrorResponseSchema,
 };
 

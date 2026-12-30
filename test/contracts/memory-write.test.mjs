@@ -97,7 +97,13 @@ test("HTTP persona actions require stable IDs and cannot choose a persona or Sco
     false,
   );
   const result = { context: "text", contextTicket: id };
-  assert.deepEqual(HttpMemoryReadOutputSchema.parse(result), result);
+  assert.equal(HttpMemoryReadOutputSchema.safeParse(result).success, false);
+  for (const contextKind of ["full", "incremental", "slim", null]) {
+    assert.equal(
+      HttpMemoryReadOutputSchema.safeParse({ ...result, contextKind }).success,
+      contextKind === "full" || contextKind === "incremental",
+    );
+  }
 });
 
 test("Remember records a body with optional Core metadata and returns one input ID", () => {

@@ -19,11 +19,8 @@ const CHANGED: &str =
 impl McpServer {
     pub(super) async fn read(&mut self, input: &Value, request: &str) -> Result<Value, Value> {
         if input["action"] == "session" {
-            let session = self
-                .read_worker("session.get", json!({}), request, None)
-                .await?;
-            let text = super::markdown::session(&session, self.http && self.persona_mcp());
-            self.open(request).await?.session = Some(session);
+            let http_persona = self.hookless() && self.persona_mcp();
+            let text = super::markdown::session(self.session(request).await?, http_persona);
             return Ok(json!({"text":text}));
         }
         let action = input["action"].as_str().expect("validated read action");

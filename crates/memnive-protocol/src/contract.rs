@@ -196,6 +196,24 @@ pub fn error_response() -> &'static Validator {
     ERROR.get_or_init(|| bundled_schema(ERROR_RESPONSE))
 }
 
+pub fn cui_tools_list() -> &'static Validator {
+    static LIST: OnceLock<Validator> = OnceLock::new();
+    LIST.get_or_init(|| {
+        bundled_schema(include_str!(
+            "../../../contracts/generated/cui/tools-list.schema.v1.json"
+        ))
+    })
+}
+
+pub fn cui_tool_call() -> &'static Validator {
+    static CALL: OnceLock<Validator> = OnceLock::new();
+    CALL.get_or_init(|| {
+        bundled_schema(include_str!(
+            "../../../contracts/generated/cui/tool-call.schema.v1.json"
+        ))
+    })
+}
+
 fn bundled_schema(source: &str) -> Validator {
     compile(serde_json::from_str(source).expect("bundled response schema"))
 }

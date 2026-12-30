@@ -86,6 +86,7 @@ async fn times_before_the_epoch_report_the_argument_before_contacting_the_worker
         let tool = contract
             .trim_end_matches("_http")
             .trim_end_matches("_capture");
+        server.admin = tool == "memory_admin";
         for at in [
             epoch,
             "1970-01-01T23:59:00+23:59",
@@ -202,6 +203,7 @@ async fn char_budget_guidance_uses_the_selected_operation() {
         ("memory_forget", "preview", "integer from 1000 to 32000"),
         ("memory_admin", "export", "integer from 1000 to 256000"),
     ] {
+        server.admin = tool == "memory_admin";
         let result = server
             .call_tool(tool, json!({"action":action, "charBudget":5}))
             .await;

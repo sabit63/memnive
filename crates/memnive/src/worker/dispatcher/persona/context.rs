@@ -553,13 +553,14 @@ pub(super) enum Retrieval<'a> {
         history: &'a History,
         preferred_directory: Option<[u8; 32]>,
     },
+    Incremental(&'a History),
     Explicit,
 }
 
 impl<'a> Retrieval<'a> {
     fn history(self) -> Option<&'a History> {
         match self {
-            Self::Hook { history, .. } => Some(history),
+            Self::Hook { history, .. } | Self::Incremental(history) => Some(history),
             Self::Explicit => None,
         }
     }
@@ -575,7 +576,7 @@ impl<'a> Retrieval<'a> {
                     preferred_directory,
                     ..
                 } => preferred_directory,
-                Self::Explicit => None,
+                Self::Explicit | Self::Incremental(_) => None,
             },
             lexical_filter: self.history().map(|_| HOOK_LEXICAL_FILTER),
             min_similarity: None,
@@ -636,7 +637,9 @@ struct Plan<'a> {
 impl Plan<'_> {
     fn baseline<'a>(&'a self, context: &'a TurnContext) -> Option<&'a HashSet<InputId>> {
         let sdk = context.previously_available_earlier.as_ref();
-        if !self.simulated && sdk.is_none() {
+        // Hooks need a saved, supplied turn to confirm stdout delivery. A tool
+        // client can retain context even when it chooses not to save a turn.
+        if !self.simulated && matches!(self.retrieval, Retrieval::Hook { .. }) && sdk.is_none() {
             return None;
         }
         self.retrieval
@@ -792,8 +795,6 @@ fn select_earlier(
 ) -> Option<Draft> {
     let seed = plan.seed;
     let mut sections = Sections::default();
-    // A generated reply can time out or fail to flush. Only a saved supplied
-    // turn establishes that the host has received this persona in this session.
     let history = plan.retrieval.history();
     let baseline = plan.baseline(context);
     let full = history.is_none_or(History::full) || baseline.is_none();

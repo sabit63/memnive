@@ -32,11 +32,13 @@ pub(super) fn instructions(admin: bool) -> &'static str {
     }
 }
 
+pub const MEMORY_TOOLS: [&str; 3] = ["memory_read", "memory_write", "memory_forget"];
+
 pub(super) fn names(admin: bool) -> &'static [&'static str] {
     if admin {
         &["memory_admin"]
     } else {
-        &["memory_read", "memory_write", "memory_forget"]
+        &MEMORY_TOOLS
     }
 }
 
@@ -92,6 +94,97 @@ impl crate::memory_export::WorkerRequest for ExportRequest<'_> {
 }
 
 impl McpServer {
+    /// List the live hookless tools in the CUI envelope.
+    pub async fn cui_list(&mut self) -> Value {
+        match self.list_tools().await {
+            Ok(mut list) => {
+                list["ok"] = true.into();
+                list
+            }
+            Err(error) => cui_error(error),
+        }
+    }
+
+    /// Return the same text and optional structured output as MCP, retaining
+    /// the failure code and retryability before MCP renders its error text.
+    pub async fn cui_call(&mut self, name: &str, input: Value) -> Value {
+        match self.try_call_tool(name, input).await {
+            Ok(mut result) => {
+                let mut output = json!({"ok":true, "text":result["content"][0]["text"].take()});
+                if let Some(content) = result.get_mut("structuredContent") {
+                    output["structuredContent"] = content.take();
+                }
+                output
+            }
+            Err(error) => cui_error(error),
+        }
+    }
+
+    pub(super) async fn list_tools(&mut self) -> Result<Value, Value> {
+        let persona = self.prepare_tool(&Uuid::now_v7().to_string(), None).await?;
+        Ok(tools(self.admin, self.hookless(), persona))
+    }
+
+    async fn prepare_tool(
+        &mut self,
+        request: &str,
+        call: Option<(&str, &str)>,
+    ) -> Result<bool, Value> {
+        // Check for a restarted Worker once, before resolving grants for this request.
+        self.discard_closed_connection();
+        // Persona selection and capture policy can change between calls.
+        if (self.tool_source.is_some()
+            || self.persona_mcp()
+            || matches!(call, Some((_, "session" | "capture"))))
+            && let Some(client) = &mut self.client
+        {
+            client.session = None;
+        }
+        // Forget has one contract. Its own work-only lookup must run before
+        // any session query that could deliver a queued persona turn.
+        if self.tool_source.is_none() || matches!(call, Some(("memory_forget", _))) {
+            return Ok(self.persona_mcp());
+        }
+        // Use the live grants for both schema selection and the operation itself.
+        let session = self.session(request).await?;
+        let persona = session["writeScopes"]
+            .as_array()
+            .expect("validated scopes")
+            .iter()
+            .any(|scope| {
+                scope["name"]
+                    .as_str()
+                    .is_some_and(|name| !crate::scope_host::is_work_scope(name))
+            });
+        // A wrapper may still have a persona action queued after grants change.
+        if !persona
+            && matches!(
+                call,
+                Some(("memory_read", "persona_context") | ("memory_write", "persona_turn"))
+            )
+        {
+            if session["diagnostics"].as_array().is_some_and(|items| {
+                items
+                    .iter()
+                    .any(|item| item["code"] == "PERSONA_UNAVAILABLE")
+            }) {
+                return Err(failure(
+                    request,
+                    "FAILED_PRECONDITION",
+                    "The persona is temporarily unavailable.",
+                    true,
+                ));
+            }
+            return Err(failure(
+                request,
+                "SCOPE_DENIED",
+                "No persona is active for this session.",
+                false,
+            ));
+        }
+        Ok(persona)
+    }
+
     pub(super) fn discard_closed_connection(&mut self) {
         if self
             .client
@@ -103,17 +196,24 @@ impl McpServer {
     }
 
     pub(super) async fn call_tool(&mut self, name: &str, input: Value) -> Value {
-        // A restarted Worker has closed the kept connection. Check once per call,
-        // so that one call never mixes replies and generations from two Workers.
-        self.discard_closed_connection();
-        // Unlike launch grants, the active persona can change between calls.
-        if self.persona_mcp()
-            && let Some(client) = &mut self.client
-        {
-            client.session = None;
-        }
+        self.try_call_tool(name, input)
+            .await
+            .unwrap_or_else(|error| error_result(&error))
+    }
+
+    /// Preserve the Worker failure for callers that need a machine-readable code.
+    async fn try_call_tool(&mut self, name: &str, input: Value) -> Result<Value, Value> {
         let request = Uuid::now_v7().to_string();
-        let contract = tool_contract(name, self.http, self.persona_mcp());
+        if !names(self.admin).contains(&name) {
+            return Err(failure(&request, "INVALID_ARGUMENT", "Unknown tool", false));
+        }
+        let persona = self
+            .prepare_tool(
+                &request,
+                Some((name, input["action"].as_str().unwrap_or_default())),
+            )
+            .await?;
+        let contract = tool_contract(name, self.hookless(), persona);
         let value = if contracts::valid(contract, &input) {
             match name {
                 "memory_read" | "memory_write"
@@ -148,17 +248,15 @@ impl McpServer {
                 if contract != "memory_read" {
                     output["structuredContent"] = value;
                 }
-                output
+                Ok(output)
             }
-            Ok(_) => error_result(&failure(
+            Ok(_) => Err(failure(
                 &request,
                 "INTERNAL",
                 "Invalid application output.",
                 false,
             )),
-            Err(error) => {
-                forgetting::accepted(name, &input, &error).unwrap_or_else(|| error_result(&error))
-            }
+            Err(error) => forgetting::accepted(name, &input, &error).ok_or(error),
         }
     }
 
@@ -176,9 +274,20 @@ impl McpServer {
         request: &str,
     ) -> Result<Value, Value> {
         let client = &mut self.open(request).await?.client;
-        let Ok(reply) = client.request(method, params, request).await else {
-            self.client = None;
-            return Err(unavailable_result(request));
+        let reply = match client.request(method, params, request).await {
+            Ok(reply) => reply,
+            Err(error) if error.kind() == io::ErrorKind::FileTooLarge => {
+                return Err(failure(
+                    request,
+                    "PAYLOAD_TOO_LARGE",
+                    "Worker request exceeds 8 MiB.",
+                    false,
+                ));
+            }
+            Err(_) => {
+                self.client = None;
+                return Err(unavailable_result(request));
+            }
         };
         if reply.get("error").is_some() {
             let error = worker_error(&reply, request);
@@ -247,6 +356,14 @@ impl McpServer {
             Err(crate::memory_export::ExportError::Io(_)) => Err(unavailable_result(request)),
         }
     }
+}
+
+pub(super) fn cui_error(mut failure: Value) -> Value {
+    let mut error = failure["error"].take();
+    if let Some(id) = failure.get_mut("requestId") {
+        error["requestId"] = id.take();
+    }
+    json!({"ok":false,"error":error})
 }
 
 fn error_result(error: &Value) -> Value {

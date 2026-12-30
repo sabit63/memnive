@@ -18,6 +18,7 @@ pub(super) fn server_without_worker(home: &Path) -> McpServer {
     let launched_at = chrono::Utc::now();
     McpServer {
         http: false,
+        tool_source: None,
         launched_at,
         connected_at: launched_at,
         client: None,
@@ -1875,4 +1876,279 @@ async fn remembered_continues_worker_pages_with_the_original_time_arguments() {
         assert!(next(ok(&rest)).is_none());
         worker.await.unwrap();
     }
+}
+
+#[tokio::test]
+async fn cui_live_list_read_write_forget_and_structured_errors() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    MemoryKeyStore::for_home(home)
+        .unwrap()
+        .ensure_base_keys()
+        .unwrap();
+    let paths = PlatformPaths::for_home(home).unwrap();
+    ensure_private_directory(&paths.root.join("data")).unwrap();
+    memnive_core::Core::open(paths.database)
+        .unwrap()
+        .create_scope("work", &[], &[], &Cancel::new())
+        .unwrap();
+    let worker = Worker::start_initialized(home, None).await.unwrap();
+    let options = ConnectionOptions {
+        conversations: None,
+        persona: Default::default(),
+        has_hooks: false,
+        project_path: home.to_owned(),
+        connection: "directory".into(),
+        session: None,
+        access: MemoryAccess {
+            read_scopes: vec!["work".into()],
+            write_scopes: vec!["work".into()],
+            write_scope: Some("work".into()),
+            capture_scope: None,
+        },
+        admin: false,
+    };
+    let mut missing = options.clone();
+    missing.persona = memnive_protocol::access::PersonaSelection::Explicit("missing".into());
+    let error = reconnect::with_worker(&worker, McpServer::connect_for_tools(home, missing, None))
+        .await
+        .err()
+        .expect("missing persona rejected at hello");
+    let rejection = error
+        .get_ref()
+        .unwrap()
+        .downcast_ref::<super::WorkerRejection>()
+        .unwrap()
+        .cui_error();
+    assert!(memnive_protocol::contract::cui_tools_list().is_valid(&rejection));
+    assert_eq!(rejection["error"]["code"], "NOT_FOUND");
+    assert!(rejection["error"]["requestId"].is_string());
+    let mut tools = reconnect::with_worker(
+        &worker,
+        McpServer::connect_for_tools(home, options.clone(), None),
+    )
+    .await
+    .unwrap();
+    assert!(tools.hello.get("externalSessionId").is_none());
+    let list = tools.cui_list().await;
+    assert!(memnive_protocol::contract::cui_tools_list().is_valid(&list));
+    assert_eq!(list["tools"].as_array().unwrap().len(), 3);
+    for action in ["persona_context", "persona_turn"] {
+        assert!(!list.to_string().contains(action));
+    }
+    let read = list["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tool| tool["name"] == "memory_read")
+        .unwrap();
+    assert!(read.get("outputSchema").is_none());
+    let mut call = async |name: &str, input| {
+        let output = tools.cui_call(name, input).await;
+        assert!(
+            memnive_protocol::contract::cui_tool_call().is_valid(&output),
+            "{output}"
+        );
+        output
+    };
+    let session = call("memory_read", json!({"action":"session"})).await;
+    assert_eq!(session["ok"], true, "{session}");
+    assert!(session.get("structuredContent").is_none());
+    let denied = call(
+        "memory_read",
+        json!({"action":"persona_context","conversationId":"chat","turnId":"1","query":"Orion"}),
+    )
+    .await;
+    assert_eq!(denied["error"]["code"], "SCOPE_DENIED", "{denied}");
+    let denied = call("memory_write", json!({"action":"persona_turn","conversationId":"chat","turnId":"1","prompt":"Orion","reply":"stars"})).await;
+    assert_eq!(denied["error"]["code"], "SCOPE_DENIED", "{denied}");
+    let search = call("memory_read", json!({"action":"search","query":"Orion"})).await;
+    assert_eq!(search["ok"], true, "{search}");
+    assert!(search.get("structuredContent").is_none());
+    let error = call("memory_read", json!({"action":"get"})).await;
+    assert_eq!(error["error"]["code"], "INVALID_ARGUMENT");
+    assert!(error["error"]["requestId"].is_string());
+    let saved = call(
+        "memory_write",
+        json!({"action":"remember","content":"orchid"}),
+    )
+    .await;
+    let reference = &saved["structuredContent"]["ref"];
+    assert!(reference.is_string(), "{saved}");
+    let mut retry =
+        reconnect::with_worker(&worker, McpServer::connect_for_tools(home, options, None))
+            .await
+            .unwrap();
+    let repeated = retry
+        .cui_call(
+            "memory_write",
+            json!({"action":"remember","content":"orchid"}),
+        )
+        .await;
+    assert_eq!(
+        repeated["structuredContent"]["ref"], *reference,
+        "{repeated}"
+    );
+    let read = call("memory_read", json!({"action":"get","ref":reference})).await;
+    assert!(read["text"].as_str().unwrap().contains("orchid"));
+    let preview = call(
+        "memory_forget",
+        json!({"action":"preview","refs":[reference]}),
+    )
+    .await;
+    let execute = preview["structuredContent"]["nextCalls"][0]["arguments"].clone();
+    let forgotten = call("memory_forget", execute).await;
+    assert_eq!(
+        forgotten["structuredContent"]["forgotten"],
+        json!([reference])
+    );
+    worker.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn cui_offline_upstream_rejects_list_and_capture_without_spooling() {
+    let home = tempfile::tempdir().unwrap();
+    for list in [true, false] {
+        let (mut tools, mut peer) = reconnect::connected(home.path());
+        tools.tool_source = Some("cli".into());
+        let request = async {
+            if list {
+                tools.cui_list().await
+            } else {
+                let input = json!({"action":"capture","conversationId":"chat","speaker":"user","content":"offline"});
+                tools.cui_call("memory_write", input).await
+            }
+        };
+        let offline = async {
+            let query = reconnect::receive(&mut peer).await;
+            assert_eq!(query["method"], "session.get");
+            let failure = super::failure(
+                query["requestId"].as_str().unwrap(),
+                "STORAGE_UNAVAILABLE",
+                "The upstream Worker is unavailable.",
+                true,
+            );
+            reconnect::reply(&mut peer, &query, &failure).await;
+        };
+        let (result, ()) = tokio::join!(request, offline);
+        let schema = if list {
+            memnive_protocol::contract::cui_tools_list()
+        } else {
+            memnive_protocol::contract::cui_tool_call()
+        };
+        assert!(schema.is_valid(&result), "{result}");
+        assert_eq!(result["error"]["code"], "STORAGE_UNAVAILABLE");
+        assert_eq!(result["error"]["retryable"], true);
+    }
+    assert!(!home.path().join(".memnive/capture").exists());
+}
+
+#[tokio::test]
+async fn cui_unavailable_persona_actions_are_retryable() {
+    let home = tempfile::tempdir().unwrap();
+    let (mut tools, mut peer) = reconnect::connected(home.path());
+    tools.tool_source = Some("cli".into());
+    for (name, input) in [
+        (
+            "memory_write",
+            json!({"action":"persona_turn","conversationId":"chat","turnId":"1","prompt":"Orion","reply":"stars"}),
+        ),
+        (
+            "memory_read",
+            json!({"action":"persona_context","conversationId":"chat","turnId":"1","query":"Orion"}),
+        ),
+    ] {
+        let unavailable = async {
+            let query = reconnect::receive(&mut peer).await;
+            assert_eq!(query["method"], "session.get");
+            let mut session = reconnect::session();
+            session["diagnostics"] = json!([{"code":"PERSONA_UNAVAILABLE","values":{}}]);
+            reconnect::reply(
+                &mut peer,
+                &query,
+                &json!({"ok":true,"requestId":query["requestId"],"value":session}),
+            )
+            .await;
+        };
+        let (result, ()) = tokio::join!(tools.cui_call(name, input), unavailable);
+        assert_eq!(result["error"]["code"], "FAILED_PRECONDITION", "{result}");
+        assert_eq!(result["error"]["retryable"], true);
+    }
+}
+
+#[tokio::test]
+async fn cui_relay_errors_only_expose_the_public_kind() {
+    use tokio::io::AsyncWriteExt;
+    let home = tempfile::tempdir().unwrap();
+    for kind in [
+        "UpstreamUnavailable",
+        "RelayIncompatible",
+        "RelayRejected",
+        "RelayWriteUnknown",
+        "Private",
+    ] {
+        let (mut tools, mut peer) = reconnect::connected(home.path());
+        tools.tool_source = Some("cli".into());
+        let retryable = kind == "UpstreamUnavailable";
+        let worker = async {
+            let query = reply_to_read(&mut peer, &reconnect::session()).await;
+            assert_eq!(query["method"], "session.get");
+            let write = reconnect::receive(&mut peer).await;
+            assert_eq!(write["method"], "memory.remember");
+            let reply = json!({"jsonrpc":"2.0","id":write["id"],"error":{
+                "code":-32004,"message":"Relay failed","data":{
+                    "code":"STORAGE_UNAVAILABLE","reason":"DATABASE_USAGE_UNAVAILABLE",
+                    "requestId":write["requestId"],"retryable":retryable,
+                    "values":{"kind":kind,"token":"private-token","state":"unreachable"}
+                }
+            }});
+            peer.write_all(&memnive_protocol::frame::encode_frame(&reply).unwrap())
+                .await
+                .unwrap();
+        };
+        let (result, ()) = tokio::join!(
+            tools.cui_call(
+                "memory_write",
+                json!({"action":"remember","content":"hello"})
+            ),
+            worker
+        );
+        assert!(memnive_protocol::contract::cui_tool_call().is_valid(&result));
+        let error = &result["error"];
+        assert_eq!(error["code"], "STORAGE_UNAVAILABLE", "{result}");
+        assert_eq!(error["retryable"], retryable);
+        if kind == "Private" {
+            assert!(error.get("details").is_none());
+        } else {
+            assert_eq!(error["details"], json!({"kind":kind}));
+        }
+    }
+}
+
+#[tokio::test]
+async fn cui_oversized_turn_is_rejected_before_writing_the_frame() {
+    let home = tempfile::tempdir().unwrap();
+    MemoryKeyStore::for_home(home.path())
+        .unwrap()
+        .ensure_base_keys()
+        .unwrap();
+    let (mut tools, mut peer) = reconnect::connected(home.path());
+    tools.tool_source = Some("cli".into());
+    let mut session = reconnect::session();
+    session["writeScopes"][0]["name"] = json!("psynive-0123456789abcdef0123456789abcdef");
+    let text = format!("hi{}", "\u{1}".repeat(699_040));
+    let input = json!({"action":"persona_turn","conversationId":"chat","turnId":"one","prompt":text,"reply":text});
+    assert!(input.to_string().len() < memnive_protocol::frame::MAX_JSON_PAYLOAD_BYTES);
+    let (result, query) = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        tokio::join!(
+            tools.cui_call("memory_write", input),
+            reply_to_read(&mut peer, &session)
+        )
+    })
+    .await
+    .unwrap();
+    assert_eq!(query["method"], "session.get");
+    assert_eq!(result["error"]["code"], "PAYLOAD_TOO_LARGE", "{result}");
+    assert_eq!(result["error"]["retryable"], false);
+    assert!(tools.client.is_some());
 }
