@@ -512,6 +512,163 @@ mod persona {
     }
 
     #[tokio::test]
+    async fn incremental_context_survives_reconnect_but_resets_on_worker_restart() {
+        let (home, worker, _) = setup().await;
+        let home = home.path();
+        let query = |id: &str| {
+            json!({"action":"persona_context","conversationId":"Muse/会話",
+            "turnId":id,"query":"Orion","contextMode":"incremental"})
+        };
+        let first = connect(home, &worker, None, Some("mira")).await.unwrap();
+        let result = success(&first, "memory_read", query("one")).await;
+        let full = result["context"].as_str().unwrap();
+        assert!(
+            full.contains("Evening") && full.contains("Orion background"),
+            "{full}"
+        );
+        assert_eq!(success(&first, "memory_read", query("one")).await, result);
+        let mut pair = turn("one");
+        pair["contextTicket"] = result["contextTicket"].clone();
+        assert_eq!(
+            success(&first, "memory_write", pair).await["contextSupplied"],
+            true
+        );
+        let next = connect(home, &worker, None, Some("mira")).await.unwrap();
+        let slim = success(&next, "memory_read", query("two")).await;
+        let text = slim["context"].as_str().unwrap();
+        assert!(
+            text.contains("Respond as Mira.")
+                && !text.contains("Evening")
+                && !text.contains("Orion background"),
+            "{slim}"
+        );
+        let mut explicit = query("three");
+        explicit["contextMode"] = json!("full");
+        let mut default = query("four");
+        default.as_object_mut().unwrap().remove("contextMode");
+        for input in [explicit, default] {
+            let value = success(&next, "memory_read", input).await;
+            assert!(
+                value["context"].as_str().unwrap().contains("Evening"),
+                "{value}"
+            );
+        }
+        worker.shutdown().await.unwrap();
+        let worker = Worker::start_initialized(home, None).await.unwrap();
+        let after = connect(home, &worker, None, Some("mira")).await.unwrap();
+        let reset = success(&after, "memory_read", query("five")).await;
+        assert!(
+            reset["context"].as_str().unwrap().contains("Evening"),
+            "{reset}"
+        );
+        worker.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn hookless_tools_inherit_persona_and_tag_both_kinds_of_work_capture() {
+        let (home, worker, config) = setup().await;
+        let home = home.path();
+        enable_capture(&worker, &config).await;
+        let options = options(home, Some("log"));
+        let capture = json!({"action":"capture","speaker":"user","conversationId":"shared","content":"standalone"});
+        let http = connect(home, &worker, Some("log"), Some("mira"))
+            .await
+            .unwrap();
+        success(&http, "memory_write", capture.clone()).await;
+        success(&http, "memory_write", turn("http")).await;
+        for source in [None, Some("writer.foo-2_1")] {
+            let mut tools = with_worker(
+                &worker,
+                McpServer::connect_for_tools(home, options.clone(), source),
+            )
+            .await
+            .unwrap();
+            let list = tools.cui_list().await;
+            assert!(memnive_protocol::contract::cui_tools_list().is_valid(&list));
+            assert!(
+                list.to_string().contains("persona_context")
+                    && list.to_string().contains("persona_turn")
+            );
+            let tag = source.unwrap_or("cli");
+            let message = tools.cui_call("memory_write", capture.clone()).await;
+            let schema = memnive_protocol::contract::cui_tool_call();
+            assert!(schema.is_valid(&message));
+            assert!(message["structuredContent"]["ref"].is_string(), "{message}");
+            let mut pair = turn(tag);
+            let query = json!({"action":"persona_context","conversationId":pair["conversationId"],
+                "turnId":tag,"query":"Orion","contextMode":if source.is_none() {"full"} else {"incremental"}});
+            let result = tools.cui_call("memory_read", query).await;
+            assert!(schema.is_valid(&result));
+            pair["contextTicket"] = result["structuredContent"]["contextTicket"].clone();
+            let saved = tools.cui_call("memory_write", pair).await;
+            assert!(schema.is_valid(&saved));
+            assert_eq!(saved["structuredContent"]["captured"], true, "{saved}");
+            assert_eq!(
+                saved["structuredContent"]["contextSupplied"], true,
+                "{saved}"
+            );
+            for source in [tag, "mcp-http"] {
+                let hits = tools
+                    .worker(
+                        "memory.find",
+                        json!({"sourceTag":source}),
+                        &Uuid::now_v7().to_string(),
+                    )
+                    .await
+                    .unwrap();
+                let rows = hits["hits"].as_array().unwrap();
+                assert_eq!(rows.len(), 3, "{source}: {hits}");
+                assert!(
+                    rows.iter()
+                        .all(|row| row["record"]["attributes"]["sourceTag"] == source)
+                );
+            }
+        }
+
+        worker.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn stdio_and_disabled_tool_clients_do_not_expose_persona_actions() {
+        let (home, worker, _) = setup().await;
+        let home = home.path();
+        let options = options(home, None);
+        let mut disabled = options.clone();
+        disabled.persona = PersonaSelection::Disabled;
+        let mut off = with_worker(&worker, McpServer::connect_for_tools(home, disabled, None))
+            .await
+            .unwrap();
+        let disabled_list = off.cui_list().await;
+        assert!(memnive_protocol::contract::cui_tools_list().is_valid(&disabled_list));
+        assert_eq!(disabled_list["ok"], true);
+        for action in ["persona_context", "persona_turn"] {
+            assert!(!disabled_list.to_string().contains(action));
+        }
+        let mut hooked = options;
+        hooked.has_hooks = true;
+        let mut stdio = with_worker(
+            &worker,
+            McpServer::connect_for_host(home, hooked, Some(crate::hook::Host::Codex)),
+        )
+        .await
+        .unwrap();
+        for server in [&mut off, &mut stdio] {
+            let list = server.list_tools().await.unwrap().to_string();
+            assert!(!list.contains("persona_context") && !list.contains("persona_turn"));
+            assert_eq!(
+                server.call_tool("memory_write", turn("blocked")).await["isError"],
+                true
+            );
+            let query = json!({"action":"persona_context","conversationId":"chat","turnId":"blocked","query":"Orion"});
+            assert_eq!(
+                server.call_tool("memory_read", query).await["isError"],
+                true
+            );
+        }
+        worker.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
     async fn restore_epoch_requires_fresh_http_context_without_splitting_turns() {
         let (home, worker, _) = setup().await;
         let paths = platform::PlatformPaths::for_home(home.path()).unwrap();
@@ -726,11 +883,26 @@ mod persona {
         }
     }
 
-    async fn interrupt_link(home: &Path, worker: &Worker, config: Config) -> Client {
+    async fn interrupt_link(
+        home: &Path,
+        worker: &Worker,
+        config: Config,
+        source: Option<&str>,
+    ) -> Client {
         enable_capture(worker, &config).await;
-        let client = connect(home, worker, Some("log"), Some("mira"))
+        let client = if let Some(tag) = source {
+            let tools = with_worker(
+                worker,
+                McpServer::connect_for_tools(home, options(home, Some("log")), Some(tag)),
+            )
             .await
             .unwrap();
+            http_session(tools).await
+        } else {
+            connect(home, worker, Some("log"), Some("mira"))
+                .await
+                .unwrap()
+        };
         let capture = home.join(".memnive/capture");
         platform::ensure_private_directory(&capture).unwrap();
         let blocked = capture.join("persona-linking");
@@ -787,7 +959,7 @@ mod persona {
     async fn persona_http_restart_recovers_the_original_pair_and_ticket() {
         let (home, worker, config) = setup().await;
         let home = home.path();
-        drop(interrupt_link(home, &worker, config).await);
+        drop(interrupt_link(home, &worker, config, None).await);
         worker.shutdown().await.unwrap();
         let worker = Worker::start_initialized(home, None).await.unwrap();
         let client = connect(home, &worker, Some("log"), Some("mira"))
@@ -834,7 +1006,7 @@ mod persona {
     async fn persona_http_interrupted_link_is_repaired_before_work_only_forget() {
         let (home, worker, config) = setup().await;
         let home = home.path();
-        let client = interrupt_link(home, &worker, config).await;
+        let client = interrupt_link(home, &worker, config, Some("repair-test")).await;
         let pending = home.join(".memnive/capture/persona/pending");
         let selected = refs(&client, "log", "questioninterrupted").await;
         assert_eq!(selected.len(), 1);

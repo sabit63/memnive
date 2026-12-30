@@ -166,9 +166,12 @@ memnive admin scope ls
 memnive admin scope show global
 
 # 記憶の保存・検索（memnive init を実行したディレクトリで使用）
-memnive call memory.remember --input '{"body":"引き継ぎの記録です"}'
-memnive call memory.search --input '{"query":"引き継ぎ"}'
+memnive tool list
+memnive tool call memory_write --json '{"action":"remember","content":"引き継ぎの記録です"}'
+memnive tool call memory_read --json '{"action":"search","query":"引き継ぎ"}'
 ```
+
+`memnive tool call <tool_name> [--json <JSON>]` は、`--json` を省くと標準入力から引数を読みます。一覧・実行とも Worker に接続し、標準出力に JSON を返します。[権限・人格の指定と返り値](docs/user-guide.md#記憶の保存検索取得memnive-tool)も参照してください。
 
 すべてのコマンドは `memnive --help`、管理コマンドは `memnive admin --help` で確認できます。
 

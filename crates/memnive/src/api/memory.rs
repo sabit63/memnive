@@ -6,6 +6,10 @@ use serde_json::Value;
 pub(crate) fn validate_command_or_session(operation: &str, input: &Value) -> DispatchResult<()> {
     if !uses_memory_command_or_session_validation(operation)
         || !contract::operation_input(operation, input)
+        || (matches!(operation, "memory.capture" | "persona.http-turn")
+            && input["sourceTag"]
+                .as_str()
+                .is_some_and(|source| crate::capture::validate_tool_source(source).is_err()))
         || !nonnegative_timestamp(input.get("occurredAt"))
         || !nonnegative_timestamp(input["confirmation"].get("issuedAt"))
         || input["targets"].as_array().is_some_and(|targets| {
@@ -65,6 +69,60 @@ mod tests {
     use serde_json::json;
 
     const ID: &str = "01900000-0000-4000-8000-000000000001";
+
+    #[test]
+    fn capture_and_persona_turn_validate_custom_sources_only() {
+        let inputs: Value =
+            serde_json::from_str(include_str!("../worker/operation_inputs.json")).unwrap();
+        for method in ["memory.capture", "persona.http-turn"] {
+            let mut input = inputs[method].clone();
+            assert!(validate_command_or_session(method, &input).is_ok());
+            for source in ["0", "cli", "a-b.c_2", &"a".repeat(64)] {
+                input["sourceTag"] = json!(source);
+                assert!(
+                    validate_command_or_session(method, &input).is_ok(),
+                    "{method} {source}"
+                );
+            }
+            for source in [
+                "",
+                "-tool",
+                "_tool",
+                ".tool",
+                "a b",
+                "a/b",
+                "Tool",
+                "あ",
+                "a\n",
+                &"a".repeat(65),
+                "codex",
+                "claude-code",
+                "agy",
+                "gemini",
+                "mcp-http",
+            ] {
+                assert!(
+                    crate::capture::validate_tool_source(source).is_err(),
+                    "{source}"
+                );
+                input["sourceTag"] = json!(source);
+                assert_eq!(
+                    validate_command_or_session(method, &input)
+                        .unwrap_err()
+                        .code,
+                    "INVALID_ARGUMENT",
+                    "{method} {source}"
+                );
+            }
+        }
+        assert!(
+            validate_command_or_session(
+                "memory.remember",
+                &json!({"body":"hello","sourceTag":"codex"})
+            )
+            .is_ok()
+        );
+    }
 
     #[test]
     fn reads_check_core_input_semantics() {

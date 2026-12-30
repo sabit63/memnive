@@ -293,6 +293,14 @@ const httpTurn = {
   turnId: captureId.describe("Unique within the conversation. Reuse on retry."),
 };
 
+export const PersonaContextModeSchema = z
+  .enum(["full", "incremental"])
+  .describe(
+    "Use full to replace the system prompt each turn (default). Use incremental to append updates to retained conversation history.",
+  )
+  .meta({ default: "full" })
+  .optional();
+
 export const HttpMemoryReadInputSchema = z.union([
   ...MemoryReadInputSchema.options,
   z.strictObject({
@@ -302,6 +310,7 @@ export const HttpMemoryReadInputSchema = z.union([
         "Get persona context before composing the reply. Pass its ticket back only if the context was supplied.",
       ),
     ...httpTurn,
+    contextMode: PersonaContextModeSchema,
     query: text(1, 1_048_576),
   }),
 ]);

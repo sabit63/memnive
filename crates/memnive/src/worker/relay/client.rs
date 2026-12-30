@@ -128,7 +128,7 @@ impl Client {
         let params = &request["params"];
         // Check the original adapter before turning inheritance into an explicit ID.
         let mut wire = request.clone();
-        if crate::hook::Host::is_mcp(&params["client"])
+        if crate::hook::Host::persona_mcp(params)
             && params
                 .get("personaSelection")
                 .is_none_or(|s| s["mode"] == "inherit")

@@ -204,7 +204,7 @@ async fn non_unicode_environment_is_not_reported_by_the_codex_hook() {
 }
 
 #[tokio::test]
-async fn invalid_utf8_is_discarded_by_both_hooks_and_reported_by_memory_call() {
+async fn invalid_utf8_is_discarded_by_both_hooks_and_reported_by_tool_call() {
     let fixture = temporary_home();
     let home = fixture.path();
     enable_capture(home, true);
@@ -224,7 +224,7 @@ async fn invalid_utf8_is_discarded_by_both_hooks_and_reported_by_memory_call() {
 
     let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_memnive"));
     command
-        .args(["call", "memory.search", "--home"])
+        .args(["tool", "call", "memory_read", "--home"])
         .arg(home)
         .current_dir(home)
         .stdin(Stdio::piped())
@@ -233,7 +233,10 @@ async fn invalid_utf8_is_discarded_by_both_hooks_and_reported_by_memory_call() {
         .kill_on_drop(true);
     let output = with_stdin(command, b"{\"query\":\"\xff\"}").await;
     assert_eq!(output.status.code(), Some(1));
-    assert_eq!(output.stderr, b"memnive call: Invalid command arguments\n");
+    assert!(output.stderr.is_empty());
+    let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(memnive_protocol::contract::cui_tool_call().is_valid(&result));
+    assert_eq!(result["error"]["code"], "INVALID_ARGUMENT");
 }
 
 #[tokio::test]

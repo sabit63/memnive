@@ -22,6 +22,7 @@ pub(crate) async fn prepare(request: &Value) -> Option<DispatchResult<Metadata>>
         || !session::valid_hello_input(input)
         || input["connectionKind"] != "scoped"
         || (input["client"]["adapterId"].is_null() && input["projectPath"].is_null())
+        || crate::hook::Host::is_tool_client(&input["client"])
         || input["client"]["adapterId"]
             .as_str()
             .is_some_and(|id| id.starts_with("personal:") || crate::hook::Host::is_source(id))

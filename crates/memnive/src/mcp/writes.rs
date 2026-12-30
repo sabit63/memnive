@@ -26,9 +26,7 @@ impl McpServer {
 
     pub(super) async fn capture(&mut self, input: &Value, request: &str) -> Result<Value, Value> {
         // Do not forward a message to a remote Worker while capture is disabled.
-        let session = self
-            .read_worker("session.get", json!({}), request, None)
-            .await?;
+        let session = self.session(request).await?;
         if session["capture"] != true {
             if session.get("captureScope").is_none() {
                 return self.capture_scope_unset(request);
@@ -49,12 +47,13 @@ impl McpServer {
             .as_str()
             .expect("validated content")
             .to_owned();
+        let source = self.tool_source.clone();
         let chunks = tokio::task::spawn_blocking(move || {
             let keys = capture_keys(&MemoryKeyStore::for_home(&home)?)?;
             // The host's message ID distinguishes identical messages in the event digest.
             Ok::<_, std::io::Error>(chunks::prepare(
                 &keys,
-                "mcp-http",
+                source.as_deref().unwrap_or(crate::capture::HTTP_SOURCE),
                 &conversation,
                 &message,
                 &speaker,
@@ -78,6 +77,9 @@ impl McpServer {
             ));
         };
         let mut params = json!({"session":chunk.session, "event":chunk.event, "speaker":chunk.speaker, "body":chunk.content});
+        if let Some(source) = &self.tool_source {
+            params["sourceTag"] = json!(source);
+        }
         if let Some(at) = input.get("observedAt") {
             params["occurredAt"] = at.clone();
         }
@@ -200,7 +202,7 @@ impl McpServer {
         let home = self.home.clone();
         let context = input["action"] == "persona_context";
         let input = input.clone();
-        let params = tokio::task::spawn_blocking(move || {
+        let mut params = tokio::task::spawn_blocking(move || {
             let keys = capture_keys(&MemoryKeyStore::for_home(&home)?)?;
             let session = keys.session_digest(
                 input["conversationId"]
@@ -212,6 +214,9 @@ impl McpServer {
             let mask = |field: &str| keys.mask(input[field].as_str().expect("validated text"));
             if context {
                 params["query"] = mask("query").into();
+                if let Some(mode) = input.get("contextMode") {
+                    params["contextMode"] = mode.clone();
+                }
             } else {
                 params["fingerprint"] = keys
                     .digest(&json!([
@@ -245,6 +250,9 @@ impl McpServer {
         if context {
             self.worker("persona.http-context", params, request).await
         } else {
+            if let Some(source) = &self.tool_source {
+                params["sourceTag"] = json!(source);
+            }
             let mut value = self.worker("persona.http-turn", params, request).await?;
             value["status"] = json!("stored");
             value["stored"] = json!(true);

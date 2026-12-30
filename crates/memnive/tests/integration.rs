@@ -14,6 +14,8 @@ mod cli_memory_export;
 #[cfg(feature = "cli")]
 mod cli_setup_persona_template;
 #[cfg(feature = "cli")]
+mod cli_tool;
+#[cfg(feature = "cli")]
 mod gemini_hook;
 mod ipc;
 mod ipc_client;

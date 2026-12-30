@@ -23,7 +23,7 @@ pub(super) use admin::{
     disable_help_subcommand = true,
     defer(grouped_help),
     disable_version_flag = true,
-    after_help = "Automation commands: serve, call, completion. Run memnive help <command> for details."
+    after_help = "Automation commands: serve, completion. Run memnive help <command> for details."
 )]
 /// Set up and use local memory for agents.
 ///
@@ -52,7 +52,7 @@ fn grouped_help(command: clap::Command) -> clap::Command {
         String::from("{before-help}{about-with-newline}\n{usage-heading} {usage}\n\n");
     for (heading, names) in [
         ("Setup", &["install", "init", "uninit", "uninstall"][..]),
-        ("Daily use", &["status", "dashboard"]),
+        ("Daily use", &["status", "dashboard", "tool"]),
         (
             "Settings and history",
             &["connect", "provider", "config", "history", "persona"],
@@ -96,9 +96,13 @@ pub(super) enum Command {
     Provider(Provider),
     #[command(hide = true)]
     Serve(Serve),
-    /// Call memory and session operations with Worker input JSON.
-    #[command(hide = true, long_about = MEMORY_HELP)]
-    Call(MemoryCall),
+    /// List or call memory tools using JSON
+    ///
+    /// Requires a running Worker. Results and errors are printed as one JSON object.
+    /// Scope flags or environment variables replace the entire directory grant.
+    /// Persona selection is independent of work permissions.
+    #[command(subcommand)]
+    Tool(Tool),
     Status(Status),
     Dashboard(Dashboard),
     /// Manage registered Agent integrations
@@ -835,19 +839,8 @@ pub(super) struct Serve {
     /// Use an external session ID for this connection.
     #[arg(long, value_name = "ID")]
     pub session: Option<String>,
-    /// Comma-separated readable Scopes (MEMNIVE_READ_SCOPES).
-    #[arg(long, value_name = "NAMES")]
-    pub read_scopes: Option<String>,
-    /// Comma-separated writable Scopes, included in reads (MEMNIVE_WRITE_SCOPES).
-    #[arg(long, value_name = "NAMES")]
-    pub write_scopes: Option<String>,
-    /// Default writable Scope (MEMNIVE_DEFAULT_SCOPE).
-    #[arg(long, value_name = "NAME")]
-    pub default_scope: Option<String>,
-    /// Work log destination (MEMNIVE_CAPTURE_SCOPE). The connection can
-    /// read and forget Memories in this Scope even while capture is off.
-    #[arg(long, value_name = "NAME")]
-    pub capture_scope: Option<String>,
+    #[command(flatten)]
+    pub scopes: ScopeArgs,
     /// Expose only the administrative tool on this separate connection.
     #[arg(long, conflicts_with = "persona")]
     pub admin: bool,
@@ -867,32 +860,52 @@ pub(super) enum HookHost {
     Agy,
 }
 
-const MEMORY_HELP: &str = r#"Call memory and session operations with Worker input JSON.
+#[derive(Args, Default, PartialEq)]
+pub(super) struct ScopeArgs {
+    /// Comma-separated readable Scopes (MEMNIVE_READ_SCOPES).
+    #[arg(long, value_name = "NAMES")]
+    pub read_scopes: Option<String>,
+    /// Comma-separated writable Scopes, included in reads (MEMNIVE_WRITE_SCOPES).
+    #[arg(long, value_name = "NAMES")]
+    pub write_scopes: Option<String>,
+    /// Default writable Scope (MEMNIVE_DEFAULT_SCOPE).
+    #[arg(long, value_name = "NAME")]
+    pub default_scope: Option<String>,
+    /// Work log destination (MEMNIVE_CAPTURE_SCOPE). The connection can
+    /// read and forget Memories in this Scope even while capture is off.
+    #[arg(long, value_name = "NAME")]
+    pub capture_scope: Option<String>,
+}
 
-Supported operations are memory.search, memory.find, memory.context, memory.recent, memory.remembered, memory.related, memory.get, memory.sources, memory.export, profile.list, profile.history, topic.list, memory.remember, memory.forget, topic.rebuild, session.get.
-
-Use this command in a directory where you have run memnive init. Output is JSON. Omit --input to read JSON from stdin.
-Pass --session to associate operations with a session. Without --session, session.get never generates an external session ID.
-
-Example commands
-  memnive call memory.search --input '{"query":"example"}'
-  memnive call memory.forget --input '{"mode":"preview","targets":[{"kind":"memory","id":"<id>"}]}'
-  memnive call memory.forget --input '{"mode":"execute","scope":"<preview scope>","ids":["<preview item ID>"],"confirmation":{"issuedAt":"<preview issuedAt>","hmac":"<preview hmac>"}}'
-
-Export accepts ids, optional scopes and charBudget (1000–256000, default 64000).
-If truncated, increase charBudget and export again. Records are never cut mid-record."#;
+#[derive(Subcommand)]
+pub(super) enum Tool {
+    /// Print the available tools and their JSON schemas
+    List(ToolContext),
+    /// Run a memory tool and print its JSON result
+    Call {
+        /// Tool name from memnive tool list.
+        #[arg(value_parser = memnive::mcp::MEMORY_TOOLS)]
+        tool_name: String,
+        /// Tool arguments as JSON. Omit to read JSON from stdin.
+        #[arg(long, value_name = "JSON")]
+        json: Option<String>,
+        #[command(flatten)]
+        context: ToolContext,
+    },
+}
 
 #[derive(Args)]
-pub(super) struct MemoryCall {
-    /// Worker operation to call.
-    #[arg(value_parser = clap::builder::PossibleValuesParser::new(super::cli_personal::OPERATIONS.iter().copied()))]
-    pub operation: String,
-    /// Associate the call with an external session.
-    #[arg(long, value_name = "ID")]
-    pub session: Option<String>,
-    /// Worker operation input. Defaults to reading JSON from stdin.
-    #[arg(long, value_name = "JSON")]
-    pub input: Option<String>,
+pub(super) struct ToolContext {
+    /// Resolve directory permissions and persona here. Defaults to the current directory.
+    #[arg(long, value_name = "PATH")]
+    pub dir: Option<PathBuf>,
+    #[command(flatten)]
+    pub selection: PersonaArgs,
+    #[command(flatten)]
+    pub scopes: ScopeArgs,
+    /// Source tag for capture and persona turns. Defaults to cli.
+    #[arg(long, value_name = "NAME")]
+    pub source: Option<String>,
 }
 
 #[derive(Args, Default)]
@@ -1189,7 +1202,7 @@ pub(super) fn help(commands: &[String]) -> Result<(), clap::Error> {
     let mut command = &mut root;
     for name in commands {
         if !command.find_subcommand(name).is_some_and(|topic| {
-            !topic.is_hide_set() || matches!(name.as_str(), "serve" | "call" | "completion")
+            !topic.is_hide_set() || matches!(name.as_str(), "serve" | "completion")
         }) {
             return Err(command.error(
                 ErrorKind::InvalidSubcommand,
@@ -1376,7 +1389,7 @@ mod tests {
     #[test]
     fn usage_keeps_the_command_name_with_a_windows_executable() {
         for (arg, expected) in [
-            ("call", "Usage: memnive call <OPERATION>"),
+            ("tool", "Usage: memnive tool [OPTIONS] <COMMAND>"),
             ("config", "Usage: memnive config [OPTIONS] <COMMAND>"),
             ("--help", "Usage: memnive [OPTIONS] <COMMAND>"),
         ] {
@@ -1440,21 +1453,33 @@ mod tests {
     }
 
     #[test]
-    fn memory_help_covers_operations_and_forget_confirmation() {
+    fn tool_help_covers_names_and_shared_context() {
         let mut command = Cli::command();
-        let memory = command.find_subcommand_mut("call").unwrap();
-        let help = memory.render_long_help().to_string();
-        for operation in super::super::cli_personal::OPERATIONS {
-            assert!(help.contains(operation), "{operation}");
-        }
-        for field in [
-            r#""targets""#,
-            r#""ids""#,
-            r#""scope""#,
-            r#""confirmation""#,
-            "charBudget",
-        ] {
-            assert!(help.contains(field), "{field}");
+        let tool = command.find_subcommand_mut("tool").unwrap();
+        for name in ["list", "call"] {
+            let help = tool
+                .find_subcommand_mut(name)
+                .unwrap()
+                .render_long_help()
+                .to_string();
+            for flag in [
+                "--dir",
+                "--persona",
+                "--no-persona",
+                "--read-scopes",
+                "--write-scopes",
+                "--default-scope",
+                "--capture-scope",
+                "--source",
+            ] {
+                assert!(help.contains(flag), "{help}");
+            }
+            if name == "call" {
+                for tool in memnive::mcp::MEMORY_TOOLS {
+                    assert!(help.contains(tool), "{help}");
+                }
+                assert!(help.contains("--json") && help.contains("stdin"));
+            }
         }
     }
 
@@ -1466,7 +1491,7 @@ mod tests {
             (&["config"][..], &["get", "revision"][..]),
             (&["config", "get", "revision"][..], &[][..]),
             (&["admin", "scope"][..], &["ls"][..]),
-            (&["help", "call"][..], &[][..]),
+            (&["help", "tool", "call"][..], &[][..]),
         ] {
             let args = ["memnive"]
                 .into_iter()

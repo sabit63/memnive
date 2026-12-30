@@ -449,7 +449,7 @@ MEMNIVE_PERSONA=mira memnive serve
 - `install --agent` はシェルの `MEMNIVE_PERSONA` を無視します。`--persona <ID>` で連携の MCP と Hook に人格を指定し、`--no-persona` で無効にします。`memnive install --agent codex --inherit-persona` のように指定すると、連携の指定を解除してディレクトリの指定か既定に戻せます。選択を指定せずに登録を更新すると、以前の選択を保ちます。
 - 連携ごとの指定には `--agent` が必要です。Codex の MCP には `config.toml` の `env.MEMNIVE_PERSONA`、ほかの MCP と Hook には起動引数で指定を渡します。接続の指定を変えたらエージェントを再接続してください。
 - `serve` と Hook は `--persona <ID>` または `--no-persona` を環境変数 `MEMNIVE_PERSONA` より優先します。両方の引数は同時に使えません。空の環境変数は `--no-persona` と同じです。明示した人格が見つからないときに別の人格へ切り替わることはありません。
-- 指定を省いた場合、対応エージェントの連携はディレクトリの指定に従い、それもなければ既定の人格を使います。汎用の stdio と [HTTP 接続](#http-で人格と話す)では明示したときだけ使えます。`serve --admin` は `MEMNIVE_PERSONA` を無視します。`--persona` との併用はエラーです。記憶を止めたディレクトリでは明示しても人格は働きません。
+- 指定を省いた場合、対応エージェントの連携と、作業用 Scope を指定しない `memnive tool` はディレクトリの指定に従い、それもなければ既定の人格を使います。汎用の stdio と [HTTP 接続](#http-で人格と話す)では明示したときだけ使えます。`serve --admin` は `MEMNIVE_PERSONA` を無視します。`--persona` との併用はエラーです。記憶を止めたディレクトリでは明示しても人格は働きません。
 
 #### ディレクトリごとに人格を固定する
 
@@ -473,7 +473,7 @@ memnive persona unset --directory ./private
 |    3     | ディレクトリの指定（最も近い親のパス）                                 | そのディレクトリと配下で指定した人格を使う（`off` なら人格のみ停止） |
 |    4     | ホームの既定（`memnive remote` 接続中はサーバーの既定）                | 上記がいずれも未指定のときに使う                                     |
 
-> **注**: 3・4 の自動適用は対応エージェント連携（Claude Code・Codex・Gemini CLI・Antigravity CLI）でのみ働きます。汎用 stdio や HTTP 接続では、2 の明示指定（`--persona` / `MEMNIVE_PERSONA`）があるときだけ人格を使います。
+> **注**: 3・4 の自動適用は対応エージェント連携（Claude Code・Codex・Gemini CLI・Antigravity CLI）と、作業用 Scope を指定しない `memnive tool` で働きます。汎用 stdio や HTTP 接続では、2 の明示指定（`--persona` / `MEMNIVE_PERSONA`）があるときだけ人格を使います。
 
 - **記録する場所**: 指定は、このマシンのホーム（`config.json` の `personaDirectories`）にパスで記録します。ディレクトリの中にファイルは置きません。`PATH` を省くと、いまのディレクトリが対象です。
 - **効く範囲**: いちばん近い親の指定が効きます。指定がなければ、ホームの既定の人格を使います。
@@ -1009,34 +1009,66 @@ memnive completion zsh
 memnive completion fish
 ```
 
-### 記憶の保存・検索・取得（`memnive call`）
+### 記憶の保存・検索・取得（`memnive tool`）
 
-`memnive init` を実行したディレクトリでは、CLI から直接 Worker の記憶操作を呼び出せます（`--input` を省略すると標準入力から JSON を読み込みます）。
+`memnive tool list` でその接続の tool と入出力のスキーマを確認し、`memnive tool call <tool_name> [--json <JSON>]` で 1 回実行します。`--json` には `action` を含む引数を渡します。省略すると標準入力から JSON を 1 つ読みます（上限 8 MiB）。使えるのは `memory_read`・`memory_write`・`memory_forget` です。
 
 ```sh
-memnive call session.get --input '{}'
-memnive call memory.remember --input '{"body":"引き継ぎの確認を金曜に行う"}'
-memnive call memory.search --input '{"query":"引き継ぎ"}'
-memnive call memory.get --input '{"target":{"kind":"memory","id":"<memory-id>"}}'
+memnive tool list
+printf '%s\n' '{"action":"session"}' | memnive tool call memory_read
+memnive tool call memory_write --json '{"action":"remember","content":"引き継ぎの確認を金曜に行う"}'
+memnive tool call memory_read --json '{"action":"search","query":"引き継ぎ"}'
+# ref は保存時の structuredContent.ref に置き換えます
+memnive tool call memory_read --json '{"action":"get","ref":"m_0123456789abcdef0123456789abcdef"}'
 ```
 
-正確な語句・識別子や発言時刻で探す `memory.find`、見つけた発言の前後を読む `memory.context`、直近の会話を振り返る `memory.recent`、明示的に覚えた内容を確認する `memory.remembered`、関連記録をたどる `memory.related` も利用できます（使える操作一覧は `memnive help call`、検索条件の考え方は [MCP インターフェースと検索仕様](mcp-interface-and-search.md#読取りmemory_read) を参照してください）。
+`memory_read` では、正確な語句や時刻で探す `find`、発言の前後を読む `context`、直近の会話を振り返る `recent`、明示的に覚えた内容を確認する `remembered`、関連記録をたどる `related`、根拠を読む `sources` も使えます。[検索条件と結果の読み方](mcp-interface-and-search.md#読取りmemory_read)を参照してください。
 
-- **知識 0 件時の診断**: `memory.search` と `memory.find` で知識の種類だけを選んで結果が 0 件のとき、結果の記録時点で選択した読取り Scope にその種類の知識が 1 件もなければ、`diagnostics` に `{"code":"KNOWLEDGE_EMPTY","values":{"kinds":["claim"]}}` のような診断が入ります（`values.kinds` は調べた種類の一覧）。`memory.remembered` と `memory.related` も `memory.find` と同じ結果の形を使い、`diagnostics` に空配列を返します。
+`search`・`find` で知識の種類だけを指定して結果が 0 件のとき、選択した読取り Scope にその種類の知識が 1 件もなければ、`text` に対象の種類と知識生成についての診断が出ます。
+
+#### 接続と権限
+
+一覧・実行ともセットアップ済みのホームが必要です。手元の Worker が停止中なら自動で起動します。ホームは共通オプション `--home PATH` に絶対パスで指定できます（既定は `HOME`、Windows は `USERPROFILE`）。`memnive remote` で接続中は端末の Worker を経由してサーバーを使います。通信できないときに書込みを Hook のオフラインキューへ預ける機能はありません。
+
+次のオプションは `list` と `call` で共通です。呼出しごとに接続するので、一覧と実行で同じ設定を指定してください。
+
+| オプション                      | 環境変数                | 用途                                                                     |
+| ------------------------------- | ----------------------- | ------------------------------------------------------------------------ |
+| `--dir PATH`                    | —                       | 作業権限と人格を解決するディレクトリ。省略時は現在のディレクトリ         |
+| `--persona ID` / `--no-persona` | `MEMNIVE_PERSONA`       | 人格を指定または無効化。両方のフラグは併用不可。環境変数の空文字も無効化 |
+| `--read-scopes NAMES`           | `MEMNIVE_READ_SCOPES`   | 読取り先をカンマ区切りで指定                                             |
+| `--write-scopes NAMES`          | `MEMNIVE_WRITE_SCOPES`  | 読取り先に含まれる書込み先をカンマ区切りで指定                           |
+| `--default-scope NAME`          | `MEMNIVE_DEFAULT_SCOPE` | 書込み先のうち既定の 1 件。書込み先が 1 件なら省略可、複数なら必須       |
+| `--capture-scope NAME`          | `MEMNIVE_CAPTURE_SCOPE` | 作業ログの原文用 Scope。読取り先に含め、書込み先からは除外               |
+| `--source NAME`                 | —                       | `capture` と `persona_turn` で作業ログに記録する出どころ。既定は `cli`   |
+
+各項目はフラグを環境変数より優先します。作業用 Scope の 4 項目は、どれか 1 つでも指定すると（空の環境変数も含む）、ディレクトリ設定から残りを補いません。読取り・書込みはそれぞれ重複なしで最大 32 件です。すべて未指定ならディレクトリの権限を使います。Codex で初期化した範囲では Codex の有効な設定（明示的な Off を含む）を優先し、設定がなければ Memnive 側の設定を使います。Codex の設定取得に失敗した場合はエラーになります。
+
+人格と作業用 Scope の指定を両方とも省くと、ディレクトリの指定、ホームの既定の順に人格を継承します。フラグまたは環境変数で Scope を 1 項目でも指定すると、`--persona ID` または `MEMNIVE_PERSONA=ID` で明示した人格だけを使います。たとえば `--read-scopes work` だけなら、ホームに既定の人格があっても無効です。`memnive uninit` で停止中の場所では人格を明示しても使えません。人格が有効なら [HTTP と同じ手順](#http-で人格と話す)で `persona_context` と `persona_turn` を呼べます。
+
+`--source` は ASCII の小文字・数字で始まる 1〜64 文字で、2 文字目以降には `.`・`_`・`-` も使えます。`codex`・`claude-code`・`gemini`・`agy`・`mcp-http` は予約名です。CUI はこの値を Worker に `sourceTag` として渡します。HTTP MCP の作業ログでは `mcp-http` が既定です。`remember` の出どころは JSON の `source` で別に指定します。
+
+同じホームで複数の CUI クライアントを使う場合は、`editor-42` と `chat-42` のように `conversationId` にクライアント別の接頭辞を付けてください。`--source` を変えても人格の会話は分かれません。
+
+#### 標準出力と終了コード
+
+標準出力には JSON を 1 つ返します。成功は終了コード `0`、失敗は `1` です。
+
+- 一覧（`cui.tools-list`）は `{"ok":true,"tools":[…]}` です。各要素に `name`・`description`・`inputSchema`・`annotations` があり、`outputSchema` は任意です。
+- 実行（`cui.tool-call`）は `{"ok":true,"text":"…"}` に、あれば `structuredContent` が付きます。`text` は MCP の `content[0].text` と同じです。
+- 共通の失敗は `{"ok":false,"error":{"code":"INVALID_ARGUMENT","message":"Invalid JSON input.","retryable":false}}` の形です。`reason`・`details`・`requestId` が `error` に付くこともあります。未初期化は `FAILED_PRECONDITION`、Worker に到達できない場合は `WORKER_UNAVAILABLE` です。`tool list`・`tool call` と判別できた引数エラーも JSON で返します。未知のサブコマンドなど一般の用法エラーは標準エラー出力と終了コード `64` です。
 
 ### 記憶を削除する（忘却）
 
-CLI からの忘却は、誤削除を防ぐため **preview → execute** の 2 段階で行います。
+まず対象の `ref` を指定して下見します。
 
 ```sh
-# 1. 削除対象と抜粋を確認し、確認トークン（confirmation）を取得
-memnive call memory.forget --input '{"mode":"preview","targets":[{"kind":"memory","id":"<memory-id>"}]}'
-
-# 2. プレビューが返した scope・全 item の ID・confirmation を渡して実行
-memnive call memory.forget --input '{"mode":"execute","scope":"<preview scope>","ids":["<preview item ID>"],"confirmation":{"issuedAt":"<preview issuedAt>","hmac":"<preview hmac>"}}'
+memnive tool call memory_forget --json '{"action":"preview","refs":["m_0123456789abcdef0123456789abcdef"]}'
 ```
 
-削除した Memory を根拠に持つ Claim と同じ抽出の組の Topic・Entity は削除されます。残った Claim は保持され、知識生成が有効なときだけそこから Topic・Entity が作り直されます（削除された共有根拠の Claim は、残る Memory から自動では戻りません）。Worker を再起動した場合やトークンが期限切れになった場合は `preview` からやり直してください。
+`structuredContent.items` で対象と抜粋を確認してから、`structuredContent.nextCalls[0].arguments` の JSON 全体（`action: "execute"`・`refs`・`scope`・`confirmation`）をそのまま `memnive tool call memory_forget` の標準入力に渡します。
+
+削除した Memory を根拠に持つ Claim と同じ抽出の組の Topic・Entity は削除されます。残った Claim は保持され、知識生成が有効なときだけそこから Topic・Entity が作り直されます（削除された共有根拠の Claim は、残る Memory から自動では戻りません）。作業記憶だけの確認札が Worker 再起動で失効した場合や、確認札が期限切れになった場合は `preview` からやり直してください。
 
 ---
 
@@ -1355,8 +1387,15 @@ memnive serve --http --port 47400 --persona mira
 **トークンを持つ全クライアントが、同じ人格の記憶を参照・保存・忘却できます。** ほかのエージェントと共有している覚え書きや過去の会話も対象です。
 
 1. `memory_read` の `session` で `Persona enabled` と `Persona turn saving` を確認します。作業ログの `Capture` とは別の設定です。
-2. 応答を作る前に `memory_read` の `persona_context` を呼び、返された `context` を AI に渡します。クライアントで `contextTicket` を保持します。HTTP では毎回システムプロンプトを置き換えられるよう、人物像、覚え書き、考えを毎回予算内で渡します。Hook の短縮や `personaFullContextInterval` は適用しません。前の会話の発言は引き続き差分で渡します。
+2. 応答を作る前に `memory_read` の `persona_context` を呼び、返された `context` を AI に渡します。クライアントで `contextTicket` を保持します。
 3. 最終応答が決まったら `memory_write` の `persona_turn` に発言と応答をまとめて送ります。文脈を渡した場合だけチケットを添えます。忘却を頼まれたターン、保存しないよう頼まれたターン、`memory_forget` を呼んだターンは送信から外します。
+
+HTTP MCP と `memnive tool` のどちらでも、`persona_context` の `contextMode` を選べます。
+
+- `"full"`（既定）はシステムプロンプトを毎回置き換える場合に使います。毎回予算内で人物像、覚え書き、考えを組み直し、前の会話の発言は差分で渡します。
+- `"incremental"` は履歴を保持して追記する場合に使います。初回は全体、以降は変更された覚え書きや新しい検索結果などを渡します。`personaFullContextInterval` で全体を定期的に送り直せます。Worker の `Sessions` は Hook と共通で、同じ人格・世代・会話なら HTTP と CUI の間でも状態を引き継ぎます。最大 256 会話、引用履歴は 1 会話 4,096 件です。Worker の再起動や保持件数の上限超過で状態を失うと、次回は自動で全体を渡します。
+
+タイムアウトや中断で文脈を受け取れなかった場合は、次のターンで `contextMode: "full"` を指定してください。届いた全体を基準に、その次のターンから `"incremental"` を再開できます。
 
 文脈取得とターン保存には共通の `conversationId` と `turnId` を使い、文脈取得には `query`、保存には `prompt` と `reply` を渡します。作業ログが未設定または Off なら人格だけに保存します。下の例のように原文用 Scope を設定して On にすると、同じ呼出しで作業ログにも両方を保存します。同じターンを別途 `capture` で送ると二重に残ることがあります。再接続後も会話とターンの ID を変えずに送ってください。[引数、再送と忘却の仕様](mcp-interface-and-search.md#http-での人格の文脈とターン保存)に呼出し例があります。
 

@@ -15,6 +15,8 @@ pub(crate) const FORGET_TOOL: &str = "mcp__memnive__memory_forget";
 pub(crate) const PSY_SEARCH: &str = "mcp__psynive__forget_search";
 pub(crate) const PSY_FORGET: &str = "mcp__psynive__forget";
 pub(crate) const WRITE_TOOL: &str = "mcp__memnive__memory_write";
+/// Dedicated adapter identity, independent of the caller's capture source.
+pub(crate) const TOOL_ADAPTER: &str = "memnive-tool";
 // Claude Code documents 10,000 characters without naming the unit.
 // UTF-16 code units never count fewer than Unicode scalars.
 pub(crate) const HOST_LIMIT: usize = 10_000;
@@ -66,13 +68,17 @@ impl Host {
         client["kind"] == "mcp" && client["adapterId"].as_str().is_some_and(Self::is_source)
     }
 
+    pub(crate) fn is_tool_client(client: &Value) -> bool {
+        client["kind"] == "mcp" && client["adapterId"] == TOOL_ADAPTER
+    }
+
     /// Generic stdio clients must opt in, including over a relay.
     pub(crate) fn persona_mcp(hello: &Value) -> bool {
         let client = &hello["client"];
         match hello["personaSelection"]["mode"].as_str() {
             Some("explicit") => client["kind"] == "mcp",
             Some("disabled") => false,
-            _ => Self::is_mcp(client),
+            _ => Self::is_mcp(client) || Self::is_tool_client(client),
         }
     }
 

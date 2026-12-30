@@ -70,7 +70,7 @@ memnive serve --read-scopes my-project --write-scopes my-project
 - **`--host` 指定時の挙動**: `~/.memnive/directories.v1.json` から最も近い祖先ディレクトリの設定を解決します（`claude-code` は `CLAUDE_PROJECT_DIR` を実パスに直して参照、`gemini` と `agy` は起動時の作業ディレクトリを参照）。設定が見つからない場合や無効の場合は作業権限なしで接続します。起動時の権限オプション・`--admin`・`directory` 以外の `--connection` とは併用できず、`MEMNIVE_*` の権限環境変数も読み込みません。
 - **`--host agy` の会話ごとの権限**: Antigravity CLI は 1 つの MCP プロセスで複数のディレクトリの会話を扱うため、起動時の解決に加えて、道具の呼出しごとに `_meta` の `antigravity.google/conversation_id` から会話を見分け、Hook が記録したその会話のディレクトリの設定で権限を解決し直します。対応するディレクトリが分かったときは、そのディレクトリに設定がないか無効なら作業権限なしになります。会話を解決できない呼出しの扱いは [人格・Relay・Hook の内部仕様「解決ルールと優先順位」](persona-internals.md#解決ルールと優先順位) の「Antigravity CLI の MCP」を参照してください。
 
-`--persona <ID>` と `--no-persona` は排他で、環境変数 `MEMNIVE_PERSONA` より優先します。空の環境変数は無効化を表します。対応ホストの stdio と Hook は明示がなければディレクトリの指定に従い、それもなければ既定を使います。汎用 stdio と HTTP は明示した人格だけを使います。`serve --admin` は `MEMNIVE_PERSONA` を無視し、`--persona` との併用を拒否します。`memnive install --agent claude-code --persona mira` のように指定すると、その連携の MCP と Hook に選択を記録します。`install --agent` は環境変数から人格を記録しません。`--no-persona` で無効にし、`--inherit-persona` で連携の指定を解除できます。どれも省くと更新前の指定を保ちます。ホームの既定は変わりません。
+`--persona <ID>` と `--no-persona` は排他で、環境変数 `MEMNIVE_PERSONA` より優先します。空の環境変数は無効化を表します。対応ホストの stdio、Hook、作業用 Scope を指定しない `memnive tool` は人格の明示がなければディレクトリの指定に従い、それもなければ既定を使います。汎用 stdio と HTTP は明示した人格だけを使います。`serve --admin` は `MEMNIVE_PERSONA` を無視し、`--persona` との併用を拒否します。`memnive install --agent claude-code --persona mira` のように指定すると、その連携の MCP と Hook に選択を記録します。`install --agent` は環境変数から人格を記録しません。`--no-persona` で無効にし、`--inherit-persona` で連携の指定を解除できます。どれも省くと更新前の指定を保ちます。ホームの既定は変わりません。
 
 明示した人格の ID が不正な場合や、人格が存在しない場合（作成途中を含む）は接続を拒否します。人格の DB が一時的に開けない場合や、忘却・アーカイブが保留中の場合は、接続時の診断に `PERSONA_UNAVAILABLE` が入り、利用可能な作業の記憶には引き続きアクセスできます。
 
@@ -95,17 +95,20 @@ memnive serve --http --port 47400 --read-scopes my-project --write-scopes my-pro
 
 ## 公開 tool
 
-| tool            | 接続          | action                                                                                      | Worker の操作                                            | `structuredContent` |
-| --------------- | ------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ------------------- |
-| `memory_read`   | 通常          | `search`・`find`・`context`・`recent`・`remembered`・`related`・`get`・`sources`・`session` | `session` は `session.get`、ほかは同名の `memory.*` 操作 | なし                |
-| `memory_write`  | 通常          | `remember`・`capture`（HTTP のみ）                                                          | `memory.remember`・`memory.capture`                      | あり                |
-| `memory_read`   | 人格指定 HTTP | `persona_context`                                                                           | `persona.http-context`                                   | あり                |
-| `memory_write`  | 人格指定 HTTP | `persona_turn`                                                                              | `persona.http-turn`                                      | あり                |
-| `memory_forget` | 通常          | `preview`・`execute`                                                                        | `memory.forget`                                          | あり                |
-| `memory_admin`  | `--admin`     | `export`・`topic.rebuild`・`memory.forget`                                                  | `memory.export`・`topic.rebuild`・`memory.forget`        | あり                |
+CUI でも `memnive tool list` と `memnive tool call <tool_name> [--json <JSON>]` で次の記憶用 tool を使えます。管理用の `memory_admin` は対象外です。CUI は `system.hello` の `externalSessionId` を省くので、別プロセスから同じ `remember` を再送しても重複判定の会話 ID は変わりません。引数は MCP の tool 引数と共通で、`--json` を省くと標準入力から読みます。CUI は MCP の `content[0].text` を `text` に入れ、成功・失敗を `ok` で返します。[接続設定、出力と終了コード](user-guide.md#記憶の保存検索取得memnive-tool)を参照してください。
 
-- 各 tool の `action` は必須です。正常時は `isError: false` と `content[0].text` を返します。本文は `persona_context` では JSON 文字列、ほかの action では Markdown です。書込み・忘却・管理は `structuredContent` も返します。
-- 人格指定 HTTP の `memory_read` は全 action に `outputSchema` と `structuredContent` があり、通常の読取りでは `{ "text": "…" }` を返します。`persona_context` はチケットを記録するので、この接続では `memory_read` 全体の `readOnlyHint` と `idempotentHint` が `false` です。
+| tool            | 接続                 | action                                                                                      | Worker の操作                                            | `structuredContent` |
+| --------------- | -------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ------------------- |
+| `memory_read`   | 通常                 | `search`・`find`・`context`・`recent`・`remembered`・`related`・`get`・`sources`・`session` | `session` は `session.get`、ほかは同名の `memory.*` 操作 | なし                |
+| `memory_write`  | 通常                 | `remember`・`capture`（HTTP・CUI）                                                          | `memory.remember`・`memory.capture`                      | あり                |
+| `memory_read`   | 人格ありの HTTP・CUI | `persona_context`                                                                           | `persona.http-context`                                   | あり                |
+| `memory_write`  | 人格ありの HTTP・CUI | `persona_turn`                                                                              | `persona.http-turn`                                      | あり                |
+| `memory_forget` | 通常                 | `preview`・`execute`                                                                        | `memory.forget`                                          | あり                |
+| `memory_admin`  | `--admin`            | `export`・`topic.rebuild`・`memory.forget`                                                  | `memory.export`・`topic.rebuild`・`memory.forget`        | あり                |
+
+- 各 tool の `action` は必須です。MCP の正常時は `isError: false` と `content[0].text` を返します。本文は `persona_context` では JSON 文字列、ほかの action では Markdown です。書込み・忘却・管理は `structuredContent` も返します。
+- 人格指定 HTTP と人格が有効な CUI の `memory_read` は全 action に `outputSchema` と `structuredContent` があり、通常の読取りでは `{ "text": "…" }` を返します。`persona_context` はチケットを記録するので、この接続では `memory_read` 全体の `readOnlyHint` と `idempotentHint` が `false` です。
+- CUI の一覧・実行はともに `session.get` の `writeScopes` で人格の覚え書きに書き込めるかを確認します。人格が無効な場合、`memory_read` の一覧には `outputSchema` がなく、実行結果にも `structuredContent` は付きません。`persona_context` と `persona_turn` は `INVALID_ARGUMENT` になります。
 - それ以外の接続のアノテーションは、`readOnlyHint` と `idempotentHint` が `true` なのは `memory_read` のみ、`destructiveHint` は読取り・追記（`memory_write`）で `false`、削除を含む `memory_forget`・`memory_admin` で `true`、すべて `openWorldHint: false` です。
 
 ### 公開参照と cursor
@@ -151,7 +154,7 @@ memnive serve --http --port 47400 --read-scopes my-project --write-scopes my-pro
 | `remembered`      | 明示的に覚えた Memory を新しい順に読む         | `words`（`find` と同じ照合）・`knownAt`・`limit`（1〜100、既定 20）・`charBudget` が任意。語で 0 件のときは語の書き方だけを案内し、`search` は勧めない                                                                      |
 | `related`         | 起点から 1 歩先の記録を新しい順に読む          | `ref` が必須（検索語を使わずに関係をたどる用途）                                                                                                                                                                            |
 | `get`・`sources`  | 記録の本文、または Claim・Topic の根拠を読む   | `ref` が必須（`sources` は Claim または Topic）。`scopes`・`charBudget` が任意                                                                                                                                              |
-| `persona_context` | 人格指定 HTTP で応答前の文脈を取得             | `conversationId`・`turnId`・`query` が必須                                                                                                                                                                                  |
+| `persona_context` | 人格ありの HTTP・CUI で応答前の文脈を取得      | `conversationId`・`turnId`・`query` が必須。`contextMode` は任意（`full` または `incremental`）                                                                                                                             |
 | `session`         | 現在の権限と設定を確認する                     | `{"action":"session"}` のみ。読取・書込 Scope 名、既定の保存先、原文の保存先、自動保存、読取専用か、診断を表示                                                                                                              |
 
 - **人格の Scope**: 人格が有効な接続では、`session` の読取・書込両方に覚え書き（`persona notes`）、読取だけに背景（`persona background, read only`）が加わります。名前には表示された `psynive-` から始まる実名を使います。`Capture scope` には作業ログ（`captureScope`）と、`persona conversation across folders` と注記した人格会話（`personaConversation`）が別々の行に出ます。人格会話は `readScopes` に含まれず、`scopes` に名前を明示したときだけ読めます。ほかの人格や相手の Scope は表示も読取りもできません。
@@ -251,7 +254,9 @@ Memory だけの検索結果と `context` では、全発言に共通する保�
 
 ### HTTP での人格の文脈とターン保存
 
-`memnive serve --http --port 47400 --persona mira` または `MEMNIVE_PERSONA=mira memnive serve --http --port 47400` で起動します。Worker が待受け前に ID を確認し、存在しない人格と作成途中の人格を拒否します。人格はプロセスの全セッションで共通です。tool 引数に人格 ID や保存先を指定できません。`persona_context` と `persona_turn` を公開するのは、人格を明示して起動した HTTP の接続だけです。`--no-persona` や指定なしの HTTP、stdio の接続では tool の契約に含めません。
+`memnive serve --http --port 47400 --persona mira` または `MEMNIVE_PERSONA=mira memnive serve --http --port 47400` で起動します。Worker が待受け前に ID を確認し、存在しない人格と作成途中の人格を拒否します。人格はプロセスの全セッションで共通です。tool 引数に人格 ID や保存先を指定できません。MCP で `persona_context` と `persona_turn` を公開するのは、人格を明示して起動した HTTP の接続だけです。`--no-persona` や指定なしの HTTP、stdio の接続では tool の契約に含めません。
+
+CUI の `memnive tool` では `--persona ID`・`--no-persona`、`MEMNIVE_PERSONA` の順に優先します。人格と作業用 Scope の両方を省くと、`--dir`（省略時は現在のディレクトリ）の人格設定、次にホームの既定を使います。`--read-scopes`・`--write-scopes`・`--default-scope`・`--capture-scope` または対応する環境変数を 1 つでも指定した場合は、`--persona ID` または `MEMNIVE_PERSONA=ID` で明示した人格だけを使います。継承した人格でも覚え書き用 Scope に書き込めれば `tool list` に両 action が載ります。以降の引数と保存手順は HTTP と共通です。
 
 `memnive remote` でサーバーにつないだ端末で起動した場合は、起動したディレクトリが `memnive uninit` などで止められていると、端末の Worker がこの 2 つの操作をサーバーへ送る前に `SCOPE_DENIED`（`Persona access is disabled for this connection`）で拒否します。入力の検査はその前に行うので、不正な引数には `INVALID_ARGUMENT` が返ります。
 
@@ -266,6 +271,13 @@ Memory だけの検索結果と `context` では、全発言に共通する保�
   "query": "灯台の修理は進んだ？"
 }
 ```
+
+HTTP MCP と CUI の `persona_context` には任意の `contextMode` を指定できます。
+
+- `"full"`（省略時）はシステムプロンプトを毎回置き換える場合に使います。予算内で毎回全体を組み直します。前の会話の差分は SDK で判定します。チケット発行後、この全体を次の差分の基準にします。
+- `"incremental"` は過去の文脈を保持して追記する場合に使います。初回は全体、以降は変更された覚え書きや未引用の検索結果などを渡します。`persona_turn` の保存を待たずに履歴が進みます。`personaFullContextInterval` で全体を定期再送できます。
+- タイムアウトや中断で文脈を受け取れなかった場合は、同じ `conversationId` の次のターンで `contextMode: "full"` を指定してください。受け取った全体で文脈を置き換え、その次のターンから `"incremental"` を再開できます。
+- 差分用の `Sessions` は Hook と共通の Worker 内メモリです。同じ人格・覚え書き用 Scope の世代・SDK 会話 ID なら、HTTP と CUI をまたいでも短縮履歴を共有します。Worker 全体で最大 256 会話、会話ごとに引用履歴と前の会話の候補を各 4,096 件まで保持します。再起動や上限超過で状態が失われると次回は自動で全体を組み直します。
 
 `structuredContent.context` に Hook と同じ形式の人格文脈、`structuredContent.contextTicket` にチケットが入ります。`content[0].text` にも同じオブジェクトを JSON 文字列で返します。AI に渡すのは `context` です。チケットは人格、その世代、会話、ターンの組に対して発行します。`query` は 1〜1,048,576 文字（UTF-16 コード単位）で、Hook と同じ処理でマスクしてから Worker に渡します。文脈を用意できないときとチケットを発行できないときは `CONFLICT`（`Persona context unavailable. Retry or save without a ticket`）を返します。やり直すか、`contextTicket` を省いて保存します。
 
@@ -283,17 +295,19 @@ Memory だけの検索結果と `context` では、全発言に共通する保�
 }
 ```
 
-- 両方の ID はそれぞれ 1〜512 文字です。`conversationId` は再接続後も固定し、クライアント間でも重複を避けます。人格の会話にはこの ID から変換したセッションを使います。`Mcp-Session-Id` が変わっても同じ会話です。`turnId` は会話内の各ターンに固有の値を付けます。
+- 両方の ID はそれぞれ 1〜512 文字です。`conversationId` は再接続後も固定します。同じホームを共有する独立した CUI クライアント間では、`editor-42` と `chat-42` のように接頭辞で区別してください。`--source` は人格の会話を区別しません。人格の会話にはこの ID から変換したセッションを使います。`Mcp-Session-Id` が変わっても同じ会話です。`turnId` は会話内の各ターンに固有の値を付けます。
 - `prompt` と `reply` は両方必須です。文脈を渡せなかった場合は `contextTicket` を省きます。チケットの照合で `CONFLICT` になるのは、復元後に期限切れと判定された場合だけです。省略時やそれ以外の不一致（別の会話・ターンなど）では `contextSupplied: false` として保存を続けます。期限切れの場合は同じ ID で `persona_context` を再取得し、新しいチケットを使ってください。`observedAt` は任意で、Unix エポック以降の RFC 3339 形式です。省略すると初回の保存時刻を使います。
 - 成功時の `structuredContent` は `status: "stored"`、`stored: true`、文脈提供を記録したかを示す `contextSupplied`、作業ログにも両方を保存したかを示す `captured` を返します。同じ人格・世代・会話・ターンに同じ本文を再送しても増えません。最初の時刻と提供状態を保ち、本文の変更や忘却後の再送は拒否します。
 - `prompt` と `reply` は、マスクした後もそれぞれ 1,048,576 UTF-16 コード単位までです。超えると `INVALID_ARGUMENT` になります。`contextTicket` は 512 文字までです。同じターンに別の本文を送ったとき（`The persona turn already has different content`）、忘却済みのターンを送り直したとき（`The persona turn was forgotten`）、人格へ届けられなかったときは `CONFLICT` を返します。
-- 作業ログに保存するかどうかは、ターンを受け付けた時点の原文用 Scope の許可で決め、そのときの許可の世代（`captureEpoch`）を控えに記録します。人格への保存が済んで作業ログへ書くときに世代が変わっていれば（受付のあとで Off にしてから On に戻した場合など）、まだ保存していない待機中の原文は作業ログに書きません（発言と応答の両方が作業ログにそろわなければ `captured` は `false`）。作業ログの原文の出どころ（Source タグ）は `mcp-http` です。
+- 作業ログに保存するかどうかは、ターンを受け付けた時点の原文用 Scope の許可で決め、そのときの許可の世代（`captureEpoch`）を控えに記録します。人格への保存が済んで作業ログへ書くときに世代が変わっていれば（受付のあとで Off にしてから On に戻した場合など）、まだ保存していない待機中の原文は作業ログに書きません（発言と応答の両方が作業ログにそろわなければ `captured` は `false`）。発言と応答には次節の `capture` と同じ規則で出どころを記録します。
 - 作業ログが未設定または Off なら人格だけに保存します。On なら発言と応答を作業ログにも保存し、両方を人格のターンに対応付けます。同じ `conversationId` の `capture` と `persona_turn` は作業ログで同じ会話にまとまります。同じターンの `capture` は省きます。忘却や保存拒否を依頼されたターンと `memory_forget` を実行したターンは、クライアントで送信対象から外します。
 - `memory_forget` の `preview` と `execute` で作業ログの片方を消すと、人格ではその組の両方が消えます。人格会話の Scope を名指しして片方を消すと、人格では両方が消え、作業ログは残ります。
 
 ### HTTP での会話の保存（capture）
 
-Hook のない HTTP クライアントが利用者の発言と最終応答を 1 件ずつ送るための action です。stdio では公開しません。
+Hook のない HTTP クライアントと CUI が利用者の発言と最終応答を 1 件ずつ送るための action です。stdio では公開しません。
+
+`capture` と `persona_turn` の作業ログでは、HTTP MCP は既定の `mcp-http`、CUI は `--source`（既定 `cli`）を使います。CUI が Worker に渡す `sourceTag` は `^[a-z0-9][a-z0-9._-]{0,63}$` に一致し、予約名 `codex`・`claude-code`・`gemini`・`agy`・`mcp-http` は指定できません。`sourceTag` は tool の JSON 引数には含めません。
 
 ```json
 {
@@ -317,7 +331,7 @@ Hook のない HTTP クライアントが利用者の発言と最終応答を 1 
 
 ### 自分から保存する基準
 
-会話の原文は [Hook](#hook) または HTTP クライアントの `capture`・`persona_turn` で保存します。エージェントが自分の判断で `remember` を使う先は作業の Scope に限ります。次の 4 条件をすべて満たすものだけを保存します。
+会話の原文は [Hook](#hook) または HTTP・CUI の `capture`・`persona_turn` で保存します。エージェントが自分の判断で `remember` を使う先は作業の Scope に限ります。次の 4 条件をすべて満たすものだけを保存します。
 
 - **持続**: このセッションが終わっても有効である。
 - **影響**: 将来の判断や行動を変える。
@@ -338,7 +352,7 @@ Hook のない HTTP クライアントが利用者の発言と最終応答を 1 
 2. `# Forget preview` で Scope、削除する Memory と抜粋、削除の影響を確認します。作業の記憶では該当 Memory を根拠とする Claim と同じ抽出の組の Topic・Entity が削除されること（残った Claim は保持され、知識生成が有効なときだけそこから Topic・Entity を再構築し、共有根拠の消えた Claim は残る Memory から自動復元されないこと）、覚え書きでは元の会話が残ること、人格の会話では消える考えなどの件数と、作業のログの同じ会話や覚え書きが残ることを表示します。Markdown に収まらない抜粋も `structuredContent.items` で確認できます（`charBudget` は 1,000〜32,000、既定 6,000）。
 3. 確認後、プレビューが返した `nextCalls[0]` を使います。`action: "execute"` に返された `refs`・`scope`・`confirmation` をそのまま渡します。成功時は削除した Memory の参照を `forgotten` で返します。
 
-- Claude Code・Codex・Gemini CLI・Antigravity CLI の Hook や HTTP の `persona_turn` で人格に保存したターンは、つないだ端末で話したものも含め、同じ作業の Scope で原文を忘れる権限があれば、別のクライアントから忘れても保存時の人格に届きます。発言か応答の一部だけを選んでも、人格側では発言と応答の両方が対象です。作業の Scope では選んだ原文だけを消します。
+- Claude Code・Codex・Gemini CLI・Antigravity CLI の Hook や HTTP・CUI の `persona_turn` で人格に保存したターンは、つないだ端末で話したものも含め、同じ作業の Scope で原文を忘れる権限があれば、別のクライアントから忘れても保存時の人格に届きます。発言か応答の一部だけを選んでも、人格側では発言と応答の両方が対象です。作業の Scope では選んだ原文だけを消します。
 - 作業のログに原文がないターンは、人格の会話の Scope から選びます。発言か応答の片方だけを渡しても、同じターンの組に広げ、両方の抜粋を出します。消すのは人格の側だけです。同じ会話が作業のログにもあるときは、作業のログから選ぶと人格にも届きます。両方を下見して一方を実行すると、もう一方の確認札は、ふつう無効になります。
 - `notices` には、人格側の組数と、消える考え、考えや価値観への証拠の結び付き（合計）、痕跡の件数が出ます。作業のログから選んだときの抜粋は、選んだ原文だけです。保存待ちの組は配達を取り消します。元の人格が見つからない場合は下見で `PERSONA_UNAVAILABLE` を知らせ、確認後に作業の原文だけを消します。権限不足や DB の破損など、ほかの理由で開けない場合は下見を中止します。
 - 確認後に忘却を受け付け、処理が途中で止まった場合、実行結果の本文に残っている処理と自動で再開する旨を表示します。`forgotten` に入るのは、すでに削除した原文の参照だけです。
@@ -376,7 +390,7 @@ tool の失敗は `isError: true` で、Markdown の `# Request failed` に `COD
 
 ### 切断時の再接続と再送
 
-- 人格指定 HTTP の `persona_context` は応答に使うチケットを記録するため、`memory_read` でも切断時の 1 回の再送対象から外れます。
+- HTTP・CUI の `persona_context` は応答に使うチケットを記録するため、`memory_read` でも切断時の 1 回の再送対象から外れます。
 - Scope 名を解決するための `session.get` も読取り扱いです。応答前に切断されたら同じ権限で 1 回再接続して照会し、その応答を新しい接続で再利用します。書込みを伴う呼出しで再送できるのは、この権限照会までです。
 - `memory_admin export` の途中で切断された場合は、それまでに取得した分を破棄し、元の引数で全件を 1 回だけ取り直します。再び切断された場合は `WORKER_UNAVAILABLE` が返ります。
 - Worker のエラーの正本は [共通契約](../contracts/src/common.ts) の `CoreErrorCodeSchema`・`CoreReasonCodeSchema` です。

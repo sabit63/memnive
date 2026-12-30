@@ -33,6 +33,26 @@ const RECORD_LIMIT: u64 = memnive_protocol::frame::MAX_JSON_PAYLOAD_BYTES as u64
 const RECEIPT_LIMIT: u64 = 4096;
 const REJECTION_LIMIT: u64 = 4096;
 const REMOTE_SAVE: &str = "remote-save-pending.v1.json";
+pub(crate) const HTTP_SOURCE: &str = "mcp-http";
+
+/// Validate a caller-selected capture source before preparing keyed events.
+pub fn validate_tool_source(source: &str) -> Result<(), &'static str> {
+    if !(1..=64).contains(&source.len())
+        || !source.bytes().enumerate().all(|(i, b)| {
+            b.is_ascii_lowercase()
+                || b.is_ascii_digit()
+                || (i > 0 && matches!(b, b'-' | b'_' | b'.'))
+        })
+    {
+        return Err(
+            "Expected 1–64 lowercase ASCII letters, digits, dots, underscores or hyphens, starting with a letter or digit",
+        );
+    }
+    if Host::is_source(source) || source == HTTP_SOURCE {
+        return Err("This capture source is reserved for an official host");
+    }
+    Ok(())
+}
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct RemoteDelivery {

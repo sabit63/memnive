@@ -1,4 +1,4 @@
-use super::cli_args::{PrintConfigAgent, Serve, ServeHost};
+use super::cli_args::{PrintConfigAgent, ScopeArgs, Serve, ServeHost};
 use memnive::{
     hook::Host,
     host_setup::mcp_config,
@@ -17,7 +17,7 @@ use std::{
     task::{Context, Poll},
 };
 use tokio::{
-    io::{AsyncRead, ReadBuf},
+    io::{AsyncRead, AsyncReadExt, ReadBuf},
     sync::mpsc,
 };
 
@@ -209,12 +209,7 @@ fn options(
             ServeHost::Gemini => "gemini",
             ServeHost::Agy => "agy",
         };
-        if args.admin
-            || args.read_scopes.is_some()
-            || args.write_scopes.is_some()
-            || args.default_scope.is_some()
-            || args.capture_scope.is_some()
-        {
+        if args.admin || args.scopes != ScopeArgs::default() {
             return Err(format!(
                 "--host {name} cannot be combined with access flags or --admin."
             ));
@@ -259,6 +254,32 @@ fn options(
             admin: false,
         });
     }
+    let access = explicit_access(args.scopes, environment)?.unwrap_or_default();
+    Ok(ConnectionOptions {
+        conversations: None,
+        persona,
+        has_hooks: !args.http,
+        project_path: directory,
+        connection: args.connection.unwrap_or_else(|| "directory".into()),
+        session: args.session,
+        access,
+        admin: args.admin,
+    })
+}
+
+/// Any supplied scope setting selects a complete explicit grant. Empty values
+/// clear permissions and must not fall back to directory settings.
+pub(super) fn explicit_access(
+    args: ScopeArgs,
+    environment: &HashMap<String, OsString>,
+) -> Result<Option<MemoryAccess>, String> {
+    if args == ScopeArgs::default()
+        && ![READ_SCOPES, WRITE_SCOPES, DEFAULT_SCOPE, CAPTURE_SCOPE]
+            .iter()
+            .any(|key| environment.contains_key(*key))
+    {
+        return Ok(None);
+    }
     let get = |value: Option<String>, key| match value {
         Some(_) => Ok(value),
         None => variable(environment, key),
@@ -283,19 +304,24 @@ fn options(
         capture_scope: get(args.capture_scope, CAPTURE_SCOPE)?.filter(|s| !s.is_empty()),
     };
     access.validate()?;
-    Ok(ConnectionOptions {
-        conversations: None,
-        persona,
-        has_hooks: !args.http,
-        project_path: directory,
-        connection: args.connection.unwrap_or_else(|| "directory".into()),
-        session: args.session,
-        access,
-        admin: args.admin,
-    })
+    Ok(Some(access))
 }
+
 fn js_whitespace(c: char) -> bool {
     matches!(c, '\u{0009}'..='\u{000d}' | '\u{0020}' | '\u{00a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}')
+}
+
+pub(super) async fn read_input_bytes() -> io::Result<Vec<u8>> {
+    let limit = memnive_protocol::frame::MAX_JSON_PAYLOAD_BYTES as u64;
+    let mut bytes = Vec::new();
+    stdin().take(limit + 1).read_to_end(&mut bytes).await?;
+    if bytes.len() as u64 > limit {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Input exceeds 8 MiB.",
+        ));
+    }
+    Ok(bytes)
 }
 
 // Tokio stdin uses a blocking-pool read that prevents runtime shutdown until

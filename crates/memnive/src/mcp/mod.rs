@@ -16,6 +16,7 @@ mod tests;
 mod tools;
 mod writes;
 pub use stdio::serve;
+pub use tools::MEMORY_TOOLS;
 
 use crate::ipc::{WorkerEndpoint, WorkerIpcClient};
 use memnive_protocol::{
@@ -76,6 +77,7 @@ pub struct ConnectionOptions {
 }
 pub struct McpServer {
     http: bool,
+    tool_source: Option<String>,
     /// MCP launch time, shared by all Worker connections.
     launched_at: chrono::DateTime<chrono::Utc>,
     /// Cutoff for recent reads in the selected conversation.
@@ -102,6 +104,33 @@ impl McpServer {
         options: ConnectionOptions,
         host: Option<crate::hook::Host>,
     ) -> io::Result<Self> {
+        Self::connect_adapter(home, options, host, None).await
+    }
+
+    /// Connect a hookless tool runner with its own capture source and directory selection.
+    pub async fn connect_for_tools(
+        home: &Path,
+        options: ConnectionOptions,
+        source: Option<&str>,
+    ) -> io::Result<Self> {
+        if options.has_hooks || options.admin || options.conversations.is_some() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Expected a scoped hookless tool connection",
+            ));
+        }
+        let source = source.unwrap_or("cli");
+        crate::capture::validate_tool_source(source)
+            .map_err(|message| io::Error::new(io::ErrorKind::InvalidInput, message))?;
+        Self::connect_adapter(home, options, None, Some(source)).await
+    }
+
+    async fn connect_adapter(
+        home: &Path,
+        options: ConnectionOptions,
+        host: Option<crate::hook::Host>,
+        tool_source: Option<&str>,
+    ) -> io::Result<Self> {
         let launched_at = chrono::Utc::now();
         options.access.validate().map_err(io::Error::other)?;
         let path = options
@@ -111,17 +140,23 @@ impl McpServer {
             .ok_or_else(|| io::Error::other("MCP project path must be absolute UTF-8"))?;
         let endpoint = WorkerEndpoint::for_home(home)?;
         let mut hello = json!({"protocolVersion":1,"connectionKind":"scoped","client":{"kind":"mcp","adapterId":format!("personal:{}",options.connection)},"projectPath":path,"memoryAccess":options.access});
-        if let Some(host) = host.filter(|_| options.has_hooks && !options.admin) {
+        if tool_source.is_some() {
+            hello["client"]["adapterId"] = json!(crate::hook::TOOL_ADAPTER);
+        } else if let Some(host) = host.filter(|_| options.has_hooks && !options.admin) {
             hello["client"]["adapterId"] = json!(host.source());
         }
         // Omission keeps inherited connections compatible with relay v3.
         if !options.admin && options.persona != PersonaSelection::Inherit {
             hello["personaSelection"] = json!(options.persona);
         }
-        hello["externalSessionId"] = options
-            .session
-            .unwrap_or_else(|| Uuid::now_v7().to_string())
-            .into();
+        // A one-shot tool process has no transport session. Inventing one
+        // would give each retry of remember a different conversation key.
+        if tool_source.is_none() {
+            hello["externalSessionId"] = options
+                .session
+                .unwrap_or_else(|| Uuid::now_v7().to_string())
+                .into();
+        }
         let client = connect_worker(&endpoint, &hello)
             .await
             .map_err(ConnectError::into_io)?;
@@ -130,6 +165,7 @@ impl McpServer {
         contract::core_error();
         Ok(Self {
             http: false,
+            tool_source: tool_source.map(str::to_owned),
             launched_at,
             connected_at: launched_at,
             client: Some(client),
@@ -146,6 +182,10 @@ impl McpServer {
 
     fn persona_mcp(&self) -> bool {
         crate::hook::Host::persona_mcp(&self.hello)
+    }
+
+    fn hookless(&self) -> bool {
+        self.http || self.tool_source.is_some()
     }
 
     fn select_conversation(&mut self, meta: &Value) {
@@ -280,7 +320,18 @@ impl McpServer {
                     ));
                 }
                 match method {
-                    "tools/list" => tools::tools(self.admin, self.http, self.persona_mcp()),
+                    "tools/list" => match self.list_tools().await {
+                        Ok(list) => list,
+                        Err(error) => {
+                            return Some(rpc_error(
+                                &id,
+                                -32603,
+                                error["error"]["message"]
+                                    .as_str()
+                                    .unwrap_or("Worker unavailable"),
+                            ));
+                        }
+                    },
                     "tools/call" => {
                         let name = params["name"].as_str().unwrap_or("");
                         if !tools::names(self.admin).contains(&name) {
@@ -310,6 +361,30 @@ impl McpServer {
     }
 }
 
+/// A structured rejection of system.hello, retained inside the transport error.
+#[derive(Debug)]
+pub struct WorkerRejection(Value);
+
+impl WorkerRejection {
+    pub fn cui_error(&self) -> Value {
+        tools::cui_error(self.0.clone())
+    }
+}
+
+impl std::fmt::Display for WorkerRejection {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let error = &self.0["error"];
+        write!(
+            f,
+            "{}: {}",
+            error["code"].as_str().expect("validated Worker code"),
+            error["message"].as_str().expect("validated Worker message")
+        )
+    }
+}
+
+impl std::error::Error for WorkerRejection {}
+
 enum ConnectError {
     Transport(io::Error),
     Rejected(Value),
@@ -328,15 +403,7 @@ impl ConnectError {
                     } else {
                         io::ErrorKind::Other
                     },
-                    format!(
-                        "{}: {}",
-                        failure["error"]["code"]
-                            .as_str()
-                            .expect("validated Worker code"),
-                        failure["error"]["message"]
-                            .as_str()
-                            .expect("validated Worker message"),
-                    ),
+                    WorkerRejection(failure),
                 )
             }
         }

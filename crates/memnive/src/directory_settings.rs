@@ -74,47 +74,32 @@ pub async fn read(
         .settings())
 }
 
-/// Personal CLI calls prefer the effective Codex grant, including an explicit Off.
-/// A Claude-only initialization also works on machines without the Codex executable.
-pub async fn read_for_call(
-    home: &Path,
-    directory: &Path,
-    environment: &BTreeMap<String, String>,
-    timeout: Duration,
-) -> io::Result<DirectorySettings> {
-    call_settings(
-        home,
-        directory,
-        read_effective(directory, environment, timeout).await,
-    )
+/// Only consult Codex for projects initialized with that host. Other tool
+/// clients need no host executable, even when only a persona is configured.
+pub async fn read_for_tools(home: &Path, directory: &Path) -> io::Result<DirectorySettings> {
+    use crate::platform::directories::{CodexDirectoryStore, directory_key, match_key};
+    let key = match_key(directory)?;
+    for initialized in CodexDirectoryStore::for_home(home)?.read()? {
+        if Path::new(&key).starts_with(directory_key(&initialized)?) {
+            // A transport failure must not override an explicit Off with a shared grant.
+            let environment = crate::process_environment::read()?;
+            let settings = read_effective(directory, &environment, Duration::from_secs(15)).await?;
+            return tool_settings(home, directory, settings);
+        }
+    }
+    tool_settings(home, directory, EffectiveSettings::Missing)
 }
 
-fn call_settings(
+fn tool_settings(
     home: &Path,
     directory: &Path,
-    codex: io::Result<EffectiveSettings>,
+    codex: EffectiveSettings,
 ) -> io::Result<DirectorySettings> {
     match codex {
-        Ok(EffectiveSettings::Missing) => {
+        EffectiveSettings::Missing => {
             Ok(resolve_memnive(home, directory)?.map_or_else(denied, |entry| entry.settings))
         }
-        Ok(settings) => Ok(settings.settings()),
-        Err(error) if error.kind() == io::ErrorKind::Other => {
-            // The app-server may be unavailable. A known Codex initialization must
-            // still use its own settings; a transport error cannot prove it is Off.
-            let Some(claude) = resolve_memnive(home, directory)? else {
-                return Err(error);
-            };
-            use crate::platform::directories::{CodexDirectoryStore, directory_key, match_key};
-            let key = match_key(directory)?;
-            for initialized in CodexDirectoryStore::for_home(home)?.read()? {
-                if Path::new(&key).starts_with(directory_key(&initialized)?) {
-                    return Err(error);
-                }
-            }
-            Ok(claude.settings)
-        }
-        Err(error) => Err(error),
+        settings => Ok(settings.settings()),
     }
 }
 
@@ -454,7 +439,7 @@ read -r next
     }
 
     #[test]
-    fn memory_call_uses_one_host_grant_and_respects_explicit_off() {
+    fn tool_uses_one_host_grant_and_respects_explicit_off() {
         let home = tempfile::tempdir().unwrap();
         let child = home.path().join("child");
         std::fs::create_dir(&child).unwrap();
@@ -464,18 +449,12 @@ read -r next
         };
         let store = DirectoryStore::for_home(home.path()).unwrap();
         let revision = store.upsert(None, home.path(), true, &claude).unwrap();
-        let resolve = |codex| call_settings(home.path(), &child, codex);
-        let unavailable = || Err(io::Error::other("Codex is unavailable"));
+        let resolve = |codex| tool_settings(home.path(), &child, codex);
+        assert_eq!(resolve(EffectiveSettings::Missing).unwrap().access, claude);
         assert_eq!(
-            resolve(Ok(EffectiveSettings::Missing)).unwrap().access,
-            claude
-        );
-        assert_eq!(resolve(unavailable()).unwrap().access, claude);
-        assert_eq!(
-            resolve(Ok(EffectiveSettings::Disabled)).unwrap().access,
+            resolve(EffectiveSettings::Disabled).unwrap().access,
             denied().access
         );
-        assert!(resolve(Err(invalid())).is_err());
         let codex = DirectorySettings {
             connection: Some("named".into()),
             access: MemoryAccess {
@@ -483,21 +462,16 @@ read -r next
                 ..Default::default()
             },
         };
-        let selected = resolve(Ok(EffectiveSettings::Enabled(codex))).unwrap();
+        let selected = resolve(EffectiveSettings::Enabled(codex)).unwrap();
         assert_eq!(selected.connection.as_deref(), Some("named"));
         assert_eq!(selected.access.read_scopes, ["codex"]);
         store
             .upsert(Some(&revision), &child, false, &claude)
             .unwrap();
         assert_eq!(
-            resolve(Ok(EffectiveSettings::Missing)).unwrap().access,
+            resolve(EffectiveSettings::Missing).unwrap().access,
             denied().access
         );
-        crate::platform::directories::CodexDirectoryStore::for_home(home.path())
-            .unwrap()
-            .record(home.path())
-            .unwrap();
-        assert!(resolve(unavailable()).is_err());
     }
 
     #[test]

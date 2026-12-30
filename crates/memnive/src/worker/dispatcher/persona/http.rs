@@ -1,9 +1,9 @@
-//! Explicit, hookless connections submit complete turns. The SDK session is
+//! Hookless connections submit complete turns. The SDK session is
 //! independent of both the transport session and the Worker's connection ID.
 use super::super::{denied, imports::conversation};
 use super::{
     Connection, CoreDispatcher, DispatchError, DispatchResult, PARTNER_ID, PersonaAccess,
-    PersonaSelection, Store, conflict, invalid, records, utterance_key,
+    PersonaSelection, Store, conflict, context::Retrieval, invalid, records, utterance_key,
 };
 use crate::{
     capture::{
@@ -25,7 +25,9 @@ struct Target {
 
 impl CoreDispatcher<'_> {
     fn http_target(&self, connection: &Connection, input: &Value) -> DispatchResult<Target> {
-        if !matches!(connection.persona_selection, PersonaSelection::Explicit(_)) {
+        if !connection.tool_client
+            && !matches!(connection.persona_selection, PersonaSelection::Explicit(_))
+        {
             return Err(denied());
         }
         // This also rechecks directory policy and recovers interrupted pairs.
@@ -60,13 +62,26 @@ impl CoreDispatcher<'_> {
         let target = self.http_target(connection, input)?;
         let unavailable =
             || conflict("Persona context unavailable. Retry or save without a ticket");
-        // HTTP clients may replace the system prompt on every request. Keep
-        // the SDK session for conversation selection, independent of Hook history.
+        // Rebuild the snapshot on resume, after any intervening turns.
+        let mut request = self.persona_sessions.start(
+            &target.access.binding.persona_id,
+            Some(target.generation),
+            &target.session,
+            &target.key,
+            self.config()?.persona_full_context_interval,
+        );
+        let retrieval = if input["contextMode"] == "incremental" {
+            Retrieval::Incremental(&request.before)
+        } else {
+            // Full-only callers should not evict incremental sessions.
+            request.existing_only = true;
+            Retrieval::Explicit
+        };
         let rendered = self.render_context(
             &target.access.persona,
             &target.access.binding.persona_id,
             &target.session,
-            super::context::Retrieval::Explicit,
+            retrieval,
             input["query"].as_str().expect("validated query"),
             search,
         )?;
@@ -89,7 +104,8 @@ impl CoreDispatcher<'_> {
             })
             .map_err(DispatchError::internal_with_cause)?
             .ok_or_else(unavailable)?;
-        self.cancel.check()?;
+        // A full render refreshes the baseline for an already tracked session.
+        self.record_context(request, rendered.delivery, search)?;
         Ok(json!({"context":context,"contextTicket":ticket}))
     }
 
@@ -118,7 +134,7 @@ impl CoreDispatcher<'_> {
         &self,
         store: &Store,
         connection: &Connection,
-        session: &str,
+        input: &Value,
     ) -> DispatchResult<Option<HttpLog>> {
         let Some(log) = &connection.capture_scope else {
             return Ok(None);
@@ -128,7 +144,13 @@ impl CoreDispatcher<'_> {
             return Ok(None);
         };
         Ok(Some(HttpLog {
-            session: Some(session.into()),
+            session: Some(
+                input["session"]
+                    .as_str()
+                    .expect("validated identity")
+                    .into(),
+            ),
+            source_tag: input["sourceTag"].as_str().map(str::to_owned),
             scope,
             epoch: Some(epoch),
             environment: Uuid::from_bytes(*self.origin_id(connection)?.as_bytes()),
@@ -203,11 +225,7 @@ impl CoreDispatcher<'_> {
         );
         turn.http = Some(HttpPair {
             fingerprint: fingerprint.into(),
-            log: self.http_log(
-                &store,
-                connection,
-                input["session"].as_str().expect("validated identity"),
-            )?,
+            log: self.http_log(&store, connection, input)?,
         });
         let different = || conflict("The persona turn already has different content");
         let admission = store
@@ -345,7 +363,12 @@ impl CoreDispatcher<'_> {
                 conversation_id: Some(conversation_id),
                 speaker: Some(speaker.into()),
                 body: message.text.clone(),
-                source_tag: Some("mcp-http".into()),
+                source_tag: Some(
+                    log.source_tag
+                        .as_deref()
+                        .unwrap_or(crate::capture::HTTP_SOURCE)
+                        .into(),
+                ),
                 occurred_at: Some(message.occurred_at),
                 dedupe_key: Some(key),
             });

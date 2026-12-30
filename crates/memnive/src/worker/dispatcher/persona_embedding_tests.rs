@@ -870,7 +870,7 @@ async fn blocked_persona_embeddings_leave_the_worker_responsive() {
         (
             scoped("mcp"),
             "persona.http-context",
-            json!({"session":"a".repeat(64),"turn":"b".repeat(64),"query":"tower"}),
+            json!({"session":"a".repeat(64),"turn":"b".repeat(64),"query":"tower","contextMode":"incremental"}),
             "tower",
         ),
         (
@@ -902,6 +902,17 @@ async fn blocked_persona_embeddings_leave_the_worker_responsive() {
                 result["context"].as_str().unwrap().contains(MANUAL),
                 "{result}"
             );
+            if method == "persona.http-context" {
+                let mut next = input;
+                next["turn"] = json!("c".repeat(64));
+                let reply = request_connection(&mut connection, method, next).await;
+                let slim = returned(method, &reply);
+                let text = slim["context"].as_str().unwrap();
+                assert!(
+                    !text.contains("profile") && !text.contains(MANUAL),
+                    "{slim}"
+                );
+            }
         }
     }
     let (_signal, peer) = terminal_peer();
@@ -1035,6 +1046,45 @@ fn relay_context_is_scoped_to_registration_and_requires_a_ticket() {
     // Reusing a turn key in another session fails at ticket publication.
     assert!(send(&mut d, &a, "b", "2").is_none());
     assert_eq!(send(&mut d, &a, "b", "3").unwrap().0, other);
+}
+
+#[test]
+fn http_full_context_replaces_the_incremental_quote_history() {
+    let (_home, paths) = home();
+    let (mut d, mut admin) = admin_worker(&paths, None, None);
+    create(&mut d, &mut admin, "sky", &json!([{"text":MANUAL}]));
+    let (mut client, _) = hello(
+        &mut d,
+        json!({"protocolVersion":1,"connectionKind":"scoped","client":{"kind":"mcp"},
+            "projectPath":paths.home,"memoryAccess":MemoryAccess::default(),
+            "personaSelection":PersonaSelection::Explicit("sky".into())}),
+    );
+    let mut render = |turn: &str, query: &str, mode: Option<&str>| {
+        let mut input = json!({"session":"a".repeat(64),"turn":turn.repeat(64),"query":query});
+        if let Some(mode) = mode {
+            input["contextMode"] = json!(mode);
+        }
+        let result = d.call(&mut client, "persona.http-context", input);
+        assert!(result["contextTicket"].is_string());
+        result["context"].as_str().unwrap().to_owned()
+    };
+    let incremental = Some("incremental");
+    let first = render("1", "Beacon", incremental);
+    assert!(
+        first.contains("profile") && first.contains(MANUAL),
+        "{first}"
+    );
+    let full = render("2", "Orion", Some("full"));
+    assert!(full.contains("profile") && !full.contains(MANUAL), "{full}");
+    let next = render("3", "Beacon", incremental);
+    assert!(!next.contains("profile") && next.contains(MANUAL), "{next}");
+    let default = render("4", "Orion", None);
+    assert!(
+        default.contains("profile") && !default.contains(MANUAL),
+        "{default}"
+    );
+    let next = render("5", "Beacon", incremental);
+    assert!(!next.contains("profile") && next.contains(MANUAL), "{next}");
 }
 
 #[test]

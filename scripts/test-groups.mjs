@@ -1,6 +1,7 @@
 export const testGroups = Object.freeze({
   contracts: [
     "contracts/test/mcp-admin-boundaries.test.mjs",
+    "contracts/test/cui.test.mjs",
     "test/contracts/contracts-v1.test.mjs",
     "test/contracts/memory-read.test.mjs",
     "test/contracts/memory-write.test.mjs",

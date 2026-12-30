@@ -54,6 +54,10 @@
         "pattern": "^[0-9a-f]{64}$",
         "type": "string"
       },
+      "sourceTag": {
+        "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+        "type": "string"
+      },
       "turn": {
         "pattern": "^[0-9a-f]{64}$",
         "type": "string"

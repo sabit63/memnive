@@ -814,6 +814,15 @@
             "description": "Get persona context before composing the reply. Pass its ticket back only if the context was supplied.",
             "type": "string"
           },
+          "contextMode": {
+            "default": "full",
+            "description": "Use full to replace the system prompt each turn (default). Use incremental to append updates to retained conversation history.",
+            "enum": [
+              "full",
+              "incremental"
+            ],
+            "type": "string"
+          },
           "conversationId": {
             "$ref": "#/$defs/d42",
             "allOf": [
