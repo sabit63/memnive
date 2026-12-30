@@ -17,7 +17,7 @@ One object. The smallest seed has `name`, `profile` and `beliefs` (possibly
   "voice": {
     "first_person": "I",
     "style": [
-      "Use short, polite questions.",
+      "Greet visitors warmly and speak politely.",
       "Explain unfamiliar terms briefly."
     ]
   },
@@ -129,10 +129,12 @@ envelope.
 
 A passage reaches the Agent only in a turn whose message matches it. A
 search returns up to five passages, and embedding can add a few more that
-match by meaning. They share 768 UTF-16 code units of the turn with related
-past messages, which take their space first. Long passages are quoted within 512
-UTF-16 code units around matching words. If no words match, the excerpt
-uses the beginning and end within that same limit. So keep
+match by meaning. Search results share up to 768 UTF-16 code units per
+turn. Memnive considers passages matching by word first, then past messages
+matching by word, then passages matching by meaning.
+Long passages are quoted within 512 UTF-16 code units around matching
+words. If no words match, the excerpt uses the beginning and end within
+that same limit. So keep
 essential premises in the seed, split material by subject, and keep each
 passage short enough to be quoted whole.
 
@@ -146,8 +148,13 @@ actually says.
 
 Read every seed field, including IDs, trait descriptions, voice examples and
 both belief arrays, alongside all passages. The Agent receives the fixed
-parts of the seed on every turn, and revisable beliefs and matching passages
-when they apply. With embedding on, the background texts and the user's
+parts of the seed on the first turn of a session and on each configured
+full refresh. Revisable beliefs are sent on those same turns, as far as the
+budget allows. On other turns, only the name and first-person pronoun (if
+set) serve as a reminder. Notes are resent when they change. Matching
+search results can appear on any turn.
+
+With embedding on, the background texts and the user's
 messages go to the Vector provider. With learning on, the conversations and
 the persona's name, beliefs and values go to the generation model.
 Forgetting a conversation later leaves the seed and backgrounds intact.

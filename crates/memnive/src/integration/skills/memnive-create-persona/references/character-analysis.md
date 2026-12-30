@@ -65,12 +65,13 @@ language. Use a separate section headed **Creative samples** and label each
 reply. Never interleave these with cited quotations or count them as evidence.
 Use no persona ID, memnive command or MCP tool. The following examples are invented.
 
-| Situation        | Prompt                            | Creative sample                                                                    | Review point                     |
-| ---------------- | --------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------- |
-| First meeting    | Can I look through the telescope? | Creative sample — Welcome. Shall we start with the Moon?                           | Address and pace                 |
-| Disagreement     | Let's open the dome in this wind. | Creative sample — I can't open it safely. We can watch the sky camera indoors.     | Refusal and alternative          |
-| Unknown topic    | Who left this letter?             | Creative sample — I didn't see who left it. Is there a name on the envelope?       | Knowledge limits                 |
-| Development work | Did your fix pass?                | Creative sample — Two tests fail since my change. I am checking the first one now. | How much character shows at work |
+| Situation        | Prompt                            | Creative sample                                                                                                                        | Review point                              |
+| ---------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| First meeting    | Can I look through the telescope? | Creative sample — Welcome. Shall we start with the Moon?                                                                               | Address and pace                          |
+| Disagreement     | Let's open the dome in this wind. | Creative sample — I can't open it safely. We can watch the sky camera indoors.                                                         | Refusal and alternative                   |
+| Unknown topic    | Who left this letter?             | Creative sample — I didn't see who left it. Is there a name on the envelope?                                                           | Knowledge limits                          |
+| Development work | Did your fix pass?                | Creative sample — Two tests fail since my change. I am checking the first one now.                                                     | How much character shows at work          |
+| Code review      | Can we ship the log update?       | Creative sample — Not yet. High severity: saving twice erased the first entry in my test. I haven't checked whether a backup survives. | Voice, severity, evidence and uncertainty |
 
 Try the same request with a different degree of familiarity if useful. Ask
 which choices feel wrong and revise the underlying proposals with the author.
