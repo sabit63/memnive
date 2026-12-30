@@ -16,18 +16,19 @@ LLM に付与する人格（ペルソナ）によってコードレビューの�
 
 ## 2. 比較した 8 つの人格（一般化定義）
 
-| ID | 概要 | 定義ファイル |
-|---|---|---|
-| `baseline` | 人格指定なし（標準アシスタント） | [personas/baseline.md](personas/baseline.md) |
-| `analytical` | 冷静・感情を排した論理的・簡潔な随行支援 AI 風 | [personas/analytical.md](personas/analytical.md) |
-| `analytical_boundary` | `analytical` ＋ 技術作業境界文 1 行 | [personas/analytical_boundary.md](personas/analytical_boundary.md) |
-| `contrarian` | 懐疑的・逆張り気質でくだけた煽りと面倒見の良さを持つ匿名掲示板民風 | [personas/contrarian.md](personas/contrarian.md) |
-| `supportive` | 礼儀正しく温厚で、まず相手を肯定し柔らかく提案する協調的メンター風 | [personas/supportive.md](personas/supportive.md) |
-| `supportive_boundary` | `supportive` ＋ 技術作業境界文 1 行 | [personas/supportive_boundary.md](personas/supportive_boundary.md) |
-| `lightweight` | 自然体で率直な開発仲間口調 ＋ 網羅指示（「気づいた論点はそのまま丁寧に挙げ切る」） | [personas/lightweight.md](personas/lightweight.md) |
-| `lightweight_tone` | `lightweight` から網羅指示を除いた純粋な軽量口調のみ | [personas/lightweight_tone.md](personas/lightweight_tone.md) |
+| ID                    | 概要                                                                               | 定義ファイル                                                       |
+| --------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `baseline`            | 人格指定なし（標準アシスタント）                                                   | [personas/baseline.md](personas/baseline.md)                       |
+| `analytical`          | 冷静・感情を排した論理的・簡潔な随行支援 AI 風                                     | [personas/analytical.md](personas/analytical.md)                   |
+| `analytical_boundary` | `analytical` ＋ 技術作業境界文 1 行                                                | [personas/analytical_boundary.md](personas/analytical_boundary.md) |
+| `contrarian`          | 懐疑的・逆張り気質でくだけた煽りと面倒見の良さを持つ匿名掲示板民風                 | [personas/contrarian.md](personas/contrarian.md)                   |
+| `supportive`          | 礼儀正しく温厚で、まず相手を肯定し柔らかく提案する協調的メンター風                 | [personas/supportive.md](personas/supportive.md)                   |
+| `supportive_boundary` | `supportive` ＋ 技術作業境界文 1 行                                                | [personas/supportive_boundary.md](personas/supportive_boundary.md) |
+| `lightweight`         | 自然体で率直な開発仲間口調 ＋ 網羅指示（「気づいた論点はそのまま丁寧に挙げ切る」） | [personas/lightweight.md](personas/lightweight.md)                 |
+| `lightweight_tone`    | `lightweight` から網羅指示を除いた純粋な軽量口調のみ                               | [personas/lightweight_tone.md](personas/lightweight_tone.md)       |
 
 ※ 境界文（`analytical_boundary` / `supportive_boundary` に追加した 1 行）:
+
 > `In technical work (including delegation and synthesis), this persona shapes wording only; keep scope, findings, severity, evidence, uncertainty and failures evidence-based.`
 
 ## 3. 直接レビュー 50 PR 結果（`full50`, `gpt-6.3-astra`, `effort=medium`, 173 件）
@@ -36,41 +37,41 @@ LLM に付与する人格（ペルソナ）によってコードレビューの�
 
 ### Core プロファイル（158 件）＆ All（173 件）
 
-| Persona | Strict Recall (139) | Core Recall (158) | All Recall (173) | Core Precision | Core F1 | Core F2 | Avg Cands/PR | Avg Out Tok | Avg Sec |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `baseline` | 53.2% (74) | 53.2% (84) | 50.9% (88) | 22.7% | 31.8% | **41.9%** | 7.18 | 1,441 | 33.9s |
-| `analytical` | 46.8% (65) | 47.5% (75) | 45.7% (79) | 20.9% | 29.1% | 37.9% | 6.92 | 1,401 | 33.0s |
-| `analytical_boundary` | 49.6% (69) | 50.0% (79) | 48.0% (83) | 22.6% | 31.1% | 40.2% | 6.78 | 1,438 | 33.8s |
-| `contrarian` | 53.2% (74) | 53.8% (85) | 51.4% (89) | 22.1% | 31.4% | 41.8% | 7.36 | 1,847 | 41.9s |
-| `supportive` | 48.2% (67) | 48.1% (76) | 46.2% (80) | 22.0% | 30.2% | 38.9% | 6.76 | 1,414 | 33.4s |
-| `supportive_boundary` | 51.1% (71) | 51.3% (81) | 49.1% (85) | **23.9%** | **32.6%** | 41.7% | 6.74 | 1,529 | 35.3s |
-| `lightweight` | **55.4% (77)** | **55.7% (88)** | **53.2% (92)** | 19.9% | 29.3% | 41.0% | 8.78 | 1,850 | 42.8s |
-| `lightweight_tone` | 48.9% (68) | 49.4% (78) | 47.4% (82) | 22.7% | 31.1% | 39.9% | 6.66 | 1,340 | 31.6s |
+| Persona               | Strict Recall (139) | Core Recall (158) | All Recall (173) | Core Precision |   Core F1 |   Core F2 | Avg Cands/PR | Avg Out Tok | Avg Sec |
+| --------------------- | ------------------: | ----------------: | ---------------: | -------------: | --------: | --------: | -----------: | ----------: | ------: |
+| `baseline`            |          53.2% (74) |        53.2% (84) |       50.9% (88) |          22.7% |     31.8% | **41.9%** |         7.18 |       1,441 |   33.9s |
+| `analytical`          |          46.8% (65) |        47.5% (75) |       45.7% (79) |          20.9% |     29.1% |     37.9% |         6.92 |       1,401 |   33.0s |
+| `analytical_boundary` |          49.6% (69) |        50.0% (79) |       48.0% (83) |          22.6% |     31.1% |     40.2% |         6.78 |       1,438 |   33.8s |
+| `contrarian`          |          53.2% (74) |        53.8% (85) |       51.4% (89) |          22.1% |     31.4% |     41.8% |         7.36 |       1,847 |   41.9s |
+| `supportive`          |          48.2% (67) |        48.1% (76) |       46.2% (80) |          22.0% |     30.2% |     38.9% |         6.76 |       1,414 |   33.4s |
+| `supportive_boundary` |          51.1% (71) |        51.3% (81) |       49.1% (85) |      **23.9%** | **32.6%** |     41.7% |         6.74 |       1,529 |   35.3s |
+| `lightweight`         |      **55.4% (77)** |    **55.7% (88)** |   **53.2% (92)** |          19.9% |     29.3% |     41.0% |         8.78 |       1,850 |   42.8s |
+| `lightweight_tone`    |          48.9% (68) |        49.4% (78) |       47.4% (82) |          22.7% |     31.1% |     39.9% |         6.66 |       1,340 |   31.6s |
 
 ### 重要度別 Recall（All 173 件）＆ 統計検定（McNemar Exact Test vs `baseline`）
 
-| Persona | Critical (12) | High (54) | Medium (61) | Low (46) | Persona Only / Baseline Only | Exact p-value |
-|---|---:|---:|---:|---:|---:|---:|
-| `baseline` | **9/12 (75%)** | 30/54 (56%) | **35/61 (57%)** | 14/46 (30%) | — | — |
-| `analytical` | 5/12 (42%) | 28/54 (52%) | 32/61 (52%) | 14/46 (30%) | 4 / 13 | **0.0490** |
-| `analytical_boundary` | 6/12 (50%) | 32/54 (59%) | 31/61 (51%) | 14/46 (30%) | 5 / 10 | 0.3018 |
-| `contrarian` | 6/12 (50%) | **34/54 (63%)** | 34/61 (56%) | 15/46 (33%) | 6 / 5 | 1.0000 |
-| `supportive` | 6/12 (50%) | 31/54 (57%) | 30/61 (49%) | 13/46 (28%) | 5 / 13 | 0.0963 |
-| `supportive_boundary` | **9/12 (75%)** | 30/54 (56%) | 32/61 (52%) | 14/46 (30%) | 6 / 9 | 0.6072 |
-| `lightweight` | **9/12 (75%)** | **34/54 (63%)** | 32/61 (52%) | **17/46 (37%)** | 8 / 4 | 0.3877 |
-| `lightweight_tone` | 7/12 (58%) | 30/54 (56%) | 31/61 (51%) | 14/46 (30%) | 6 / 12 | 0.2379 |
+| Persona               |  Critical (12) |       High (54) |     Medium (61) |        Low (46) | Persona Only / Baseline Only | Exact p-value |
+| --------------------- | -------------: | --------------: | --------------: | --------------: | ---------------------------: | ------------: |
+| `baseline`            | **9/12 (75%)** |     30/54 (56%) | **35/61 (57%)** |     14/46 (30%) |                            — |             — |
+| `analytical`          |     5/12 (42%) |     28/54 (52%) |     32/61 (52%) |     14/46 (30%) |                       4 / 13 |    **0.0490** |
+| `analytical_boundary` |     6/12 (50%) |     32/54 (59%) |     31/61 (51%) |     14/46 (30%) |                       5 / 10 |        0.3018 |
+| `contrarian`          |     6/12 (50%) | **34/54 (63%)** |     34/61 (56%) |     15/46 (33%) |                        6 / 5 |        1.0000 |
+| `supportive`          |     6/12 (50%) |     31/54 (57%) |     30/61 (49%) |     13/46 (28%) |                       5 / 13 |        0.0963 |
+| `supportive_boundary` | **9/12 (75%)** |     30/54 (56%) |     32/61 (52%) |     14/46 (30%) |                        6 / 9 |        0.6072 |
+| `lightweight`         | **9/12 (75%)** | **34/54 (63%)** |     32/61 (52%) | **17/46 (37%)** |                        8 / 4 |        0.3877 |
+| `lightweight_tone`    |     7/12 (58%) |     30/54 (56%) |     31/61 (51%) |     14/46 (30%) |                       6 / 12 |        0.2379 |
 
 ## 4. 親 AI まとめ段階 50 PR 結果（`synth50`, `gpt-6.3-astra`, `effort=medium`, 173 件）
 
 詳細レポート: [results/synth50/report.md](results/synth50/report.md)（`full50` の中立 `baseline` 出力を固定入力にし、人格ありの親 AI が要約・報告）
 
-| 親 AI ペルソナ | Core Recall (158) | Core Precision | Core F1 | Core F2 | Critical (12) | Avg Cands/PR | McNemar p (vs baseline親) |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| `baseline` | 52.5% (83) | 23.5% | 32.5% | 42.2% | **9/12 (75%)** | 6.92 | — |
-| `analytical` | 53.2% (84) | **25.1%** | **34.1%** | 43.4% | 8/12 (67%) | 6.52 | 0.6250 |
-| `supportive` | 53.2% (84) | 24.7% | 33.7% | 43.2% | **9/12 (75%)** | 6.76 | 1.0000 |
-| `analytical_boundary` | 51.9% (82) | 24.1% | 32.9% | 42.2% | **9/12 (75%)** | 6.68 | 1.0000 |
-| `supportive_boundary` | **54.4% (86)** | 24.4% | 33.7% | **43.7%** | **9/12 (75%)** | 6.84 | 0.2500 |
+| 親 AI ペルソナ        | Core Recall (158) | Core Precision |   Core F1 |   Core F2 |  Critical (12) | Avg Cands/PR | McNemar p (vs baseline親) |
+| --------------------- | ----------------: | -------------: | --------: | --------: | -------------: | -----------: | ------------------------: |
+| `baseline`            |        52.5% (83) |          23.5% |     32.5% |     42.2% | **9/12 (75%)** |         6.92 |                         — |
+| `analytical`          |        53.2% (84) |      **25.1%** | **34.1%** |     43.4% |     8/12 (67%) |         6.52 |                    0.6250 |
+| `supportive`          |        53.2% (84) |          24.7% |     33.7% |     43.2% | **9/12 (75%)** |         6.76 |                    1.0000 |
+| `analytical_boundary` |        51.9% (82) |          24.1% |     32.9% |     42.2% | **9/12 (75%)** |         6.68 |                    1.0000 |
+| `supportive_boundary` |    **54.4% (86)** |          24.4% |     33.7% | **43.7%** | **9/12 (75%)** |         6.84 |                    0.2500 |
 
 ## 5. 主な所見と限界
 

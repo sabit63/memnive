@@ -6,9 +6,7 @@
   "source_persona": "baseline",
   "manifest": "manifest_all.json",
   "pr_count": 50,
-  "models": [
-    "gpt-6.3-astra"
-  ],
+  "models": ["gpt-6.3-astra"],
   "effort": "medium",
   "personas": [
     "baseline",
