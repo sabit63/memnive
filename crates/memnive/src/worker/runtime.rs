@@ -534,7 +534,17 @@ pub(super) fn dispatch_with_capture(
     let mut idle_since = std::time::Instant::now();
     loop {
         let idle = idle_timeout.filter(|_| sessions.is_empty() && !keepalive);
-        let command = match (dispatcher.retry_learning(), idle) {
+        // A staged reply keeps an idle Worker alive, even after recovery.
+        // Check before receiving so a busy command queue cannot starve delivery.
+        let learning = dispatcher.retry_learning();
+        let delivery = dispatcher.persona_delivery_delay();
+        if delivery == Some(Duration::ZERO) {
+            dispatcher.begin_request(Cancel::new(), None);
+            dispatcher.drain_personas();
+            continue;
+        }
+        let wake = learning.into_iter().chain(delivery).min();
+        let command = match (wake, idle) {
             (Some(delay), _) => match receiver.recv_timeout(delay) {
                 Ok(command) => command,
                 Err(mpsc::RecvTimeoutError::Timeout) => continue,

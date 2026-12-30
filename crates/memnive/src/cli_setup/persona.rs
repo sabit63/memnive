@@ -19,6 +19,23 @@ use std::{io::Read, path::Path};
 const CREATE: &str = "admin.persona.create";
 const INSPECT: &str = "admin.persona.inspect";
 
+fn inspection_directory(path: &Path) -> Result<String> {
+    if path.as_os_str().is_empty() {
+        return Err(Error::usage("Directory path must not be empty."));
+    }
+    std::env::current_dir()?
+        .join(path)
+        .into_os_string()
+        .into_string()
+        .map_err(|_| Error::usage("Directory path must be UTF-8."))
+}
+
+#[test]
+fn inspection_directory_rejects_empty_paths() {
+    assert!(inspection_directory(Path::new("")).is_err());
+    assert!(Path::new(&inspection_directory(Path::new(".")).unwrap()).is_absolute());
+}
+
 fn local_result(
     method: &str,
     result: std::result::Result<Value, memnive_protocol::error::RpcError>,
@@ -395,8 +412,31 @@ async fn apply(home: &Path, action: Persona, change: Change) -> Result<Value> {
             })
             .await;
         }
-        Persona::Inspect { persona, query, .. } => {
+        Persona::Inspect {
+            persona,
+            query,
+            hook,
+            follow_up,
+            prior_query,
+            directory,
+            ..
+        } => {
             let mut input = json!({"personaId":persona});
+            if hook || follow_up || !prior_query.is_empty() || directory.is_some() {
+                input["mode"] = json!("hook");
+            }
+            if follow_up {
+                input["followUp"] = json!(true);
+            }
+            if prior_query.len() > 20 {
+                return Err(Error::usage("At most 20 prior queries are allowed."));
+            }
+            if !prior_query.is_empty() {
+                input["priorQueries"] = json!(prior_query);
+            }
+            if let Some(path) = directory {
+                input["directory"] = Value::String(inspection_directory(&path)?);
+            }
             if let Some(query) = query {
                 input["query"] = Value::String(query);
             }

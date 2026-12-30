@@ -2,11 +2,11 @@
 //! contain no text on disk. Only complete pairs and cancellations are polled.
 use super::{
     Content, Store, TURN_RETENTION_MS, capture_keys, error, is_digest,
-    persona::{LIMIT, Message},
+    persona::{LIMIT, Message, staged_deadline, staged_delay},
     remove_and_sync, turn_key,
 };
 use crate::{
-    hook::{CaptureEvent, CaptureKind, PERSONA_CONTEXT_TIMEOUT},
+    hook::{CaptureEvent, CaptureKind, Host, PERSONA_CONTEXT_TIMEOUT},
     platform::{self, persona::PersonaSelection},
 };
 use serde::{Deserialize, Serialize};
@@ -81,6 +81,11 @@ pub(crate) enum Delivery {
         prompt: Message,
         answer: Message,
         started: bool,
+        // Local staging metadata never enters a relay request.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        deliver_after: Option<i64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        work_identity: Option<String>,
     },
     Cancel,
 }
@@ -204,9 +209,28 @@ impl Store {
         let directory = platform::resolve_directory(Path::new(event.directory))?;
         let attempt = Uuid::new_v4();
         let _lock = self.lock()?;
-        if Self::active(&self.paths)? != self.registration
-            || self.marked_persona(&key)?
-            || self.has_receipt(&key, "persona/receipts")?
+        if Self::active(&self.paths)? != self.registration || self.marked_persona(&key)? {
+            return Ok(None);
+        }
+        if host == Host::Agy && self.outgoing(&key).try_exists()? {
+            // A resumed turn already has its ticket and linked receipt.
+            let path = self.outgoing(&key);
+            if let Some(mut delivery) = self.read_remote(&key, &path)?
+                && let Delivery::Pair {
+                    started: false,
+                    deliver_after,
+                    directory: saved,
+                    ..
+                } = &mut delivery
+                && deliver_after.is_some()
+                && *saved == directory
+            {
+                *deliver_after = staged_deadline(host, now());
+                self.write_remote(&key, &path, &delivery)?;
+            }
+            return Ok(None);
+        }
+        if self.has_receipt(&key, "persona/receipts")?
             || self.persona_path(&key).try_exists()?
             || self.outgoing(&key).try_exists()?
             || !self
@@ -215,6 +239,9 @@ impl Store {
                 .is_empty()
         {
             return Ok(None);
+        }
+        if host == Host::Agy {
+            self.seal_remote_replies(&identity);
         }
         let until = std::time::Instant::now() + PERSONA_CONTEXT_TIMEOUT;
         let deadline = now() + PERSONA_CONTEXT_TIMEOUT.as_millis() as i64;
@@ -347,6 +374,28 @@ impl Store {
         }
     }
 
+    // The prompt owns queue.lock. A damaged outbox entry must not block it.
+    fn seal_remote_replies(&self, identity: &str) {
+        let Ok(paths) = self.outbox_files() else {
+            return;
+        };
+        for path in paths {
+            let key = path.file_stem().unwrap().to_str().unwrap();
+            if let Ok(Some(mut delivery)) = self.read_remote(key, &path)
+                && let Delivery::Pair {
+                    started: false,
+                    deliver_after,
+                    work_identity,
+                    ..
+                } = &mut delivery
+                && work_identity.as_deref() == Some(identity)
+                && deliver_after.take().is_some()
+            {
+                let _ = self.write_remote(key, &path, &delivery);
+            }
+        }
+    }
+
     pub fn stage_remote_stop(&self, event: &CaptureEvent<'_>) -> io::Result<bool> {
         let (Some(_), Some(host), CaptureKind::Stop(record)) =
             (&self.registration, event.direct_host, &event.kind)
@@ -359,31 +408,39 @@ impl Store {
             Some(Content::Assistant { content }) => keys.mask(&content.replace('\0', "\u{fffd}")),
             _ => String::new(),
         };
-        let answer = Message {
-            occurred_at: now(),
-            text,
-        };
         let _lock = self.lock()?;
         if Self::active(&self.paths)? != self.registration {
             return Ok(false);
         }
-        if self.outgoing(&key).try_exists()? {
-            return Ok(true);
-        }
-        let Some(pending) = self.read_remote_pending_locked(&key)? else {
-            return Ok(false);
+        let answer = Message {
+            occurred_at: now(),
+            text,
         };
-        let Pending::Confirmed {
-            directory,
-            ticket,
-            prompt,
-        } = pending
-        else {
-            self.finish_locked(&key, "skipped")?;
-            return Ok(false);
+        let path = self.outgoing(&key);
+        let (directory, ticket, prompt, replacing) = match self.read_remote(&key, &path)? {
+            Some(Delivery::Pair {
+                directory,
+                ticket,
+                prompt,
+                started: false,
+                ..
+            }) => (directory, ticket, prompt, true),
+            Some(Delivery::Pair { started: true, .. } | Delivery::Cancel) => return Ok(true),
+            None => match self.read_remote_pending_locked(&key)? {
+                Some(Pending::Confirmed {
+                    directory,
+                    ticket,
+                    prompt,
+                }) => (directory, ticket, prompt, false),
+                Some(Pending::Waiting { .. }) => {
+                    self.finish_locked(&key, "skipped")?;
+                    return Ok(false);
+                }
+                None => return Ok(false),
+            },
         };
         match platform::resolve_directory(Path::new(event.directory)) {
-            Ok(dir) if dir != directory => return Ok(false),
+            Ok(dir) if dir != directory => return Ok(replacing),
             Ok(_) => {}
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
             Err(e) => return Err(e),
@@ -395,18 +452,22 @@ impl Store {
         if ready {
             self.write_remote(
                 &key,
-                &self.outgoing(&key),
+                &path,
                 &Delivery::Pair {
                     directory,
                     ticket,
                     prompt,
+                    deliver_after: staged_deadline(host, answer.occurred_at),
+                    work_identity: (host == Host::Agy).then(|| keys.session_digest(event.session)),
                     answer,
                     started: false,
                 },
             )?;
         }
-        self.finish_locked(&key, "linked")?;
-        Ok(ready)
+        if !replacing {
+            self.finish_locked(&key, "linked")?;
+        }
+        Ok(ready || replacing)
     }
 
     // Called under queue.lock. A crashed Hook cannot delay work indefinitely
@@ -510,10 +571,20 @@ impl Store {
         Ok((pairs, bytes, cancels))
     }
 
+    #[cfg(test)]
     pub(crate) fn next_remote_key(&self, after: Option<&str>) -> io::Result<Option<String>> {
+        Ok(self.next_remote_delivery(after)?.0)
+    }
+
+    pub(crate) fn next_remote_delivery(
+        &self,
+        after: Option<&str>,
+    ) -> io::Result<(Option<String>, Option<i64>)> {
         if self.delivery_paused()? {
-            return Ok(None);
+            return Ok((None, None));
         }
+        let current = now();
+        let mut earliest: Option<i64> = None;
         // Prefer cancellations within a pass. Rotate past a failed delivery
         // so other turns (including the same session) can make progress.
         let mut next = None;
@@ -521,16 +592,31 @@ impl Store {
         for path in self.outbox_files()? {
             let name = path.file_name().unwrap();
             let key = path.file_stem().unwrap().to_str().unwrap();
+            let cancelled = forgotten.join(name).try_exists()?;
+            // A failed optimistic read still goes through the locked check
+            // for quarantine or cancellation.
+            if !cancelled
+                && let Ok(Some(Delivery::Pair {
+                    started: false,
+                    deliver_after: Some(at),
+                    ..
+                })) = self.read_remote(key, &path)
+                && !staged_delay(at, current).is_zero()
+                && !self.urgent_turn(key)?
+            {
+                earliest = Some(earliest.map_or(at, |old| old.min(at)));
+                continue;
+            }
             let rank = (
                 after.is_some_and(|a| key <= a),
-                after.is_none() && !forgotten.join(name).try_exists()?,
+                after.is_none() && !cancelled,
                 key.to_owned(),
             );
             if next.as_ref().is_none_or(|old| &rank < old) {
                 next = Some(rank);
             }
         }
-        Ok(next.map(|(_, _, key)| key))
+        Ok((next.map(|(_, _, key)| key), earliest))
     }
 
     // Connect before this transition. Never hold queue.lock across network I/O.
@@ -568,7 +654,11 @@ impl Store {
             return Ok(Some(Delivery::Cancel));
         }
         if let Delivery::Pair {
-            directory, started, ..
+            directory,
+            started,
+            deliver_after,
+            work_identity,
+            ..
         } = &mut delivery
             && !*started
         {
@@ -577,6 +667,11 @@ impl Store {
                 remove_and_sync(path.parent().unwrap(), &format!("{key}.json"))?;
                 return Ok(None);
             }
+            if deliver_after.is_some_and(|at| !staged_delay(at, now()).is_zero()) {
+                return Ok(None);
+            }
+            *deliver_after = None;
+            *work_identity = None;
             *started = true;
             self.write_remote(key, &path, &delivery)?;
         }

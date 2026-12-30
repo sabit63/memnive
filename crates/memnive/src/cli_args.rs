@@ -401,6 +401,18 @@ pub(super) enum Persona {
     /// Show the seed and background count. Preview matching excerpts in a new session.
     Inspect {
         persona: String,
+        /// Apply Hook relevance filters.
+        #[arg(long)]
+        hook: bool,
+        /// Simulate a slim Hook turn after an empty-query full turn.
+        #[arg(long, conflicts_with = "prior_query")]
+        follow_up: bool,
+        /// Replay a prior Hook query in order (repeat up to 20 times).
+        #[arg(long, value_name = "TEXT")]
+        prior_query: Vec<String>,
+        /// Prefer conversations from this directory in Hook mode.
+        #[arg(long, value_name = "PATH")]
+        directory: Option<PathBuf>,
         #[arg(long)]
         query: Option<String>,
         #[command(flatten)]
@@ -1317,6 +1329,29 @@ mod tests {
     fn hook_accepts_registered_flags() {
         let args = ["memnive", "__hook", "--host", "agy", "--connection", "id"];
         assert!(Cli::try_parse_from(args).is_ok());
+    }
+
+    #[test]
+    fn persona_inspection_replay_flags() {
+        let parse = |args: &[&str]| {
+            Cli::try_parse_from(["memnive", "persona", "inspect", "sky"].iter().chain(args))
+        };
+        assert!(
+            parse(&[
+                "--hook",
+                "--directory",
+                ".",
+                "--prior-query",
+                "a",
+                "--prior-query",
+                "b",
+                "--query",
+                "c"
+            ])
+            .is_ok()
+        );
+        assert!(parse(&["--follow-up"]).is_ok());
+        assert!(parse(&["--follow-up", "--prior-query", "a"]).is_err());
     }
 
     #[test]

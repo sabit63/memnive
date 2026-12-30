@@ -110,6 +110,9 @@ async fn check_persona_delivery(host: Host) {
         .await
         .unwrap();
     }
+    if host == Host::Agy {
+        seal_agy_reply(home, &worker).await;
+    }
     worker.shutdown().await.unwrap();
     let db = rusqlite::Connection::open(home.join(".memnive/personas/mira/persona.db")).unwrap();
     let delivered: Vec<bool> = db
@@ -126,6 +129,35 @@ async fn check_persona_delivery(host: Host) {
         .query_row("SELECT count(*) FROM originals", [], |row| row.get(0))
         .unwrap();
     assert_eq!(inputs, 0);
+}
+
+async fn seal_agy_reply(home: &Path, worker: &memnive::Worker) {
+    let host = Host::Agy;
+    // The next prompt seals the final staged Stop and wakes delivery
+    // before the Worker handles the context request.
+    capture_hook(
+        home,
+        host,
+        home.to_str(),
+        &host_prompt(home, host, 5),
+        async |_, _, _| Ok(None),
+        unexpected_connect,
+        async |_, hello, key| {
+            assert_eq!(
+                hello["client"]["adapterId"],
+                memnive::capture::persona::WAKE_ADAPTER
+            );
+            let mut peer = worker.connect().await.unwrap();
+            admin_call(&mut peer, "system.hello", hello).await;
+            Some(admin_call(&mut peer, "persona.context", key).await)
+        },
+    )
+    .await
+    .unwrap();
+    // Close the extra prompt without adding a second reply.
+    let stop = agy_input(home, "Stop");
+    let event = hook::capture_event(host, &stop).unwrap().unwrap();
+    Store::for_home(home).unwrap().stage_persona(&event).unwrap();
 }
 
 #[tokio::test]

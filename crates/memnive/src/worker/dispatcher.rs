@@ -79,6 +79,7 @@ pub(super) struct CoreDispatcher<'a> {
     knowledge_deletions: u64,
     query_cache_epoch: Cell<u64>,
     persona_sessions: persona::session::Sessions,
+    persona_delivery_at: Cell<Option<i64>>,
     last_persona_error: Cell<Option<std::borrow::Cow<'static, str>>>,
     last_background_search_error: Cell<Option<std::mem::Discriminant<psynive_core::Error>>>,
     used_confirmations: HashSet<[u8; 32]>,
@@ -121,6 +122,7 @@ impl<'a> CoreDispatcher<'a> {
             knowledge_deletions: 0,
             query_cache_epoch: Cell::new(0),
             persona_sessions: Default::default(),
+            persona_delivery_at: Cell::new(None),
             last_persona_error: Cell::new(None),
             last_background_search_error: Cell::new(None),
             used_confirmations: HashSet::new(),
@@ -394,10 +396,19 @@ impl<'a> CoreDispatcher<'a> {
                 // Mask before excerpting, and retain only the masked query for a deferred search.
                 let mut input = std::borrow::Cow::Borrowed(input);
                 if method == "admin.persona.inspect"
-                    && let Some(query) = input["query"].as_str()
+                    && (input["query"].is_string() || input["priorQueries"].is_array())
                 {
-                    let masked = self.redactor()?(query);
-                    input.to_mut()["query"] = Value::String(masked);
+                    let mask = self.redactor()?;
+                    let input = input.to_mut();
+                    if let Some(query) = input["query"].as_str() {
+                        input["query"] = Value::String(mask(query));
+                    }
+                    if let Some(prior) = input.get_mut("priorQueries").and_then(Value::as_array_mut)
+                    {
+                        for query in prior {
+                            *query = Value::String(mask(query.as_str().expect("validated query")));
+                        }
+                    }
                 }
                 let value = self.search_persona(method, &input, connection, &mut search)?;
                 if let Some(job) = search.into_job() {

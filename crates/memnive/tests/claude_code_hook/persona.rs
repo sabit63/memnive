@@ -143,10 +143,13 @@ async fn duplicate_hooks_and_restart_repair_provenance_even_after_off() {
     assert!(context.as_str().unwrap().contains("星空の案内人 mira"));
     let mut stop = raw_event("Stop");
     hook(home, &id, Some(home), &stop).await;
-    let pair = payload(&file);
+    let interim = payload(&file);
     stop["last_assistant_message"] = json!("replacement answer");
     hook(home, &id, Some(home), &stop).await;
-    assert_eq!(payload(&file), pair);
+    let pair = payload(&file);
+    assert_eq!(interim["started"], false);
+    assert_eq!(interim["prompt"], pair["prompt"]);
+    assert_eq!(pair["reply"]["text"], "replacement answer");
     assert_eq!(pair["prompt"], first["prompt"]);
     worker.shutdown().await.unwrap();
 

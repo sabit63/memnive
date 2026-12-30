@@ -556,6 +556,62 @@ fn revocation_stops_the_next_background_batch() {
 }
 
 #[test]
+fn hook_backgrounds_require_lexical_relevance_or_provider_similarity() {
+    const QUERY: &str = "コアライブラリも触っていい。ただ実装の後は検証してね。";
+    const WEAK: &str = "作戦の後、仲間と合流した。";
+    const RELATED: &str = "Run the integration suite.";
+    let (_temp, paths) = home();
+    let fake = embedder(|texts, _| {
+        Ok(texts
+            .iter()
+            .map(|&text| match text {
+                QUERY => vec![1., 0.],
+                // No lexical overlap. Cosine 0.60 reaches the provider floor exactly.
+                RELATED => vec![3., 4.],
+                // Core maps cosine 0.58 to similarity 0.79, between its default
+                // floor (0.78) and the configured provider floor (0.80).
+                WEAK => vec![0.58, (1.0 - 0.58_f32.powi(2)).sqrt()],
+                other => panic!("unexpected embedding input {other}"),
+            })
+            .collect())
+    });
+    let (mut d, mut admin) = admin_worker(&paths, None, Some(fake));
+    configure(&mut d, &mut admin, false, true);
+    create(
+        &mut d,
+        &mut admin,
+        "sky",
+        &json!([{"text": WEAK}, {"text": RELATED}]),
+    );
+    let lexical = inspect(&mut d, &mut admin, QUERY);
+    assert_eq!(lexical["matches"].as_array().unwrap().len(), 1);
+    assert_eq!(lexical["matches"][0]["excerpt"], WEAK);
+    let simulated = d.call(
+        &mut admin,
+        "admin.persona.inspect",
+        json!({"personaId":"sky","mode":"hook","query":QUERY}),
+    );
+    assert_eq!(simulated["matches"], json!([]));
+    assert_eq!(
+        simulated["context"]["skipReasons"],
+        json!(["noRelevantSearchHits"])
+    );
+    let lexical_hook = hook(&mut d, QUERY);
+    assert!(!lexical_hook.contains(WEAK) && !lexical_hook.contains(RELATED));
+
+    permission(&mut d, &mut admin, "on");
+    let _threads = d.start_work().unwrap();
+    ready(&mut d, &mut admin);
+    let text = hook(&mut d, QUERY);
+    assert!(!text.contains(WEAK), "{text}");
+    assert!(text.contains(RELATED), "{text}");
+    let explicit = inspect(&mut d, &mut admin, QUERY);
+    assert_eq!(explicit["backgroundSemantic"], "used");
+    assert_eq!(explicit["matches"].as_array().unwrap().len(), 2);
+    assert!(explicit["text"].as_str().unwrap().contains("profile"));
+}
+
+#[test]
 fn semantic_candidates_cannot_push_lexical_hits_out_of_the_quote_budget() {
     let (_temp, paths) = home();
     let fake = embedder(|texts, _| {
@@ -597,8 +653,12 @@ fn semantic_candidates_cannot_push_lexical_hits_out_of_the_quote_budget() {
 }
 
 fn deferred_inspection(paths: &PlatformPaths) -> (CoreDispatcher<'_>, Session) {
-    let fake = embedder(|texts, _| {
-        if texts == ["connection failure"] {
+    let fake = embedder(|texts, cancel| {
+        if texts == ["stall"] {
+            wait_until(|| cancel.is_cancelled());
+            return Err(ApiErrorKind::Cancelled.into());
+        }
+        if texts.contains(&"connection failure") {
             return Err(ApiErrorKind::Connection.into());
         }
         Ok(vec![vec![1., 0.]; texts.len()])
@@ -619,11 +679,15 @@ async fn embed_inspection(
     admin: &mut Session,
     query: &str,
 ) -> (search::Operation, search::Search) {
-    let request = request(
-        "admin.persona.inspect",
-        json!({"personaId":"sky","query":query}),
-        Uuid::now_v7(),
-    );
+    embed_inspection_input(d, admin, json!({"personaId":"sky","query":query})).await
+}
+
+async fn embed_inspection_input(
+    d: &mut CoreDispatcher<'_>,
+    admin: &mut Session,
+    input: Value,
+) -> (search::Operation, search::Search) {
+    let request = request("admin.persona.inspect", input, Uuid::now_v7());
     let (response, deferred) = runtime::receive(admin, d, &request).unwrap();
     let Some(BackgroundRequest::PersonaEmbedding(job, operation)) = deferred else {
         panic!("expected a cache miss: {response:?}");
@@ -1028,4 +1092,313 @@ async fn inspection_masks_before_excerpting_and_resumes_without_rereading_the_ke
     );
     let plain = d.call(&mut admin, method, json!({"personaId":"sky"}));
     assert!(plain.get("matches").is_none());
+}
+
+#[test]
+fn inspection_replays_supplied_turns_without_publishing_sessions() {
+    const METHOD: &str = "admin.persona.inspect";
+    let (_home, paths) = home();
+    let (mut d, mut admin) = admin_worker(&paths, None, None);
+    create(&mut d, &mut admin, "sky", &json!([{"text":MANUAL}]));
+    d.call(
+        &mut admin,
+        "admin.config.init",
+        json!({"configPatch":{"personaFullContextInterval":2}}),
+    );
+    for invalid in [
+        json!({"personaId":"sky","mode":"explicit","followUp":true}),
+        json!({"personaId":"sky","mode":"explicit","priorQueries":[]}),
+        json!({"personaId":"sky","mode":"explicit","directory":paths.home}),
+        json!({"personaId":"sky","followUp":true,"priorQueries":[]}),
+        json!({"personaId":"sky","priorQueries":vec!["query";21]}),
+    ] {
+        d.expect_error("INVALID_ARGUMENT", &mut admin, METHOD, invalid);
+    }
+    hook_turn(&mut d, "previous question", true);
+    assert_eq!(d.persona_sessions.len(), 1);
+    let explicit = inspect(&mut d, &mut admin, "Beacon");
+    assert!(explicit.get("priorTurns").is_none());
+    assert_eq!(explicit["context"]["full"], true);
+    let connections = [
+        paths.database.clone(),
+        paths.root.join("personas/sky/persona.db"),
+    ]
+    .map(|path| {
+        rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .unwrap()
+    });
+    let versions = || {
+        connections.each_ref().map(|db| {
+            db.query_row("PRAGMA data_version", [], |row| row.get::<_, i64>(0))
+                .unwrap()
+        })
+    };
+    let before = versions();
+    let slim = d.call(
+        &mut admin,
+        METHOD,
+        json!({"personaId":"sky","followUp":true,"query":"Beacon"}),
+    );
+    assert_eq!(slim["context"]["full"], false);
+    assert_eq!(slim["context"]["sections"]["background"]["included"], 1);
+    let replay = d.call(
+        &mut admin,
+        METHOD,
+        json!({"personaId":"sky","priorQueries":["Beacon","Beacon"],"query":"Beacon"}),
+    );
+    assert_eq!(replay["priorTurns"].as_array().unwrap().len(), 2);
+    let first = &replay["priorTurns"][0];
+    assert_eq!(first["full"], true);
+    assert_eq!(first["sections"]["earlier"]["included"], 2);
+    let second = &replay["priorTurns"][1];
+    assert_eq!(second["full"], false);
+    assert_eq!(
+        second["skipReasons"],
+        json!(["followUpEarlierSuppressed", "allQuotesDeduplicated"])
+    );
+    assert_eq!(second["sections"]["background"]["deduped"], 1);
+    assert_eq!(replay["context"]["full"], true);
+    assert_eq!(replay["context"]["sections"]["earlier"]["deduped"], 2);
+    assert_eq!(replay["context"]["sections"]["earlier"]["omitted"], 0);
+    assert_eq!(replay["context"]["sections"]["background"]["included"], 1);
+    assert_eq!(d.persona_sessions.len(), 1);
+    assert_eq!(versions(), before);
+    assert!(!hook(&mut d, "continue").contains("profile"));
+}
+
+#[test]
+fn inspection_prefers_the_selected_directory_over_newer_turns() {
+    let (_home, paths) = home();
+    let (mut d, mut admin) = admin_worker(&paths, None, None);
+    create(&mut d, &mut admin, "sky", &json!([]));
+    hook_turn(&mut d, "nearby question", true);
+    d.with_directory_persona(&paths.home, |persona, _| {
+        let now = chrono::Utc::now().timestamp_millis() + 1000;
+        for i in 0..2 {
+            persona.commit_turn(
+                "memnive-user",
+                &format!("other-{i}"),
+                TurnMessage {
+                    text: &"a".repeat(510),
+                    occurred_at: now + i * 2,
+                    dedupe_key: Some(&format!("question-{i}")),
+                },
+                TurnMessage {
+                    text: &"b".repeat(510),
+                    occurred_at: now + i * 2 + 1,
+                    dedupe_key: Some(&format!("answer-{i}")),
+                },
+                ContextDelivery::Supplied,
+                &Cancel::new(),
+            )?;
+        }
+        Ok(())
+    })
+    .unwrap()
+    .unwrap();
+    let mut preview = |directory: &std::path::Path| {
+        d.call(
+            &mut admin,
+            "admin.persona.inspect",
+            json!({"personaId":"sky","mode":"hook","directory":directory}),
+        )
+    };
+    let other = preview(&paths.root);
+    let nearby = preview(&paths.home);
+    assert!(!other["text"].as_str().unwrap().contains("nearby question"));
+    assert!(nearby["text"].as_str().unwrap().contains("nearby question"));
+}
+
+#[tokio::test]
+async fn simulated_embedding_replays_masked_queries_without_filling_the_cache() {
+    let (_home, paths) = home();
+    let (mut d, mut admin) = deferred_inspection(&paths);
+    let secret = format!("ghp_{}", "x".repeat(48));
+    let masked = d.redactor().unwrap()(&secret);
+    let input = json!({"personaId":"sky","priorQueries":[secret,"Orion"],"query":"Orion"});
+    let (operation, search) = embed_inspection_input(&mut d, &mut admin, input).await;
+    assert_eq!(operation.input["priorQueries"][0], masked);
+    let result = d
+        .finish_persona(operation, search, &json!(Uuid::now_v7()))
+        .unwrap();
+    let report = &result["value"];
+    assert_eq!(
+        report["priorTurns"][0]["sections"]["background"]["included"],
+        1
+    );
+    assert_eq!(report["context"]["sections"]["background"]["deduped"], 1);
+    assert_eq!(report["backgroundSemantic"], "used");
+    assert_eq!(d.persona_sessions.len(), 0);
+    // Ordinary inspection must still miss for a query only simulated above.
+    let _ = embed_inspection(&mut d, &mut admin, "Orion").await;
+}
+
+#[tokio::test]
+async fn replay_isolates_provider_failures_timeouts_and_log_state() {
+    let (_home, paths) = home();
+    let (mut d, mut admin) = deferred_inspection(&paths);
+    let previous = Some(std::mem::discriminant(&psynive_core::Error::Io(
+        std::io::Error::other("sentinel"),
+    )));
+    d.last_background_search_error.set(previous);
+    let input = json!({"personaId":"sky","priorQueries":["first","connection failure","stall","  "],"query":"last"});
+    let (operation, search) = embed_inspection_input(&mut d, &mut admin, input).await;
+    let result = d
+        .finish_persona(operation, search, &json!(Uuid::now_v7()))
+        .unwrap();
+    let turns = &result["value"]["priorTurns"];
+    assert_eq!(turns[0]["sections"]["background"]["included"], 1);
+    assert_eq!(turns[1]["skipReasons"], json!(["semanticSearchFailed"]));
+    assert_eq!(
+        turns[2]["skipReasons"],
+        json!(["searchTimedOut", "semanticSearchFailed"])
+    );
+    assert_eq!(turns[3]["skipReasons"], json!(["emptyQuery"]));
+    assert_eq!(result["value"]["backgroundSemantic"], "used");
+    assert_eq!(result["value"]["context"]["searchTimedOut"], false);
+    assert_eq!(
+        result["value"]["context"]["sections"]["background"]["deduped"],
+        1
+    );
+    assert_eq!(d.last_background_search_error.get(), previous);
+}
+
+#[tokio::test]
+async fn replay_prepares_a_query_even_when_lexical_hits_would_fill_its_budget() {
+    let (_home, paths) = home();
+    let fake = embedder(|texts, _| {
+        Ok(texts
+            .iter()
+            .map(|text| {
+                if *text == "first" || text.starts_with("Orion ") {
+                    vec![1., 0.]
+                } else {
+                    vec![0., 1.]
+                }
+            })
+            .collect())
+    });
+    let (mut d, mut admin) = admin_worker(&paths, None, Some(fake));
+    configure(&mut d, &mut admin, false, true);
+    let mut backgrounds: Vec<_> = (0..2)
+        .map(|i| json!({"text": format!("Orion {i} {}", "a".repeat(347))}))
+        .collect();
+    backgrounds.extend((0..8).map(|i| json!({"text":format!("manual {i}")})));
+    create(&mut d, &mut admin, "sky", &json!(backgrounds));
+    permission(&mut d, &mut admin, "on");
+    let threads = d.start_work().unwrap();
+    ready(&mut d, &mut admin);
+    drop(threads);
+    let preview = d.call(
+        &mut admin,
+        "admin.persona.inspect",
+        json!({"personaId":"sky","mode":"hook","query":"Orion"}),
+    );
+    assert_eq!(preview["context"]["sections"]["background"]["included"], 2);
+    assert_eq!(preview["backgroundSemantic"], "notRequested");
+    d.set_client(WorkerClient::new(mpsc::channel().0));
+    let input = json!({"personaId":"sky","priorQueries":["first"],"query":"Orion"});
+    let (operation, search) = embed_inspection_input(&mut d, &mut admin, input).await;
+    let result = d
+        .finish_persona(operation, search, &json!(Uuid::now_v7()))
+        .unwrap();
+    let report = &result["value"];
+    assert_eq!(
+        report["priorTurns"][0]["sections"]["background"]["included"],
+        2
+    );
+    assert_eq!(report["context"]["sections"]["background"]["deduped"], 2);
+    assert_eq!(report["backgroundSemantic"], "used");
+    assert!(report["text"].as_str().unwrap().contains("manual"));
+}
+
+#[tokio::test]
+async fn expired_replay_cancels_before_resuming() {
+    let (_home, paths) = home();
+    let (mut d, mut admin) = deferred_inspection(&paths);
+    let input = json!({"personaId":"sky","priorQueries":["first"],"query":"last"});
+    let (operation, mut search) = embed_inspection_input(&mut d, &mut admin, input).await;
+    search.deadline = Instant::now();
+    let error = d
+        .finish_persona(operation, search, &json!(Uuid::now_v7()))
+        .unwrap_err();
+    assert_eq!(error.code, "CANCELLED");
+    assert!(!d.cancel.is_cancelled());
+}
+
+#[tokio::test]
+async fn replay_handles_long_queries_and_twenty_prior_turns() {
+    let (_home, paths) = home();
+    let (mut d, mut admin) = deferred_inspection(&paths);
+    let input = json!({"personaId":"sky","priorQueries":vec!["first";20],"query":format!("  {}  ", "topic ".repeat(500))});
+    let (operation, search) = embed_inspection_input(&mut d, &mut admin, input).await;
+    let result = d
+        .finish_persona(operation, search, &json!(Uuid::now_v7()))
+        .unwrap();
+    let report = &result["value"];
+    assert_eq!(report["priorTurns"].as_array().unwrap().len(), 20);
+    assert!(
+        report["priorTurns"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|turn| turn["searchTimedOut"] == false)
+    );
+    assert_eq!(report["backgroundSemantic"], "used");
+}
+
+async fn inspect_in_batches(prior: &[&str]) -> (Value, Vec<Vec<String>>) {
+    let (_home, paths) = home();
+    let (sent, batches) = mpsc::channel();
+    let fake = embedder(move |texts, _| {
+        sent.send(texts.iter().map(ToString::to_string).collect::<Vec<_>>())
+            .unwrap();
+        if texts.contains(&"bad") {
+            return Err(ApiErrorKind::Connection.into());
+        }
+        Ok(vec![vec![1., 0.]; texts.len()])
+    });
+    let (mut d, mut admin) = admin_worker(&paths, None, Some(fake));
+    let mut provider = embedding(EMBEDDING, 40321);
+    provider["textsPerCall"] = json!(2);
+    call(&mut d, &mut admin, "admin.provider.add", provider);
+    choose(&mut d, &mut admin, None, Some(EMBEDDING));
+    create(&mut d, &mut admin, "sky", &json!([{"text":MANUAL}]));
+    permission(&mut d, &mut admin, "on");
+    let threads = d.start_work().unwrap();
+    ready(&mut d, &mut admin);
+    drop(threads);
+    assert_eq!(batches.try_recv().unwrap(), [MANUAL]);
+    d.set_client(WorkerClient::new(mpsc::channel().0));
+    let input = json!({"personaId":"sky","priorQueries":prior,"query":"final"});
+    let (operation, search) = embed_inspection_input(&mut d, &mut admin, input).await;
+    let result = d
+        .finish_persona(operation, search, &json!(Uuid::now_v7()))
+        .unwrap();
+    (result, batches.try_iter().collect())
+}
+
+#[tokio::test]
+async fn replay_batches_distinct_queries_with_final_query_first() {
+    let (result, batches) =
+        inspect_in_batches(&["alpha", "beta", "final", "alpha", " ", "gamma", "delta"]).await;
+    assert_eq!(
+        json!(batches),
+        json!([["final", "alpha"], ["beta", "gamma"], ["delta"]])
+    );
+    assert_eq!(result["value"]["backgroundSemantic"], "used");
+}
+
+#[tokio::test]
+async fn replay_retries_only_failed_batch_and_preserves_successful_siblings() {
+    let (result, batches) = inspect_in_batches(&["alpha", "bad", "beta"]).await;
+    assert_eq!(
+        json!(batches),
+        json!([["final", "alpha"], ["bad", "beta"], ["bad"], ["beta"]])
+    );
+    let turns = &result["value"]["priorTurns"];
+    assert_eq!(turns[0]["sections"]["background"]["included"], 1);
+    assert_eq!(turns[1]["skipReasons"], json!(["semanticSearchFailed"]));
+    assert_eq!(turns[2]["skipReasons"], json!(["allQuotesDeduplicated"]));
+    assert_eq!(result["value"]["backgroundSemantic"], "used");
 }

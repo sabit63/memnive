@@ -1069,6 +1069,244 @@ mod persona_queue {
         assert!(!message.valid());
     }
 
+    impl Store {
+        pub(crate) fn set_test_delivery_time(&self, key: &str, at: i64) {
+            let _lock = self.lock().unwrap();
+            if self.registration.is_some() {
+                let path = self.outgoing(key);
+                let mut record: Value = self.read(&path, persona::LIMIT).unwrap();
+                let pair = &mut record["state"]["Pair"];
+                assert_eq!(pair["started"], false);
+                assert!(pair["deliver_after"].is_i64());
+                pair["deliver_after"] = json!(at);
+                self.write(&path, &record).unwrap();
+                return;
+            }
+            let mut turn = self.read_turn(key).unwrap().unwrap();
+            assert!(!turn.started && turn.deliver_after.is_some());
+            turn.deliver_after = Some(at);
+            self.write(&self.persona_path(key), &turn).unwrap();
+        }
+    }
+
+    #[test]
+    fn agy_staging_survives_reopen_and_only_a_new_session_turn_seals_it() {
+        let (_home, store, binding) = setup();
+        let agy = |session, turn, reply: Option<&str>| {
+            let input = json!({"cwd":store.paths.home, "session_id":session, "turn_id":turn,
+                "hook_event_name":if reply.is_some() { "Stop" } else { "UserPromptSubmit" },
+                "prompt":"question","last_assistant_message":reply});
+            let mut event = capture_event(Host::ClaudeCode, &input).unwrap().unwrap();
+            event.direct_host = Some(Host::Agy);
+            store.stage_persona(&event).unwrap()
+        };
+        let Action::Context(prompt) = agy("session", "1", None) else {
+            panic!()
+        };
+        let key = &prompt.key;
+        agy("session", "1", Some("interim"));
+        let reopened = Store::for_home(&store.paths.home).unwrap();
+        let read = || reopened.read_turn(key).unwrap().unwrap();
+        let first = read();
+        assert_eq!(
+            first.deliver_after,
+            Some(first.reply.unwrap().occurred_at + 60_000)
+        );
+        assert!(
+            reopened
+                .persona_pair(key, Some(&binding))
+                .unwrap()
+                .is_none()
+        );
+        store.set_test_delivery_time(key, 1);
+        agy("session", "1", Some("final"));
+        let updated = read();
+        let reply = updated.reply.unwrap();
+        assert_eq!(reply.text, "final");
+        assert_eq!(updated.deliver_after, Some(reply.occurred_at + 60_000));
+        agy("session", "1", Some(""));
+        assert_eq!(read().deliver_after, updated.deliver_after);
+        let old = reply.occurred_at + 10_000;
+        store.set_test_delivery_time(key, old);
+        agy("session", "1", None);
+        let extended = read().deliver_after.unwrap();
+        assert!(extended > old);
+        agy("another", "2", None);
+        assert_eq!(read().deliver_after, Some(extended));
+        persona::PENDING_SCANS.set(0);
+        stage(&store, "other-host", "UserPromptSubmit");
+        assert_eq!(persona::PENDING_SCANS.get(), 0);
+        assert_eq!(read().deliver_after, Some(extended));
+        // An unreadable entry must not block a new prompt or sealing.
+        fs::create_dir(store.persona_path(&"f".repeat(64))).unwrap();
+        assert!(reopened.persona_pair(key, None).unwrap().is_none());
+        let Action::Context(next) = agy("session", "2", None) else {
+            panic!()
+        };
+        assert!(next.wake_before_context);
+        let ready = reopened.persona_pair(key, Some(&binding)).unwrap().unwrap();
+        assert!(ready.started && ready.deliver_after.is_none());
+        assert_eq!(ready.reply.unwrap().text, "final");
+    }
+
+    #[test]
+    fn staged_delivery_expires_after_a_backward_clock_jump() {
+        let (_home, store, binding) = setup();
+        let key = prompt(&store, "clock");
+        stage(&store, "clock", "Stop");
+        let mut turn = store.read_turn(&key).unwrap().unwrap();
+        let now = chrono::Utc::now().timestamp_millis();
+        assert_eq!(persona::staged_delay(now + 60_000, now).as_millis(), 60_000);
+        assert!(persona::staged_delay(now + 60_001, now).is_zero());
+        assert!(persona::staged_delay(now, now).is_zero());
+        turn.deliver_after = Some(now + 120_000);
+        store.write(&store.persona_path(&key), &turn).unwrap();
+        assert!(
+            store
+                .persona_pair(&key, Some(&binding))
+                .unwrap()
+                .unwrap()
+                .started
+        );
+    }
+
+    #[test]
+    fn remote_agy_defers_replaces_and_seals_only_the_same_session() {
+        use crate::history::{agy_step, write_steps};
+        use remote_persona::Delivery;
+        let (_home, local, _) = setup();
+        let store = connect_remote(&local);
+        let registration = store.registration.as_deref().unwrap();
+        store
+            .stage_policy(
+                registration,
+                &Policy {
+                    persona_generation: Some(Uuid::new_v4()),
+                    scopes: vec![],
+                },
+            )
+            .unwrap();
+        let path = store.paths.home.join("transcript_full.jsonl");
+        let prompt = |session: &str, turn| {
+            write_steps(&path, &[agy_step(turn, "USER_INPUT", "question")]);
+            let input = json!({"cwd": store.paths.home, "conversationId":session, "rootConversationId":session,
+                "hookEventName":"PreInvocation","transcriptPath":path,"invocationNum":0});
+            let event = capture_event(Host::Agy, &input).unwrap().unwrap();
+            store.begin_remote_prompt(&event).unwrap()
+        };
+        let stop = |answer| {
+            write_steps(
+                &path,
+                &[
+                    agy_step(1, "USER_INPUT", "question"),
+                    agy_step(2, "PLANNER_RESPONSE", answer),
+                ],
+            );
+            let input = json!({"cwd": store.paths.home, "conversationId":"session", "rootConversationId":"session",
+                "hookEventName":"Stop","transcriptPath":path});
+            let event = capture_event(Host::Agy, &input).unwrap().unwrap();
+            assert!(store.stage_remote_stop(&event).unwrap());
+        };
+        let request = prompt("session", 1).unwrap();
+        let key = request.key.clone();
+        let ticket = Uuid::new_v4();
+        assert!(store.finish_remote_context(request, Some(ticket)).unwrap());
+        stop("interim");
+        let start = || store.start_remote_delivery(&key, registration).unwrap();
+        let (ready, deadline) = store.next_remote_delivery(None).unwrap();
+        assert!(ready.is_none() && deadline.is_some());
+        assert!(start().is_none());
+        store.set_test_delivery_time(&key, 1);
+        assert!(prompt("session", 1).is_none());
+        assert!(start().is_none());
+        stop("final");
+        assert!(prompt("another", 3).is_some());
+        assert!(store.next_remote_key(None).unwrap().is_none());
+        assert!(start().is_none());
+        assert!(prompt("session", 3).is_some());
+        assert_eq!(
+            store.next_remote_delivery(None).unwrap(),
+            (Some(key.clone()), None)
+        );
+        let Some(Delivery::Pair {
+            answer,
+            ticket: saved,
+            started,
+            deliver_after,
+            ..
+        }) = start()
+        else {
+            panic!()
+        };
+        assert!(started && deliver_after.is_none());
+        assert_eq!(saved, ticket);
+        assert_eq!(answer.text, "final");
+    }
+
+    #[test]
+    fn remote_replacement_preserves_the_ticket_and_stops_at_start_or_cancel() {
+        use remote_persona::Delivery;
+        let (_home, local, _) = setup();
+        let store = connect_remote(&local);
+        let registration = store.registration.as_deref().unwrap();
+        store
+            .stage_policy(
+                registration,
+                &Policy {
+                    persona_generation: Some(Uuid::new_v4()),
+                    scopes: vec![],
+                },
+            )
+            .unwrap();
+        let input = json!({"cwd":store.paths.home,"hook_event_name":"UserPromptSubmit",
+            "session_id":"session","turn_id":"1","prompt":"question"});
+        let event = capture_event(Host::ClaudeCode, &input).unwrap().unwrap();
+        let request = store.begin_remote_prompt(&event).unwrap().unwrap();
+        let key = request.key.clone();
+        let ticket = Uuid::new_v4();
+        assert!(store.finish_remote_context(request, Some(ticket)).unwrap());
+        let stop = |reply: &str| {
+            let input = json!({"cwd":store.paths.home,"hook_event_name":"Stop",
+                "session_id":"session","turn_id":"1","last_assistant_message":reply});
+            let event = capture_event(Host::ClaudeCode, &input).unwrap().unwrap();
+            assert!(store.stage_remote_stop(&event).unwrap());
+        };
+        stop("interim");
+        stop("final");
+        let bytes = || fs::read(store.outgoing(&key)).unwrap();
+        let pending = bytes();
+        for reply in ["", &"x".repeat(1_048_577)] {
+            stop(reply);
+            assert_eq!(bytes(), pending);
+        }
+        let start = || {
+            store
+                .start_remote_delivery(&key, registration)
+                .unwrap()
+                .unwrap()
+        };
+        let Delivery::Pair {
+            ticket: saved,
+            prompt,
+            answer,
+            started,
+            ..
+        } = start()
+        else {
+            panic!()
+        };
+        assert!(started);
+        assert_eq!(saved, ticket);
+        assert_eq!(prompt.text, "question");
+        assert_eq!(answer.text, "final");
+        let started = bytes();
+        stop("too late");
+        assert_eq!(bytes(), started);
+        forget(&store, "1").unwrap();
+        stop("cancelled");
+        assert!(matches!(start(), Delivery::Cancel));
+    }
+
     #[test]
     fn stop_expires_a_day_old_prompt_before_cleanup() {
         let (_home, store, _) = setup();

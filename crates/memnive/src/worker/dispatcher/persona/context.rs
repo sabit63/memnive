@@ -1,17 +1,17 @@
 use super::{
     PARTNER_ID,
     compat::{fixed_beliefs, level_label, rigidity_label},
-    session::{Delivery, History},
+    session::{Delivery, History, MAX_QUOTES},
 };
 use crate::encoding::memory_ref_str;
 use crate::hook::{
     BACKGROUND_GUIDE, CONVERSATION_GUIDE, ContextMetrics, HOST_LIMIT,
-    metrics::{Quotes, Sections},
+    metrics::{Quotes, Sections, SkipReason},
     omitted_notes, persona_context_limit,
 };
 use memnive_core::{InputId, SemanticSearch};
 use psynive_core::{
-    Background, Cancel, ContextBelief, EarlierSelection, LevelLabel, Message,
+    Background, Cancel, ContextBelief, EarlierSelection, LevelLabel, LexicalFilter, Message,
     SearchBackgroundsOutput, Seed, SharedPersona, SharedTurnSelection, TurnContext,
     TurnContextInput,
 };
@@ -25,6 +25,10 @@ use std::{
     time::{Duration, Instant},
 };
 
+const HOOK_LEXICAL_FILTER: LexicalFilter = LexicalFilter {
+    min_coverage: 1.0 / 3.0,
+    max_prevalence: 1.0 / 3.0,
+};
 const EARLIER_LIMIT: usize = 1_280;
 const BELIEF_LIMIT: usize = 2_048;
 const SEARCH_LIMIT: usize = 768;
@@ -543,13 +547,39 @@ pub(crate) fn persona_query(prompt: &str) -> String {
     excerpt(prompt, QUERY_LIMIT)
 }
 
-fn turn_input(session_id: String, prompt: &str) -> TurnContextInput {
-    TurnContextInput {
-        partner_id: PARTNER_ID.into(),
-        session_id,
-        query: persona_query(prompt),
-        belief_budget: None,
-        min_similarity: None,
+#[derive(Clone, Copy)]
+pub(super) enum Retrieval<'a> {
+    Hook {
+        history: &'a History,
+        preferred_directory: Option<[u8; 32]>,
+    },
+    Explicit,
+}
+
+impl<'a> Retrieval<'a> {
+    fn history(self) -> Option<&'a History> {
+        match self {
+            Self::Hook { history, .. } => Some(history),
+            Self::Explicit => None,
+        }
+    }
+
+    fn turn_input(self, session_id: String, prompt: &str) -> TurnContextInput {
+        TurnContextInput {
+            partner_id: PARTNER_ID.into(),
+            session_id,
+            query: persona_query(prompt),
+            belief_budget: None,
+            preferred_directory: match self {
+                Self::Hook {
+                    preferred_directory,
+                    ..
+                } => preferred_directory,
+                Self::Explicit => None,
+            },
+            lexical_filter: self.history().map(|_| HOOK_LEXICAL_FILTER),
+            min_similarity: None,
+        }
     }
 }
 
@@ -577,6 +607,8 @@ impl Rendered {
             persona_budget: budget(),
             total_units,
             overflowed: text.is_none(),
+            full: false,
+            skip_reasons: Vec::new(),
             search_timed_out: search.is_cancelled(),
             sections: if text.is_some() {
                 sections
@@ -596,7 +628,22 @@ impl Rendered {
 
 struct Plan<'a> {
     seed: &'a Seed,
-    history: &'a History,
+    retrieval: Retrieval<'a>,
+    // Inspection never commits a supplied turn to the SDK.
+    simulated: bool,
+}
+
+impl Plan<'_> {
+    fn baseline<'a>(&'a self, context: &'a TurnContext) -> Option<&'a HashSet<InputId>> {
+        let sdk = context.previously_available_earlier.as_ref();
+        if !self.simulated && sdk.is_none() {
+            return None;
+        }
+        self.retrieval
+            .history()
+            .and_then(|h| h.earlier_baseline.as_ref())
+            .or(sdk)
+    }
 }
 
 #[cfg(test)]
@@ -604,12 +651,12 @@ fn render(
     persona: &SharedPersona,
     session_id: String,
     prompt: &str,
-    extra: impl FnOnce(&str) -> Option<SearchBackgroundsOutput>,
+    extra: impl FnOnce(&TurnContextInput) -> Option<SearchBackgroundsOutput>,
     search: &Cancel,
     cancel: &Cancel,
 ) -> psynive_core::Result<Rendered> {
     render_session(
-        &History::default(),
+        Retrieval::Explicit,
         persona,
         session_id,
         prompt,
@@ -620,21 +667,22 @@ fn render(
 }
 
 pub(super) fn render_session(
-    history: &History,
+    retrieval: Retrieval<'_>,
     persona: &SharedPersona,
     session_id: String,
     prompt: &str,
-    extra: impl FnOnce(&str) -> Option<SearchBackgroundsOutput>,
+    extra: impl FnOnce(&TurnContextInput) -> Option<SearchBackgroundsOutput>,
     search: &Cancel,
     cancel: &Cancel,
 ) -> psynive_core::Result<Rendered> {
     let seed = persona.seed()?;
-    let input = turn_input(session_id, prompt);
+    let input = retrieval.turn_input(session_id, prompt);
     render_turn(
         persona,
         &Plan {
             seed: &seed,
-            history,
+            retrieval,
+            simulated: false,
         },
         input,
         extra,
@@ -645,20 +693,22 @@ pub(super) fn render_session(
 }
 
 pub(super) fn matches(
+    retrieval: Retrieval<'_>,
     persona: &SharedPersona,
     seed: &Seed,
     query: &str,
-    extra: impl FnOnce(&str) -> Option<SearchBackgroundsOutput>,
+    extra: impl FnOnce(&TurnContextInput) -> Option<SearchBackgroundsOutput>,
     search: &Cancel,
     cancel: &Cancel,
 ) -> psynive_core::Result<(Vec<Value>, Rendered)> {
-    let input = turn_input(uuid::Uuid::new_v4().to_string(), query);
+    let input = retrieval.turn_input(uuid::Uuid::new_v4().to_string(), query);
     let mut matches = Vec::new();
     let rendered = render_turn(
         persona,
         &Plan {
             seed,
-            history: &History::default(),
+            retrieval,
+            simulated: true,
         },
         input,
         extra,
@@ -679,13 +729,14 @@ fn render_turn(
     persona: &SharedPersona,
     plan: &Plan<'_>,
     mut input: TurnContextInput,
-    extra: impl FnOnce(&str) -> Option<SearchBackgroundsOutput>,
+    extra: impl FnOnce(&TurnContextInput) -> Option<SearchBackgroundsOutput>,
     search: &Cancel,
     cancel: &Cancel,
     matched: impl FnMut(&Background, bool),
 ) -> psynive_core::Result<Rendered> {
     cancel.check()?;
     let pattern = query_pattern(&input.query);
+    let empty_query = input.query.trim().is_empty();
     let result = match render_input(
         persona,
         plan,
@@ -708,14 +759,18 @@ fn render_turn(
                 cancel,
                 |_, _| {},
             )?;
-            fallback.metrics.search_timed_out = true;
+            fallback.metrics.mark_search_timed_out();
             Ok(fallback)
         }
         result => result,
     };
     // Semantic search can return lexical hits even after cancellation.
     cancel.check()?;
-    result
+    let mut rendered = result?;
+    if empty_query {
+        rendered.metrics.skip(SkipReason::EmptyQuery);
+    }
+    Ok(rendered)
 }
 
 struct Draft {
@@ -733,12 +788,15 @@ fn select_earlier(
     context: &TurnContext,
     included: &mut HashSet<InputId>,
     pattern: Option<&QueryPattern>,
+    search_reserve: usize,
 ) -> Option<Draft> {
     let seed = plan.seed;
     let mut sections = Sections::default();
     // A generated reply can time out or fail to flush. Only a saved supplied
     // turn establishes that the host has received this persona in this session.
-    let full = plan.history.full() || context.previously_available_earlier.is_none();
+    let history = plan.retrieval.history();
+    let baseline = plan.baseline(context);
+    let full = history.is_none_or(History::full) || baseline.is_none();
     let mut out = if full {
         sections.fixed.beliefs = context.beliefs.len();
         fixed(seed, Some(context))?
@@ -752,13 +810,15 @@ fn select_earlier(
     let (heading, visible): (_, &[Message]) = match (full, context.notes.is_empty()) {
         (true, true) => ("", &[]),
         (true, false) => (NOTES, &context.notes),
-        (false, _) if plan.history.notes == Some(notes) => ("", &[]),
+        (false, _) if history.is_some_and(|h| h.notes == Some(notes)) => ("", &[]),
         (false, true) => (EMPTY_NOTES, &[]),
         (false, false) => (UPDATED_NOTES, &context.notes),
     };
     let persona_end = append_notes(&mut out, heading, visible, &mut sections);
     let mut delivery = Delivery {
         full,
+        earlier_candidates: (full && context.earlier.len() <= MAX_QUOTES)
+            .then(|| context.earlier.iter().map(|m| m.input_id).collect()),
         notes,
         quoted: HashSet::new(),
     };
@@ -768,47 +828,61 @@ fn select_earlier(
     if left >= QUOTE_LIMIT {
         left = left.saturating_sub(guide_reserve());
     }
-    let mut room = EARLIER_LIMIT.min(left);
-    // Leave previous candidates available for belief evidence and search.
-    let candidates = context.earlier.iter().filter(|m| {
-        context
-            .previously_available_earlier
-            .as_ref()
-            .is_none_or(|ids| !ids.contains(&m.input_id))
-    });
+    let belief_reserve = if full && context.has_belief_candidates {
+        BELIEF_LIMIT.min(left.saturating_sub(search_reserve))
+    } else {
+        0
+    };
+    let mut room = EARLIER_LIMIT.min(left.saturating_sub(search_reserve + belief_reserve));
+    let candidates = context
+        .earlier
+        .iter()
+        .filter(|m| full && baseline.is_none_or(|ids| !ids.contains(&m.input_id)));
     let messages: HashMap<_, _> = candidates.clone().map(|m| (m.input_id, m)).collect();
-    let mut quotes = HashMap::new();
-    for last in candidates.rev() {
-        if included.contains(&last.input_id) {
-            continue;
-        }
-        let latest = message(&seed.name, last, &context.host_replies, pattern);
-        let Some(after) = room.checked_sub(latest.units) else {
-            break;
-        };
-        room = after;
-        if let Some(id) = context.earlier_pairs.get(&last.input_id)
-            && !included.contains(id)
-            && let Some(user) = messages.get(id)
-        {
-            let first = message(&seed.name, user, &context.host_replies, pattern);
-            if let Some(next) = after.checked_sub(first.units) {
-                included.insert(*id);
-                quotes.insert(*id, first);
-                room = next;
-            } else {
-                // Keep just the newest message if even one complete turn cannot fit.
-                if quotes.is_empty() {
-                    included.insert(last.input_id);
-                    quotes.insert(last.input_id, latest);
-                }
-                break;
-            }
-        }
-        included.insert(last.input_id);
-        quotes.insert(last.input_id, latest);
+    if full {
+        sections.earlier.deduped = context.earlier.len() - candidates.clone().count();
     }
-    sections.earlier.omitted = context.earlier.len() - quotes.len();
+    let mut quotes = HashMap::new();
+    // Pack newest first within each directory group. Emit in SDK chronology below.
+    for same in [true, false] {
+        for last in candidates
+            .clone()
+            .rev()
+            .filter(|m| context.same_directory_earlier.contains(&m.input_id) == same)
+        {
+            if included.contains(&last.input_id) {
+                continue;
+            }
+            let latest = message(&seed.name, last, &context.host_replies, pattern);
+            let Some(after) = room.checked_sub(latest.units) else {
+                break;
+            };
+            let mut remaining = after;
+            if let Some(id) = context.earlier_pairs.get(&last.input_id)
+                && !included.contains(id)
+                && let Some(user) = messages.get(id)
+            {
+                let first = message(&seed.name, user, &context.host_replies, pattern);
+                if let Some(next) = after.checked_sub(first.units) {
+                    included.insert(*id);
+                    quotes.insert(*id, first);
+                    remaining = next;
+                } else {
+                    // Keep just the preferred reply if even one complete turn cannot fit.
+                    if quotes.is_empty() {
+                        included.insert(last.input_id);
+                        quotes.insert(last.input_id, latest);
+                        room = after;
+                    }
+                    break;
+                }
+            }
+            included.insert(last.input_id);
+            quotes.insert(last.input_id, latest);
+            room = remaining;
+        }
+    }
+    sections.earlier.omitted = context.earlier.len() - quotes.len() - sections.earlier.deduped;
     for m in &context.earlier {
         if let Some(quote) = quotes.remove(&m.input_id) {
             delivery.quoted.insert((m.input_id, quote.excerpt_digest));
@@ -839,7 +913,7 @@ fn render_input(
     plan: &Plan<'_>,
     input: &TurnContextInput,
     pattern: Option<&QueryPattern>,
-    extra: impl FnOnce(&str) -> Option<SearchBackgroundsOutput>,
+    extra: impl FnOnce(&TurnContextInput) -> Option<SearchBackgroundsOutput>,
     cancel: &Cancel,
     matched: impl FnMut(&Background, bool),
 ) -> psynive_core::Result<Rendered> {
@@ -848,12 +922,12 @@ fn render_input(
     let (context, output) =
         persona.prepare_turn_context_with_selection(input, cancel, |context| {
             let mut included = HashSet::new();
-            let output = select_earlier(plan, context, &mut included, pattern);
-            let reserve = if searching { SEARCH_LIMIT } else { 0 };
+            let search_reserve = if searching { SEARCH_LIMIT } else { 0 };
+            let output = select_earlier(plan, context, &mut included, pattern, search_reserve);
             SharedTurnSelection {
                 belief_budget: output.as_ref().map_or(0, |draft| {
                     if draft.delivery.full {
-                        draft.left.saturating_sub(reserve).min(BELIEF_LIMIT)
+                        draft.left.saturating_sub(search_reserve).min(BELIEF_LIMIT)
                     } else {
                         0
                     }
@@ -871,15 +945,53 @@ fn render_input(
                 },
             }
         })?;
-    Ok(finish_render(
+    let mut rendered = finish_render(
         plan,
         pattern,
         &context,
         output,
-        || if searching { extra(&input.query) } else { None },
+        || if searching { extra(input) } else { None },
         cancel,
         matched,
-    ))
+    );
+    let metrics = &mut rendered.metrics;
+    let failed = matches!(rendered.semantic, SemanticSearch::Failed(_));
+    if failed {
+        metrics.skip(SkipReason::SemanticSearchFailed);
+    }
+    if metrics.overflowed {
+        metrics.skip(SkipReason::Overflowed);
+    } else {
+        if searching {
+            metrics.sections.memories.deduped += context.earlier_deduped_memories;
+        }
+        metrics.full = rendered.delivery.full;
+        if !metrics.full {
+            // The SDK retains only selected earlier messages after the callback.
+            if metrics.sections.earlier.omitted > 0 {
+                metrics.skip(SkipReason::FollowUpEarlierSuppressed);
+            }
+            if !context.notes.is_empty() && metrics.sections.notes.units == 0 {
+                metrics.skip(SkipReason::NotesUnchanged);
+            }
+            if context.has_belief_candidates {
+                metrics.skip(SkipReason::FollowUpBeliefsSuppressed);
+            }
+        }
+        let bg = &metrics.sections.background;
+        let mem = &metrics.sections.memories;
+        if searching && bg.included + mem.included + bg.omitted + mem.omitted == 0 {
+            if bg.deduped + mem.deduped > 0 {
+                metrics.skip(SkipReason::AllQuotesDeduplicated);
+            } else if !failed {
+                metrics.skip(SkipReason::NoRelevantSearchHits);
+            }
+        }
+    }
+    if metrics.search_timed_out {
+        metrics.mark_search_timed_out();
+    }
+    Ok(rendered)
 }
 
 fn finish_render(
@@ -933,9 +1045,11 @@ fn finish_render(
     }
     sections.beliefs.units = units(&statements) + units(&out[evidence_start..]);
     let mut left = SEARCH_LIMIT.min(left.saturating_sub(sections.beliefs.units));
+    let previous = plan.retrieval.history().filter(|_| !delivery.full);
     let mut append = |id, quote: Quote, section: &mut Quotes, left: &mut usize| {
         let key = (id, quote.excerpt_digest);
-        if seen.contains(&id) || (!delivery.full && plan.history.quoted.contains(&key)) {
+        if seen.contains(&id) || previous.is_some_and(|history| history.quoted.contains(&key)) {
+            section.deduped += 1;
             return false;
         }
         if quote.units <= *left {
@@ -949,6 +1063,19 @@ fn finish_render(
             false
         }
     };
+    let background_quote =
+        |b: &Background| quote("Background", b.input_id, &b.text, b.occurred_at, pattern);
+    for b in &context.background {
+        matched(
+            b,
+            append(
+                b.input_id,
+                background_quote(b),
+                &mut sections.background,
+                &mut left,
+            ),
+        );
+    }
     for m in &context.memories {
         append(
             m.input_id,
@@ -956,13 +1083,6 @@ fn finish_render(
             &mut sections.memories,
             &mut left,
         );
-    }
-    let mut background = |b: &Background, left: &mut usize| {
-        let quote = quote("Background", b.input_id, &b.text, b.occurred_at, pattern);
-        matched(b, append(b.input_id, quote, &mut sections.background, left));
-    };
-    for b in &context.background {
-        background(b, &mut left);
     }
     // Only ask the provider if even the shortest additional record could fit.
     if left >= units("\n\nBackground\n```\nx\n```")
@@ -976,7 +1096,15 @@ fn finish_render(
                 .iter()
                 .any(|b| b.input_id == hit.input_id)
             {
-                background(&hit, &mut left);
+                matched(
+                    &hit,
+                    append(
+                        hit.input_id,
+                        background_quote(&hit),
+                        &mut sections.background,
+                        &mut left,
+                    ),
+                );
             }
         }
     }
@@ -1018,7 +1146,7 @@ fn evidence_also_found_by_search_is_not_an_omitted_memory() {
     .unwrap();
     persona.import_seed(&seed).unwrap();
     let cancel = Cancel::new();
-    let input = turn_input("next".into(), "Beacon");
+    let input = Retrieval::Explicit.turn_input("next".into(), "Beacon");
     let pattern = query_pattern(&input.query);
     let (mut context, draft) = persona
         .prepare_turn_context_with_selection(&input, &cancel, |context| {
@@ -1026,11 +1154,13 @@ fn evidence_also_found_by_search_is_not_an_omitted_memory() {
             let output = select_earlier(
                 &Plan {
                     seed: &seed,
-                    history: &History::default(),
+                    retrieval: Retrieval::Explicit,
+                    simulated: false,
                 },
                 context,
                 &mut included,
                 pattern.as_ref(),
+                SEARCH_LIMIT,
             );
             SharedTurnSelection {
                 earlier: EarlierSelection { included, output },
@@ -1050,7 +1180,8 @@ fn evidence_also_found_by_search_is_not_an_omitted_memory() {
     let result = finish_render(
         &Plan {
             seed: &seed,
-            history: &History::default(),
+            retrieval: Retrieval::Explicit,
+            simulated: false,
         },
         pattern.as_ref(),
         &context,
@@ -1063,6 +1194,7 @@ fn evidence_also_found_by_search_is_not_an_omitted_memory() {
     assert_eq!(sections.beliefs.evidence_included, 1);
     assert_eq!(sections.memories.included, 0);
     assert_eq!(sections.memories.omitted, 0);
+    assert_eq!(sections.memories.deduped, 1);
     assert_eq!(result.text.unwrap().matches("Beacon question").count(), 1);
 }
 
@@ -1141,6 +1273,7 @@ fn expired_search_keeps_notes_and_earlier_but_skips_background() {
 
     search.cancel();
     let (hits, inspection) = matches(
+        Retrieval::Explicit,
         &persona,
         &seed,
         "Beacon",
@@ -1152,6 +1285,10 @@ fn expired_search_keeps_notes_and_earlier_but_skips_background() {
     assert!(hits.is_empty());
     assert_eq!(inspection.semantic, SemanticSearch::NotRequested);
     assert!(inspection.metrics.search_timed_out);
+    assert_eq!(
+        inspection.metrics.skip_reasons,
+        [SkipReason::SearchTimedOut]
+    );
     let without_search = render(
         &persona,
         "current-session".into(),
@@ -1234,7 +1371,10 @@ fn fixed_belief_estimate_matches_imported_ids_and_statements() {
     .unwrap();
     persona.import_seed(&seed).unwrap();
     let live = persona
-        .prepare_turn_context(&turn_input("session".into(), ""), &Cancel::new())
+        .prepare_turn_context(
+            &Retrieval::Explicit.turn_input("session".into(), ""),
+            &Cancel::new(),
+        )
         .unwrap();
     let imported: Vec<_> = live
         .beliefs
@@ -1261,7 +1401,10 @@ fn fixed_keeps_live_levels_with_their_traits_and_values() {
     .unwrap();
     persona.import_seed(&seed).unwrap();
     let mut live = persona
-        .prepare_turn_context(&turn_input("session".into(), ""), &Cancel::new())
+        .prepare_turn_context(
+            &Retrieval::Explicit.turn_input("session".into(), ""),
+            &Cancel::new(),
+        )
         .unwrap();
     live.traits.reverse();
     live.values.reverse();
@@ -1372,6 +1515,350 @@ fn earlier_quotes_keep_a_matching_correction_once_or_fall_back_to_both_ends() {
     assert_eq!(timed_out.text.unwrap().matches(correction).count(), 1);
 }
 
+#[cfg(test)]
+fn hook_persona(dir: &std::path::Path) -> SharedPersona {
+    let core = Arc::new(memnive_core::Core::open(dir.join("host.db")).unwrap());
+    let persona = SharedPersona::open(dir, core).unwrap();
+    let seed = serde_json::from_value(serde_json::json!({
+        "name":"mira", "profile":"Evening star", "beliefs":[]
+    }))
+    .unwrap();
+    persona.import_seed(&seed).unwrap();
+    persona
+}
+
+#[cfg(test)]
+fn save_turn(persona: &SharedPersona, session: &str, time: i64, text: &str, reply: &str) {
+    use psynive_core::{ContextDelivery, TurnMessage};
+
+    persona
+        .commit_turn(
+            PARTNER_ID,
+            session,
+            TurnMessage {
+                text,
+                occurred_at: time,
+                dedupe_key: Some(&format!("{session}-{time}-q")),
+            },
+            TurnMessage {
+                text: reply,
+                occurred_at: time + 1,
+                dedupe_key: Some(&format!("{session}-{time}-a")),
+            },
+            ContextDelivery::Supplied,
+            &Cancel::new(),
+        )
+        .unwrap();
+}
+
+#[cfg(test)]
+fn hook_render(persona: &SharedPersona, history: &History, query: &str) -> Rendered {
+    let cancel = Cancel::new();
+    render_session(
+        Retrieval::Hook {
+            history,
+            preferred_directory: None,
+        },
+        persona,
+        "current".into(),
+        query,
+        |_| None,
+        &cancel,
+        &cancel,
+    )
+    .unwrap()
+}
+
+#[test]
+fn hook_backgrounds_keep_selective_topics_as_the_number_of_matches_grows() {
+    for matches in [1, 2, 10] {
+        let dir = tempfile::tempdir().unwrap();
+        let persona = hook_persona(dir.path());
+        for i in 0..30 {
+            let topic = if i < matches { "Beacon" } else { "Orion" };
+            persona
+                .record_background(
+                    &psynive_core::BeliefScope::Global,
+                    &format!("{topic} release plan {i}"),
+                    None,
+                    None,
+                    &Cancel::new(),
+                )
+                .unwrap();
+        }
+        for query in ["Beaconについて相談", "Beaconについて相談したいので教えて"]
+        {
+            let result = hook_render(&persona, &History::default(), query);
+            // The SDK returns at most five backgrounds.
+            let expected = matches.min(5);
+            assert_eq!(
+                result.metrics.sections.background.included, expected,
+                "{query}"
+            );
+            let text = result.text.unwrap();
+            assert_eq!(
+                text.matches("Beacon release plan").count(),
+                expected,
+                "{query}"
+            );
+            assert!(!text.contains("Orion"), "{text}");
+        }
+    }
+}
+
+#[test]
+fn hook_rejects_frequent_terms_that_explicit_search_still_finds() {
+    let dir = tempfile::tempdir().unwrap();
+    let persona = hook_persona(dir.path());
+    let cancel = Cancel::new();
+    for i in 0..15 {
+        for text in [
+            format!("リリース前の確認項目 {i}"),
+            format!("git push origin branch-{i}"),
+        ] {
+            persona
+                .record_background(
+                    &psynive_core::BeliefScope::Global,
+                    &text,
+                    None,
+                    None,
+                    &cancel,
+                )
+                .unwrap();
+        }
+        if i == 0 {
+            // The very same queries qualify while each term is still selective.
+            for query in ["確認して", "push"] {
+                let hook = hook_render(&persona, &History::default(), query);
+                assert_eq!(hook.metrics.sections.background.included, 1, "{query}");
+            }
+        }
+    }
+    for query in ["確認して", "push"] {
+        let explicit = render(
+            &persona,
+            "current".into(),
+            query,
+            |_| None,
+            &cancel,
+            &cancel,
+        )
+        .unwrap();
+        assert_eq!(explicit.metrics.sections.background.included, 5, "{query}");
+        let hook = hook_render(&persona, &History::default(), query);
+        assert_eq!(hook.metrics.sections.background.included, 0, "{query}");
+    }
+}
+
+#[test]
+fn unsupplied_first_render_resends_earlier_messages_on_the_next_turn() {
+    use super::session::Sessions;
+
+    let dir = tempfile::tempdir().unwrap();
+    let persona = hook_persona(dir.path());
+    save_turn(&persona, "past", 1, "Beacon rollout", "Friday morning");
+    let sessions = Sessions::default();
+    let start = |turn| sessions.start("mira", None, "current", turn, None);
+    let first = start("1");
+    let rendered = hook_render(&persona, &first.before, "");
+    assert!(rendered.delivery.full);
+    assert_eq!(rendered.metrics.sections.earlier.included, 2);
+    // The worker recorded the render, but the host failed to flush it.
+    sessions.record(first, rendered.delivery);
+
+    let second = start("2");
+    assert!(second.before.earlier_baseline.is_some());
+    let retry = hook_render(&persona, &second.before, "");
+    assert!(retry.delivery.full);
+    assert_eq!(retry.metrics.sections.earlier.included, 2);
+    let text = retry.text.unwrap();
+    assert!(text.contains("Beacon rollout") && text.contains("Friday morning"));
+}
+
+#[test]
+fn periodic_refresh_includes_turns_saved_before_a_supplied_slim_follow_up() {
+    use super::session::Sessions;
+
+    let dir = tempfile::tempdir().unwrap();
+    let persona = hook_persona(dir.path());
+    let sessions = Sessions::default();
+    let now = || chrono::Utc::now().timestamp_millis();
+    let turn = |key: &str| {
+        let request = sessions.start("mira", None, "current", key, Some(2));
+        let rendered = hook_render(&persona, &request.before, "");
+        sessions.record(request, rendered.delivery);
+        (
+            rendered.metrics.sections.earlier.included,
+            rendered.text.unwrap(),
+        )
+    };
+    save_turn(
+        &persona,
+        "a",
+        now() - 2_000,
+        "First question",
+        "First answer",
+    );
+    let (count, first) = turn("1");
+    assert_eq!(count, 2);
+    assert!(first.contains("First question") && first.contains("First answer"));
+    let start = now() + 1_000;
+    save_turn(&persona, "current", start, "Hello", "Welcome");
+    save_turn(&persona, "b", start + 2, "Second question", "Second answer");
+    assert_eq!(turn("2"), (0, "Respond as mira.".to_owned()));
+    // Both commits must precede the slim turn even on a fast clock.
+    let slim = (start + 4).max(now() + 1_000);
+    save_turn(&persona, "current", slim, "Continue", "Sure");
+    let input = Retrieval::Explicit.turn_input("current".into(), "");
+    let sdk = persona
+        .prepare_turn_context(&input, &Cancel::new())
+        .unwrap();
+    assert_eq!(sdk.previously_available_earlier.unwrap().len(), 4);
+
+    let (count, refreshed) = turn("3");
+    assert_eq!(count, 2, "{refreshed}");
+    assert!(refreshed.contains("Second question") && refreshed.contains("Second answer"));
+    assert!(!refreshed.contains("First question") && !refreshed.contains("First answer"));
+    assert_eq!(turn("3"), (2, refreshed));
+    save_turn(&persona, "current", slim + 2, "Thanks", "Anytime");
+    assert_eq!(turn("4"), (0, "Respond as mira.".to_owned()));
+    save_turn(&persona, "current", slim + 4, "Next", "Ready");
+    let (count, next) = turn("5");
+    assert_eq!(count, 0, "{next}");
+    assert!(
+        next.contains("Evening star") && !next.contains(RECORDS),
+        "{next}"
+    );
+}
+
+#[test]
+fn full_turn_counts_search_hits_already_quoted_in_earlier() {
+    let dir = tempfile::tempdir().unwrap();
+    let persona = hook_persona(dir.path());
+    save_turn(&persona, "past", 1, "Orion launch", "Orion is ready");
+    let metrics = hook_render(&persona, &History::default(), "Orion").metrics;
+    assert!(metrics.full);
+    assert_eq!(metrics.sections.earlier.included, 2);
+    assert!(metrics.sections.memories.deduped >= 1);
+    assert_eq!(metrics.sections.memories.omitted, 0);
+    assert_eq!(metrics.skip_reasons, [SkipReason::AllQuotesDeduplicated]);
+}
+
+#[test]
+fn hook_follow_ups_search_unquoted_conversations_and_backgrounds_by_topic() {
+    use super::session::Sessions;
+    use psynive_core::BeliefScope;
+
+    let dir = tempfile::tempdir().unwrap();
+    let persona = hook_persona(dir.path());
+    let cancel = Cancel::new();
+    let save = |session, time, text, reply| save_turn(&persona, session, time, text, reply);
+    let sessions = Sessions::default();
+    let start = |turn| sessions.start("mira", None, "current", turn, None);
+    let ask = |history: &History, query: &str| hook_render(&persona, history, query);
+    save("past", 1, "Orion launch", "Orion is ready");
+    let first = start("one");
+    let full = ask(&first.before, "hello");
+    assert!(full.delivery.full);
+    assert_eq!(full.metrics.sections.earlier.included, 2);
+    assert!(full.text.unwrap().contains("Orion launch"));
+    sessions.record(first, full.delivery);
+    save("current", 3, "hello", "welcome");
+
+    let next = start("two");
+    // The same hits are searchable, but both quotes were delivered on turn one.
+    let mut unquoted = next.before.clone();
+    unquoted.quoted.clear();
+    assert_eq!(
+        ask(&unquoted, "Orion").metrics.sections.memories.included,
+        2
+    );
+    let repeat = ask(&next.before, "Orion");
+    assert!(!repeat.delivery.full);
+    assert!(!repeat.metrics.full);
+    assert_eq!(repeat.metrics.sections.memories.deduped, 2);
+    assert!(
+        repeat
+            .metrics
+            .skip_reasons
+            .contains(&SkipReason::AllQuotesDeduplicated)
+    );
+    assert_eq!(repeat.metrics.sections.memories.included, 0);
+    assert_eq!(repeat.text.unwrap(), "Respond as mira.");
+
+    let noise = "作戦の後、仲間と合流した。";
+    let prompt = "コアライブラリも触っていい。ただ実装の後は検証してね。";
+    for text in [
+        noise,
+        "Beacon manual",
+        "ログの保存期間は三十日です。",
+        "OAuth authentication guide",
+    ] {
+        persona
+            .record_background(&BeliefScope::Global, text, None, None, &cancel)
+            .unwrap();
+    }
+    save("other", 5, "Beacon rollout", "Friday morning");
+    save("other", 7, "保存期間の変更", "来月からです。");
+    save("other", 9, "OAuth migration", "Use the new SDK");
+    save("other", 11, noise, "無事に帰還した。");
+    let refresh = sessions.start("mira", None, "current", "two", Some(1));
+    let refreshed = ask(&refresh.before, "push");
+    assert!(refreshed.delivery.full);
+    assert!(refreshed.metrics.sections.earlier.included > 0);
+    for query in ["push", "確認して。失敗してる。", prompt] {
+        let slim = ask(&next.before, query);
+        assert_eq!(slim.metrics.sections.earlier.included, 0, "{query}");
+        assert_eq!(slim.text.unwrap(), "Respond as mira.", "{query}");
+    }
+    for (query, conversation, reply, background) in [
+        (
+            "Beacon",
+            "Beacon rollout",
+            "Friday morning",
+            "Beacon manual",
+        ),
+        (
+            "Beacon rollout",
+            "Beacon rollout",
+            "Friday morning",
+            "Beacon manual",
+        ),
+        (
+            "Beaconについて相談",
+            "Beacon rollout",
+            "Friday morning",
+            "Beacon manual",
+        ),
+        (
+            "保存期間は？",
+            "保存期間の変更",
+            "来月からです。",
+            "ログの保存期間は三十日です。",
+        ),
+        (
+            "ＯＡｕｔｈ",
+            "OAuth migration",
+            "Use the new SDK",
+            "OAuth authentication guide",
+        ),
+    ] {
+        let slim = ask(&next.before, query);
+        let sections = slim.metrics.sections;
+        assert_eq!(sections.earlier.included, 0, "{query}");
+        assert_eq!(sections.memories.included, 2, "{query}");
+        assert_eq!(sections.background.included, 1, "{query}");
+        let text = slim.text.unwrap();
+        assert!(
+            text.contains(conversation)
+                && text.contains(reply)
+                && text.contains(background)
+                && !text.contains(noise),
+            "{query}: {text}"
+        );
+    }
+}
+
 #[test]
 fn fresh_worker_restores_full_beliefs_but_keeps_only_new_earlier_messages() {
     use psynive_core::{ContextDelivery, TurnMessage};
@@ -1426,6 +1913,33 @@ fn fresh_worker_restores_full_beliefs_but_keeps_only_new_earlier_messages() {
     };
     save("prior", 1, ContextDelivery::Supplied);
     let first = turn("");
+    assert!(first.metrics.full);
+    assert_eq!(first.metrics.skip_reasons, [SkipReason::EmptyQuery]);
+    let mut history = History::default();
+    history.notes = Some(first.delivery.notes);
+    history.earlier_baseline = first.delivery.earlier_candidates.clone();
+    let (_, slim) = matches(
+        Retrieval::Hook {
+            history: &history,
+            preferred_directory: None,
+        },
+        &persona,
+        &seed,
+        "  ",
+        |_| None,
+        &cancel,
+        &cancel,
+    )
+    .unwrap();
+    assert_eq!(
+        slim.metrics.skip_reasons,
+        [
+            SkipReason::EmptyQuery,
+            SkipReason::FollowUpEarlierSuppressed,
+            SkipReason::NotesUnchanged,
+            SkipReason::FollowUpBeliefsSuppressed
+        ]
+    );
     assert!((1_900..=2_048).contains(&first.metrics.sections.beliefs.units));
     let first = first.text.unwrap();
     assert!(first.contains("prior question") && first.contains("prior answer"));
@@ -1441,6 +1955,8 @@ fn fresh_worker_restores_full_beliefs_but_keeps_only_new_earlier_messages() {
     save("current", start, ContextDelivery::Supplied);
     let next = turn("");
     assert_eq!(next.metrics.sections.earlier.included, 0);
+    assert_eq!(next.metrics.sections.earlier.deduped, 2);
+    assert_eq!(next.metrics.sections.earlier.omitted, 0);
     assert!((1_900..=2_048).contains(&next.metrics.sections.beliefs.units));
     let next = next.text.unwrap();
     assert!(!next.contains("prior question") && !next.contains("prior answer"));
@@ -1516,12 +2032,13 @@ fn interleaved_turns_keep_the_latest_pair_in_chronological_order() {
     let text = result.text.unwrap();
     assert_eq!(result.metrics.sections.earlier.included, 2);
     assert_eq!(result.metrics.sections.earlier.omitted, 2);
+    assert_eq!(result.delivery.earlier_candidates.unwrap().len(), 4);
     assert!(!text.contains("a question") && !text.contains("a answer"));
     assert!(text.find("b question").unwrap() < text.find("b answer").unwrap());
 
     // When both pairs fit, the original order crosses the turn boundaries.
     let mut context = persona
-        .prepare_turn_context(&turn_input("next".into(), ""), &cancel)
+        .prepare_turn_context(&Retrieval::Explicit.turn_input("next".into(), ""), &cancel)
         .unwrap();
     for m in &mut context.earlier {
         m.text.truncate(m.text.find(" x").unwrap());
@@ -1530,11 +2047,13 @@ fn interleaved_turns_keep_the_latest_pair_in_chronological_order() {
     let draft = select_earlier(
         &Plan {
             seed: &seed,
-            history: &History::default(),
+            retrieval: Retrieval::Explicit,
+            simulated: false,
         },
         &context,
         &mut included,
         None,
+        0,
     )
     .unwrap();
     assert_eq!(included.len(), 4);
@@ -1556,11 +2075,13 @@ fn interleaved_turns_keep_the_latest_pair_in_chronological_order() {
     let draft = select_earlier(
         &Plan {
             seed: &seed,
-            history: &History::default(),
+            retrieval: Retrieval::Explicit,
+            simulated: false,
         },
         &context,
         &mut included,
         None,
+        0,
     )
     .unwrap();
     assert_eq!(included, HashSet::from([last.input_id]));
@@ -1763,6 +2284,68 @@ fn matched_quotes_stay_on_scalar_boundaries_and_only_excerpts_get_refs() {
 }
 
 #[test]
+fn full_earlier_budget_is_available_without_dynamic_beliefs() {
+    let dir = tempfile::tempdir().unwrap();
+    let persona = hook_persona(dir.path());
+    let cancel = Cancel::new();
+    let base = hook_render(&persona, &History::default(), "");
+    let used = base.metrics.sections.fixed.units
+        + units(NOTES)
+        + units("- \n")
+        + units(RECORDS)
+        + units(WARNING)
+        + guide_reserve();
+    persona
+        .record_note(
+            PARTNER_ID,
+            &"n".repeat(budget() - used - EARLIER_LIMIT),
+            1,
+            &cancel,
+        )
+        .unwrap();
+    save_turn(&persona, "past", 2, &"q".repeat(600), &"a".repeat(600));
+    let full = hook_render(&persona, &History::default(), "");
+    assert_eq!(full.metrics.sections.earlier.included, 2);
+    assert_eq!(full.metrics.sections.earlier.excerpted, 2);
+    assert!(full.metrics.sections.earlier.units <= EARLIER_LIMIT);
+    let searching = hook_render(&persona, &History::default(), "Beacon");
+    assert!(searching.metrics.sections.earlier.units <= EARLIER_LIMIT - SEARCH_LIMIT);
+}
+
+#[test]
+fn lexical_background_precedes_a_large_matching_conversation_on_follow_up() {
+    use psynive_core::BeliefScope;
+
+    let dir = tempfile::tempdir().unwrap();
+    let persona = hook_persona(dir.path());
+    let cancel = Cancel::new();
+    let mut history = History::default();
+    history.notes = Some(notes_digest(&[]));
+    save_turn(&persona, "current", 1, "hello", "welcome");
+    save_turn(
+        &persona,
+        "past",
+        3,
+        &format!("Beacon {}", "q".repeat(600)),
+        &"a".repeat(600),
+    );
+    let background = format!("Beacon manual {}", "b".repeat(400));
+    persona
+        .record_background(&BeliefScope::Global, &background, None, None, &cancel)
+        .unwrap();
+    let result = hook_render(&persona, &history, "Beacon");
+    assert!(!result.delivery.full);
+    assert!(result.text.unwrap().contains(&background));
+    assert_eq!(result.metrics.sections.background.included, 1);
+    assert_eq!(result.metrics.sections.memories.included, 0);
+    assert_eq!(result.metrics.sections.memories.omitted, 2);
+    history.quoted = result.delivery.quoted;
+    let next = hook_render(&persona, &history, "Beacon");
+    assert_eq!(next.metrics.sections.background.included, 0);
+    assert_eq!(next.metrics.sections.memories.included, 1);
+}
+
+#[test]
 fn beliefs_leave_room_for_search_and_full_notes_skip_semantic_retrieval() {
     use memnive_core::Core;
     use psynive_core::BeliefScope;
@@ -1808,10 +2391,14 @@ fn beliefs_leave_room_for_search_and_full_notes_skip_semantic_retrieval() {
     persona
         .record_note(PARTNER_ID, &"n".repeat(available - room), 1, &cancel)
         .unwrap();
+    // A full earlier pair would crowd out eligible beliefs under these notes.
+    save_turn(&persona, "past", 3, &"q".repeat(600), &"a".repeat(600));
     // Each formatted belief costs 138–141 UTF-16 units.
     let plain = turn("");
+    assert_eq!(plain.metrics.sections.earlier.included, 0);
     assert_eq!(plain.metrics.sections.beliefs.included, 14);
     let queried = turn("Beacon");
+    assert_eq!(queried.metrics.sections.earlier.included, 0);
     assert_eq!(queried.metrics.sections.beliefs.included, 9);
     assert!(queried.metrics.sections.beliefs.units <= 2_048 - 768);
     assert!(queried.text.unwrap().contains(&hit));
@@ -1897,4 +2484,61 @@ fn persona_notes_skip_oversized_entries_and_keep_saved_order() {
     assert!(out.contains(&format!("{}- {}\n", omitted_notes(2), notes[2].text)));
     assert_eq!((sections.notes.included, sections.notes.omitted), (1, 2));
     assert!(units(&out) <= budget());
+}
+
+#[test]
+fn inspection_overflow_and_late_timeout_report_actual_skips() {
+    let dir = tempfile::tempdir().unwrap();
+    let persona = hook_persona(dir.path());
+    let mut seed = persona.seed().unwrap();
+    let cancel = Cancel::new();
+    let inspect = |seed: &Seed| {
+        matches(
+            Retrieval::Explicit,
+            &persona,
+            seed,
+            "unmatched",
+            |_| None,
+            &cancel,
+            &cancel,
+        )
+        .unwrap()
+        .1
+        .metrics
+    };
+    let mut empty = inspect(&seed);
+    assert!(empty.full);
+    assert_eq!(empty.skip_reasons, [SkipReason::NoRelevantSearchHits]);
+    empty.mark_search_timed_out();
+    empty.mark_search_timed_out();
+    assert_eq!(empty.skip_reasons, [SkipReason::SearchTimedOut]);
+    seed.profile = "x".repeat(budget());
+    let overflow = inspect(&seed);
+    assert!(overflow.overflowed && !overflow.full);
+    assert_eq!(overflow.skip_reasons, [SkipReason::Overflowed]);
+}
+
+#[test]
+fn fixed_beliefs_alone_do_not_report_suppressed_candidates() {
+    let dir = tempfile::tempdir().unwrap();
+    let core = Arc::new(memnive_core::Core::open(dir.path().join("host.db")).unwrap());
+    let persona = SharedPersona::open(dir.path(), core).unwrap();
+    let seed = serde_json::from_value(serde_json::json!({
+        "name":"mira", "profile":"Evening star", "beliefs":["Fixed"]
+    }))
+    .unwrap();
+    persona.import_seed(&seed).unwrap();
+    let first = hook_render(&persona, &History::default(), "");
+    assert_eq!(first.metrics.sections.fixed.beliefs, 1);
+    save_turn(&persona, "current", 1, "Hello", "Welcome");
+    let mut history = History::default();
+    history.notes = Some(first.delivery.notes);
+    let slim = hook_render(&persona, &history, "");
+    assert!(!slim.metrics.full);
+    assert!(
+        !slim
+            .metrics
+            .skip_reasons
+            .contains(&SkipReason::FollowUpBeliefsSuppressed)
+    );
 }

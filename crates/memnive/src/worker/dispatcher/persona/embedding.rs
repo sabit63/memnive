@@ -5,8 +5,15 @@ use super::{
 };
 use crate::{providers::registry::Provider, worker::work::Capability};
 use memnive_core::{ApiErrorKind, Embedder, LIMIT_RANGE, SemanticSearch, VectorSubject};
-use psynive_core::{Embedding, SearchBackgroundsInput, SearchBackgroundsOutput, VectorMaterials};
-use std::collections::HashMap;
+use psynive_core::{
+    Embedding, SearchBackgroundsInput, SearchBackgroundsOutput, TurnContextInput, VectorMaterials,
+};
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant},
+};
+
+const INSPECTION_TIME: Duration = Duration::from_secs(5);
 
 fn scopes(persona: &SharedPersona, cancel: &Cancel) -> DispatchResult<Vec<ScopeId>> {
     Ok(persona
@@ -148,34 +155,142 @@ impl CoreDispatcher<'_> {
         input: &Value,
         request: &mut Search,
     ) -> DispatchResult {
+        let follow_up = input["followUp"] == true;
+        let prior = input.get("priorQueries").is_some();
+        if follow_up && prior {
+            return Err(super::invalid("followUp conflicts with priorQueries"));
+        }
+        let implied = prior || follow_up || input.get("directory").is_some();
+        if implied && input["mode"] == "explicit" {
+            return Err(super::invalid(
+                "Hook parameters conflict with explicit mode",
+            ));
+        }
+        request.simulation = input["mode"] == "hook" || implied;
+        if !request.simulation {
+            return self.render_inspection(input, request, &self.cancel);
+        }
+        // One deadline covers preparation, deferred work, replay and fallback.
+        if matches!(request.phase, Phase::Initial) {
+            request.deadline = Instant::now() + INSPECTION_TIME;
+        }
+        let remaining = request.deadline.saturating_duration_since(Instant::now());
+        context::with_time_limit(remaining, &self.cancel, |cancel| {
+            cancel.check()?;
+            let result = self.render_inspection(input, request, cancel)?;
+            if Instant::now() >= request.deadline {
+                cancel.cancel();
+            }
+            cancel.check()?;
+            Ok(result)
+        })
+    }
+
+    fn render_inspection(
+        &self,
+        input: &Value,
+        request: &mut Search,
+        cancel: &Cancel,
+    ) -> DispatchResult {
         let id = input["personaId"].as_str().expect("validated persona");
+        let prior = input["priorQueries"].as_array();
+        let follow_up = input["followUp"] == true;
         self.resume_forgetting(Some(id))?;
+        let mut preferred_directory = None;
+        if let Some(path) = input["directory"].as_str() {
+            let path = crate::platform::resolve_directory(std::path::Path::new(path))
+                .map_err(|_| super::invalid("Invalid inspection directory"))?;
+            preferred_directory = self.persona_directory_key(&path)?;
+        }
+        let interval = if prior.is_some() {
+            self.config()?.persona_full_context_interval
+        } else {
+            None
+        };
         self.with_persona(id, false, |persona| {
             let seed = persona.seed()?;
             let mut result = json!({"personaId":id, "seed":seed});
             let mut snapshot = None;
             let query = input["query"].as_str();
-            let (matches, mut rendered) =
-                context::with_time_limit(request.inspection_budget(), &self.cancel, |search| {
-                    context::matches(
-                        &persona,
-                        &seed,
-                        query.unwrap_or_default(),
-                        |text| {
-                            self.background_search(
-                                id,
-                                &persona,
-                                text,
-                                search,
-                                &mut snapshot,
-                                request,
-                            )
-                        },
-                        search,
-                        &self.cancel,
-                    )
-                })?;
-            rendered.metrics.search_timed_out |= request.timed_out();
+            // Semantic dedup can free space for a search that a lexical-only
+            // preview would skip. Schedule every distinct replay query up front.
+            if request.simulation
+                && matches!(request.phase, Phase::Initial)
+                && self.client.as_ref().is_some_and(|c| c.runtime.is_some())
+            {
+                let mut texts = Vec::new();
+                // Prioritize the inspected query if the provider budget runs out.
+                let history = prior.into_iter().flatten().filter_map(Value::as_str);
+                for prompt in query.into_iter().chain(history) {
+                    let text = context::persona_query(prompt);
+                    if !text.trim().is_empty() && !texts.contains(&text) {
+                        texts.push(text);
+                    }
+                }
+                if !texts.is_empty()
+                    && let Some(job) =
+                        self.simulation_job(id, &persona, texts, request.deadline, cancel)
+                {
+                    request.phase = Phase::Pending(job);
+                    return Ok(Value::Null);
+                }
+            }
+            let sessions = super::session::Sessions::default();
+            let mut inspect = |index: usize, prompt: &str| -> DispatchResult<_> {
+                let turn = sessions.start(id, None, "inspect", &index.to_string(), interval);
+                let retrieval = if request.simulation {
+                    context::Retrieval::Hook {
+                        history: &turn.before,
+                        preferred_directory,
+                    }
+                } else {
+                    context::Retrieval::Explicit
+                };
+                cancel.check()?;
+                request.provider_timed_out = false;
+                let (matches, mut rendered) =
+                    context::with_time_limit(request.inspection_budget(), cancel, |search| {
+                        context::matches(
+                            retrieval,
+                            &persona,
+                            &seed,
+                            prompt,
+                            |input| {
+                                self.background_search(
+                                    id,
+                                    &persona,
+                                    input,
+                                    search,
+                                    &mut snapshot,
+                                    request,
+                                )
+                            },
+                            search,
+                            cancel,
+                        )
+                    })?;
+                if request.timed_out() {
+                    rendered.metrics.mark_search_timed_out();
+                }
+                if request.simulation && rendered.text.is_some() {
+                    sessions.record(turn, std::mem::take(&mut rendered.delivery));
+                }
+                Ok((matches, rendered))
+            };
+            let mut count = 0;
+            if let Some(queries) = prior {
+                let mut metrics = Vec::with_capacity(queries.len());
+                for prompt in queries {
+                    let (_, rendered) = inspect(count, prompt.as_str().expect("validated query"))?;
+                    metrics.push(rendered.metrics);
+                    count += 1;
+                }
+                result["priorTurns"] = json!(metrics);
+            } else if follow_up {
+                inspect(0, "")?;
+                count = 1;
+            }
+            let (matches, rendered) = inspect(count, query.unwrap_or_default())?;
             result["context"] = json!(rendered.metrics);
             result["personaText"] = json!(
                 rendered
@@ -196,7 +311,7 @@ impl CoreDispatcher<'_> {
                 info
             } else {
                 let provider = self.work.selected(Capability::Vector, &self.config()?);
-                self.backgrounds(id, &persona, provider.as_ref(), &self.cancel)?
+                self.backgrounds(id, &persona, provider.as_ref(), cancel)?
             };
             result["backgroundCount"] = json!(info.count);
             result["pendingEmbeddings"] = json!(info.pending);
@@ -206,11 +321,59 @@ impl CoreDispatcher<'_> {
         })
     }
 
+    fn simulation_job(
+        &self,
+        id: &str,
+        persona: &SharedPersona,
+        texts: Vec<String>,
+        deadline: Instant,
+        cancel: &Cancel,
+    ) -> Option<Box<Job>> {
+        let config = self.config().ok()?;
+        if !config.embeds(id) {
+            return None;
+        }
+        let provider = self.work.selected(Capability::Vector, &config)?;
+        if !self
+            .backgrounds(id, persona, Some(&provider), cancel)
+            .ok()?
+            .ready()
+        {
+            return None;
+        }
+        let query = self.work.persona_query(id, &config, &provider)?;
+        self.background_job(id, query, texts, config.revision, deadline)
+    }
+
+    fn background_job(
+        &self,
+        id: &str,
+        query: crate::worker::work::QueryEmbedding,
+        texts: Vec<String>,
+        revision: i64,
+        deadline: Instant,
+    ) -> Option<Box<Job>> {
+        let crate::worker::storage::Storage::Available { generation, .. } = &self.storage else {
+            return None;
+        };
+        Some(Box::new(Job {
+            texts_per_call: query.provider.texts_per_call() as usize,
+            query,
+            texts,
+            persona: id.into(),
+            generation: *generation,
+            deletions: self.work.deletions(),
+            cache_epoch: self.query_cache_epoch.get(),
+            revision,
+            deadline,
+        }))
+    }
+
     pub(super) fn background_search(
         &self,
         id: &str,
         persona: &SharedPersona,
-        text: &str,
+        turn: &TurnContextInput,
         cancel: &Cancel,
         snapshot: &mut Option<Backgrounds>,
         request: &mut Search,
@@ -236,21 +399,24 @@ impl CoreDispatcher<'_> {
                     conversation: false,
                 },
                 texts_per_call: provider.texts_per_call(),
-                min_similarity: None,
+                min_similarity: Some(provider.min_similarity()),
             };
             let input = SearchBackgroundsInput {
-                partner_id: super::PARTNER_ID,
-                query: text,
-                query_vector_cache: query.query_vector_cache,
-                min_similarity: None,
+                partner_id: &turn.partner_id,
+                query: &turn.query,
+                query_vector_cache: !request.simulation && query.query_vector_cache,
+                lexical_filter: turn.lexical_filter,
+                min_similarity: embedding.min_similarity,
             };
             let result = persona.search_backgrounds(&input, Some(&embedding), cancel);
-            self.background_search_result(result, cancel)
+            self.background_search_result(result, cancel, request.simulation)
         };
-        let (result, health) = match &request.phase {
+        let (result, health) = match &mut request.phase {
             Phase::Initial if self.client.as_ref().is_none_or(|c| c.runtime.is_none()) => {
                 (search(query.embedder.as_ref()), &query)
             }
+            Phase::Pending(_) => return None,
+            Phase::Initial if request.simulation => return None,
             Phase::Initial => {
                 let probe = Probe {
                     target: query.embedder.target(),
@@ -258,26 +424,18 @@ impl CoreDispatcher<'_> {
                 };
                 let result = search(&probe);
                 if let Some(text) = probe.miss.into_inner() {
-                    let crate::worker::storage::Storage::Available { generation, .. } =
-                        &self.storage
-                    else {
-                        return None;
-                    };
-                    request.phase = Phase::Pending(Box::new(Job {
+                    request.phase = Phase::Pending(self.background_job(
+                        id,
                         query,
-                        text,
-                        persona: id.into(),
-                        generation: *generation,
-                        deletions: self.work.deletions(),
-                        cache_epoch: self.query_cache_epoch.get(),
-                        revision: config.revision,
-                        deadline: request.deadline,
-                    }));
+                        vec![text],
+                        config.revision,
+                        request.deadline,
+                    )?);
                     return None;
                 }
                 (result, &query)
             }
-            Phase::Complete(job, vectors) => {
+            Phase::Complete(job, results) => {
                 // Recheck the live grant, provider and target before handing
                 // any result back to Core. A clear or deletion must also
                 // invalidate an in-flight cache fill.
@@ -290,9 +448,21 @@ impl CoreDispatcher<'_> {
                 {
                     return None;
                 }
+                let text = if request.simulation {
+                    &turn.query
+                } else {
+                    job.texts.first()?
+                };
+                let result = results.get(text)?;
+                request.provider_timed_out = result.is_none();
+                let timeout = Err(ApiErrorKind::Timeout.into());
+                let vectors = result.as_ref().unwrap_or(&timeout);
                 if let Err(error) = vectors {
                     let semantic = SemanticSearch::Failed(*error);
-                    if !request.timed_out() && error.kind != ApiErrorKind::Cancelled {
+                    if !request.simulation
+                        && !request.provider_timed_out
+                        && error.kind != ApiErrorKind::Cancelled
+                    {
                         let _ = job.query.record(&self.work, semantic, cancel);
                     }
                     return Some(SearchBackgroundsOutput {
@@ -302,16 +472,17 @@ impl CoreDispatcher<'_> {
                 }
                 let local = Precomputed {
                     target: query.embedder.target(),
-                    text: &job.text,
+                    query: text,
                     result: vectors,
                 };
                 (search(&local), &job.query)
             }
-            Phase::Pending(_) => unreachable!("one background search per render"),
         };
         match result {
             Ok(extra) => {
-                let _ = health.record(&self.work, extra.semantic, cancel);
+                if !request.simulation {
+                    let _ = health.record(&self.work, extra.semantic, cancel);
+                }
                 Some(extra)
             }
             // Keep the lexical hits without charging a search or store error to the provider.
@@ -326,13 +497,23 @@ impl CoreDispatcher<'_> {
         &self,
         result: Result<SearchBackgroundsOutput, psynive_core::Error>,
         cancel: &Cancel,
+        simulation: bool,
     ) -> Result<SearchBackgroundsOutput, ApiErrorKind> {
         result
-            .inspect(|_| self.last_background_search_error.set(None))
-            .map_err(|error| self.background_search_error(error, cancel))
+            .inspect(|_| {
+                if !simulation {
+                    self.last_background_search_error.set(None);
+                }
+            })
+            .map_err(|error| self.background_search_error(error, cancel, simulation))
     }
 
-    fn background_search_error(&self, error: psynive_core::Error, cancel: &Cancel) -> ApiErrorKind {
+    fn background_search_error(
+        &self,
+        error: psynive_core::Error,
+        cancel: &Cancel,
+        simulation: bool,
+    ) -> ApiErrorKind {
         if cancel.is_cancelled()
             || matches!(
                 error,
@@ -342,7 +523,7 @@ impl CoreDispatcher<'_> {
             return ApiErrorKind::Timeout;
         }
         let variant = Some(std::mem::discriminant(&error));
-        if self.last_background_search_error.replace(variant) != variant {
+        if !simulation && self.last_background_search_error.replace(variant) != variant {
             let mut error = DispatchError::from(error);
             error
                 .log_cause
@@ -365,7 +546,7 @@ fn background_search_logs_redacted_sdk_errors_but_skips_cancellation() {
     let cancel = Cancel::new();
     let failure = || Error::Io(std::io::Error::other("private data"));
     let database = || Error::Sqlite(rusqlite::Error::InvalidColumnName("private data".into()));
-    let report = |error| d.background_search_error(error, &cancel);
+    let report = |error| d.background_search_error(error, &cancel, false);
     assert_eq!(report(failure()), ApiErrorKind::InvalidResponse);
     let log = paths.root.join("logs/worker.v1.jsonl");
     let read_log = || std::fs::read_to_string(&log).unwrap();
@@ -389,7 +570,8 @@ fn background_search_logs_redacted_sdk_errors_but_skips_cancellation() {
         items: Vec::new(),
         semantic: SemanticSearch::Used,
     };
-    d.background_search_result(Ok(success), &cancel).unwrap();
+    d.background_search_result(Ok(success), &cancel, false)
+        .unwrap();
     assert_eq!(report(database()), ApiErrorKind::InvalidResponse);
     let recovered = read_log();
     assert_eq!(recovered.matches(message).count(), 2);

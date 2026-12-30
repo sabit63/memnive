@@ -8,7 +8,7 @@ use std::{
 use uuid::Uuid;
 
 const MAX_SESSIONS: usize = 256;
-const MAX_QUOTES: usize = 4096;
+pub(super) const MAX_QUOTES: usize = 4096;
 
 #[derive(Default)]
 pub(in crate::worker::dispatcher) struct Sessions(RefCell<VecDeque<Entry>>);
@@ -38,12 +38,16 @@ type QuoteKey = (InputId, Option<[u8; 32]>);
 #[derive(Default)]
 pub(super) struct Delivery {
     pub full: bool,
+    /// All earlier messages considered on a full render, including omitted quotes.
+    pub earlier_candidates: Option<HashSet<InputId>>,
     pub notes: [u8; 32],
     pub quoted: HashSet<QuoteKey>,
 }
 
 #[derive(Clone, Default)]
 pub(super) struct History {
+    /// Earlier candidates from the last full render, independent of slim turns.
+    pub earlier_baseline: Option<HashSet<InputId>>,
     /// None means this turn needs the full persona, including unchanged notes.
     pub notes: Option<[u8; 32]>,
     pub quoted: HashSet<QuoteKey>,
@@ -54,9 +58,21 @@ impl History {
     pub fn full(&self) -> bool {
         self.notes.is_none()
     }
+
+    fn reset_for_full(&mut self) {
+        *self = Self {
+            earlier_baseline: self.earlier_baseline.take(),
+            ..Self::default()
+        };
+    }
 }
 
 impl Sessions {
+    #[cfg(test)]
+    pub(in crate::worker::dispatcher) fn len(&self) -> usize {
+        self.0.borrow().len()
+    }
+
     pub(super) fn start(
         &self,
         persona: &str,
@@ -87,8 +103,12 @@ impl Sessions {
         // A different persona has replaced the previous one in the host's history.
         entries.retain(|e| e.request.key.session != request.key.session);
         if delivered.full {
+            // Evict if the candidate set was too large to snapshot safely.
+            if delivered.earlier_candidates.is_none() {
+                return;
+            }
             // The SDK can force a full turn even before the scheduled refresh.
-            request.before = History::default();
+            request.before.reset_for_full();
         }
         // Treat an oversized history like an evicted session. The next turn
         // then gets a safe full refresh instead of a partial set of quotes.
@@ -106,14 +126,22 @@ impl Entry {
     fn history(&self, turn: &str, interval: Option<u32>) -> History {
         // Replay the latest request against its original baseline. Never cache
         // rendered text: notes, forgotten records and permissions may change.
-        let mut history = self.request.before.clone();
-        if self.request.turn != turn {
-            history.quoted.extend(&self.delivered.quoted);
-            history.notes = Some(self.delivered.notes);
-            history.since_full = history.since_full.saturating_add(1);
-            if interval.is_some_and(|n| n > 0 && history.since_full >= n) {
-                history = History::default();
+        if self.request.turn == turn {
+            return self.request.before.clone();
+        }
+        let mut history = if self.delivered.full {
+            History {
+                earlier_baseline: self.delivered.earlier_candidates.clone(),
+                ..History::default()
             }
+        } else {
+            self.request.before.clone()
+        };
+        history.quoted.extend(&self.delivered.quoted);
+        history.notes = Some(self.delivered.notes);
+        history.since_full = history.since_full.saturating_add(1);
+        if interval.is_some_and(|n| n > 0 && history.since_full >= n) {
+            history.reset_for_full();
         }
         history
     }
@@ -160,6 +188,8 @@ fn periodic_refresh_starts_a_new_quote_history() {
     sessions.record(
         start("1"),
         Delivery {
+            full: true,
+            earlier_candidates: Some(HashSet::from([quote.0])),
             quoted: HashSet::from([quote]),
             ..Delivery::default()
         },
@@ -170,6 +200,18 @@ fn periodic_refresh_starts_a_new_quote_history() {
     let third = start("3");
     assert!(third.before.full());
     assert!(third.before.quoted.is_empty());
-    sessions.record(third, Delivery::default());
-    assert!(start("4").before.quoted.is_empty());
+    let baseline = Some(HashSet::from([quote.0]));
+    assert_eq!(third.before.earlier_baseline, baseline);
+    sessions.record(
+        third,
+        Delivery {
+            full: true,
+            earlier_candidates: Some(HashSet::new()),
+            ..Delivery::default()
+        },
+    );
+    assert_eq!(start("3").before.earlier_baseline, baseline);
+    let fourth = start("4").before;
+    assert!(fourth.quoted.is_empty());
+    assert_eq!(fourth.earlier_baseline, Some(HashSet::new()));
 }

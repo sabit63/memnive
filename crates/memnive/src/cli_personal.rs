@@ -619,6 +619,9 @@ async fn capture_hook(
         if remote.is_none()
             && let Some(request) = &local
         {
+            if request.wake_before_context {
+                hello["client"]["adapterId"] = json!(memnive::capture::persona::WAKE_ADAPTER);
+            }
             // Pin context to the signed prompt even if the home changes during admission.
             hello["personaSelection"] =
                 json!(PersonaSelection::Explicit(request.persona_id.clone()));
@@ -2085,6 +2088,13 @@ mod tests {
         };
         hook(host_prompt(home, host, 3)).await;
         hook(host_stop(home, host, 3)).await;
+        if host == Host::Agy {
+            let path = home.join("transcript_full.jsonl");
+            let original = std::fs::read(&path).unwrap();
+            seal_agy_reply(home, &worker).await;
+            // Forget targets the original turn after the conversation rewinds.
+            std::fs::write(path, original).unwrap();
+        }
         // The Worker answers hello before draining. Wait for its next command.
         admin_call(&mut admin, "admin.scope.list", json!({})).await;
         let pending = home.join(".memnive/capture/persona/pending");

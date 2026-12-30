@@ -1173,6 +1173,64 @@ async fn only_a_local_hook_hello_delivers_persona_turns() {
 }
 
 #[test]
+fn failed_persona_scan_schedules_a_short_retry() {
+    let (_temp, paths) = home();
+    let (mut d, store, _, _) = setup(&paths);
+    bind(&paths, Some("mira"));
+    stage(&paths, &store, "pending", "UserPromptSubmit", None);
+    let pending = paths.root.join("capture/persona/pending");
+    let saved = pending.with_extension("saved");
+    fs::rename(&pending, &saved).unwrap();
+    fs::write(&pending, "blocked").unwrap();
+    d.drain_personas();
+    let delay = d.persona_delivery_delay().unwrap();
+    assert!(!delay.is_zero() && delay <= std::time::Duration::from_secs(5));
+    fs::remove_file(&pending).unwrap();
+    fs::rename(saved, pending).unwrap();
+    d.drain_personas();
+    assert!(d.persona_delivery_delay().is_none());
+}
+
+#[test]
+fn idle_worker_recovers_and_drains_a_staged_agy_reply_at_its_deadline() {
+    let (_temp, paths) = home();
+    let (mut d, store, _, _) = setup(&paths);
+    bind(&paths, Some("mira"));
+    let Action::Context(request) =
+        stage_host(&paths, &store, Host::Agy, "1", "UserPromptSubmit", None)
+    else {
+        panic!("missing prompt")
+    };
+    stage_host(&paths, &store, Host::Agy, "1", "Stop", None);
+    d.drain_personas();
+    assert!(d.persona_delivery_delay().is_some());
+    assert!(store.persona_pair(&request.key, None).unwrap().is_none());
+    drop(d);
+
+    let mut d = open(&paths);
+    let (send, commands) = std::sync::mpsc::channel();
+    let client = WorkerClient::new(send);
+    let at = chrono::Utc::now().timestamp_millis() + 250;
+    store.set_test_delivery_time(&request.key, at);
+    crate::worker::runtime::dispatch(
+        &mut d,
+        &client,
+        &commands,
+        Some(std::time::Duration::from_millis(1)),
+    );
+    assert!(chrono::Utc::now().timestamp_millis() >= at);
+    assert!(d.persona_delivery_delay().is_none());
+    let saved: String = index(&paths)
+        .query_row(
+            "SELECT persona FROM committed WHERE turn = ?",
+            [&request.key],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(saved, "mira");
+}
+
+#[test]
 fn selection_at_prompt_fixes_the_destination_across_switch_and_restart() {
     for host in HOSTS {
         check_switch(host);
@@ -1195,6 +1253,9 @@ fn check_switch(host: Host) {
     let second = prompt("yuki", "3");
     for turn in ["1", "3"] {
         stage_host(&paths, &store, host, turn, "Stop", None);
+    }
+    if host == Host::Agy {
+        prompt("yuki", "5");
     }
     drop(dispatcher);
     let mut dispatcher = open(&paths);
@@ -1235,6 +1296,7 @@ fn identical_session_and_turn_ids_keep_distinct_work_links_and_persona_pairs() {
             Action::Wake
         ));
     }
+    stage_host(&paths, &store, Host::Agy, "9", "UserPromptSubmit", None);
     for key in &keys {
         let pair = store.persona_pair(key, None).unwrap().unwrap();
         assert_eq!(pair.prompt.text, "private question");

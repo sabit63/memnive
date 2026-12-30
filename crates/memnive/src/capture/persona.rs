@@ -5,7 +5,7 @@ use super::{
     persona_links::ForgetIntent, remove_and_sync, turn_key,
 };
 use crate::{
-    hook::{CaptureEvent, CaptureKind},
+    hook::{CaptureEvent, CaptureKind, Host},
     platform::{
         self,
         persona::{self, PersonaBinding, PersonaSelection},
@@ -34,6 +34,21 @@ thread_local! {
     pub(crate) static PENDING_SCANS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+// Antigravity may resume the same turn after an interim Stop.
+const STAGED_REPLY_DELAY_MS: i64 = 60_000;
+
+pub(super) fn staged_deadline(host: Host, at: i64) -> Option<i64> {
+    (host == Host::Agy).then(|| at.saturating_add(STAGED_REPLY_DELAY_MS))
+}
+
+// A longer wait than the original staging interval indicates a clock rollback.
+pub(crate) fn staged_delay(at: i64, now: i64) -> std::time::Duration {
+    match at.saturating_sub(now) {
+        ms @ 1..=STAGED_REPLY_DELAY_MS => std::time::Duration::from_millis(ms as u64),
+        _ => std::time::Duration::ZERO,
+    }
+}
+
 pub const WAKE_ADAPTER: &str = "personal:persona";
 
 #[derive(Default)]
@@ -47,6 +62,7 @@ pub enum Action {
 pub struct ContextRequest {
     pub persona_id: String,
     pub key: String,
+    pub wake_before_context: bool,
     // Only the Hook that created this exact pending record can confirm output.
     attempt: Option<Uuid>,
 }
@@ -77,6 +93,8 @@ pub(crate) struct Turn {
     pub binding: PersonaBinding,
     pub prompt: Message,
     pub reply: Option<Message>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deliver_after: Option<i64>,
     pub started: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remote_generation: Option<Uuid>,
@@ -121,6 +139,7 @@ impl Turn {
             session,
             prompt,
             reply: Some(reply),
+            deliver_after: None,
             work_identity: String::new(),
             directory: String::new(),
             started: false,
@@ -465,6 +484,29 @@ impl Store {
         Ok(true)
     }
 
+    // Called under queue.lock before publishing a new prompt. A repeated
+    // prompt for the same turn is handled separately and cannot seal itself.
+    fn seal_replies(&self, work_identity: &str) -> bool {
+        let Ok(keys) = self.persona_keys() else {
+            return false;
+        };
+        let mut sealed = false;
+        for key in keys.flatten() {
+            let Ok(Some(mut turn)) = self.read_turn(&key) else {
+                continue;
+            };
+            if turn.work_identity == work_identity
+                && !turn.started
+                && turn.reply.is_some()
+                && turn.deliver_after.is_some()
+            {
+                turn.deliver_after = None;
+                sealed |= self.write_turn(&turn).unwrap_or(false);
+            }
+        }
+        sealed
+    }
+
     pub fn stage_persona(&self, event: &CaptureEvent<'_>) -> io::Result<Action> {
         self.stage_persona_with_selection(event, &PersonaSelection::Inherit)
     }
@@ -494,7 +536,6 @@ impl Store {
         if !prompt && !self.persona_path(&key).try_exists()? {
             return Ok(Action::None);
         }
-        let occurred_at = chrono::Utc::now().timestamp_millis();
         let content = match &event.kind {
             CaptureKind::Prompt(record) | CaptureKind::Stop(Some(record)) => match &record.body {
                 Content::User { content } | Content::Assistant { content } => content.as_str(),
@@ -534,24 +575,42 @@ impl Store {
         {
             return Ok(Action::None);
         }
-        let current = self.read_turn(&key)?;
-        if let Some(turn) = &current {
+        let occurred_at = chrono::Utc::now().timestamp_millis();
+        let mut current = self.read_turn(&key)?;
+        if let Some(turn) = &mut current {
             if prompt {
                 if initial.as_ref() != Some(&turn.binding)
                     || turn.directory != platform::resolve_directory(Path::new(event.directory))?
                 {
                     return Ok(Action::None);
                 }
+                if host == Host::Agy
+                    && !turn.started
+                    && turn.reply.is_some()
+                    && turn.deliver_after.is_some()
+                {
+                    turn.deliver_after = staged_deadline(host, occurred_at);
+                    self.write_turn(turn)?;
+                }
                 return Ok(Action::Context(ContextRequest {
                     key,
                     persona_id: turn.binding.persona_id.clone(),
                     attempt: None,
+                    // A previous attempt may have sealed replies but timed out before hello.
+                    wake_before_context: true,
                 }));
             }
-            if turn.reply.is_some() {
+            let expired =
+                occurred_at.saturating_sub(turn.prompt.occurred_at) >= super::TURN_RETENTION_MS;
+            if turn.started
+                || (turn.reply.is_some()
+                    && (expired
+                        || self.committed_persona(&key)?.is_some()
+                        || self.pending_persona_forget(&key)?))
+            {
                 return Ok(Action::Wake);
             }
-            if occurred_at.saturating_sub(turn.prompt.occurred_at) >= super::TURN_RETENTION_MS {
+            if expired {
                 self.finish_locked(&key, "expired")?;
                 return Ok(Action::None);
             }
@@ -566,10 +625,14 @@ impl Store {
             return Ok(Action::None);
         }
 
-        if text.trim().is_empty() || text.chars().count() > 1_048_576 {
+        let message = Message { text, occurred_at };
+        if !message.valid() {
+            if current.as_ref().is_some_and(|turn| turn.reply.is_some()) {
+                return Ok(Action::Wake);
+            }
             self.finish_locked(
                 &key,
-                if text.trim().is_empty() {
+                if message.text.trim().is_empty() {
                     "empty"
                 } else {
                     "too_large"
@@ -577,14 +640,16 @@ impl Store {
             )?;
             return Ok(Action::None);
         }
-        let message = Message { text, occurred_at };
+        let mut wake_before_context = false;
         let attempt = prompt.then(Uuid::new_v4);
         let turn = if let Some(mut turn) = current {
             turn.context_attempt = None;
             turn.reply = Some(message);
+            turn.deliver_after = staged_deadline(host, occurred_at);
             turn
         } else {
             let work_identity = keys.session_digest(event.session);
+            wake_before_context = host == Host::Agy && self.seal_replies(&work_identity);
             Turn {
                 key: key.clone(),
                 session: work_identity[..40].into(),
@@ -593,6 +658,7 @@ impl Store {
                 binding: initial.expect("prompt binding"),
                 prompt: message,
                 reply: None,
+                deliver_after: None,
                 started: false,
                 remote_generation: None,
                 context_supplied: false,
@@ -608,6 +674,7 @@ impl Store {
                 key,
                 persona_id: turn.binding.persona_id,
                 attempt,
+                wake_before_context,
             })
         } else {
             Action::Wake
@@ -769,7 +836,7 @@ impl Store {
         key: &str,
         start: Option<&PersonaBinding>,
     ) -> io::Result<Option<Turn>> {
-        self.persona_pair_for(key, None, start)
+        self.persona_pair_for(key, None, start, |_| {})
     }
 
     pub(super) fn delivery_enabled(&self, directory: &str) -> io::Result<bool> {
@@ -778,11 +845,19 @@ impl Store {
             .delivery_enabled(&self.paths.home, directory)
     }
 
+    fn pending_persona_forget(&self, key: &str) -> io::Result<bool> {
+        Ok(self
+            .unfinished_forgetting()?
+            .iter()
+            .any(|(_, intent)| intent.pending.contains_key(key)))
+    }
+
     pub(crate) fn persona_pair_for(
         &self,
         key: &str,
         only: Option<&PersonaBinding>,
         start: Option<&PersonaBinding>,
+        deferred: impl FnOnce(i64),
     ) -> io::Result<Option<Turn>> {
         let _lock = self.lock()?;
         let Some(mut turn) = self.scan_turn(key)? else {
@@ -809,14 +884,17 @@ impl Store {
         if turn.reply.is_none() || !self.local_persona()? {
             return Ok(None);
         }
+        // Handle forget markers first. A replacement may have postponed
+        // delivery between the queue scan and the locked start check.
+        if let Some(at) = turn.deliver_after
+            && !staged_delay(at, chrono::Utc::now().timestamp_millis()).is_zero()
+        {
+            deferred(at);
+            return Ok(None);
+        }
         // An unstaged turn has no destination to gate during recovery.
         // Do not deliver a replay while its permanent marker is still pending.
-        if start.is_some()
-            && self
-                .unfinished_forgetting()?
-                .iter()
-                .any(|(_, intent)| intent.pending.contains_key(key))
-        {
+        if start.is_some() && self.pending_persona_forget(key)? {
             return Ok(None);
         }
         if start.is_some_and(|expected| *expected != turn.binding) {
@@ -831,6 +909,7 @@ impl Store {
         }
         if !turn.started && start.is_some() {
             turn.started = true;
+            turn.deliver_after = None;
             if !self.write_turn(&turn)? {
                 return Ok(None);
             }

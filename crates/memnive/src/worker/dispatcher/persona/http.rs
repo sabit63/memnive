@@ -66,7 +66,7 @@ impl CoreDispatcher<'_> {
             &target.access.persona,
             &target.access.binding.persona_id,
             &target.session,
-            &super::session::History::default(),
+            super::context::Retrieval::Explicit,
             input["query"].as_str().expect("validated query"),
             search,
         )?;

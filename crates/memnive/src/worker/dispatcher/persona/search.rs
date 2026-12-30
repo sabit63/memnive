@@ -9,6 +9,7 @@ use crate::worker::{
 };
 use memnive_core::{ApiError, ApiErrorKind, Cancel, Embedder, VectorTarget};
 use std::{
+    collections::HashMap,
     sync::{Arc, OnceLock},
     time::{Duration, Instant},
 };
@@ -34,7 +35,8 @@ pub(in crate::worker) struct Remote {
 pub(in crate::worker) struct Job {
     pub(super) query: QueryEmbedding,
     pub(super) persona: String,
-    pub(super) text: String,
+    pub(super) texts: Vec<String>,
+    pub(super) texts_per_call: usize,
     pub(super) generation: [u8; 16],
     pub(super) deletions: u64,
     pub(super) cache_epoch: u64,
@@ -45,13 +47,15 @@ pub(in crate::worker) struct Job {
 pub(in crate::worker) struct Search {
     pub(in crate::worker::dispatcher) deadline: Instant,
     pub(super) phase: Phase,
-    provider_timed_out: bool,
+    pub(super) simulation: bool,
+    pub(super) provider_timed_out: bool,
 }
 
 pub(super) enum Phase {
     Initial,
     Pending(Box<Job>),
-    Complete(Box<Job>, Vectors),
+    // None marks only the query whose local provider deadline expired.
+    Complete(Box<Job>, HashMap<String, Option<Vectors>>),
 }
 
 impl Search {
@@ -59,6 +63,7 @@ impl Search {
         Self {
             deadline,
             phase: Phase::Initial,
+            simulation: false,
             provider_timed_out: false,
         }
     }
@@ -87,7 +92,11 @@ impl Search {
     }
 
     pub(super) fn inspection_budget(&self) -> Duration {
-        // Inspection has no hook reply deadline. Its provider is still bounded.
+        if self.simulation {
+            return context::SEARCH_TIME
+                .min(self.deadline.saturating_duration_since(Instant::now()));
+        }
+        // Explicit inspection has no hook reply deadline. Its provider is still bounded.
         if matches!(self.phase, Phase::Complete(..)) {
             context::SEARCH_TIME
         } else {
@@ -145,31 +154,87 @@ async fn embed(
     result
 }
 
+const RENDER_RESERVE: Duration = Duration::from_secs(1);
+
 impl Job {
+    async fn embed_chunk(
+        &self,
+        texts: &[String],
+        deadline: Instant,
+        cancel: &Cancel,
+        slots: &Arc<Semaphore>,
+    ) -> Option<Vectors> {
+        let now = Instant::now();
+        if now >= deadline {
+            return None;
+        }
+        let until = deadline.min(now + context::SEARCH_TIME);
+        let embedder = Arc::clone(&self.query.embedder);
+        let inputs = texts.to_vec();
+        embed(Arc::clone(slots), until, cancel, move |token| {
+            let batch = inputs.iter().map(String::as_str).collect::<Vec<_>>();
+            let vectors = embedder.embed(&batch, token)?;
+            if vectors.len() != batch.len() {
+                return Err(ApiErrorKind::InvalidResponse.into());
+            }
+            Ok(vectors)
+        })
+        .await
+    }
+
     pub(in crate::worker) async fn run(
         self: Box<Self>,
         cancel: &Cancel,
         slots: Arc<Semaphore>,
     ) -> Search {
+        let mut results = HashMap::new();
+        // Preserve the shorter Hook deadline and leave a full render budget on replay.
         let now = Instant::now();
-        let until = self
-            .deadline
-            .checked_sub(margin())
-            .unwrap_or(now)
-            .min(now + context::SEARCH_TIME);
-        let embedder = Arc::clone(&self.query.embedder);
-        let text = self.text.clone();
-        let result = embed(slots, until, cancel, move |token| {
-            embedder.embed(&[&text], token)
-        })
-        .await;
+        let reserve =
+            if self.deadline.saturating_duration_since(now) > context::SEARCH_TIME + margin() {
+                RENDER_RESERVE
+            } else {
+                margin()
+            };
+        let deadline = self.deadline.checked_sub(reserve).unwrap_or(now);
+        for chunk in self.texts.chunks(self.texts_per_call.max(1)) {
+            if cancel.is_cancelled() {
+                break;
+            }
+            match self.embed_chunk(chunk, deadline, cancel, &slots).await {
+                Some(Ok(vectors)) => {
+                    for (text, vector) in chunk.iter().zip(vectors) {
+                        results.insert(text.clone(), Some(Ok(vec![vector])));
+                    }
+                }
+                Some(Err(error))
+                    if chunk.len() > 1
+                        && error.kind != ApiErrorKind::Cancelled
+                        && Instant::now() < deadline =>
+                {
+                    // Isolate a bad input without retrying successful chunks.
+                    for text in chunk {
+                        if cancel.is_cancelled() {
+                            break;
+                        }
+                        let result = self
+                            .embed_chunk(std::slice::from_ref(text), deadline, cancel, &slots)
+                            .await;
+                        results.insert(text.clone(), result);
+                    }
+                }
+                failure => {
+                    for text in chunk {
+                        results.insert(text.clone(), failure.clone());
+                    }
+                }
+            }
+        }
         Search {
             deadline: self.deadline,
-            provider_timed_out: result.is_none(),
-            phase: Phase::Complete(
-                self,
-                result.unwrap_or_else(|| Err(ApiErrorKind::Timeout.into())),
-            ),
+            simulation: false,
+            provider_timed_out: false,
+            phase: Phase::Complete(self, results),
         }
     }
 }
@@ -196,7 +261,7 @@ impl Embedder for Probe {
 
 pub(super) struct Precomputed<'a> {
     pub(super) target: VectorTarget,
-    pub(super) text: &'a str,
+    pub(super) query: &'a str,
     pub(super) result: &'a Vectors,
 }
 
@@ -206,7 +271,7 @@ impl Embedder for Precomputed<'_> {
     }
 
     fn embed(&self, texts: &[&str], _: &Cancel) -> Vectors {
-        if texts != [self.text] {
+        if texts != [self.query] {
             return Err(ApiErrorKind::Cancelled.into());
         }
         self.result.clone()

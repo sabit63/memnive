@@ -111,6 +111,25 @@ async fn submit(home: &Path, host: Host, id: &str, turn: &str, stop: bool) -> Va
     hook_output(hook_command(home, host, id, Some(home)), &input).await
 }
 
+async fn finish_agy_second_turn(home: &Path, id: &str) {
+    let path = home.join("transcript_full.jsonl");
+    let mut transcript = fs::read_to_string(&path).unwrap();
+    transcript.push_str(
+        r#"{"step_index":2,"source":"USER_EXPLICIT","type":"USER_INPUT","content":"<USER_REQUEST> next question </USER_REQUEST>"}
+"#,
+    );
+    fs::write(path, transcript).unwrap();
+
+    for event in ["PreInvocation", "Stop"] {
+        let input = json!({"hookEventName":event,"conversationId":"chat",
+            "rootConversationId":"chat","cwd":home,"transcriptPath":home.join("transcript.jsonl"),"invocationNum":0});
+        let response = hook_output(hook_command(home, Host::Agy, id, Some(home)), &input).await;
+        if event == "Stop" {
+            assert_eq!(response, json!({}));
+        }
+    }
+}
+
 async fn delivered(terminal: &Path, destination: &Path, name: &str, count: i64) {
     let store = Store::for_home(terminal).unwrap();
     tokio::time::timeout(Duration::from_secs(15), async {
@@ -151,6 +170,9 @@ async fn all_four_hook_commands_receive_and_save_one_server_turn_each() {
             "{host:?} {response}"
         );
         assert_eq!(submit(&home, host, &id, "first", true).await, json!({}));
+        if host == Host::Agy {
+            finish_agy_second_turn(&home, &id).await;
+        }
         delivered(&home, a.path(), "mira", index as i64 + 1).await;
         terminal.shutdown().await.unwrap();
     }

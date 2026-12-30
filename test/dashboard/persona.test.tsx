@@ -434,7 +434,7 @@ void test("Beliefs resolve history and replacements and fetch evidence only on e
 });
 
 void test("Inspector runs on submission only and shows the exact text and section totals", async () => {
-  const items = { units: 3, included: 2, omitted: 1, excerpted: 0 };
+  const items = { units: 3, included: 2, omitted: 1, excerpted: 0, deduped: 0 };
   const sent = show(({ operation }) =>
     operation === "admin.persona.inspect"
       ? {
@@ -451,6 +451,8 @@ void test("Inspector runs on submission only and shows the exact text and sectio
             totalUnits: 20,
             overflowed: false,
             searchTimedOut: false,
+            full: true,
+            skipReasons: [],
             sections: {
               fixed: { units: 4, beliefs: 1 },
               notes: { units: 3, included: 2, omitted: 1 },

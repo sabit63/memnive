@@ -1336,6 +1336,53 @@ fn stop(paths: &PlatformPaths, store: &Store, turn: &str) -> bool {
 }
 
 #[tokio::test]
+async fn terminal_holds_and_drains_staged_agy_reply_at_deadline() {
+    use crate::hook::{Host, capture_event};
+    let (_a, a) = home();
+    let (_b, b) = home();
+    let (_lease, registry) = registry_for(&a);
+    let server = capture::embedded(&a, registry.clone());
+    let _admin = personas(&server).await;
+    let client = terminal(&b, &server, &registry);
+    let store = Arc::new(Store::for_home(&b.home).unwrap());
+    let queue = start_capture(&b, client.clone()).unwrap();
+    refresh(&client).await;
+    let input = event(&b, "resumed", "UserPromptSubmit");
+    let mut prompt = capture_event(Host::ClaudeCode, &input).unwrap().unwrap();
+    prompt.direct_host = Some(Host::Agy);
+    let request = store.begin_remote_prompt(&prompt).unwrap().unwrap();
+    let key = request.key.clone();
+    let (_, ticket) = client
+        .persona_context(query(
+            store.clone(),
+            &b.home,
+            &key,
+            &request.identity,
+            request.masked(),
+            deadline(),
+        ))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(store.finish_remote_context(request, Some(ticket)).unwrap());
+    let input = event(&b, "resumed", "Stop");
+    let mut stop = capture_event(Host::ClaudeCode, &input).unwrap().unwrap();
+    stop.direct_host = Some(Host::Agy);
+    assert!(store.stage_remote_stop(&stop).unwrap());
+    // Two refreshes fence a full pass through the outbox.
+    refresh(&client).await;
+    refresh(&client).await;
+    assert!(queue.waiting());
+    assert_eq!(traces(&a, "mira"), 0);
+    let at = chrono::Utc::now().timestamp_millis() + 350;
+    store.set_test_delivery_time(&key, at);
+    capture::wait(|| traces(&a, "mira") == 1).await;
+    assert!(chrono::Utc::now().timestamp_millis() >= at);
+    drop(queue);
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn terminal_drains_confirmed_pairs_after_restart_and_cancels_without_work() {
     use crate::capture::Content;
     let (_a, a) = home();

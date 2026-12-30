@@ -127,7 +127,8 @@ pub(in crate::worker) fn start_capture(
                         }
                     }
                 }
-                match queue.deliver_persona(&mut after_persona) {
+                let mut staged = None;
+                match queue.deliver_persona(&mut after_persona, &mut staged) {
                     Ok(sent) => progress |= sent,
                     Err(e) => failure = Some(("persona delivery", e.kind())),
                 }
@@ -151,7 +152,10 @@ pub(in crate::worker) fn start_capture(
                     warned = None;
                 }
                 // Keep draining either queue when only the other one fails.
-                hold.store(matches!(forget, Ok(true)) || progress, Ordering::Relaxed);
+                hold.store(
+                    matches!(forget, Ok(true)) || progress || staged.is_some(),
+                    Ordering::Relaxed,
+                );
                 delay = if failure.is_some() && !progress {
                     (delay.max(POLL) * 2).min(REFRESH)
                 } else if progress && failure.is_none() {
@@ -159,7 +163,15 @@ pub(in crate::worker) fn start_capture(
                 } else {
                     POLL
                 };
-                let until = Instant::now() + delay;
+                // Keep the normal poll for seals and cancellations, but never
+                // let transport backoff sleep past a staged reply.
+                let wait = staged.map_or(delay, |at| {
+                    delay.min(crate::capture::persona::staged_delay(
+                        at,
+                        chrono::Utc::now().timestamp_millis(),
+                    ))
+                });
+                let until = Instant::now() + wait;
                 loop {
                     if queue.stop.load(Ordering::Relaxed) {
                         return;
@@ -233,8 +245,14 @@ impl Queue {
             .ok_or_else(invalid)
     }
 
-    fn deliver_persona(&mut self, after: &mut Option<String>) -> io::Result<bool> {
-        let Some(key) = self.store.next_remote_key(after.as_deref())? else {
+    fn deliver_persona(
+        &mut self,
+        after: &mut Option<String>,
+        staged: &mut Option<i64>,
+    ) -> io::Result<bool> {
+        let (key, deadline) = self.store.next_remote_delivery(after.as_deref())?;
+        *staged = deadline;
+        let Some(key) = key else {
             return Ok(false);
         };
         *after = Some(key.clone());

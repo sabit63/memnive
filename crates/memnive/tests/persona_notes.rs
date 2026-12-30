@@ -271,8 +271,17 @@ fn hook_reminders_track_notes_and_refresh_only_on_distinct_turns() {
 
 #[test]
 fn http_context_remains_full_after_a_supplied_turn() {
+    const PROMPT: &str = "コアライブラリも触っていい。ただ実装の後は検証してね。";
+    const BACKGROUND: &str = "作戦の後、仲間と合流した。";
     let (_temp, paths) = home();
     let (mut d, _, _, _) = setup(&paths);
+    SharedPersona::open(
+        &paths.root.join("personas/mira"),
+        d.shared_core().unwrap().clone(),
+    )
+    .unwrap()
+    .record_background(&BeliefScope::Global, BACKGROUND, None, None, &Cancel::new())
+    .unwrap();
     let mut admin = cli(&mut d, "global-admin");
     d.call(
         &mut admin,
@@ -287,13 +296,21 @@ fn http_context_remains_full_after_a_supplied_turn() {
         d.call(
             client,
             "persona.http-context",
-            json!({"session":"a".repeat(64),"turn":turn.repeat(64),"query":"hello"}),
+            json!({"session":"a".repeat(64),"turn":turn.repeat(64),"query":PROMPT}),
         )
     };
     let full = send(&mut d, &mut client, "1");
     assert!(full["context"].as_str().unwrap().contains("Evening star"));
+    assert!(full["context"].as_str().unwrap().contains(BACKGROUND));
     assert_eq!(send(&mut d, &mut client, "1"), full);
-    let saved=d.call(&mut client,"persona.http-turn",json!({"session":"a".repeat(64),"turn":"1".repeat(64),"fingerprint":"c".repeat(64),"prompt":"hello","reply":"world","contextTicket":full["contextTicket"]}));
+    let saved = d.call(
+        &mut client,
+        "persona.http-turn",
+        json!({
+            "session":"a".repeat(64),"turn":"1".repeat(64),"fingerprint":"c".repeat(64),
+            "prompt":PROMPT,"reply":"world","contextTicket":full["contextTicket"]
+        }),
+    );
     assert_eq!(saved["contextSupplied"], true, "{saved}");
     for turn in ["2", "2", "3"] {
         assert_eq!(send(&mut d, &mut client, turn)["context"], full["context"]);
@@ -364,6 +381,7 @@ fn all_hosts_require_an_active_local_persona_for_hooks_and_mcp() {
             Action::Wake
         ));
     }
+    stage_host(&paths, &store, Host::Agy, "8", "UserPromptSubmit", None);
     d.drain_personas();
     let session = d.call(&mut clients[0], "session.get", json!({}));
     let scope = session["personaConversation"]["id"]
@@ -1282,7 +1300,13 @@ fn earlier_beliefs_and_hits_share_originals_and_count_the_rendered_quotes() {
         )
         .unwrap();
     }
-    for text in [medium("private document"), "private brief".to_owned()] {
+    // Both backgrounds must qualify for Hook retrieval to exercise the quote budget.
+    for text in [
+        medium("private document for the question"),
+        "private brief for the question".to_owned(),
+        "Orion launch checklist".to_owned(),
+        "Polaris deployment guide".to_owned(),
+    ] {
         sdk.record_background(&BeliefScope::Global, &text, None, None, &cancel)
             .unwrap();
     }
@@ -1332,37 +1356,41 @@ fn earlier_beliefs_and_hits_share_originals_and_count_the_rendered_quotes() {
     assert_eq!(sections["earlier"]["omitted"], 4);
     assert_eq!(sections["beliefs"]["omitted"], 1);
     assert_eq!(sections["beliefs"]["evidenceIncluded"], 1);
-    // Search returns the evidence, the answer and the next utterance. The evidence
-    // is already quoted, and only the answer fits in the remaining search budget.
+    // Both backgrounds fit first. Explicit inspection also finds the next
+    // utterance, while the Hook only returns the matching pair.
     assert_eq!(sections["memories"]["included"], 1);
     assert_eq!(sections["memories"]["omitted"], 1);
-    assert_eq!(sections["background"]["included"], 1);
-    assert_eq!(sections["background"]["omitted"], 1);
+    assert_eq!(sections["background"]["included"], 2);
+    assert_eq!(sections["background"]["omitted"], 0);
     let (before_hits, hits) = records
         .split_once("private question evidence\n```")
         .unwrap();
     assert!(before_hits.contains("last tail"));
-    let background_start = hits.find("\n\nBackground").unwrap();
-    let (answer, background) = hits.split_at(background_start);
-    assert_eq!(sections["memories"]["units"], answer.encode_utf16().count());
+    assert!(hits.starts_with("\n\nBackground"));
+    assert!(hits.contains("private document") && hits.contains("private brief"));
+    assert!(!hits.contains("private answer"));
+    assert_eq!(sections["background"]["units"], hits.encode_utf16().count());
+    let inspected = report["text"].as_str().unwrap().split_once(hits).unwrap().1;
+    assert!(inspected.contains("omitted head"), "{inspected}");
     assert_eq!(
-        sections["background"]["units"],
-        background.encode_utf16().count()
+        sections["memories"]["units"],
+        inspected.encode_utf16().count()
     );
-    assert!(hits.encode_utf16().count() <= 768);
-    assert!(answer.contains("private answer head") && background.contains("private brief"));
-    assert!(!hits.contains("private document"));
-    assert!(!hits.contains("private answer tail"));
+    assert!(hits.encode_utf16().count() + inspected.encode_utf16().count() <= 768);
     // The query selects a different excerpt than the head/tail evidence.
     let matched = context(&mut d, &store, "matched");
-    assert!(matched.contains("[…] 詰") && matched.contains("private question evidence"));
+    assert!(
+        matched.contains("[…] 詰") && matched.contains("private question evidence"),
+        "{matched}"
+    );
     assert!(!matched.contains("private answer head") && !matched.contains("private brief"));
-    // Once both excerpts have been quoted, the unquoted hit gets the budget.
+    // Once both excerpts have been quoted, the unquoted answer gets the budget.
     let follow_up = context(&mut d, &store, "follow-up");
-    assert!(follow_up.contains("private document"), "{follow_up}");
+    assert!(follow_up.contains("private answer head"), "{follow_up}");
+    assert!(!follow_up.contains("private answer tail"));
     for quoted in [
         "private question evidence",
-        "private answer head",
+        "private document",
         "private brief",
     ] {
         assert!(!follow_up.contains(quoted), "{follow_up}");
@@ -1416,7 +1444,76 @@ async fn damaged_pending_does_not_hide_another_personas_notes_or_turns() {
 }
 
 #[test]
-fn continuation_keeps_the_first_reply_and_timestamps_before_delivery() {
+fn local_hooks_prefer_the_same_directory_across_hosts_and_sessions() {
+    let (_temp, paths) = home();
+    let (mut d, store, _, _) = setup(&paths);
+    bind(&paths, Some("mira"));
+    let other = paths.home.join("other");
+    fs::create_dir(&other).unwrap();
+    completed_context(&mut d, &store, "first", "hello", ContextDelivery::Supplied);
+    let transcript = paths.home.join("transcript.jsonl");
+    fs::write(
+        &transcript,
+        r#"{"type":"session_meta","payload":{"source":"cli","originator":"codex-tui"}}"#,
+    )
+    .unwrap();
+    let save = |d: &mut CoreDispatcher<'_>,
+                dir: &std::path::Path,
+                session: &str,
+                topic: &str,
+                size: usize| {
+        for kind in ["UserPromptSubmit", "Stop"] {
+            let input = json!({"cwd":dir, "session_id":session, "turn_id":"one", "hook_event_name":kind,
+                "transcript_path":transcript, "prompt":format!("{topic} {session} {}", "q".repeat(size)),
+                "last_assistant_message":format!("{session} response {}", "r".repeat(size))});
+            let event = capture_event(Host::Codex, &input).unwrap().unwrap();
+            assert!(!matches!(
+                store.stage_persona(&event).unwrap(),
+                Action::None
+            ));
+        }
+        d.drain_personas();
+    };
+    save(&mut d, &paths.home.join("."), "local", "Beacon", 390);
+    save(&mut d, &other, "away", "Beacon", 390);
+    let full = context_value(&mut d, &store, "full", "fresh").to_string();
+    assert!(
+        full.contains("Beacon local")
+            && full.contains("local response")
+            && !full.contains("Beacon away"),
+        "{full}"
+    );
+    let ask = |d: &mut CoreDispatcher<'_>, turn, query| {
+        staged_context(d, &store, turn, "next-session", query, None).to_string()
+    };
+    let slim = ask(&mut d, "second", "Beacon");
+    assert!(
+        !slim.contains("Evening star")
+            && slim.contains("Beacon local")
+            && !slim.contains("Beacon away"),
+        "{slim}"
+    );
+    save(&mut d, &other, "fallback", "Polaris", 5);
+    let mixed = context_value(&mut d, &store, "mixed", "new").to_string();
+    let positions = [
+        "Beacon local",
+        "local response",
+        "Polaris fallback",
+        "fallback response",
+    ]
+    .map(|s| {
+        mixed
+            .find(s)
+            .unwrap_or_else(|| panic!("missing {s} in {mixed}"))
+    });
+    assert!(positions.is_sorted(), "{mixed}");
+    assert!(!mixed.contains("Beacon away"));
+    let fallback = ask(&mut d, "third", "Polaris");
+    assert!(fallback.contains("Polaris fallback"), "{fallback}");
+}
+
+#[test]
+fn continuation_replaces_only_an_unstarted_reply_with_valid_text() {
     let (_temp, paths) = home();
     let (mut d, store, _, _) = setup(&paths);
     bind(&paths, Some("mira"));
@@ -1428,17 +1525,34 @@ fn continuation_keeps_the_first_reply_and_timestamps_before_delivery() {
         .root
         .join(format!("capture/persona/pending/{}.json", request.key));
     let first = fs::read(&path).unwrap();
-    for reply in ["", &"x".repeat(1_048_577), "final answer"] {
+    let stop = |reply: &str| {
         let input = json!({"cwd":paths.home,"session_id":"session","turn_id":"pair",
             "hook_event_name":"Stop","last_assistant_message":reply});
         let event = capture_event(Host::ClaudeCode, &input).unwrap().unwrap();
         assert!(matches!(store.stage_persona(&event).unwrap(), Action::Wake));
+    };
+    for reply in ["", "  ", &"x".repeat(1_048_577)] {
+        stop(reply);
         assert_eq!(fs::read(&path).unwrap(), first);
     }
+    stop("final answer");
+    let pair = store.persona_pair(&request.key, None).unwrap().unwrap();
+    assert_eq!(pair.reply.unwrap().text, "final answer");
+    let original: Value = serde_json::from_slice(&first).unwrap();
+    assert_eq!(original["payload"]["prompt"], json!(pair.prompt));
+    store
+        .persona_pair(&request.key, Some(&pair.binding))
+        .unwrap()
+        .unwrap();
+    let started = fs::read(&path).unwrap();
+    stop("too late");
+    assert_eq!(fs::read(&path).unwrap(), started);
     d.drain_personas();
     let text = context(&mut d, &store, "after");
     assert!(
-        text.contains("private answer") && !text.contains("final answer"),
+        text.contains("final answer")
+            && !text.contains("private answer")
+            && !text.contains("too late"),
         "{text}"
     );
 }
@@ -1449,8 +1563,9 @@ fn backgrounds_resume_after_partial_import_and_inspect_matches_hook_budget() {
     let (mut d, store, _, _) = setup(&paths);
     let mut admin = cli(&mut d, "global-admin");
     let seed = json!({"name":"sky","profile":"Evening","beliefs":[]});
-    let first = json!({"text":format!("private question Orion {}", "星".repeat(600))});
-    let second = json!({"text":format!("private question Polaris {}", "月".repeat(600)),
+    // Give each record one selective term from the two-term query.
+    let first = json!({"text":format!("private Orion {}", "星".repeat(600))});
+    let second = json!({"text":format!("question Polaris {}", "月".repeat(600)),
         "partner_id":"memnive-user","occurred_at":"2025-01-01T00:00:00Z"});
     let create = json!({"personaId":"sky","seedJson":seed.to_string(),
         "backgroundsJson":json!([first,first,second]).to_string(),"dryRun":false});

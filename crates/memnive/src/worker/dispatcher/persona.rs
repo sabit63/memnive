@@ -517,6 +517,21 @@ impl CoreDispatcher<'_> {
             })
     }
 
+    fn persona_directory_key(&self, directory: &str) -> DispatchResult<Option<[u8; 32]>> {
+        use crate::keys::{FINGERPRINT_KEY, digest};
+
+        if directory.is_empty() {
+            return Ok(None);
+        }
+        // Use the raw bytes of the capture digest, before its hex encoding.
+        let value = json!(["persona-directory-v1", directory]);
+        Ok(Some(digest(
+            &self.key(FINGERPRINT_KEY)?,
+            FINGERPRINT_KEY,
+            &crate::canonical::canonical_bytes(&value),
+        )))
+    }
+
     fn persona_context(
         &self,
         input: &Value,
@@ -563,7 +578,10 @@ impl CoreDispatcher<'_> {
                     &persona,
                     &binding.persona_id,
                     &turn.session,
-                    &request.before,
+                    context::Retrieval::Hook {
+                        history: &request.before,
+                        preferred_directory: self.persona_directory_key(&turn.directory)?,
+                    },
                     &turn.prompt.text,
                     search,
                 )?
@@ -603,7 +621,7 @@ impl CoreDispatcher<'_> {
         persona: &SharedPersona,
         persona_id: &str,
         session: &str,
-        history: &session::History,
+        retrieval: context::Retrieval<'_>,
         prompt: &str,
         request: &mut search::Search,
     ) -> DispatchResult<Option<context::Rendered>> {
@@ -613,18 +631,20 @@ impl CoreDispatcher<'_> {
         }
         let mut rendered = context::with_time_limit(request.budget(), &self.cancel, |search| {
             context::render_session(
-                history,
+                retrieval,
                 persona,
                 session.into(),
                 prompt,
-                |query| {
-                    self.background_search(persona_id, persona, query, search, &mut None, request)
+                |input| {
+                    self.background_search(persona_id, persona, input, search, &mut None, request)
                 },
                 search,
                 &self.cancel,
             )
         })?;
-        rendered.metrics.search_timed_out |= request.timed_out();
+        if request.timed_out() {
+            rendered.metrics.mark_search_timed_out();
+        }
         if !request.pending() && rendered.metrics.overflowed {
             let _ = crate::worker_logs::append(
                 &self.paths.root.join("logs"),
@@ -714,7 +734,10 @@ impl CoreDispatcher<'_> {
                 &persona,
                 &binding.persona_id,
                 &request.session,
-                &turn.before,
+                context::Retrieval::Hook {
+                    history: &turn.before,
+                    preferred_directory: None,
+                },
                 &request.query,
                 search,
             )?;
@@ -822,8 +845,31 @@ impl CoreDispatcher<'_> {
     }
 
     pub(in crate::worker) fn drain_personas(&mut self) {
+        // Rebuild the earliest deadline from the signed queue on every full scan.
+        self.persona_delivery_at.set(None);
         self.recover_forgetting();
-        self.deliver_ready(None);
+        if !self.deliver_ready(None) {
+            const RETRY_MS: i64 = 5_000;
+            self.schedule_persona_delivery(
+                chrono::Utc::now()
+                    .timestamp_millis()
+                    .saturating_add(RETRY_MS),
+            );
+        }
+    }
+
+    fn schedule_persona_delivery(&self, at: i64) {
+        let earliest = self
+            .persona_delivery_at
+            .get()
+            .map_or(at, |next| next.min(at));
+        self.persona_delivery_at.set(Some(earliest));
+    }
+
+    pub(in crate::worker) fn persona_delivery_delay(&self) -> Option<std::time::Duration> {
+        let at = self.persona_delivery_at.get()?;
+        let now = chrono::Utc::now().timestamp_millis();
+        Some(crate::capture::persona::staged_delay(at, now))
     }
 
     // A bound MCP persona has already resumed forgetting once for this scan.
@@ -896,8 +942,9 @@ impl CoreDispatcher<'_> {
         only: Option<&PersonaBinding>,
         opened: Option<&SharedPersona>,
     ) -> DispatchResult<bool> {
+        let deferred = |at| self.schedule_persona_delivery(at);
         let Some(turn) = store
-            .persona_pair_for(key, only, None)
+            .persona_pair_for(key, only, None, deferred)
             .map_err(DispatchError::internal_with_cause)?
         else {
             return Ok(false);
@@ -909,7 +956,7 @@ impl CoreDispatcher<'_> {
                 return Err(missing());
             }
             let Some(turn) = store
-                .persona_pair(key, Some(binding))
+                .persona_pair_for(key, None, Some(binding), deferred)
                 .map_err(DispatchError::internal_with_cause)?
             else {
                 return Ok(false);
@@ -947,7 +994,7 @@ impl CoreDispatcher<'_> {
         let reply = turn.reply.as_ref().expect("completed pair");
         let suffix = &key[..38];
         persona
-            .commit_turn(
+            .commit_turn_with_directory(
                 PARTNER_ID,
                 &turn.session,
                 TurnMessage {
@@ -965,6 +1012,7 @@ impl CoreDispatcher<'_> {
                 } else {
                     ContextDelivery::NotSupplied
                 },
+                self.persona_directory_key(&turn.directory)?,
                 &Cancel::new(),
             )
             .map_err(|error| match error {

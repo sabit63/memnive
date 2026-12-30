@@ -3,20 +3,98 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "inputSchema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "additionalProperties": false,
-    "properties": {
-      "personaId": {
-        "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
-        "type": "string"
+    "anyOf": [
+      {
+        "additionalProperties": false,
+        "properties": {
+          "followUp": {
+            "const": false,
+            "type": "boolean"
+          },
+          "mode": {
+            "const": "explicit",
+            "type": "string"
+          },
+          "personaId": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "personaId",
+          "mode"
+        ],
+        "type": "object"
       },
-      "query": {
-        "type": "string"
+      {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          },
+          "followUp": {
+            "type": "boolean"
+          },
+          "mode": {
+            "const": "hook",
+            "type": "string"
+          },
+          "personaId": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "personaId"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          },
+          "followUp": {
+            "const": false,
+            "type": "boolean"
+          },
+          "mode": {
+            "const": "hook",
+            "type": "string"
+          },
+          "personaId": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+            "type": "string"
+          },
+          "priorQueries": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "query": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "personaId",
+          "priorQueries"
+        ],
+        "type": "object"
       }
-    },
-    "required": [
-      "personaId"
-    ],
-    "type": "object"
+    ]
   },
   "kind": "operation",
   "operationId": "admin.persona.inspect",
@@ -40,6 +118,9 @@
       "context": {
         "additionalProperties": false,
         "properties": {
+          "full": {
+            "type": "boolean"
+          },
           "hostLimit": {
             "maximum": 9007199254740991,
             "minimum": 0,
@@ -67,6 +148,11 @@
               "background": {
                 "additionalProperties": false,
                 "properties": {
+                  "deduped": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
                   "excerpted": {
                     "maximum": 9007199254740991,
                     "minimum": 0,
@@ -92,7 +178,8 @@
                   "units",
                   "included",
                   "omitted",
-                  "excerpted"
+                  "excerpted",
+                  "deduped"
                 ],
                 "type": "object"
               },
@@ -137,6 +224,11 @@
               "earlier": {
                 "additionalProperties": false,
                 "properties": {
+                  "deduped": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
                   "excerpted": {
                     "maximum": 9007199254740991,
                     "minimum": 0,
@@ -162,7 +254,8 @@
                   "units",
                   "included",
                   "omitted",
-                  "excerpted"
+                  "excerpted",
+                  "deduped"
                 ],
                 "type": "object"
               },
@@ -203,6 +296,11 @@
               "memories": {
                 "additionalProperties": false,
                 "properties": {
+                  "deduped": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
                   "excerpted": {
                     "maximum": 9007199254740991,
                     "minimum": 0,
@@ -228,7 +326,8 @@
                   "units",
                   "included",
                   "omitted",
-                  "excerpted"
+                  "excerpted",
+                  "deduped"
                 ],
                 "type": "object"
               },
@@ -270,6 +369,23 @@
             ],
             "type": "object"
           },
+          "skipReasons": {
+            "items": {
+              "enum": [
+                "overflowed",
+                "emptyQuery",
+                "searchTimedOut",
+                "semanticSearchFailed",
+                "followUpEarlierSuppressed",
+                "notesUnchanged",
+                "followUpBeliefsSuppressed",
+                "noRelevantSearchHits",
+                "allQuotesDeduplicated"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
           "totalUnits": {
             "maximum": 9007199254740991,
             "minimum": 0,
@@ -283,6 +399,8 @@
           "totalUnits",
           "overflowed",
           "searchTimedOut",
+          "full",
+          "skipReasons",
           "sections"
         ],
         "type": "object"
@@ -333,6 +451,300 @@
           "string",
           "null"
         ]
+      },
+      "priorTurns": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "full": {
+              "type": "boolean"
+            },
+            "hostLimit": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "nudgeReserved": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "overflowed": {
+              "type": "boolean"
+            },
+            "personaBudget": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "searchTimedOut": {
+              "type": "boolean"
+            },
+            "sections": {
+              "additionalProperties": false,
+              "properties": {
+                "background": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "deduped": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "excerpted": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "included": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "omitted": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "units": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "units",
+                    "included",
+                    "omitted",
+                    "excerpted",
+                    "deduped"
+                  ],
+                  "type": "object"
+                },
+                "beliefs": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "evidenceExcerpted": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "evidenceIncluded": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "included": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "omitted": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "units": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "units",
+                    "included",
+                    "omitted",
+                    "evidenceIncluded",
+                    "evidenceExcerpted"
+                  ],
+                  "type": "object"
+                },
+                "earlier": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "deduped": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "excerpted": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "included": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "omitted": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "units": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "units",
+                    "included",
+                    "omitted",
+                    "excerpted",
+                    "deduped"
+                  ],
+                  "type": "object"
+                },
+                "fixed": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "beliefs": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "units": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "units",
+                    "beliefs"
+                  ],
+                  "type": "object"
+                },
+                "framing": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "units": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "units"
+                  ],
+                  "type": "object"
+                },
+                "memories": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "deduped": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "excerpted": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "included": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "omitted": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "units": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "units",
+                    "included",
+                    "omitted",
+                    "excerpted",
+                    "deduped"
+                  ],
+                  "type": "object"
+                },
+                "notes": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "included": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "omitted": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "units": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "units",
+                    "included",
+                    "omitted"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "fixed",
+                "notes",
+                "framing",
+                "earlier",
+                "beliefs",
+                "memories",
+                "background"
+              ],
+              "type": "object"
+            },
+            "skipReasons": {
+              "items": {
+                "enum": [
+                  "overflowed",
+                  "emptyQuery",
+                  "searchTimedOut",
+                  "semanticSearchFailed",
+                  "followUpEarlierSuppressed",
+                  "notesUnchanged",
+                  "followUpBeliefsSuppressed",
+                  "noRelevantSearchHits",
+                  "allQuotesDeduplicated"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "totalUnits": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "hostLimit",
+            "nudgeReserved",
+            "personaBudget",
+            "totalUnits",
+            "overflowed",
+            "searchTimedOut",
+            "full",
+            "skipReasons",
+            "sections"
+          ],
+          "type": "object"
+        },
+        "maxItems": 20,
+        "type": "array"
       },
       "seed": {
         "additionalProperties": {},

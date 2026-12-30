@@ -334,6 +334,7 @@ const ContextItemsSchema = z.strictObject({
 });
 const ContextQuotesSchema = ContextItemsSchema.extend({
   excerpted: CountSchema,
+  deduped: CountSchema,
 });
 
 export const PersonaContextMetricsSchema = z.strictObject({
@@ -343,6 +344,20 @@ export const PersonaContextMetricsSchema = z.strictObject({
   totalUnits: CountSchema,
   overflowed: z.boolean(),
   searchTimedOut: z.boolean(),
+  full: z.boolean(),
+  skipReasons: z.array(
+    z.enum([
+      "overflowed",
+      "emptyQuery",
+      "searchTimedOut",
+      "semanticSearchFailed",
+      "followUpEarlierSuppressed",
+      "notesUnchanged",
+      "followUpBeliefsSuppressed",
+      "noRelevantSearchHits",
+      "allQuotesDeduplicated",
+    ]),
+  ),
   sections: z.strictObject({
     fixed: z.strictObject({ units: CountSchema, beliefs: CountSchema }),
     notes: ContextItemsSchema,
@@ -355,6 +370,12 @@ export const PersonaContextMetricsSchema = z.strictObject({
     memories: ContextQuotesSchema,
     background: ContextQuotesSchema,
   }),
+});
+
+const PersonaInspectInputSchema = PersonaBindingSchema.extend({
+  query: z.string().optional(),
+  mode: z.literal("hook").optional(),
+  directory: z.string().min(1).max(4096).optional(),
 });
 
 const RemoteSavePendingSchema = z.strictObject({
@@ -415,10 +436,22 @@ export const adminOperationSchemas = {
     }),
   },
   "admin.persona.inspect": {
-    input: PersonaBindingSchema.extend({ query: z.string().optional() }),
+    input: z.union([
+      PersonaBindingSchema.extend({
+        query: z.string().optional(),
+        mode: z.literal("explicit"),
+        followUp: z.literal(false).optional(),
+      }),
+      PersonaInspectInputSchema.extend({ followUp: z.boolean().optional() }),
+      PersonaInspectInputSchema.extend({
+        priorQueries: z.array(z.string()).max(20),
+        followUp: z.literal(false).optional(),
+      }),
+    ]),
     output: PersonaBindingSchema.extend({
       seed: z.record(z.string(), z.unknown()),
       context: PersonaContextMetricsSchema,
+      priorTurns: z.array(PersonaContextMetricsSchema).max(20).optional(),
       text: z.string().nullable(),
       personaText: z.string().nullable(),
       backgroundCount: CountSchema,
