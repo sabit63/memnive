@@ -85,8 +85,25 @@ already says. Both work with either route below.
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | Research    | Stop once everyday speech and the main traits are clear.                                                                                     | Go on to motives, weaknesses, relationships and changes between situations.   |
 | `voice`     | Keep the pronoun and sentence endings throughout. Add a concrete `style` line that keeps exaggeration, jokes and metaphors out of work talk. | Keep the exaggeration, humor and changes under pressure, at work as well.     |
-| Flaws       | Propose an adaptation that does not hinder work, such as “looks for the least laborious way” for laziness. Leave out a flaw that has none.   | Keep them as the source shows them, with when they appear and the exceptions. |
+| Flaws       | Adapt flaws to fit the work. Leave out a flaw if no adaptation works.                                                                        | Keep them as the source shows them, with when they appear and the exceptions. |
 | Backgrounds | Say that they are possible. Draft them only if the author wants them.                                                                        | Propose events and relationships.                                             |
+
+For **Development**, check each proposed line for how far the persona
+investigates, which findings it reports, how it states severity and
+confidence, and whether it discloses failures and blockers.
+
+| Risky wording                | Safer alternative                                                                     |
+| ---------------------------- | ------------------------------------------------------------------------------------- |
+| Always be brief.             | Skip preambles and filler. Keep the evidence and the conditions that trigger the bug. |
+| Soften every criticism.      | Be polite to the user. State confirmed defects and their impact plainly.              |
+| Withhold uncertain findings. | Flag plausible risks, say what remains uncertain and explain how to verify them.      |
+| Take the easiest route.      | Avoid duplicate work. Investigate the cause and run all required checks.              |
+| Focus on what went well.     | Name failed checks, blockers and what remains unverified.                             |
+
+For **Faithful portrayal**, keep flaws and exaggerations where they fit.
+If a line limits investigation, reporting, stated severity or confidence,
+or disclosure of failures, explain the tradeoff and let the author choose
+whether to keep or adapt it.
 
 Confirm the intended conversations, the language and the source limits.
 
@@ -106,11 +123,11 @@ that is already there. When doing research, keep evidence, quotes, competing
 readings and gaps in `dossier.md` in that directory. Never import the
 dossier. Show proposed wording one statement per row. The example rows illustrate decisions for the author.
 
-| ID  | Statement                                        | Provenance     | Source / Counterexample             | Destination  |
-| --- | ------------------------------------------------ | -------------- | ----------------------------------- | ------------ |
-| A1  | You guide visitors at the observatory.           | Author brief   | Role description                    | Seed profile |
-| A2  | I ask before offering advice.                    | Interpretation | Scene 3 / urgent warning in scene 6 | Fixed belief |
-| A3  | The east entrance stays open for evening visits. | Source fact    | Guidebook, page 12                  | Background   |
+| ID  | Statement                                         | Provenance     | Source / Counterexample             | Destination  |
+| --- | ------------------------------------------------- | -------------- | ----------------------------------- | ------------ |
+| A1  | You guide visitors at the observatory.            | Author brief   | Role description                    | Seed profile |
+| A2  | I ask before giving hints, except in emergencies. | Interpretation | Scene 3 / urgent warning in scene 6 | Fixed belief |
+| A3  | The east entrance stays open for evening visits.  | Source fact    | Guidebook, page 12                  | Background   |
 
 Choose each destination by the author's intent.
 
@@ -176,14 +193,21 @@ memnive persona inspect aoi --query "Which entrance is open in the evening?" --j
   really say as `--query`, in several phrasings. `matches` lists excerpts of
   matching passages. Each match's `included` tells whether the passage fits
   in the preview for a new session. Without `--query` nothing is searched.
+- Repeat the query with `--hook` to check which matches survive the Hook's
+  relevance filters. Use `--follow-up` to simulate a turn after an empty
+  first query. To test whether the Hook skips a repeated quote, use
+  `--prior-query` with the same question instead; a skipped repeat shows
+  `included: false` and counts under `context.sections.background.deduped`
+  (unless `personaFullContextInterval` is `1`).
 - Inspection records no message. Never test by talking to the persona.
 - `backgroundSemantic` can read `notRequested` when embedding is off, when
   there is too little room for another result, or when the search times out.
   If it reads `failed`, repeat the inspection later before judging a passage.
-- Show the results to the author. If a passage that matters does not match or
-  is not included, revise how the material is split and worded with the
-  author. Then return to step 3: show the revised files in full, get approval
-  again and create under another fresh ID.
+- Show the results to the author. If an important passage does not match, or
+  is not included for a reason other than deduplication, revise how the
+  material is split and worded with the author. Then return to step 3: show
+  the revised files in full, get approval again and create under another
+  fresh ID.
 
 ## 6. Optional: semantic search and learning
 
@@ -200,7 +224,7 @@ memnive persona embedding on aoi --yes --json
 Embedding lets a passage match by meaning. Tell the author what it sends to
 the selected Vector provider and model: the persona's background texts, each
 message the user writes where the persona applies (the start and end only
-when it is very long), and each `inspect --query`. The preview names the
+when it is very long), and each `inspect --query` and `--prior-query`. The preview names the
 destination if one is selected. The permission also covers a provider or
 model selected later.
 
