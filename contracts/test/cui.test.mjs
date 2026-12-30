@@ -34,7 +34,7 @@ const error = {
 };
 const failure = { ok: false, error };
 
-test("tool listings carry MCP definitions and reject malformed tools", () => {
+await test("tool listings carry MCP definitions and reject malformed tools", () => {
   const { inputSchema, outputSchema } = read(
     "../generated/mcp/memory-read-http.contract.v1.json",
   );
@@ -62,7 +62,7 @@ test("tool listings carry MCP definitions and reject malformed tools", () => {
   );
 });
 
-test("tool calls distinguish text, structured results and Core errors", () => {
+await test("tool calls distinguish text, structured results and Core errors", () => {
   const success = { ok: true, text: "Respond as Mira." };
   const requestId = "01900000-0000-7000-8000-000000000001";
   check(
@@ -107,7 +107,7 @@ test("tool calls distinguish text, structured results and Core errors", () => {
   );
 });
 
-test("context mode is optional and limited to full or incremental", () => {
+await test("context mode is optional and limited to full or incremental", () => {
   for (const [id, input] of [
     [
       "mcp.memory-read-http",
@@ -136,7 +136,7 @@ test("context mode is optional and limited to full or incremental", () => {
   }
 });
 
-test("only custom capture sources exclude official hosts", () => {
+await test("only custom capture sources exclude official hosts", () => {
   const session = "a".repeat(64);
   for (const [id, input] of [
     [
