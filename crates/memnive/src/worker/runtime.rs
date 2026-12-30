@@ -534,16 +534,28 @@ pub(super) fn dispatch_with_capture(
     let mut idle_since = std::time::Instant::now();
     loop {
         let idle = idle_timeout.filter(|_| sessions.is_empty() && !keepalive);
-        // A staged reply keeps an idle Worker alive, even after recovery.
-        // Check before receiving so a busy command queue cannot starve delivery.
         let learning = dispatcher.retry_learning();
         let delivery = dispatcher.persona_delivery_delay();
-        if delivery == Some(Duration::ZERO) {
+        // A staged reply keeps the Worker alive. A failed scan may retry only
+        // while other work keeps it alive or before the existing idle deadline.
+        let retry = dispatcher.persona_retry_delay().filter(|&delay| {
+            !draining
+                && (delivery.is_some()
+                    || learning.is_some()
+                    || idle
+                        .is_none_or(|timeout| delay < timeout.saturating_sub(idle_since.elapsed())))
+        });
+        // Check before receiving so a busy command queue cannot starve delivery.
+        let due = delivery == Some(Duration::ZERO);
+        if due || retry == Some(Duration::ZERO) {
             dispatcher.begin_request(Cancel::new(), None);
             dispatcher.drain_personas();
+            if due && dispatcher.persona_retry_delay().is_some() {
+                idle_since = std::time::Instant::now();
+            }
             continue;
         }
-        let wake = learning.into_iter().chain(delivery).min();
+        let wake = learning.into_iter().chain(delivery).chain(retry).min();
         let command = match (wake, idle) {
             (Some(delay), _) => match receiver.recv_timeout(delay) {
                 Ok(command) => command,

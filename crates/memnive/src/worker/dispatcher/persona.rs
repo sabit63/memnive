@@ -848,14 +848,8 @@ impl CoreDispatcher<'_> {
         // Rebuild the earliest deadline from the signed queue on every full scan.
         self.persona_delivery_at.set(None);
         self.recover_forgetting();
-        if !self.deliver_ready(None) {
-            const RETRY_MS: i64 = 5_000;
-            self.schedule_persona_delivery(
-                chrono::Utc::now()
-                    .timestamp_millis()
-                    .saturating_add(RETRY_MS),
-            );
-        }
+        self.persona_retry_at =
+            (!self.deliver_ready(None)).then(|| Instant::now() + std::time::Duration::from_secs(5));
     }
 
     fn schedule_persona_delivery(&self, at: i64) {
@@ -870,6 +864,11 @@ impl CoreDispatcher<'_> {
         let at = self.persona_delivery_at.get()?;
         let now = chrono::Utc::now().timestamp_millis();
         Some(crate::capture::persona::staged_delay(at, now))
+    }
+
+    pub(in crate::worker) fn persona_retry_delay(&self) -> Option<std::time::Duration> {
+        self.persona_retry_at
+            .map(|at| at.saturating_duration_since(Instant::now()))
     }
 
     // A bound MCP persona has already resumed forgetting once for this scan.

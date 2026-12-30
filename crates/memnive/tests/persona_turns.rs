@@ -920,7 +920,7 @@ fn persona_recovery_reports_the_first_batch_on_turn_changes_or_archival_conflict
         assert_error("CONFLICT", &response);
         let data = &response["error"]["data"];
         if event == "archive" {
-            assert!(data["reason"].is_null());
+            assert_eq!(data["reason"], "PERSONA_ARCHIVAL_PENDING");
         } else {
             assert_eq!(data["reason"], "CONFIRMATION_REQUIRED");
         }
@@ -1232,11 +1232,13 @@ fn failed_persona_scan_schedules_a_short_retry() {
     fs::rename(&pending, &saved).unwrap();
     fs::write(&pending, "blocked").unwrap();
     d.drain_personas();
-    let delay = d.persona_delivery_delay().unwrap();
+    assert!(d.persona_delivery_delay().is_none());
+    let delay = d.persona_retry_delay().unwrap();
     assert!(!delay.is_zero() && delay <= std::time::Duration::from_secs(5));
     fs::remove_file(&pending).unwrap();
     fs::rename(saved, pending).unwrap();
     d.drain_personas();
+    assert!(d.persona_retry_delay().is_none());
     assert!(d.persona_delivery_delay().is_none());
 }
 
