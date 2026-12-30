@@ -1,4 +1,8 @@
-import { personaReads, PersonaBindingSchema } from "./persona-reads.js";
+import {
+  BeliefSummarySchema,
+  personaReads,
+  PersonaBindingSchema,
+} from "./persona-reads.js";
 import { historyOperationSchemas } from "./history-import.js";
 import { z } from "zod";
 
@@ -7,6 +11,7 @@ import {
   HexSha256Schema,
   PageInputV1Schema,
   PersonaIdSchema,
+  PersonaGenerationSchema,
   PublicIdSchema,
   Rfc3339Schema,
   RevisionedMutationOutputSchema,
@@ -48,6 +53,10 @@ export interface OperationSchemaPair {
   readonly input: z.ZodType;
   readonly output: z.ZodType;
 }
+
+const BeliefTargetSchema = PersonaBindingSchema.extend({
+  beliefId: BeliefSummarySchema.shape.beliefId,
+});
 
 const ConfigListOutputSchema = z.strictObject({
   values: z.array(
@@ -546,6 +555,25 @@ export const adminOperationSchemas = {
       configRevision: CountSchema,
       // The selected directory as it is stored and matched.
       directory: z.string().optional(),
+    }),
+  },
+  "admin.persona.belief.delete": {
+    input: z.union([
+      BeliefTargetSchema.extend({ dryRun: z.literal(true) }),
+      BeliefTargetSchema.extend({
+        dryRun: z.literal(false),
+        expectedStateVersion: CountSchema,
+        expectedPersonaGeneration: PersonaGenerationSchema,
+      }),
+    ]),
+    output: BeliefTargetSchema.extend({
+      dryRun: z.boolean(),
+      stateVersion: CountSchema,
+      personaGeneration: PersonaGenerationSchema,
+      deletedBeliefs: z.array(BeliefSummarySchema).min(1),
+      links: CountSchema,
+      replacements: CountSchema,
+      exceptions: CountSchema,
     }),
   },
   "admin.persona.delete": {

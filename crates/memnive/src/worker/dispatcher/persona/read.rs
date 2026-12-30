@@ -2,7 +2,7 @@
 use super::super::connection;
 use super::{CoreDispatcher, DispatchError, DispatchResult, PARTNER_ID, creation, records::date};
 use psynive_core::{
-    AdminChange, BeliefId, BeliefScope, BeliefStatus, Change, ContextDelivery, EventKind,
+    AdminChange, Belief, BeliefId, BeliefScope, BeliefStatus, Change, ContextDelivery, EventKind,
     EvidenceTotals, FindMemoriesInput, HistoryEvent, MemoryItem, MemorySource, MemoryTargets,
     Stance,
 };
@@ -13,6 +13,16 @@ fn scope(value: &BeliefScope) -> &'static str {
         BeliefScope::Global => "global",
         BeliefScope::Partner(_) => "partner",
     }
+}
+
+pub(super) fn belief_summary(b: &Belief) -> Value {
+    let status = match b.status {
+        BeliefStatus::Active => "active",
+        BeliefStatus::Hypothesis => "hypothesis",
+        BeliefStatus::Contested => "contested",
+        BeliefStatus::Archived => "archived",
+    };
+    json!({"beliefId":b.id,"statement":b.statement,"status":status,"scope":scope(&b.scope)})
 }
 
 fn memory(item: &MemoryItem, text: &str) -> Value {
@@ -93,18 +103,14 @@ impl CoreDispatcher<'_> {
                 }
                 "admin.persona.state" => {
                     let beliefs: Vec<_> = persona.list_beliefs(PARTNER_ID)?.iter().map(|b| {
-                        let status = match b.status {
-                            BeliefStatus::Active => "active",
-                            BeliefStatus::Hypothesis => "hypothesis",
-                            BeliefStatus::Contested => "contested",
-                            BeliefStatus::Archived => "archived",
-                        };
-                        json!({
-                            "beliefId":b.id,"statement":b.statement,"status":status,"seed":b.is_seed,
-                            "revisable":b.revisable,"scope":scope(&b.scope),"createdAt":date(b.created_at),
-                            "replaces":b.replaces,"support":totals(&b.evidence.support),
-                            "counter":totals(&b.evidence.counter)
-                        })
+                        let mut value = belief_summary(b);
+                        value["seed"] = json!(b.is_seed);
+                        value["revisable"] = json!(b.revisable);
+                        value["createdAt"] = json!(date(b.created_at));
+                        value["replaces"] = json!(b.replaces);
+                        value["support"] = totals(&b.evidence.support);
+                        value["counter"] = totals(&b.evidence.counter);
+                        value
                     }).collect();
                     let values: Vec<_> = persona.list_values()?.iter().map(|v| json!({
                         "valueId":v.id,"statement":v.statement,"rigidity":v.rigidity,

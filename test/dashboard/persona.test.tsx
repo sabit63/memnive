@@ -12,6 +12,7 @@ import {
   render,
   screen,
   stub,
+  userEvent,
   waitFor,
   within,
   type Call,
@@ -1054,6 +1055,600 @@ for (const { name, answer, text } of [
     assert.ok(!screen.queryByRole("alert"));
   });
 }
+
+const learned = {
+  ...belief,
+  statement: "Open late",
+  beliefId: 2,
+  seed: false,
+  status: "active",
+};
+const dependent = {
+  ...learned,
+  statement: "Keep the lamp on",
+  beliefId: 3,
+  scope: "partner",
+  status: "hypothesis",
+};
+const exception = {
+  ...learned,
+  statement: "Close early on Sundays",
+  beliefId: 4,
+};
+const summary = ({ beliefId, statement, status, scope }: typeof belief) => ({
+  beliefId,
+  statement,
+  status,
+  scope,
+});
+const beliefDeletion = {
+  personaId: "sky",
+  beliefId: learned.beliefId,
+  dryRun: true,
+  stateVersion: 7,
+  personaGeneration: id(90),
+  deletedBeliefs: [learned, dependent, exception].map(summary),
+  links: 11,
+  replacements: 12,
+  exceptions: 13,
+};
+/** A Worker that removes the learned beliefs once a deletion is confirmed,
+ *  unless `respond` answers first. */
+function forgetful(respond: (call: Call) => unknown = () => undefined) {
+  let deleted = false;
+  return show((call) => {
+    const { operation, input } = call;
+    const answer = respond(call);
+    if (answer !== undefined) return answer;
+    const personaId = "sky";
+    if (operation === "admin.persona.state")
+      return {
+        personaId,
+        values: [],
+        beliefs: deleted
+          ? [belief]
+          : [
+              belief,
+              { ...belief, beliefId: 5, statement: "Ask", revisable: true },
+              learned,
+              dependent,
+              exception,
+            ],
+      };
+    if (operation === "admin.persona.history")
+      return {
+        personaId,
+        events: deleted
+          ? [
+              {
+                version: 8,
+                createdAt: knownAt,
+                kind: "admin",
+                counts: { beliefs: 3 },
+                changes: [{ kind: "deleteBelief", beliefId: 2 }],
+              },
+            ]
+          : [],
+        nextCursor: null,
+      };
+    if (operation === "admin.persona.evidence")
+      return {
+        personaId,
+        beliefId: input.beliefId,
+        items: [],
+        nextCursor: null,
+      };
+    if (operation !== "admin.persona.belief.delete") return undefined;
+    if (input.dryRun) return beliefDeletion;
+    deleted = true;
+    return {
+      ...beliefDeletion,
+      dryRun: false,
+      stateVersion: Number(input.expectedStateVersion) + 1,
+    };
+  });
+}
+const beliefButton = (statement = learned.statement) =>
+  screen.findByRole<HTMLButtonElement>("button", {
+    name: `Delete belief: ${statement}`,
+  });
+const beliefDialog = () =>
+  screen.findByRole("dialog", { name: "Delete belief?" });
+async function openBeliefs() {
+  await screen.findByText("Profile of sky");
+  click("Beliefs");
+  await screen.findByText("No history");
+}
+async function confirmDeletion() {
+  const confirm = await screen.findByRole<HTMLButtonElement>("button", {
+    name: "Confirm delete",
+  });
+  await waitFor(() => assert.equal(confirm.disabled, false));
+  fireEvent.click(confirm);
+}
+const applied = (calls: Call[]) =>
+  calls.filter(({ input }) => input.dryRun === false).length;
+
+void test("Only learned beliefs can be deleted, and the preview names every belief it removes", async () => {
+  const pending = Promise.withResolvers<unknown>();
+  const sent = forgetful(({ operation }) =>
+    operation === "admin.persona.belief.delete" ? pending.promise : undefined,
+  );
+  await openBeliefs();
+  assert.deepEqual(
+    screen
+      .getAllByRole("button", { name: /^Delete belief/ })
+      .map((button) => button.getAttribute("aria-label")),
+    [learned, exception, dependent].map(
+      ({ statement }) => `Delete belief: ${statement}`,
+    ),
+  );
+  const trigger = await beliefButton();
+  assert.equal(trigger.closest("details"), null);
+  fireEvent.click(trigger);
+  const dialog = await beliefDialog();
+  const confirm = within(dialog).getByRole<HTMLButtonElement>("button", {
+    name: "Confirm delete",
+  });
+  // The other beliefs and the persona wait for this dialog.
+  for (const { statement } of [learned, dependent, exception])
+    assert.ok((await beliefButton(statement)).disabled);
+  assert.ok((await deleteButton()).disabled);
+  // Nothing can be confirmed before what it removes is shown.
+  assert.equal(confirm.disabled, true);
+  await act(async () => pending.resolve(beliefDeletion));
+  assert.equal(confirm.disabled, false);
+  assert.ok(within(dialog).getByText("Open late"));
+  assert.ok(within(dialog).getByText("Active · Global · #2"));
+  const dependents = within(dialog).getByRole("list", {
+    name: "Dependent beliefs also deleted",
+  });
+  assert.deepEqual(
+    within(dependents)
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+    [
+      "Keep the lamp onHypothesis · Partner · #3",
+      "Close early on SundaysActive · Global · #4",
+    ],
+  );
+  assert.deepEqual(
+    [
+      "Evidence links removed",
+      "Replacements removed",
+      "Exceptions removed",
+    ].map((label) => shown(dialog, label)),
+    ["11", "12", "13"],
+  );
+  assert.ok(within(dialog).getByText(/The original conversations are kept\./));
+  assert.ok(within(dialog).getByText(/^Older beliefs .* may take effect/));
+  assert.deepEqual(
+    sent("belief.delete").map((call) => call.input),
+    [{ personaId: "sky", beliefId: 2, dryRun: true }],
+  );
+  // The belief itself stayed closed.
+  assert.ok(!document.querySelector("details[open]"));
+  assert.equal(sent("evidence").length, 0);
+});
+
+void test("A belief without dependents is previewed alone", async () => {
+  forgetful(({ operation }) =>
+    operation === "admin.persona.belief.delete"
+      ? {
+          ...beliefDeletion,
+          deletedBeliefs: [summary(learned)],
+          replacements: 0,
+        }
+      : undefined,
+  );
+  await openBeliefs();
+  fireEvent.click(await beliefButton());
+  const dialog = await beliefDialog();
+  await within(dialog).findByText(/^This belief is permanently removed\./);
+  assert.ok(!within(dialog).queryByRole("list"));
+  assert.ok(!within(dialog).queryByText(/may take effect/));
+});
+
+void test("Confirming a belief's deletion sends the reviewed state once and reads the beliefs and the history again", async () => {
+  const saved = Promise.withResolvers<unknown>();
+  const sent = forgetful(({ operation, input }) =>
+    operation === "admin.persona.belief.delete" && input.dryRun === false
+      ? saved.promise
+      : undefined,
+  );
+  await openBeliefs();
+  fireEvent.click(await beliefButton());
+  const dialog = await beliefDialog();
+  await within(dialog).findByText("Keep the lamp on");
+  const confirm = within(dialog).getByRole<HTMLButtonElement>("button", {
+    name: "Confirm delete",
+  });
+  // Both clicks come before the button is rendered as disabled.
+  act(() => {
+    confirm.click();
+    confirm.click();
+  });
+  await waitFor(() => assert.equal(applied(sent("belief.delete")), 1));
+  for (const button of within(dialog).getAllByRole<HTMLButtonElement>(
+    "button",
+  )) {
+    assert.ok(button.disabled);
+    act(() => button.click());
+  }
+  fireEvent.keyDown(document, { key: "Escape" });
+  assert.ok(screen.getByRole("dialog"));
+  // The persona's own changes wait as well.
+  assert.ok((await deleteButton()).disabled);
+  await act(async () =>
+    saved.resolve({
+      ...beliefDeletion,
+      dryRun: false,
+      stateVersion: 8,
+    }),
+  );
+  await waitFor(() => assert.ok(!screen.queryByRole("dialog")));
+  await waitFor(() => assert.equal(sent("state").length, 2));
+  await waitFor(() => assert.equal(sent("history").length, 2));
+  assert.ok(!(await deleteButton()).disabled);
+  assert.ok(!screen.queryByRole("alert"));
+  assert.equal(sent("belief.delete").length, 2);
+  const call = sent("belief.delete")[1];
+  assert.deepEqual(call?.input, {
+    personaId: "sky",
+    beliefId: 2,
+    dryRun: false,
+    expectedStateVersion: 7,
+    expectedPersonaGeneration: beliefDeletion.personaGeneration,
+  });
+  // The envelope takes the current revision, not the one of the list.
+  assert.equal(call?.expectedConfigRevision, 2);
+});
+
+void test("A deleted belief leaves the list for the history, and the focus stays in the view", async () => {
+  const sent = forgetful();
+  await openBeliefs();
+  fireEvent.click(screen.getByText(belief.statement));
+  await screen.findByText("No evidence");
+  fireEvent.click(await beliefButton());
+  await confirmDeletion();
+  await screen.findByText("Delete belief · #2");
+  await waitFor(() =>
+    assert.ok(!screen.queryByRole("button", { name: /^Delete belief/ })),
+  );
+  assert.ok(!screen.queryByRole("dialog"));
+  for (const { statement } of [learned, dependent, exception])
+    assert.ok(!screen.queryByText(statement));
+  // Evidence that was open stays open, and is read again with the beliefs.
+  await screen.findByText("No evidence");
+  assert.equal(sent("evidence").length, 2);
+  assert.equal(
+    document.activeElement,
+    screen.getByRole("region", { name: "Beliefs" }),
+  );
+});
+
+void test("Closing a belief's deletion deletes nothing, returns the focus and drops a late preview", async () => {
+  const pending = Promise.withResolvers<unknown>();
+  let previews = 0;
+  const sent = forgetful(({ operation }) =>
+    operation === "admin.persona.belief.delete" && ++previews === 3
+      ? pending.promise
+      : undefined,
+  );
+  await openBeliefs();
+  const trigger = await beliefButton();
+  for (const close of [
+    () => click("Close dialog"),
+    () => fireEvent.keyDown(document, { key: "Escape" }),
+  ]) {
+    trigger.focus();
+    fireEvent.click(trigger);
+    const dialog = await beliefDialog();
+    await within(dialog).findByText("Keep the lamp on");
+    close();
+    assert.ok(!screen.queryByRole("dialog"));
+    assert.equal(document.activeElement, trigger);
+  }
+  fireEvent.click(trigger);
+  await waitFor(() => assert.equal(previews, 3));
+  click("Close dialog");
+  await act(async () => pending.resolve(beliefDeletion));
+  assert.ok(!screen.queryByRole("dialog"));
+  assert.equal(applied(sent("belief.delete")), 0);
+  assert.equal(sent("state").length, 1);
+  assert.equal(sent("history").length, 1);
+});
+
+for (const { name, answer, text, reloads } of [
+  {
+    name: "a full queue",
+    answer: () => failure("DB_BUSY", 503),
+    text: /queue is full/,
+    reloads: false,
+  },
+  {
+    name: "a missing belief",
+    answer: () => failure("NOT_FOUND", 404),
+    text: /no longer exists/,
+    reloads: true,
+  },
+  {
+    name: "busy learning",
+    answer: () => failure("CONFLICT", 409, undefined, "PERSONA_BUSY"),
+    text: busyText,
+    reloads: true,
+  },
+  {
+    name: "a plan without the belief",
+    answer: () => ({
+      ...beliefDeletion,
+      deletedBeliefs: [summary(dependent)],
+    }),
+    text: /Invalid persona response/,
+    reloads: false,
+  },
+]) {
+  void test(`A belief preview that ends in ${name} shows why and can be tried again`, async () => {
+    let failing = true;
+    const sent = forgetful(({ operation }) =>
+      operation === "admin.persona.belief.delete" && failing
+        ? answer()
+        : undefined,
+    );
+    await openBeliefs();
+    fireEvent.click(await beliefButton());
+    const dialog = within(await beliefDialog());
+    assert.match((await dialog.findByRole("alert")).textContent ?? "", text);
+    assert.ok(!dialog.queryByRole("button", { name: "Confirm delete" }));
+    await waitFor(() => assert.equal(sent("state").length, reloads ? 2 : 1));
+    failing = false;
+    fireEvent.click(dialog.getByRole("button", { name: "Preview again" }));
+    await dialog.findByText("Keep the lamp on");
+    assert.ok(!dialog.queryByRole("alert"));
+    await confirmDeletion();
+    await screen.findByText("Delete belief · #2");
+    assert.equal(applied(sent("belief.delete")), 1);
+  });
+}
+
+for (const { name, answer, text } of [
+  {
+    name: "a conflict",
+    answer: () => failure("CONFLICT", 409),
+    text: /changed since/,
+  },
+  {
+    name: "busy learning",
+    answer: () => failure("CONFLICT", 409, undefined, "PERSONA_BUSY"),
+    text: busyText,
+  },
+  {
+    name: "an error",
+    answer: () => failure("INTERNAL", 500),
+    text: /encountered an error/,
+  },
+  {
+    name: "an answer about the preview",
+    answer: () => beliefDeletion,
+    text: /Invalid persona response/,
+  },
+  ...[
+    { name: "another belief", beliefId: 3 },
+    { name: "another persona's state", personaGeneration: id(91) },
+    { name: "the same state", stateVersion: 7 },
+    { name: "other beliefs", deletedBeliefs: [summary(dependent)] },
+  ].map(({ name, ...changed }) => ({
+    name: `an answer about ${name}`,
+    answer: () => ({
+      ...beliefDeletion,
+      dryRun: false,
+      stateVersion: 8,
+      ...changed,
+    }),
+    text: /Invalid persona response/,
+  })),
+]) {
+  void test(`A belief deletion that ends in ${name} asks for a new preview and reads the beliefs again`, async () => {
+    let tried = false;
+    const sent = forgetful(({ operation, input }) => {
+      if (operation !== "admin.persona.belief.delete") return undefined;
+      if (input.dryRun)
+        return tried ? { ...beliefDeletion, stateVersion: 9 } : undefined;
+      if (tried) return undefined;
+      tried = true;
+      return answer();
+    });
+    await openBeliefs();
+    fireEvent.click(await beliefButton());
+    const dialog = within(await beliefDialog());
+    await confirmDeletion();
+    assert.match((await dialog.findByRole("alert")).textContent ?? "", text);
+    // The outdated plan is gone, and nothing is left disabled.
+    assert.ok(!dialog.queryByText("Keep the lamp on"));
+    assert.ok(!dialog.queryByRole("button", { name: "Confirm delete" }));
+    await waitFor(() => assert.equal(sent("state").length, 2));
+    await waitFor(() => assert.equal(sent("history").length, 2));
+    await screen.findByText("No history");
+    click("Close dialog");
+    assert.ok(!(await beliefButton()).disabled);
+    assert.ok(!(await deleteButton()).disabled);
+    assert.ok(!screen.queryByRole("dialog"));
+    assert.ok(!screen.queryByRole("alert"));
+    assert.equal(document.activeElement, await beliefButton());
+
+    fireEvent.click(await beliefButton());
+    await confirmDeletion();
+    await screen.findByText("Delete belief · #2");
+    assert.deepEqual(
+      sent("belief.delete").map(({ input }) => input.expectedStateVersion),
+      [undefined, 7, undefined, 9],
+    );
+  });
+}
+
+for (const first of ["persona", "belief"] as const)
+  for (const together of [false, true]) {
+    void test(`A delayed preview of the ${first}'s deletion keeps the other dialog away${together ? " when both are clicked at once" : ""}`, async () => {
+      const pending = Promise.withResolvers<unknown>();
+      const plans = { persona: deletion, belief: beliefDeletion };
+      const sent = forgetful(({ operation, input }) => {
+        const owner =
+          operation === "admin.persona.delete"
+            ? "persona"
+            : operation === "admin.persona.belief.delete"
+              ? "belief"
+              : undefined;
+        if (!owner || !input.dryRun) return undefined;
+        return owner === first ? pending.promise : plans[owner];
+      });
+      await openBeliefs();
+      const buttons = {
+        persona: await deleteButton(),
+        belief: await beliefButton(),
+      };
+      const other = first === "persona" ? "belief" : "persona";
+      if (together)
+        act(() => {
+          buttons[first].click();
+          buttons[other].click();
+        });
+      else {
+        act(() => buttons[first].click());
+        assert.ok(buttons[other].disabled);
+        act(() => buttons[other].click());
+      }
+      await act(async () => pending.resolve(plans[first]));
+      const dialog = await (first === "persona"
+        ? deleteDialog()
+        : beliefDialog());
+      await waitFor(() =>
+        assert.ok(
+          !within(dialog)
+            .getByRole("button", { name: "Confirm delete" })
+            .hasAttribute("disabled"),
+        ),
+      );
+      assert.equal(screen.getAllByRole("dialog").length, 1);
+      assert.ok(buttons[other].disabled);
+      // The keyboard reaches the button of the dialog on screen, and no other.
+      const user = userEvent.setup({ document });
+      await user.tab({ shift: true });
+      assert.ok(dialog.contains(document.activeElement));
+      await user.keyboard("{Enter}");
+      const calls = {
+        persona: () => sent("delete"),
+        belief: () => sent("belief.delete"),
+      };
+      await waitFor(() => assert.equal(applied(calls[first]()), 1));
+      assert.equal(calls[other]().length, 0);
+    });
+  }
+
+void test("Leaving Beliefs with a deletion open gives the persona's controls back", async () => {
+  forgetful(({ operation }) =>
+    operation === "admin.persona.delete" ? deletion : undefined,
+  );
+  await openBeliefs();
+  fireEvent.click(await beliefButton());
+  await beliefDialog();
+  assert.ok((await deleteButton()).disabled);
+  click("Seed");
+  assert.ok(!screen.queryByRole("dialog"));
+  fireEvent.click(await deleteButton());
+  await deleteDialog();
+});
+
+/** A Worker whose persona is made again, with other beliefs under the same
+ *  IDs, before the deletion of its old belief gets as far as `at`. */
+function recreated(at: "preview" | "apply", code: string, seed = false) {
+  let again = false;
+  return forgetful(({ operation, input }) => {
+    const personaId = "sky";
+    if (operation === "admin.persona.belief.delete") {
+      if (input.dryRun === (at === "preview")) again = true;
+      return again ? failure(code, 409) : undefined;
+    }
+    if (operation === "admin.persona.evidence")
+      return {
+        personaId,
+        beliefId: input.beliefId,
+        items: [
+          {
+            conversationId: "one",
+            links: [],
+            ...pair(1, again ? "New evidence" : "Old evidence"),
+          },
+        ],
+        nextCursor: null,
+      };
+    if (again && operation === "admin.persona.state")
+      return {
+        personaId,
+        values: [],
+        beliefs: [{ ...learned, statement: "Sleep in", seed }],
+      };
+  });
+}
+
+for (const at of ["preview", "apply"] as const) {
+  void test(`A persona made again before the ${at} shows no evidence of the old one under a reused belief ID`, async () => {
+    const sent = recreated(at, "CONFLICT");
+    await openBeliefs();
+    fireEvent.click(screen.getByText(learned.statement));
+    await screen.findByText("Old evidence");
+    fireEvent.click(await beliefButton());
+    const dialog = within(await beliefDialog());
+    if (at === "apply") await confirmDeletion();
+    await dialog.findByRole("alert");
+    // It is gone at once, not only when the new beliefs arrive.
+    assert.ok(!screen.queryByText("Old evidence"));
+    await beliefButton("Sleep in");
+    click("Close dialog");
+    assert.ok(!screen.queryByText("Old evidence"));
+    fireEvent.click(screen.getByText("Sleep in"));
+    await screen.findByText("New evidence");
+    assert.ok(!screen.queryByText("Old evidence"));
+    assert.equal(sent("evidence").length, 2);
+  });
+
+  void test(`A belief that turns out at the ${at} to be of the Seed says so and loses its button`, async () => {
+    const sent = recreated(at, "INVALID_ARGUMENT", true);
+    await openBeliefs();
+    fireEvent.click(await beliefButton());
+    const dialog = within(await beliefDialog());
+    if (at === "apply") await confirmDeletion();
+    assert.match(
+      (await dialog.findByRole("alert")).textContent ?? "",
+      /part of the Seed and cannot be deleted/,
+    );
+    await screen.findByText("Sleep in");
+    assert.equal(sent("state").length, 2);
+    assert.ok(!screen.queryByRole("button", { name: /^Delete belief/ }));
+    click("Close dialog");
+    assert.equal(
+      document.activeElement,
+      screen.getByRole("region", { name: "Beliefs" }),
+    );
+  });
+}
+
+void test("Beliefs that cannot be read after a deletion show the error instead of the old list", async () => {
+  let reads = 0;
+  forgetful(({ operation }) =>
+    operation === "admin.persona.state" && ++reads > 1
+      ? failure("DB_BUSY", 503)
+      : undefined,
+  );
+  await openBeliefs();
+  fireEvent.click(await beliefButton());
+  await confirmDeletion();
+  assert.match(
+    (await screen.findByRole("alert")).textContent ?? "",
+    /queue is full/,
+  );
+  assert.ok(!screen.queryByRole("dialog"));
+  assert.ok(!screen.queryByText("Open late"));
+});
 
 void test("A deletion preview of changed settings reads the list again without asking", async () => {
   let previewed = false;

@@ -485,6 +485,7 @@ impl<'a> CoreDispatcher<'a> {
             "admin.persona.inventory" => self.list_personas(connection)?,
             "admin.persona.usage.show" => self.persona_usage(input)?,
             "admin.persona.usage.intervals" => self.persona_usage_intervals(input)?,
+            "admin.persona.belief.delete" => self.delete_belief(input)?,
             "admin.persona.delete" => self.delete_persona(input)?,
             "admin.persona.recover" => self.persona_recover(input)?,
             "admin.persona.select" => self.select_persona(input)?,

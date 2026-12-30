@@ -13,6 +13,24 @@ const rigidity = z.enum(["hard_boundary", "core_value", "preference"]);
 const level = z.enum(["very_low", "low", "neutral", "high", "very_high"]);
 const beliefId = CountSchema.positive();
 const totals = z.strictObject({ traces: CountSchema, sessions: CountSchema });
+const belief = z.strictObject({
+  beliefId,
+  statement: z.string(),
+  status: z.enum(["hypothesis", "active", "contested", "archived"]),
+  seed: z.boolean(),
+  revisable: z.boolean(),
+  scope,
+  createdAt: MemoryDateSchema,
+  replaces: beliefId.nullable(),
+  support: totals,
+  counter: totals,
+});
+export const BeliefSummarySchema = belief.pick({
+  beliefId: true,
+  statement: true,
+  status: true,
+  scope: true,
+});
 const memory = z.strictObject({
   inputId: CoreIdSchema,
   occurredAt: MemoryDateSchema.nullable(),
@@ -125,20 +143,7 @@ export const personaReads = {
   "admin.persona.state": {
     input: PersonaBindingSchema,
     output: PersonaBindingSchema.extend({
-      beliefs: z.array(
-        z.strictObject({
-          beliefId,
-          statement: z.string(),
-          status: z.enum(["hypothesis", "active", "contested", "archived"]),
-          seed: z.boolean(),
-          revisable: z.boolean(),
-          scope,
-          createdAt: MemoryDateSchema,
-          replaces: beliefId.nullable(),
-          support: totals,
-          counter: totals,
-        }),
-      ),
+      beliefs: z.array(belief),
       values: z.array(
         z.strictObject({
           valueId: z.string(),

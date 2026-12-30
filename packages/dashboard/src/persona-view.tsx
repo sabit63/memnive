@@ -301,6 +301,9 @@ interface OpenTab {
   name: Tab;
 }
 
+/** Which part of a persona previews a change or has its dialog open. */
+type Owner = "persona" | "beliefs";
+
 interface ActionProps {
   api: DashboardApi;
   item: Persona;
@@ -327,6 +330,22 @@ function Details({
 }) {
   const { api, item } = actions;
   const target = { api, personaId: item.personaId };
+  // One part at a time: a preview that answers late must not put its dialog
+  // over another one, where the keyboard would confirm it unseen. The ref
+  // decides between two clicks that come before a render.
+  const ownerRef = useRef<Owner>(undefined);
+  const [owner, setOwner] = useState<Owner>();
+  function claim(next: Owner) {
+    if (ownerRef.current !== undefined) return false;
+    ownerRef.current = next;
+    setOwner(next);
+    return true;
+  }
+  function release(previous: Owner) {
+    if (ownerRef.current !== previous) return;
+    ownerRef.current = undefined;
+    setOwner(undefined);
+  }
   return (
     <>
       <div className="persona-heading">
@@ -334,7 +353,13 @@ function Details({
           {item.seedName ?? item.personaId}
           {inUse && <Mark>Default</Mark>}
         </h2>
-        <PersonaActions {...actions} />
+        <PersonaActions
+          {...actions}
+          busy={actions.busy || owner === "beliefs"}
+          open={owner === "persona"}
+          claim={() => claim("persona")}
+          release={() => release("persona")}
+        />
       </div>
       {item.available ? (
         <>
@@ -342,11 +367,24 @@ function Details({
             label="Persona details"
             options={tabs}
             value={tab}
-            onChange={setTab}
+            onChange={(next) => {
+              // The dialog of a belief goes away with its tab.
+              if (next !== "Beliefs") release("beliefs");
+              setTab(next);
+            }}
           />
           {tab === "Seed" && <Seed api={api} item={item} />}
           {tab === "Memories" && <Memories {...target} />}
-          {tab === "Beliefs" && <Beliefs {...target} />}
+          {tab === "Beliefs" && (
+            <Beliefs
+              {...target}
+              busy={actions.busy}
+              blocked={owner === "persona"}
+              claim={() => claim("beliefs")}
+              release={() => release("beliefs")}
+              onSaving={actions.onSaving}
+            />
+          )}
           {tab === "Inspector" && <Inspector {...target} />}
         </>
       ) : (
@@ -369,7 +407,16 @@ function PersonaActions({
   onPreview,
   reload,
   onDeleted,
-}: ActionProps) {
+  open,
+  claim,
+  release,
+}: ActionProps & {
+  /** A change is being previewed, or its dialog is open. */
+  open: boolean;
+  /** Asks to preview a change, which another open dialog refuses. */
+  claim: () => boolean;
+  release: () => void;
+}) {
   const { personaId } = item;
   const settings = [
     {
@@ -389,31 +436,33 @@ function PersonaActions({
     | { setting: null; plan: Deletion }
     | null
   >();
-  const [open, setOpen] = useState(false);
   const deleteRef = useRef<HTMLButtonElement>(null);
   function preview(setting: Setting) {
+    if (!claim()) return;
     onPreview();
-    setOpen(true);
     void run(async (signal) => {
       const plan = await readPersona(
         api,
         setting.method,
         { personaId, action: setting.enabled ? "off" : "on", dryRun: true },
         signal,
-      );
+      ).catch((error: unknown) => {
+        release();
+        throw error;
+      });
       if (
         plan.enabled !== setting.enabled ||
         plan.configRevision !== configRevision
       ) {
-        setOpen(false);
+        release();
         reload();
       }
       return { setting, plan };
     });
   }
   function previewDeletion() {
+    if (!claim()) return;
     onPreview();
-    setOpen(true);
     void run(async (signal) => {
       try {
         const plan = await readPersona(
@@ -423,11 +472,12 @@ function PersonaActions({
           signal,
         );
         if (plan.configRevision !== configRevision) {
-          setOpen(false);
+          release();
           reload();
         }
         return { setting: null, plan };
       } catch (error) {
+        release();
         if (
           signal.aborted ||
           !(error instanceof DashboardApiError) ||
@@ -436,7 +486,6 @@ function PersonaActions({
           throw error;
         // The persona on screen is out of date: the list, read again, shows
         // the message.
-        setOpen(false);
         reload(dashboardErrorMessage(error));
         return null;
       }
@@ -449,7 +498,7 @@ function PersonaActions({
     } catch (error) {
       reload(dashboardErrorMessage(error));
     } finally {
-      setOpen(false);
+      release();
       onSaving(false);
     }
   }
@@ -531,11 +580,7 @@ function PersonaActions({
       </div>
       {!busy && status}
       {open && data?.setting && (
-        <ModelDialog
-          label={data.setting.label}
-          busy={held}
-          onClose={() => setOpen(false)}
-        >
+        <ModelDialog label={data.setting.label} busy={held} onClose={release}>
           <PanelHeading
             title={`Turn ${"backgroundCount" in data.plan ? "Vector" : "learning"} ${action}?`}
           />
@@ -571,7 +616,7 @@ function PersonaActions({
         <ModelDialog
           label="Delete persona?"
           busy={held}
-          onClose={() => setOpen(false)}
+          onClose={release}
           returnFocusRef={deleteRef}
         >
           <PanelHeading title="Delete persona?" />

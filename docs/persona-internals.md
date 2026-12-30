@@ -124,6 +124,13 @@ Memnive のホームは 1 人で使うため、Worker は、どのディレク�
   - 会話と根拠の応答には、人格の文脈を渡せたか（`reply.contextSupplied`）を返します。根拠は発言ごとにまとめて 20 件ずつ返します。続きは同じ人格と考え（`beliefId`）に対して `nextCursor` を `cursor` に指定します。考えの件数（`support`・`counter`）は直接の根拠だけを数えます。
   - 履歴の `changes` は `kind` が `valueLinked`・`removeValueEvidence`・`resetValue` のとき `valueId`、それ以外は `beliefId` を返します。開けない人格は詳細を読まず、背景の埋め込みと学びをオフにする操作と削除だけができます。
 
+- **学んだ考えの削除**。CLI の `memnive persona belief list <ID>` は `admin.persona.state` の `beliefs` を表示します。CLI の `memnive persona belief delete <ID> <beliefId>` と Dashboard の **Persona** → **Beliefs** の削除ボタンは、どちらも `admin.persona.belief.delete` で下見してから確定します。どちらの IPC もローカルの CLI と Dashboard の `global-admin` だけに許可し、MCP やリレーには公開しません。
+  - 下見は `personaId`・`beliefId`・`dryRun: true` を渡します。Worker は SDK の `preview_admin_change` で対象と依存先を調べます。`deletedBeliefs` は指定した考えと、それに依存して消える全件の `beliefId`・`statement`・`status`・`scope` です。`links`・`replacements`・`exceptions` は外れる根拠・置き換え・例外の件数です。
+  - 確定は同じ ID に `dryRun: false` を指定し、下見の `stateVersion` と `personaGeneration` を `expectedStateVersion` と `expectedPersonaGeneration` に渡します。Dashboard の場合、確定時には外側の `dashboard.admin.execute.v1` にも `expectedConfigRevision` が必要です。
+  - この操作の `personaGeneration` は、`persona.db` に保存された `memnive-user` の会話用 Scope の UUID と復元時の世代（`RestoreEpoch`）から求めます。学んだ考えには元の会話があり、下見のために Scope を作る必要はありません。同じ ID と Seed で作り直しても会話用 Scope は新規に割り当てられます。復元したときも世代が変わるので、考えの ID と状態の版が同じでも以前の下見では確定できません。
+  - Worker は世代を照合し、削除前に本文と状態を読み取ります。SDK の `apply_admin_change` は状態の版を照合し、削除と履歴の記録を同時に確定します。応答の `stateVersion` は下見では現在の版、確定では確定後の版です。`admin.persona.history` の `admin` イベントには `deleteBelief`、指定した ID、削除件数が残ります。
+  - 世代か版が変わった場合は `CONFLICT`、学びのリース中は `CONFLICT`（`PERSONA_BUSY`）で止めます。改めて下見してください。Seed の考えは `INVALID_ARGUMENT`、存在しない考えは `NOT_FOUND` です。
+
 - **人格の AI 使用量**。ローカル専用の `admin.persona.usage.show` は指定した人格の期間合計を、`admin.persona.usage.intervals` は指定した境界ごとの集計を返します。Dashboard の **Usage** は全体表示で後者を使い、`admin.persona.inventory` で名前を補います。作成途中の人格は集計から外し、読み取れなかった人格の ID は `unavailablePersonaIds` で伝えます。Scope の集計には人格の使用量を含めません。
 - **技術作業での口調の指定**。`memnive persona work-boundary on|off|status <ID>` はローカル専用の `admin.persona.work-boundary` を使います。入力は `personaId`、`action`、`dryRun` で、変更の確定時には下見で得た `configRevision` を `expectedConfigRevision` に指定します。版が違えば `CONFLICT` です。応答は `personaId`、`configRevision`、`enabled`（下見では現在値）です。Provider は使いません。
   - `config.json` の `personaWorkBoundary` は人格 ID から真偽値への対応で、未指定はオフ、空なら項目を省きます。`on` の下見と確定では最長の段階名を予約し、追加の 1 行が収まらなければ `INVALID_ARGUMENT`（`SeedContextTooLong`）で拒否します。`off` は人格のファイルがなくても設定を削除できます。

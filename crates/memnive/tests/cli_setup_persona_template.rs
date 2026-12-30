@@ -295,3 +295,85 @@ async fn persona_template_rejects_invalid_or_ambiguous_material_before_bootstrap
     );
     assert!(!home.join(".memnive").exists());
 }
+
+#[tokio::test]
+async fn persona_belief_list_and_delete_require_review_and_report_dependents() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    fs::write(
+        home.join("seed"),
+        r#"{"name":"Mira","profile":"test","beliefs":["Fixed."]}"#,
+    )
+    .unwrap();
+    run(home, &["create", "mira", "--seed", "seed", "--yes"], true).await;
+    add_experience(home, "mira");
+    rusqlite::Connection::open(home.join(".memnive/personas/mira/persona.db"))
+        .unwrap()
+        .execute_batch(
+            "INSERT INTO belief(statement,is_seed) VALUES ('dependent belief',0);
+            INSERT INTO belief_replacement(belief_id,replaces_id) VALUES (2,1);
+            INSERT INTO belief_read(belief_id,read_id) VALUES (3,2);",
+        )
+        .unwrap();
+
+    let list = ["persona", "belief", "list", "mira", "--json"];
+    let output = invoke(home, &list, None).await;
+    let listed: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let beliefs = &listed["data"]["beliefs"];
+    assert_eq!(beliefs[0]["seed"], true, "{listed}");
+    assert_eq!(beliefs[1]["beliefId"], 2);
+    assert_eq!(beliefs[1]["statement"], "private belief");
+    assert_eq!(beliefs[2]["statement"], "dependent belief");
+    assert!(listed["data"].get("values").is_none());
+    let seed = run(home, &["belief", "delete", "mira", "1", "--dry-run"], false).await;
+    assert_eq!(seed["issues"][0]["code"], "INVALID_ARGUMENT");
+    assert!(
+        seed["issues"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("Seed")
+    );
+    let delete = ["persona", "belief", "delete", "mira", "2"];
+    let call =
+        async |flags: &[&str]| invoke(home, &[delete.as_slice(), flags].concat(), None).await;
+    let human = call(&["--dry-run"]).await;
+    assert!(human.status.success());
+    let text = String::from_utf8(human.stdout).unwrap();
+    for field in [
+        "private belief",
+        "dependent belief",
+        "Belief Id: 2",
+        "Belief Id: 3",
+        "Links: 1",
+        "Exceptions: 0",
+        "Replacements: 1",
+        "previously replaced beliefs take effect again",
+    ] {
+        assert!(text.contains(field), "{text}");
+    }
+    let planned = call(&["--dry-run", "--json"]).await;
+    let planned: Value = serde_json::from_slice(&planned.stdout).unwrap();
+    assert_eq!(planned["data"]["outcome"], "planned");
+    assert_eq!(
+        planned["data"]["deletedBeliefs"][1]["statement"],
+        "dependent belief"
+    );
+    for flags in [&[][..], &["--json"][..]] {
+        let refused = call(flags).await;
+        assert_eq!(refused.status.code(), Some(64));
+        assert!(
+            String::from_utf8_lossy(&[refused.stdout, refused.stderr].concat()).contains("--yes")
+        );
+    }
+    assert_eq!(learned(home, "mira"), 1);
+    let applied = call(&["--json", "--yes"]).await;
+    let applied: Value = serde_json::from_slice(&applied.stdout).unwrap();
+    assert_eq!(applied["data"]["outcome"], "applied", "{applied}");
+    assert_eq!(
+        applied["data"]["deletedBeliefs"],
+        planned["data"]["deletedBeliefs"]
+    );
+    assert_eq!(learned(home, "mira"), 0);
+    let after = run(home, &["belief", "list", "mira"], true).await;
+    assert_eq!(after["data"]["beliefs"].as_array().unwrap().len(), 1);
+}

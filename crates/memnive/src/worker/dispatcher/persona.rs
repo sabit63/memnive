@@ -15,6 +15,7 @@ use psynive_core::{
 use serde_json::{Value, json};
 use std::{collections::HashSet, io, path::Path, time::Instant};
 
+mod belief;
 mod compat;
 pub(super) mod context;
 mod creation;

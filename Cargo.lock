@@ -3296,7 +3296,7 @@ dependencies = [
 [[package]]
 name = "psynive-core"
 version = "0.1.0"
-source = "git+https://github.com/sabit63/psynive-core?rev=bf6a6e2e9da14f672a1705b634f177cc835a8098#bf6a6e2e9da14f672a1705b634f177cc835a8098"
+source = "git+https://github.com/sabit63/psynive-core?rev=a498ba75340338f2f13c4dc7421ff814da42a53a#a498ba75340338f2f13c4dc7421ff814da42a53a"
 dependencies = [
  "chrono",
  "memnive-core",

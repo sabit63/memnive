@@ -2,7 +2,7 @@ mod template;
 
 use super::{Error, Result, confirm, finish, worker};
 use crate::{
-    cli_args::{Change, Confirm, Embedding, Learning, Persona, PersonaArgs, WorkBoundary},
+    cli_args::{Belief, Change, Confirm, Embedding, Learning, Persona, PersonaArgs, WorkBoundary},
     cli_ui,
 };
 use memnive::{
@@ -95,6 +95,8 @@ pub(super) async fn run(home: &Path, action: Persona) -> u8 {
             Learning::Retry(args) => ("persona learning retry", args.change),
             Learning::Status { output, .. } => ("persona learning status", read(output.json)),
         },
+        Persona::Belief(Belief::List { output, .. }) => ("persona belief list", read(output.json)),
+        Persona::Belief(Belief::Delete { change, .. }) => ("persona belief delete", *change),
         Persona::Delete { change, .. } => ("persona delete", *change),
         Persona::Recover { change, .. } => ("persona recover", *change),
         Persona::Export { change, .. } => ("persona export", *change),
@@ -121,17 +123,27 @@ pub(super) async fn run(home: &Path, action: Persona) -> u8 {
     finish(command, change.confirm, result)
 }
 
-// Like installation, use a short-lived Worker when the store is idle.
-// If another Worker owns the database, send the same operation over IPC.
 pub(super) async fn request(home: &Path, method: &'static str, input: Value) -> Result<Value> {
+    with_worker(home, async |embedded| match embedded {
+        Some(mut client) => worker::embedded_request(&mut client, method, input).await,
+        None => worker::request(home, method, input, None).await,
+    })
+    .await
+}
+
+// Keep the short-lived Worker alive for the entire operation. If another
+// Worker owns the database, the caller uses IPC instead.
+async fn with_worker(
+    home: &Path,
+    run: impl AsyncFnOnce(Option<memnive::WorkerConnection>) -> Result<Value>,
+) -> Result<Value> {
     crate::cli_worker::require_initialized(home)?;
     match memnive::Worker::start_initialized(home, None).await {
         Ok(worker) => {
-            let result = async {
-                let mut client = worker::embedded_admin(&worker).await?;
-                worker::embedded_request(&mut client, method, input).await
-            }
-            .await;
+            let result = match worker::embedded_admin(&worker).await {
+                Ok(client) => run(Some(client)).await,
+                Err(error) => Err(error),
+            };
             let shutdown = worker.shutdown().await;
             let value = result?;
             shutdown?;
@@ -143,7 +155,7 @@ pub(super) async fn request(home: &Path, method: &'static str, input: Value) -> 
                 std::io::ErrorKind::AlreadyExists | std::io::ErrorKind::WouldBlock
             ) =>
         {
-            worker::request(home, method, input, None).await
+            run(None).await
         }
         Err(error) => Err(error.into()),
     }
@@ -268,6 +280,68 @@ async fn directory_selection(
     Ok(data)
 }
 
+async fn belief(home: &Path, action: Belief, change: Change) -> Result<Value> {
+    const DELETE: &str = "admin.persona.belief.delete";
+    let id = match &action {
+        Belief::List { persona, .. } | Belief::Delete { persona, .. } => persona,
+    };
+    if !persona::valid_id(id) {
+        return Err(Error::usage("Invalid persona ID."));
+    }
+    let Belief::Delete { belief_id, .. } = action else {
+        let mut state = request(home, "admin.persona.state", json!({"personaId":id})).await?;
+        return Ok(json!({"personaId":id,"beliefs":state["beliefs"].take()}));
+    };
+    // Preview and apply share one connection across the confirmation prompt.
+    with_worker(home, async |embedded| {
+        if let Some(mut client) = embedded {
+            delete_belief(id, belief_id, change, async |input| {
+                worker::embedded_request(&mut client, DELETE, input).await
+            })
+            .await
+        } else {
+            let mut client = crate::cli_worker::connect_admin(home).await?;
+            delete_belief(id, belief_id, change, async |input| {
+                worker::request_on(&mut client, DELETE, input, None).await
+            })
+            .await
+        }
+    })
+    .await
+}
+
+async fn delete_belief(
+    id: &str,
+    belief_id: i64,
+    change: Change,
+    mut send: impl AsyncFnMut(Value) -> Result<Value>,
+) -> Result<Value> {
+    let mut input = json!({"personaId":id,"beliefId":belief_id,"dryRun":true});
+    let mut plan = send(input.clone()).await?;
+    if plan["replacements"].as_u64().is_some_and(|count| count > 0) {
+        plan["warning"] = json!(
+            "Removing replacements may let older, previously replaced beliefs take effect again."
+        );
+    }
+    if change.dry_run {
+        plan["outcome"] = json!("planned");
+        return Ok(plan);
+    }
+    if change.confirm.interactive() {
+        cli_ui::note("Belief deletion preview", &plan)?;
+    }
+    let prompt = format!("Delete belief {belief_id} and all listed dependents from {id}?");
+    if !confirm(change.confirm, &prompt, false)? {
+        return Ok(json!({"outcome":"cancelled"}));
+    }
+    input["dryRun"] = json!(false);
+    input["expectedStateVersion"] = plan["stateVersion"].take();
+    input["expectedPersonaGeneration"] = plan["personaGeneration"].take();
+    let mut result = send(input).await?;
+    result["outcome"] = json!("applied");
+    Ok(result)
+}
+
 async fn apply(home: &Path, action: Persona, change: Change) -> Result<Value> {
     let paths = PlatformPaths::for_home(home)?;
     let terminal_action = matches!(
@@ -318,6 +392,7 @@ async fn apply(home: &Path, action: Persona, change: Change) -> Result<Value> {
             }
             return Ok(data);
         }
+        Persona::Belief(action) => return belief(home, action, change).await,
         Persona::Delete { persona: id, .. } => {
             const METHOD: &str = "admin.persona.delete";
             if !persona::valid_id(&id) {
