@@ -1,0 +1,17 @@
+{
+  "run_id": "full50",
+  "manifest": "manifest_all.json",
+  "pr_count": 50,
+  "models": [
+    "gpt-6.3-astra"
+  ],
+  "effort": "medium",
+  "personas": [
+    "baseline",
+    "analytical",
+    "contrarian",
+    "supportive",
+    "lightweight"
+  ],
+  "trials": 1
+}
