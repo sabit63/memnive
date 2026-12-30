@@ -1,0 +1,21 @@
+{
+  "run_id": "synth50",
+  "mode": "parent_synthesis",
+  "source_run": "full50",
+  "source_model": "gpt-6.3-astra",
+  "source_persona": "baseline",
+  "manifest": "manifest_all.json",
+  "pr_count": 50,
+  "models": [
+    "gpt-6.3-astra"
+  ],
+  "effort": "medium",
+  "personas": [
+    "baseline",
+    "analytical",
+    "supportive",
+    "analytical_boundary",
+    "supportive_boundary"
+  ],
+  "trials": 1
+}
