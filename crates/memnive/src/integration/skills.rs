@@ -3,13 +3,14 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
-const NAMES: [&str; 6] = [
+const NAMES: [&str; 7] = [
     "memnive-recall",
     "memnive-resume",
     "memnive-save",
     "memnive-forget",
     "memnive-compact",
     "memnive-create-persona",
+    "memnive-fork-persona",
 ];
 
 const PERSONA_REFERENCES: [(&str, &str); 3] = [
@@ -134,6 +135,12 @@ pub(super) fn files(agent: Agent) -> Vec<(String, String)> {
             "Create and inspect a new Memnive persona from an original brief, author materials or research on an existing fictional character.",
             "[character or materials]",
             include_str!("skills/memnive-create-persona/SKILL.md"),
+        ),
+        (
+            NAMES[6],
+            "Fork an existing local Memnive persona with an edited seed and explicitly reviewed memories.",
+            "<source> <new-id>",
+            include_str!("skills/memnive-fork-persona/SKILL.md"),
         ),
     ] {
         if agent == Agent::Codex {

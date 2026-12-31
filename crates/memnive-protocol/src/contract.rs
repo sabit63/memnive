@@ -87,6 +87,7 @@ fn operation_schema(method: &str) -> Option<(&'static str, &'static OnceLock<Ope
         "admin.persona.embedding" => checks!("admin-persona/embedding"),
         "admin.persona.evidence" => checks!("admin-persona/evidence"),
         "admin.persona.export" => checks!("admin-persona/export"),
+        "admin.persona.fork" => checks!("admin-persona/fork"),
         "admin.persona.history" => checks!("admin-persona/history"),
         "admin.persona.inspect" => checks!("admin-persona/inspect"),
         "admin.persona.inventory" => checks!("admin-persona/inventory"),

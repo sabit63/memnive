@@ -226,13 +226,7 @@ fn direction_section(statement: &str) -> String {
 }
 
 pub(super) fn context_fits(seed: &Seed, statement: Option<&str>, boundary: bool) -> bool {
-    let Some(mut out) = fixed(seed, None) else {
-        return false;
-    };
-    if boundary && !append_boundary(&mut out) {
-        return false;
-    }
-    statement.is_none_or(|text| append_if_fits(&mut out, &direction_section(text)))
+    fixed_context(seed, statement, boundary).is_some()
 }
 
 fn append_direction(
@@ -293,15 +287,71 @@ fn notes_digest(notes: &[Message]) -> [u8; 32] {
     hash.finalize().into()
 }
 
+fn fixed_context(seed: &Seed, direction: Option<&str>, boundary: bool) -> Option<String> {
+    let mut out = fixed(seed, None)?;
+    if boundary && !append_boundary(&mut out) {
+        return None;
+    }
+    if let Some(statement) = direction
+        && !append_if_fits(&mut out, &direction_section(statement))
+    {
+        return None;
+    }
+    Some(out)
+}
+
+pub(super) fn fork_preview(
+    seed: &Seed,
+    direction: Option<&str>,
+    boundary: bool,
+    notes: &[&str],
+) -> Option<Value> {
+    let mut out = fixed_context(seed, direction, boundary)?;
+    let fixed_units = units(&out);
+    let mut sections = Sections::default();
+    let heading = if notes.is_empty() { "" } else { NOTES };
+    pack_notes(&mut out, heading, notes.iter().copied(), &mut sections);
+    let left = retrieval_budget(&out);
+    Some(serde_json::json!({
+        "budget":budget(), "fixedUnits":fixed_units,
+        "notesIncluded":sections.notes.included, "notesOmitted":sections.notes.omitted,
+        "searchUnits":left.min(SEARCH_LIMIT), "beliefUnits":left.saturating_sub(SEARCH_LIMIT).min(BELIEF_LIMIT)
+    }))
+}
+
+fn retrieval_budget(out: &str) -> usize {
+    let remaining = budget() - units(out);
+    if remaining >= QUOTE_LIMIT {
+        remaining.saturating_sub(guide_reserve())
+    } else {
+        remaining
+    }
+}
+
 fn append_notes(
     out: &mut String,
     heading: &str,
     notes: &[Message],
     sections: &mut Sections,
 ) -> usize {
+    pack_notes(
+        out,
+        heading,
+        notes.iter().map(|note| note.text.as_str()),
+        sections,
+    )
+}
+
+fn pack_notes<'a>(
+    out: &mut String,
+    heading: &str,
+    notes: impl DoubleEndedIterator<Item = &'a str> + ExactSizeIterator + Clone,
+    sections: &mut Sections,
+) -> usize {
     let begin = out.len();
     out.push_str(heading);
-    if !notes.is_empty() {
+    let notes = notes.rev();
+    if notes.len() > 0 {
         let available = budget() - units(out) - units(RECORDS) - units(WARNING);
         // Try all notes before reserving a notice. Repack if its digit count grows.
         let mut reserved = 0;
@@ -310,8 +360,8 @@ fn append_notes(
             selected.clear();
             let capacity = available - reserved;
             let mut left = capacity;
-            for note in notes.iter().rev() {
-                let size = units(&note.text) + units("- \n");
+            for note in notes.clone() {
+                let size = units(note) + units("- \n");
                 if size > capacity {
                     continue;
                 }
@@ -335,7 +385,7 @@ fn append_notes(
         sections.notes.included = selected.len();
         sections.notes.omitted = notes.len() - selected.len();
         for note in selected.into_iter().rev() {
-            let _ = writeln!(out, "- {}", note.text);
+            let _ = writeln!(out, "- {note}");
         }
     }
     sections.notes.units = units(&out[begin..]);
@@ -912,11 +962,7 @@ fn select_earlier(
         quoted: HashSet::new(),
     };
     let framing_end = out.len();
-    let mut left = budget() - units(&out);
-    // Notes have priority. Below one excerpt's body length no reference can fit.
-    if left >= QUOTE_LIMIT {
-        left = left.saturating_sub(guide_reserve());
-    }
+    let mut left = retrieval_budget(&out);
     let belief_reserve = if full && context.has_belief_candidates {
         BELIEF_LIMIT.min(left.saturating_sub(search_reserve))
     } else {
@@ -1521,6 +1567,7 @@ fn work_boundary_fits_exactly_but_not_one_utf16_unit_over() {
     let padding = budget() - reserve - units(prefix) - units(WORK_BOUNDARY);
     seed.profile.push_str(&"x".repeat(padding));
     assert!(context_fits(&seed, None, true));
+    assert!(fork_preview(&seed, None, true, &[]).is_some());
     let mut exact = fixed(&seed, None).unwrap();
     assert!(append_boundary(&mut exact));
     assert_eq!(units(&exact) + reserve, budget());
@@ -1528,6 +1575,8 @@ fn work_boundary_fits_exactly_but_not_one_utf16_unit_over() {
     seed.profile.push('x');
     assert!(seed_fits(&seed));
     assert!(!context_fits(&seed, None, true));
+    assert!(fork_preview(&seed, None, true, &[]).is_none());
+    assert!(fork_preview(&seed, None, false, &[]).is_some());
     let mut over = fixed(&seed, None).unwrap();
     let original = over.clone();
     assert!(!append_boundary(&mut over));

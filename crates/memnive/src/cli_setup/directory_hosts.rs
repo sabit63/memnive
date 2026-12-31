@@ -112,9 +112,9 @@ impl Hosts {
     }
     fn skill_commands(&self) -> impl Iterator<Item = &'static str> {
         self.skill_agents.iter().filter_map(|agent| match agent {
-            Agent::ClaudeCode => Some("Claude Code skills: /memnive-recall, /memnive-resume, /memnive-save, /memnive-forget, /memnive-compact"),
-            Agent::Codex => Some("Codex skills: $memnive-recall, $memnive-resume, $memnive-save, $memnive-forget, $memnive-compact"),
-            Agent::Agy => Some("Antigravity CLI skills: /memnive-recall, /memnive-resume, /memnive-save, /memnive-forget, /memnive-compact"),
+            Agent::ClaudeCode => Some("Claude Code skills: /memnive-recall, /memnive-resume, /memnive-save, /memnive-forget, /memnive-compact, /memnive-create-persona, /memnive-fork-persona"),
+            Agent::Codex => Some("Codex skills: $memnive-recall, $memnive-resume, $memnive-save, $memnive-forget, $memnive-compact, $memnive-create-persona, $memnive-fork-persona"),
+            Agent::Agy => Some("Antigravity CLI skills: /memnive-recall, /memnive-resume, /memnive-save, /memnive-forget, /memnive-compact, /memnive-create-persona, /memnive-fork-persona"),
             Agent::Gemini => None,
         })
     }

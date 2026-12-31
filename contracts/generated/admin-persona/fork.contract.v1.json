@@ -1,0 +1,538 @@
+{
+  "$id": "urn:memnive:contract:admin-persona:fork:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "additionalProperties": false,
+        "properties": {
+          "additionalBackgroundsJson": {
+            "type": "string"
+          },
+          "additionalNotesJson": {
+            "type": "string"
+          },
+          "allowGlobalAdditionalBackgrounds": {
+            "type": "boolean"
+          },
+          "backgrounds": {
+            "anyOf": [
+              {
+                "enum": [
+                  "all",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "items": {
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                  "type": "string"
+                },
+                "maxItems": 10000,
+                "type": "array"
+              }
+            ]
+          },
+          "directionPolicy": {
+            "enum": [
+              "new-seed",
+              "effective",
+              "none"
+            ],
+            "type": "string"
+          },
+          "dryRun": {
+            "const": true,
+            "type": "boolean"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "enum": [
+                  "all",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "items": {
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                  "type": "string"
+                },
+                "maxItems": 10000,
+                "type": "array"
+              }
+            ]
+          },
+          "personaId": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+            "type": "string"
+          },
+          "seedJson": {
+            "type": "string"
+          },
+          "sourcePersonaId": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+            "type": "string"
+          },
+          "workBoundary": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "personaId",
+          "sourcePersonaId",
+          "seedJson",
+          "notes",
+          "backgrounds",
+          "directionPolicy",
+          "dryRun"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "additionalBackgroundsJson": {
+            "type": "string"
+          },
+          "additionalNotesJson": {
+            "type": "string"
+          },
+          "allowGlobalAdditionalBackgrounds": {
+            "type": "boolean"
+          },
+          "backgrounds": {
+            "anyOf": [
+              {
+                "enum": [
+                  "all",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "items": {
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                  "type": "string"
+                },
+                "maxItems": 10000,
+                "type": "array"
+              }
+            ]
+          },
+          "directionPolicy": {
+            "enum": [
+              "new-seed",
+              "effective",
+              "none"
+            ],
+            "type": "string"
+          },
+          "dryRun": {
+            "const": false,
+            "type": "boolean"
+          },
+          "expectedSnapshotDigest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "expectedSourceGeneration": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "enum": [
+                  "all",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "items": {
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                  "type": "string"
+                },
+                "maxItems": 10000,
+                "type": "array"
+              }
+            ]
+          },
+          "personaId": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+            "type": "string"
+          },
+          "seedJson": {
+            "type": "string"
+          },
+          "sourcePersonaId": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+            "type": "string"
+          },
+          "workBoundary": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "personaId",
+          "sourcePersonaId",
+          "seedJson",
+          "notes",
+          "backgrounds",
+          "directionPolicy",
+          "dryRun",
+          "expectedSourceGeneration",
+          "expectedSnapshotDigest"
+        ],
+        "type": "object"
+      }
+    ]
+  },
+  "kind": "operation",
+  "operationId": "admin.persona.fork",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "additionalProperties": false,
+        "properties": {
+          "backgroundCount": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "creationState": {
+            "const": "alreadyComplete",
+            "type": "string"
+          },
+          "expectedSnapshotDigest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "expectedSourceGeneration": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "personaId": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+            "type": "string"
+          },
+          "snapshotDigest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "sourceGeneration": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "sourcePersonaId": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "personaId",
+          "sourcePersonaId",
+          "sourceGeneration",
+          "snapshotDigest",
+          "expectedSourceGeneration",
+          "expectedSnapshotDigest",
+          "backgroundCount",
+          "creationState"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "additionalBackgroundCount": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "additionalNoteCount": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "backgroundCount": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "contextPreview": {
+            "additionalProperties": false,
+            "properties": {
+              "beliefUnits": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "budget": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "fixedUnits": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "notesIncluded": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "notesOmitted": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "searchUnits": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "budget",
+              "fixedUnits",
+              "notesIncluded",
+              "notesOmitted",
+              "beliefUnits",
+              "searchUnits"
+            ],
+            "type": "object"
+          },
+          "creationState": {
+            "enum": [
+              "new",
+              "resume",
+              "alreadyComplete"
+            ],
+            "type": "string"
+          },
+          "directionPolicy": {
+            "enum": [
+              "new-seed",
+              "effective",
+              "none"
+            ],
+            "type": "string"
+          },
+          "embedding": {
+            "const": false,
+            "type": "boolean"
+          },
+          "expectedSnapshotDigest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "expectedSourceGeneration": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "globalBackgroundCount": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "learning": {
+            "const": false,
+            "type": "boolean"
+          },
+          "noteCount": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "personaId": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+            "type": "string"
+          },
+          "privateBackgroundCount": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "snapshotDigest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "sourceDirection": {
+            "additionalProperties": false,
+            "properties": {
+              "source": {
+                "enum": [
+                  "seed",
+                  "override",
+                  "cleared"
+                ],
+                "type": "string"
+              },
+              "statement": {
+                "anyOf": [
+                  {
+                    "allOf": [
+                      {
+                        "pattern": "^[^\\uD800-\\uDFFF]*$",
+                        "type": "string"
+                      },
+                      {
+                        "pattern": "^[^\\x00]{1,2000}$",
+                        "type": "string"
+                      },
+                      {
+                        "pattern": "\\S",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "source",
+              "statement"
+            ],
+            "type": "object"
+          },
+          "sourceGeneration": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "sourcePersonaId": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+            "type": "string"
+          },
+          "sourceWorkBoundary": {
+            "type": "boolean"
+          },
+          "targetDirection": {
+            "additionalProperties": false,
+            "properties": {
+              "source": {
+                "enum": [
+                  "seed",
+                  "override",
+                  "cleared"
+                ],
+                "type": "string"
+              },
+              "statement": {
+                "anyOf": [
+                  {
+                    "allOf": [
+                      {
+                        "pattern": "^[^\\uD800-\\uDFFF]*$",
+                        "type": "string"
+                      },
+                      {
+                        "pattern": "^[^\\x00]{1,2000}$",
+                        "type": "string"
+                      },
+                      {
+                        "pattern": "\\S",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "source",
+              "statement"
+            ],
+            "type": "object"
+          },
+          "targetWorkBoundary": {
+            "type": "boolean"
+          },
+          "totalBytes": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "valueChanges": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "level": {
+                  "enum": [
+                    "very_low",
+                    "low",
+                    "neutral",
+                    "high",
+                    "very_high"
+                  ],
+                  "type": "string"
+                },
+                "seedLevel": {
+                  "enum": [
+                    "very_low",
+                    "low",
+                    "neutral",
+                    "high",
+                    "very_high"
+                  ],
+                  "type": "string"
+                },
+                "statement": {
+                  "type": "string"
+                },
+                "valueId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "valueId",
+                "statement",
+                "seedLevel",
+                "level"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "personaId",
+          "sourcePersonaId",
+          "sourceGeneration",
+          "snapshotDigest",
+          "expectedSourceGeneration",
+          "expectedSnapshotDigest",
+          "backgroundCount",
+          "creationState",
+          "totalBytes",
+          "noteCount",
+          "additionalNoteCount",
+          "additionalBackgroundCount",
+          "globalBackgroundCount",
+          "privateBackgroundCount",
+          "directionPolicy",
+          "sourceDirection",
+          "targetDirection",
+          "sourceWorkBoundary",
+          "targetWorkBoundary",
+          "learning",
+          "embedding",
+          "valueChanges",
+          "contextPreview"
+        ],
+        "type": "object"
+      }
+    ]
+  }
+}

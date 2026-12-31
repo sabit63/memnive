@@ -468,6 +468,7 @@ mod tests {
             "admin.persona.direction.show",
             "admin.persona.direction.update",
             "admin.persona.create",
+            "admin.persona.fork",
             "admin.persona.discard",
             "admin.persona.embedding",
             "admin.persona.work-boundary",

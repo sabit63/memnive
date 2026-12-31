@@ -46,7 +46,7 @@ fn pending() -> DispatchError {
     )
 }
 
-fn settings(paths: &PlatformPaths) -> DispatchResult<config::Config> {
+pub(super) fn settings(paths: &PlatformPaths) -> DispatchResult<config::Config> {
     Ok(config::read_optional(&paths.root.join("config.json"))
         .map_err(config_error)?
         .unwrap_or_default())
@@ -285,9 +285,6 @@ impl Deletion {
             || config.persona_embedding.contains_key(id)
             || config.persona_work_boundary.contains_key(id)
         {
-            if config.revision >= config::MAX_REVISION {
-                return Err(conflict("Configuration revision is exhausted"));
-            }
             if config.persona_id.as_ref() == Some(id) {
                 config.persona_id = None;
             }
@@ -297,11 +294,7 @@ impl Deletion {
             config.persona_learning.remove(id);
             config.persona_embedding.remove(id);
             config.persona_work_boundary.remove(id);
-            config.revision += 1;
-            config::prepare_save(&paths.root.join("config.json"), &config)
-                .map_err(config_error)?
-                .commit()
-                .map_err(config_error)?;
+            super::commit_settings(paths, config)?;
         }
         for (key, _) in remaining {
             store

@@ -387,6 +387,18 @@ pub(super) enum Persona {
         #[command(flatten)]
         change: Change,
     },
+    /// Fork selected memories into an independent local persona with an edited seed.
+    Fork(Box<ForkArgs>),
+    /// Read one page of local source material for a fork review.
+    ForkSource {
+        persona: String,
+        #[arg(value_parser = ["notes", "backgrounds", "conversations"])]
+        kind: String,
+        #[arg(long)]
+        cursor: Option<String>,
+        #[command(flatten)]
+        output: Output,
+    },
     /// Read or change learning guidance for the active persona or a named persona.
     #[command(subcommand)]
     Direction(Direction),
@@ -500,6 +512,42 @@ pub(super) enum Persona {
 }
 
 #[derive(Args)]
+pub(super) struct ForkArgs {
+    pub source: String,
+    pub new_id: String,
+    /// Edited seed JSON.
+    #[arg(long, value_name = "FILE")]
+    pub seed: PathBuf,
+    /// Source notes in save order. Use all, none or comma-separated input IDs.
+    #[arg(long, visible_alias = "copy-notes", default_value = "none")]
+    pub notes: String,
+    /// Source backgrounds with their original visibility. Use all, none or comma-separated input IDs.
+    #[arg(long, visible_alias = "copy-backgrounds", default_value = "none")]
+    pub backgrounds: String,
+    #[arg(long, value_parser = ["new-seed", "effective", "none"], default_value = "effective")]
+    pub direction_policy: String,
+    /// JSON array of note strings or objects with text and optional occurred_at.
+    #[arg(long, value_name = "FILE")]
+    pub additional_notes: Option<PathBuf>,
+    /// JSON array of backgrounds. Omit partner_id for private material.
+    #[arg(long, value_name = "FILE")]
+    pub additional_backgrounds: Option<PathBuf>,
+    /// Allow explicitly global additions to appear in persona export.
+    #[arg(long)]
+    pub allow_global_additional_backgrounds: bool,
+    /// Include the technical work instruction.
+    #[arg(long)]
+    pub work_boundary: bool,
+    /// Apply only the snapshot reviewed in a separate dry run.
+    #[arg(long, requires_all = ["expected_snapshot_digest", "yes"], conflicts_with = "dry_run")]
+    pub expected_source_generation: Option<String>,
+    #[arg(long, requires = "expected_source_generation")]
+    pub expected_snapshot_digest: Option<String>,
+    #[command(flatten)]
+    pub change: Change,
+}
+
+#[derive(Args)]
 pub(super) struct DirectionTarget {
     /// Defaults to the persona active here.
     #[arg(long, value_name = "ID")]
@@ -607,7 +655,7 @@ pub(super) enum Learning {
 }
 
 const INSTALL_COMPONENTS: &str = "Components:
-Skills adds memnive-recall, memnive-resume, memnive-save, memnive-forget, memnive-compact and memnive-create-persona, which run when you invoke them by name.
+Skills adds memnive-recall, memnive-resume, memnive-save, memnive-forget, memnive-compact, memnive-create-persona and memnive-fork-persona, which run when you invoke them by name.
 
 For Claude Code, include permissions to allow memory_read without a prompt.
 memory_write and memory_forget still require confirmation each time.

@@ -457,6 +457,7 @@ mod tests {
             "admin.data.purge",
             "admin.backup.create",
             "admin.backup.restore",
+            "admin.persona.fork",
             "admin.persona.discard",
             "admin.scope.delete",
             "admin.scope.delete.preview",

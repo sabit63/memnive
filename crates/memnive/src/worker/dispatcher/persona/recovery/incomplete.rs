@@ -222,6 +222,18 @@ impl CoreDispatcher<'_> {
     }
 }
 
+fn commit_settings(paths: &PlatformPaths, mut settings: config::Config) -> DispatchResult<()> {
+    use crate::worker::dispatcher::admin::config_error;
+    if settings.revision >= config::MAX_REVISION {
+        return Err(conflict("Configuration revision is exhausted"));
+    }
+    settings.revision += 1;
+    config::prepare_save(&paths.root.join("config.json"), &settings)
+        .map_err(config_error)?
+        .commit()
+        .map_err(config_error)
+}
+
 impl Journal {
     fn namespace(&self) -> &'static str {
         if self.deletion.is_some() {
@@ -340,12 +352,16 @@ impl Journal {
     // already be gone and new, unrelated forgets cannot undo the decision.
     fn check_references(&self, store: &Store, settings: &config::Config) -> DispatchResult<()> {
         for id in self.targets.keys() {
+            if settings.persona_work_boundary.contains_key(id)
+                && settings.revision >= config::MAX_REVISION
+            {
+                return Err(conflict("Configuration revision is exhausted"));
+            }
             // The learning guard also checks signed forget intents, quarantined
             // requests and urgent markers published outside the queue lock.
             if settings.selected_personas().any(|selected| selected == id)
                 || settings.persona_learning.contains_key(id)
                 || settings.persona_embedding.contains_key(id)
-                || settings.persona_work_boundary.contains_key(id)
                 || store.has_pending_persona_turn(id).map_err(disk)?
                 || !store.permits_learning(id).map_err(disk)?
             {
@@ -395,6 +411,17 @@ impl Journal {
         // After journal publication, caller cancellation cannot undo the decision.
         if let Some(deletion) = &self.deletion {
             deletion.finish(paths)?;
+        } else {
+            // A fork can crash after publishing its boundary but before completing
+            // its receipt. Only advance the revision once, even on journal replay.
+            let mut settings = delete::settings(paths)?;
+            let before = settings.persona_work_boundary.len();
+            settings
+                .persona_work_boundary
+                .retain(|id, _| !self.targets.contains_key(id));
+            if settings.persona_work_boundary.len() != before {
+                commit_settings(paths, settings)?;
+            }
         }
         match scopes {
             ScopePlan::Delete(scopes) => {
@@ -464,6 +491,7 @@ impl CoreDispatcher<'_> {
         let scopes = journal.verify(self.paths, core, false)?;
         journal.check_references(store, &settings)?;
         self.cancel.check()?;
+        let _publish = self.work.publish_config();
         journal.publish(self.paths).map_err(disk)?;
         journal.finish(self.paths, core, scopes)
     }

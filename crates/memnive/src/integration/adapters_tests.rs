@@ -3707,13 +3707,14 @@ mod skill_components {
         Agent::ClaudeCode,
         Agent::Agy,
     ];
-    const SKILLS: [(&str, &str); 6] = [
+    const SKILLS: [(&str, &str); 7] = [
         ("memnive-recall", "<topic>"),
         ("memnive-resume", "[subject]"),
         ("memnive-save", "[what to save]"),
         ("memnive-forget", "<what to forget>"),
         ("memnive-compact", "<subject>"),
         ("memnive-create-persona", "[character or materials]"),
+        ("memnive-fork-persona", "<source> <new-id>"),
     ];
 
     fn skill_task(home: &Path, agent: Agent) -> (Input, std::path::PathBuf) {
@@ -4079,7 +4080,7 @@ mod skill_components {
     }
 
     #[tokio::test]
-    async fn skills_refresh_adds_the_persona_skill_to_a_five_skill_installation() {
+    async fn skills_refresh_adds_both_persona_skills_to_a_five_skill_installation() {
         for &agent in HOSTS {
             let home = tempfile::tempdir().unwrap();
             let (mut task, root) = skill_task(home.path(), agent);
@@ -4088,8 +4089,10 @@ mod skill_components {
             let files = task.records[0]["managed"]["skills"]["files"]
                 .as_object_mut()
                 .unwrap();
-            files.retain(|path, _| !path.starts_with("memnive-create-persona/"));
-            fs::remove_dir_all(root.join("memnive-create-persona")).unwrap();
+            for name in ["memnive-create-persona", "memnive-fork-persona"] {
+                files.retain(|path, _| !path.starts_with(&format!("{name}/")));
+                fs::remove_dir_all(root.join(name)).unwrap();
+            }
 
             task.set_operation(
                 "update",
@@ -4097,7 +4100,7 @@ mod skill_components {
             );
             let result = direct_execute(&mut task).await.unwrap();
             let changes = planned_changes(&result);
-            assert_eq!(changes.len(), if agent == Agent::Codex { 5 } else { 4 });
+            assert_eq!(changes.len(), if agent == Agent::Codex { 7 } else { 5 });
             assert!(changes.iter().all(|c| c["action"] == "create"));
             assert_eq!(task.records[0]["managed"]["skills"], fresh);
             for (path, digest) in fresh["files"].as_object().unwrap() {

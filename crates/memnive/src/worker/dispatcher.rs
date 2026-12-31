@@ -484,6 +484,7 @@ impl<'a> CoreDispatcher<'a> {
             | "admin.persona.memory"
             | "admin.persona.seed"
             | "admin.persona.state" => self.read_persona(method, input)?,
+            "admin.persona.fork" => self.fork_persona(input)?,
             "admin.persona.create" => self.create_persona(input)?,
             "admin.persona.embedding" => self.persona_embedding(input)?,
             "admin.persona.work-boundary" => self.persona_work_boundary(input)?,

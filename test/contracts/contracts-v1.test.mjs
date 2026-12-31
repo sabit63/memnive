@@ -860,6 +860,7 @@ test("persona IDs use the same bounds in requests and replies", () => {
   }
   for (const method of [
     "admin.persona.create",
+    "admin.persona.fork",
     "admin.persona.embedding",
     "admin.persona.work-boundary",
     "admin.persona.export",

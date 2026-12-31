@@ -84,13 +84,33 @@ fn check_previous_persona(store: &Store, id: &str) -> DispatchResult<config::Con
     Err(error)
 }
 
-struct Import {
+pub(super) struct Destination {
     dir: PathBuf,
-    new: bool,
+    pub(super) new: bool,
+    pub(super) state: Creation,
+}
+
+struct Import {
+    destination: Destination,
     seed: Seed,
     documents: BackgroundsJson,
-    state: Creation,
     total_bytes: usize,
+}
+
+pub(super) fn context_too_long() -> DispatchError {
+    let mut error =
+        invalid("The fixed persona context is too long. Shorten the seed or learning direction.");
+    error.values = Some(Box::new(json!({"kind":"SeedContextTooLong"})));
+    error
+}
+
+pub(super) fn validate_seed(seed: &Seed) -> DispatchResult<()> {
+    check_seed_name(&seed.name)?;
+    Psynive::seed_fit(seed)?;
+    if !context::seed_fits(seed) {
+        return Err(context_too_long());
+    }
+    Ok(())
 }
 
 impl Import {
@@ -98,21 +118,12 @@ impl Import {
         let id = input["personaId"]
             .as_str()
             .ok_or_else(|| invalid("Missing persona ID"))?;
-        let dir = Home::resolve(Some(&paths.root))?.persona_dir(id)?;
         let seed_json = input["seedJson"]
             .as_str()
             .ok_or_else(|| invalid("Missing seed"))?;
         let seed: Seed =
             serde_json::from_str(seed_json).map_err(|_| invalid("Invalid seed JSON"))?;
-        check_seed_name(&seed.name)?;
-        Psynive::seed_fit(&seed)?;
-        if !context::seed_fits(&seed) {
-            let mut error = invalid(
-                "The fixed persona context is too long. Shorten the seed or learning direction.",
-            );
-            error.values = Some(Box::new(json!({"kind":"SeedContextTooLong"})));
-            return Err(error);
-        }
+        validate_seed(&seed)?;
         let source = input["backgroundsJson"].as_str();
         let documents = BackgroundsJson::parse(source.unwrap_or("[]").as_bytes())
             .map_err(|error| background_error(super::compat::background_index(&error), false))?;
@@ -131,10 +142,39 @@ impl Import {
         ]);
         identity.sort_all_objects();
         let hash = crate::encoding::sha256_hex(serde_json::to_vec(&identity)?);
+        let destination = Destination::plan(paths, id, hash, Some(documents.backgrounds.len()))?;
+        Ok(Self {
+            destination,
+            seed,
+            documents,
+            total_bytes: seed_json.len() + source.map_or(0, str::len),
+        })
+    }
+
+    fn summary(&self, id: &Value) -> Value {
+        json!({"personaId": id, "creationState":self.destination.status(), "backgroundInputCount": self.documents.input_count,
+            "backgroundCount": self.destination.state.background_count, "totalBytes": self.total_bytes})
+    }
+}
+
+impl Destination {
+    // Fork retries can check a complete receipt before resolving the source again.
+    pub(super) fn plan(
+        paths: &PlatformPaths,
+        id: &str,
+        hash: String,
+        background_count: Option<usize>,
+    ) -> DispatchResult<Self> {
+        let dir = Home::resolve(Some(&paths.root))?.persona_dir(id)?;
         let mut state = Creation {
-            instance_id: Some(uuid::Uuid::new_v4()),
+            // A fork uses creation time as a replay-stable default for undated notes.
+            instance_id: Some(if background_count.is_some() {
+                uuid::Uuid::new_v4()
+            } else {
+                uuid::Uuid::now_v7()
+            }),
             input_hash: hash,
-            background_count: documents.backgrounds.len(),
+            background_count: background_count.unwrap_or_default(),
             complete: false,
         };
         if paths.archival_pending().unwrap_or(true) {
@@ -151,7 +191,8 @@ impl Import {
                 match read_creation(&dir).map_err(DispatchError::internal_with_cause)? {
                     Some(saved)
                         if saved.input_hash == state.input_hash
-                            && saved.background_count == state.background_count =>
+                            && background_count
+                                .is_none_or(|count| count == saved.background_count) =>
                     {
                         if saved.complete && !db {
                             return Err(super::missing());
@@ -170,26 +211,24 @@ impl Import {
             let store = Store::local(paths).map_err(DispatchError::internal_with_cause)?;
             check_previous_persona(&store, id)?;
         }
-        Ok(Self {
-            dir,
-            new,
-            seed,
-            documents,
-            state,
-            total_bytes: seed_json.len() + source.map_or(0, str::len),
-        })
+        Ok(Self { dir, new, state })
     }
 
-    fn summary(&self, id: &Value) -> Value {
-        let state = if self.new {
+    pub(super) fn status(&self) -> &'static str {
+        if self.new {
             "new"
         } else if self.state.complete {
             "alreadyComplete"
         } else {
             "resume"
-        };
-        json!({"personaId": id, "creationState":state, "backgroundInputCount": self.documents.input_count,
-            "backgroundCount": self.state.background_count, "totalBytes": self.total_bytes})
+        }
+    }
+
+    pub(super) fn complete(&mut self, paths: &PlatformPaths) -> DispatchResult<()> {
+        let store = Store::local(paths).map_err(DispatchError::internal_with_cause)?;
+        let queue = store.lock().map_err(DispatchError::internal_with_cause)?;
+        self.state.complete = true;
+        self.publish(&queue)
     }
 
     // Both receipt writes take queue.lock, so a matching file cannot be live.
@@ -221,7 +260,11 @@ impl crate::Worker {
 }
 
 impl CoreDispatcher<'_> {
-    fn begin_persona_creation(&self, id: &str, import: &Import) -> DispatchResult<()> {
+    pub(super) fn begin_persona_creation(
+        &self,
+        id: &str,
+        import: &Destination,
+    ) -> DispatchResult<()> {
         // A Hook may have staged a turn since the read-only preview.
         let store = Store::local(self.paths).map_err(DispatchError::internal_with_cause)?;
         let queue = store.lock().map_err(DispatchError::internal_with_cause)?;
@@ -251,11 +294,11 @@ impl CoreDispatcher<'_> {
         let summary = import.summary(&input["personaId"]);
         if input["dryRun"] == false {
             let id = input["personaId"].as_str().expect("validated persona");
-            if import.state.complete {
+            if import.destination.state.complete {
                 return Ok(summary);
             }
             self.shared_core()?;
-            self.begin_persona_creation(id, &import)?;
+            self.begin_persona_creation(id, &import.destination)?;
             // The intent is already on disk on resume. Both SDK imports can
             // be repeated after any interruption.
             self.with_persona(id, true, |persona| {
@@ -265,10 +308,7 @@ impl CoreDispatcher<'_> {
                 }
                 Ok(())
             })?;
-            import.state.complete = true;
-            let store = Store::local(self.paths).map_err(DispatchError::internal_with_cause)?;
-            let queue = store.lock().map_err(DispatchError::internal_with_cause)?;
-            import.publish(&queue)?;
+            import.destination.complete(self.paths)?;
         }
         Ok(summary)
     }
@@ -309,12 +349,14 @@ fn creation_rechecks_turns_published_after_planning() {
     let seed = json!({"name":"new","profile":"New persona","beliefs":[]});
     let input = json!({"personaId":"mira","seedJson":seed.to_string(),"dryRun":false});
     let import = Import::plan(&paths, &input).unwrap();
-    assert!(import.new);
+    assert!(import.destination.new);
     fs::rename(staged, &pending).unwrap();
-    let error = d.begin_persona_creation("mira", &import).unwrap_err();
+    let error = d
+        .begin_persona_creation("mira", &import.destination)
+        .unwrap_err();
     assert_eq!(error.code, "CONFLICT");
     assert_eq!(error.values.unwrap()["kind"], "PendingPersonaTurns");
-    assert!(!import.dir.exists());
+    assert!(!import.destination.dir.exists());
     assert_eq!(fs::read(config).unwrap(), settings);
     assert_eq!(fs::read(pending).unwrap(), turn);
 }
@@ -334,8 +376,10 @@ fn cancelled_persona_creation_does_not_publish_a_directory() {
     let import = Import::plan(&paths, &input).unwrap();
     d.cancel.cancel();
     assert_eq!(
-        d.begin_persona_creation("mira", &import).unwrap_err().code,
+        d.begin_persona_creation("mira", &import.destination)
+            .unwrap_err()
+            .code,
         "CANCELLED"
     );
-    assert!(!import.dir.exists());
+    assert!(!import.destination.dir.exists());
 }

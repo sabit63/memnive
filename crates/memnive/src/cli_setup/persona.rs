@@ -1,3 +1,4 @@
+mod fork;
 mod template;
 
 use super::{Error, Result, confirm, finish, worker};
@@ -49,9 +50,7 @@ fn local_result(
 }
 
 fn too_large() -> Error {
-    Error::usage(
-        "The seed and backgrounds must fit in one 8 MiB Worker request, including JSON escaping.",
-    )
+    Error::usage("The input files must fit in one 8 MiB Worker request, including JSON escaping.")
 }
 
 fn read_json(path: &Path, kind: &str) -> Result<String> {
@@ -114,6 +113,8 @@ pub(super) async fn run(home: &Path, action: Persona) -> u8 {
         Persona::Delete { change, .. } => ("persona delete", *change),
         Persona::Recover { change, .. } => ("persona recover", *change),
         Persona::Export { change, .. } => ("persona export", *change),
+        Persona::Fork(args) => ("persona fork", args.change),
+        Persona::ForkSource { output, .. } => ("persona fork-source", read(output.json)),
         Persona::Create { change, .. } => ("persona create", *change),
         Persona::Use { change, .. } => ("persona use", *change),
         Persona::Unset { change, .. } => ("persona unset", *change),
@@ -634,6 +635,29 @@ async fn apply(home: &Path, action: Persona, change: Change) -> Result<Value> {
             persona, output, ..
         } => {
             return template::export(home, &persona, &output, change).await;
+        }
+        Persona::Fork(args) => return fork::run(home, *args).await,
+        Persona::ForkSource {
+            persona,
+            kind,
+            cursor,
+            ..
+        } => {
+            let mut input = json!({"personaId":persona});
+            if let Some(cursor) = cursor {
+                input["cursor"] = cursor.into();
+            }
+            let method = if kind == "conversations" {
+                "admin.persona.conversations"
+            } else {
+                input["kind"] = json!(if kind == "notes" {
+                    "notes"
+                } else {
+                    "background"
+                });
+                "admin.persona.memories"
+            };
+            return request(home, method, input).await;
         }
         Persona::Create {
             persona,

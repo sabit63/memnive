@@ -138,7 +138,8 @@ fn failure(method: &str, error: &Value, source: ErrorSource) -> Option<AdminRepl
         "The template exceeds the 8 MiB Worker response limit, including JSON escaping.".to_owned()
     } else if method == "admin.persona.export" && code == "CONFLICT" {
         "Persona archival is pending. Finish recovery before exporting.".to_owned()
-    } else if method == "admin.persona.create" && code == "CONFLICT" {
+    } else if matches!(method, "admin.persona.create" | "admin.persona.fork") && code == "CONFLICT"
+    {
         let values = &error["values"];
         match (values["kind"].as_str(), values["personaId"].as_str()) {
             (Some("ExistingEmbeddingPermission"), Some(id)) => format!(
@@ -159,9 +160,11 @@ fn failure(method: &str, error: &Value, source: ErrorSource) -> Option<AdminRepl
             (Some("PendingPersonaTurns"), Some(id)) => format!(
                 "Conversations are still pending for {id}. Use a different ID or review cleanup with memnive persona delete {id} --dry-run."
             ),
+            _ if method == "admin.persona.fork" && reason == "PERSONA_BUSY" => "Wait for source learning to finish and preview the fork again.".to_owned(),
+            _ if method == "admin.persona.fork" => "Check the source, destination and pending recovery. Review the fork again with --dry-run.".to_owned(),
             _ => "The seed or backgrounds differ. Use the original files to resume or choose a new persona ID.".to_owned(),
         }
-    } else if method == "admin.persona.create"
+    } else if matches!(method, "admin.persona.create" | "admin.persona.fork")
         && code == "INVALID_ARGUMENT"
         && matches!(
             error["values"]["kind"].as_str(),
@@ -187,16 +190,20 @@ fn failure(method: &str, error: &Value, source: ErrorSource) -> Option<AdminRepl
             .to_owned()
     } else if method == "admin.persona.embedding" && code == "CONFLICT" {
         "Configuration changed. Review the embedding settings again.".to_owned()
-    } else if matches!(method, "admin.persona.create" | "admin.persona.select")
-        && code == "INVALID_ARGUMENT"
+    } else if matches!(
+        method,
+        "admin.persona.create" | "admin.persona.fork" | "admin.persona.select"
+    ) && code == "INVALID_ARGUMENT"
         && error["values"]["kind"] == "ReservedSeedName"
     {
         "This seed name is reserved by Memnive. Choose a different seed name.".to_owned()
-    } else if method == "admin.persona.create"
+    } else if matches!(method, "admin.persona.create" | "admin.persona.fork")
         && code == "INVALID_ARGUMENT"
         && error["values"]["kind"] == "SeedContextTooLong"
     {
         "The fixed persona context is too long. Shorten the seed.".to_owned()
+    } else if method == "admin.persona.fork" && code == "INVALID_ARGUMENT" {
+        "Check the seed, selectors, scope approvals and import limits. Notes must fit 1,024 UTF-16 units each and the expanded import must fit 8 MiB.".to_owned()
     } else if method == "admin.persona.create" && code == "INVALID_ARGUMENT" {
         "Invalid persona ID or seed. Check the ID and seed JSON.".to_owned()
     } else if matches!(
@@ -422,5 +429,34 @@ fn belief_deletion_distinguishes_worker_and_input_errors() {
             issues[0]["message"].as_str().unwrap().contains(expected),
             "{issues:?}"
         );
+    }
+}
+
+#[test]
+fn persona_fork_preserves_creation_diagnostics() {
+    for (code, kind, expected) in [
+        ("CONFLICT", "ExistingWorkBoundary", "work boundary setting"),
+        (
+            "CONFLICT",
+            "PendingPersonaTurns",
+            "Conversations are still pending",
+        ),
+        (
+            "INVALID_ARGUMENT",
+            "SeedContextTooLong",
+            "fixed persona context",
+        ),
+        (
+            "INVALID_ARGUMENT",
+            "ReservedSeedName",
+            "reserved by Memnive",
+        ),
+    ] {
+        let error = json!({"data":{"code":code,"values":{"kind":kind,"personaId":"copy"}}});
+        let message =
+            |method| failure(method, &error, ErrorSource::Rpc).unwrap().1[0]["message"].clone();
+        let actual = message("admin.persona.fork");
+        assert_eq!(actual, message("admin.persona.create"));
+        assert!(actual.as_str().unwrap().contains(expected), "{actual}");
     }
 }

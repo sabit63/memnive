@@ -82,6 +82,15 @@
   },
   "admin.persona.seed": { "personaId": "a" },
   "admin.persona.state": { "personaId": "a" },
+  "admin.persona.fork": {
+    "sourcePersonaId": "b",
+    "personaId": "a",
+    "seedJson": "{\"name\":\"a\",\"profile\":\"\",\"beliefs\":[]}",
+    "notes": "none",
+    "backgrounds": "none",
+    "directionPolicy": "effective",
+    "dryRun": true
+  },
   "admin.persona.create": {
     "personaId": "a",
     "seedJson": "{\"name\":\"a\",\"profile\":\"\",\"beliefs\":[]}",

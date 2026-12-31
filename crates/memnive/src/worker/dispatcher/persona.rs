@@ -22,6 +22,7 @@ mod creation;
 mod direction;
 mod embedding;
 mod forget;
+mod fork;
 mod http;
 pub(super) mod learning;
 mod read;
@@ -1087,6 +1088,18 @@ pub(super) struct PersonaAccess {
     pub(super) readable: Vec<Scope>,
 }
 
+fn validate_note(body: &str) -> DispatchResult<()> {
+    if body.is_empty() || body.contains('\0') {
+        return Err(invalid("Invalid persona note text"));
+    }
+    if body.encode_utf16().nth(1_024).is_some() {
+        return Err(invalid(
+            "Persona notes may contain at most 1,024 UTF-16 code units",
+        ));
+    }
+    Ok(())
+}
+
 impl PersonaAccess {
     pub(super) fn remember(
         &self,
@@ -1102,11 +1115,7 @@ impl PersonaAccess {
             redacted = dispatcher.redactor()?(body);
             &redacted
         };
-        if body.encode_utf16().nth(1_024).is_some() {
-            return Err(invalid(
-                "Persona notes may contain at most 1,024 UTF-16 code units",
-            ));
-        }
+        validate_note(body)?;
         let at = records::time(&input["occurredAt"])?
             .unwrap_or_else(|| chrono::Utc::now().timestamp_millis());
         let id = self

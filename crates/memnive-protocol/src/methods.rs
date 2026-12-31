@@ -86,7 +86,7 @@ operations! {
     ("admin.knowledge.rejudge", [G, 0, S, 0], G | S | R, Upstream, Execute, Revision, NoDeadline),
     ("admin.knowledge.sessions", [G, 0, S | R, 0], G | S | R, Upstream, Never, Replay, NoDeadline),
     ("admin.persona.belief.delete", [G, 0, G, 0], G | S, Local, Never, RevisionUnlessDryRun, NoDeadline),
-    ("admin.persona.conversations", [0, 0, G, 0], G | S, Local, Never, Replay),
+    ("admin.persona.conversations", [G, 0, G, 0], G | S, Local, Never, Replay),
     ("admin.persona.create", [G, 0, 0, 0], G | S, Local, Never),
     ("admin.persona.delete", [G, 0, G, 0], G | S, Local, Never, RevisionUnlessDryRun, NoDeadline),
     ("admin.persona.direction.show", [G, 0, G, 0], G | S, Local, Never, Replay),
@@ -95,11 +95,12 @@ operations! {
     ("admin.persona.embedding", [G, 0, G, 0], G | S, Local, Always, RevisionUnlessDryRun, PersonaToggle),
     ("admin.persona.evidence", [0, 0, G, 0], G | S, Local, Never, Replay),
     ("admin.persona.export", [G, 0, 0, 0], G | S, Local, Never),
+    ("admin.persona.fork", [G, 0, 0, 0], G | S, Local, Never, NoDeadline),
     ("admin.persona.history", [0, 0, G, 0], G | S, Local, Never, Replay),
     ("admin.persona.inspect", [G, 0, G, 0], G | S, Local, Never, Replay),
     ("admin.persona.inventory", [G, 0, R, 0], G | S, Both, Never, Replay),
     ("admin.persona.learning", [G, 0, G, 0], G | S, Local, Always, RevisionUnlessDryRun, PersonaToggle),
-    ("admin.persona.memories", [0, 0, G, 0], G | S, Local, Never, Replay),
+    ("admin.persona.memories", [G, 0, G, 0], G | S, Local, Never, Replay),
     ("admin.persona.memory", [0, 0, G, 0], G | S, Local, Never, Replay),
     ("admin.persona.recover", [G, 0, 0, 0], G | S, Local, Never),
     ("admin.persona.seed", [0, 0, G, 0], G | S, Local, Never, Replay),
@@ -307,6 +308,23 @@ pub fn permission(method: &str, connection: &str, client: &str) -> Permission {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn persona_fork_requires_local_cli_global_admin() {
+        let method = "admin.persona.fork";
+        assert!(waits_without_deadline(method));
+        assert_eq!(route(method), Some(Route::Local));
+        assert!(!relay_enabled(method));
+        assert_eq!(relay_write(method), RelayWrite::Never);
+        for client in ["cli", "mcp", "dashboard", "hook"] {
+            for grant in ["global-admin", "system-read", "scoped"] {
+                assert_eq!(
+                    permission(method, grant, client).allowed,
+                    client == "cli" && grant == "global-admin"
+                );
+            }
+        }
+    }
 
     #[test]
     fn operation_policies_match_grants_and_routes() {

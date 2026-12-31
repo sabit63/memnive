@@ -387,6 +387,38 @@ export const PersonaContextMetricsSchema = z.strictObject({
   }),
 });
 
+const ForkSelectorSchema = z.union([
+  z.enum(["all", "none"]),
+  z.array(CoreIdSchema).max(10000),
+]);
+const ForkPolicySchema = z.enum(["new-seed", "effective", "none"]);
+const ForkInputSchema = PersonaBindingSchema.extend({
+  sourcePersonaId: PersonaIdSchema,
+  seedJson: z.string(),
+  notes: ForkSelectorSchema,
+  backgrounds: ForkSelectorSchema,
+  directionPolicy: ForkPolicySchema,
+  additionalNotesJson: z.string().optional(),
+  additionalBackgroundsJson: z.string().optional(),
+  allowGlobalAdditionalBackgrounds: z.boolean().optional(),
+  workBoundary: z.boolean().optional(),
+});
+const ForkBinding = {
+  expectedSourceGeneration: PersonaGenerationSchema,
+  expectedSnapshotDigest: HexSha256Schema,
+};
+const ForkResultSchema = PersonaBindingSchema.extend({
+  sourcePersonaId: PersonaIdSchema,
+  sourceGeneration: PersonaGenerationSchema,
+  snapshotDigest: HexSha256Schema,
+  ...ForkBinding,
+  backgroundCount: CountSchema,
+});
+const ForkDirectionSchema = DirectionSchema.pick({
+  source: true,
+  statement: true,
+});
+
 const PersonaToggleInputSchema = PersonaBindingSchema.extend({
   action: z.enum(["on", "off", "status"]),
   dryRun: z.boolean(),
@@ -440,6 +472,47 @@ export const adminOperationSchemas = {
       backgroundCount: CountSchema,
       totalBytes: CountSchema,
     }),
+  },
+  "admin.persona.fork": {
+    input: z.union([
+      ForkInputSchema.extend({ dryRun: z.literal(true) }),
+      ForkInputSchema.extend({ dryRun: z.literal(false), ...ForkBinding }),
+    ]),
+    output: z.union([
+      ForkResultSchema.extend({ creationState: z.literal("alreadyComplete") }),
+      ForkResultSchema.extend({
+        creationState: z.enum(["new", "resume", "alreadyComplete"]),
+        totalBytes: CountSchema,
+        noteCount: CountSchema,
+        additionalNoteCount: CountSchema,
+        additionalBackgroundCount: CountSchema,
+        globalBackgroundCount: CountSchema,
+        privateBackgroundCount: CountSchema,
+        directionPolicy: ForkPolicySchema,
+        sourceDirection: ForkDirectionSchema,
+        targetDirection: ForkDirectionSchema,
+        sourceWorkBoundary: z.boolean(),
+        targetWorkBoundary: z.boolean(),
+        learning: z.literal(false),
+        embedding: z.literal(false),
+        valueChanges: z.array(
+          personaReads["admin.persona.state"].output.shape.values.element.pick({
+            valueId: true,
+            statement: true,
+            seedLevel: true,
+            level: true,
+          }),
+        ),
+        contextPreview: z.strictObject({
+          budget: CountSchema,
+          fixedUnits: CountSchema,
+          notesIncluded: CountSchema,
+          notesOmitted: CountSchema,
+          beliefUnits: CountSchema,
+          searchUnits: CountSchema,
+        }),
+      }),
+    ]),
   },
   "admin.persona.work-boundary": {
     input: PersonaToggleInputSchema,

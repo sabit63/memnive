@@ -377,3 +377,140 @@ async fn persona_belief_list_and_delete_require_review_and_report_dependents() {
     let after = run(home, &["belief", "list", "mira"], true).await;
     assert_eq!(after["data"]["beliefs"].as_array().unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn persona_fork_previews_private_material_and_applies_only_the_reviewed_snapshot() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    fs::write(
+        home.join("seed"),
+        r#"{"name":"Mira","profile":"first","beliefs":[]}"#,
+    )
+    .unwrap();
+    run(home, &["create", "source", "--seed", "seed", "--yes"], true).await;
+    add_experience(home, "source");
+    let page = invoke(
+        home,
+        &["persona", "fork-source", "source", "notes", "--json"],
+        None,
+    )
+    .await;
+    let result: Value = serde_json::from_slice(&page.stdout).unwrap();
+    let item = &result["data"]["items"][0];
+    assert_eq!(item["text"], "private note", "{result}");
+    fs::write(
+        home.join("seed"),
+        r#"{"name":"New","profile":"edited","beliefs":[]}"#,
+    )
+    .unwrap();
+    fs::write(home.join("notes"), r#"["private addition"]"#).unwrap();
+    fs::write(
+        home.join("docs"),
+        r#"[{"text":"private summary"},{"text":"Shared","partner_id":null}]"#,
+    )
+    .unwrap();
+    async fn fork(home: &Path, args: &[&str], ok: bool) -> Value {
+        let output = invoke(home, &[&["persona"], args, &["--json"]].concat(), None).await;
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        assert_eq!(output.status.success(), ok, "{args:?} {stdout}");
+        for secret in [
+            "private note",
+            "private addition",
+            "private summary",
+            "private belief",
+            "private conversation",
+        ] {
+            assert!(!stdout.contains(secret));
+        }
+        serde_json::from_str(&stdout).unwrap()
+    }
+    let args = [
+        "fork",
+        "source",
+        "copy",
+        "--seed",
+        "seed",
+        "--notes",
+        item["inputId"].as_str().unwrap(),
+        "--additional-notes",
+        "notes",
+        "--additional-backgrounds",
+        "docs",
+        "--work-boundary",
+        "--allow-global-additional-backgrounds",
+    ];
+    let human = invoke(
+        home,
+        &[&["persona"][..], &args, &["--dry-run"]].concat(),
+        None,
+    )
+    .await;
+    let text = String::from_utf8(human.stdout).unwrap();
+    for label in [
+        "Source Persona Id",
+        "Direction Policy",
+        "Notes Included",
+        "Values reset",
+        "Forgetting is independent",
+        "including private memnive-user backgrounds, to the configured embedding provider",
+        "Global Background Count",
+        "Private Background Count",
+        "Target Work Boundary",
+    ] {
+        assert!(text.contains(label), "{text}");
+    }
+    let plan = fork(home, &[args.as_slice(), &["--dry-run"]].concat(), true).await;
+    assert_eq!(plan["data"]["noteCount"], 2);
+    assert_eq!(plan["data"]["targetWorkBoundary"], true);
+    fork(home, &args, false).await;
+    let refused = fork(home, &[args.as_slice(), &["--yes"]].concat(), false).await;
+    assert!(
+        refused.to_string().contains("--expected-source-generation"),
+        "{refused}"
+    );
+    assert!(refused.to_string().contains("--expected-snapshot-digest"));
+    assert!(!home.join(".memnive/personas/copy").exists());
+    let pinned = [
+        args.as_slice(),
+        &[
+            "--yes",
+            "--expected-source-generation",
+            plan["data"]["expectedSourceGeneration"].as_str().unwrap(),
+            "--expected-snapshot-digest",
+            plan["data"]["expectedSnapshotDigest"].as_str().unwrap(),
+        ],
+    ]
+    .concat();
+    fs::write(home.join("notes"), r#"["changed"]"#).unwrap();
+    assert_eq!(
+        fork(home, &pinned, false).await["issues"][0]["category"],
+        "CONFLICT"
+    );
+    fs::write(home.join("notes"), r#"["private addition"]"#).unwrap();
+    assert_eq!(
+        fork(home, &pinned, true).await["data"]["outcome"],
+        "applied"
+    );
+    assert_eq!(learned(home, "copy"), 0);
+    let template = home.join("export");
+    fork(
+        home,
+        &["export", "copy", "--output", "export", "--yes"],
+        true,
+    )
+    .await;
+    let exported: Value = serde_json::from_slice(&fs::read(template).unwrap()).unwrap();
+    assert_eq!(exported["seed"]["profile"], "edited");
+    assert_eq!(exported["backgrounds"], json!([{"text":"Shared"}]));
+    fork(
+        home,
+        &["fork", "copy", "another", "--seed", "seed", "--yes"],
+        true,
+    )
+    .await;
+    fork(home, &["delete", "source", "--yes"], true).await;
+    assert_eq!(
+        fork(home, &pinned, true).await["data"]["creationState"],
+        "alreadyComplete"
+    );
+}

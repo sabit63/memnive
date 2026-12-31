@@ -48,7 +48,7 @@ impl CoreDispatcher<'_> {
 
     // A persona need not have any bound scopes yet. Use its creation receipt
     // throughout its lifetime, including after selection allocates a notes scope.
-    fn direction_generation(&self, id: &str) -> DispatchResult<Uuid> {
+    pub(super) fn direction_generation(&self, id: &str) -> DispatchResult<Uuid> {
         let dir = self.paths.root.join("personas").join(id);
         let receipt = persona::read_creation(&dir)
             .map_err(file_error)?
