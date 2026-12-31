@@ -342,6 +342,29 @@ async fn call(client: &(Arc<TestState>, String), name: &str, args: Value) -> Val
 }
 
 #[tokio::test]
+async fn http_rejects_admin_connectors_for_every_policy() {
+    let home = tempfile::tempdir().unwrap();
+    for policy in [
+        HttpPolicy::Standard,
+        HttpPolicy::NoForget,
+        HttpPolicy::ReadOnly,
+    ] {
+        let (mut server, _peer) = connected(home.path());
+        server.admin = true;
+        let server = Mutex::new(Some(server));
+        let state: Arc<TestState> = Arc::new(State {
+            policy,
+            token: digest("custom+/=="),
+            connect: Box::new(move || {
+                std::future::ready(Ok(server.lock().unwrap().take().unwrap()))
+            }),
+            sessions: Mutex::default(),
+        });
+        exchange(&state, AUTH, INIT, 503).await;
+    }
+}
+
+#[tokio::test]
 async fn listener_policy_controls_advertising_direct_calls_and_live_session_permissions() {
     use crate::mcp::tests::reconnect::with_worker;
     use memnive_protocol::access::PersonaSelection;
@@ -378,6 +401,9 @@ async fn listener_policy_controls_advertising_direct_calls_and_live_session_perm
         ),
         (&read, json!(["memory_read"]), false, false),
     ] {
+        let admin = call(client, "memory_admin", json!({"action":"memory.forget"})).await;
+        assert_eq!(admin["isError"], true, "{admin}");
+        assert!(admin.to_string().contains("SCOPE_DENIED"), "{admin}");
         let tools = listed(client).await;
         let listed_names: Vec<_> = tools
             .as_array()
@@ -776,6 +802,26 @@ mod persona {
         assert!(conflict.to_string().contains("CONFLICT"), "{conflict}");
         input["idempotencyKey"] = json!("another");
         assert_ne!(success(&next, "memory_write", input).await, saved);
+        let grouped = success(
+            &first,
+            "memory_write",
+            json!({"action":"remember","content":"Vega","idempotencyKey":"different"}),
+        )
+        .await;
+        let found = call(
+            &first,
+            "memory_read",
+            json!({"action":"search","query":"Vega","conversationOf":saved["ref"]}),
+        )
+        .await;
+        assert_eq!(found["isError"], false, "{found}");
+        assert!(
+            found["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains(grouped["ref"].as_str().unwrap()),
+            "{found}"
+        );
         let ordinary = json!({"action":"remember","content":"Orion"});
         let original = success(&first, "memory_write", ordinary.clone()).await;
         assert_ne!(original, saved);
@@ -1184,8 +1230,8 @@ mod persona {
         );
         let first = connect(home, &worker, None, Some("mira")).await.unwrap();
         let tools = listed(&first).await;
-        assert_eq!(tools[0]["annotations"]["readOnlyHint"], true);
-        assert_eq!(tools[0]["annotations"]["idempotentHint"], true);
+        assert_eq!(tools[0]["annotations"]["readOnlyHint"], false);
+        assert_eq!(tools[0]["annotations"]["idempotentHint"], false);
         assert!(
             !tools[0]["inputSchema"]
                 .to_string()
@@ -1589,8 +1635,8 @@ mod persona {
             .unwrap();
         let client = session_with_policy(server, HttpPolicy::NoForget).await;
         let tools = listed(&client).await;
-        assert_eq!(tools[0]["annotations"]["readOnlyHint"], true);
-        assert_eq!(tools[0]["annotations"]["idempotentHint"], true);
+        assert_eq!(tools[0]["annotations"]["readOnlyHint"], false);
+        assert_eq!(tools[0]["annotations"]["idempotentHint"], false);
         assert_eq!(tools.as_array().unwrap().len(), 3);
         assert_eq!(tools[2]["name"], "memory_persona_context");
         let status = || success(&client, "memory_read", json!({"action":"session"}));

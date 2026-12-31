@@ -232,8 +232,9 @@ where
             return empty(503);
         };
         // A custom connector must not let a read deliver a pending persona turn.
-        if self.policy == HttpPolicy::ReadOnly
-            && (server.persona_mcp() || server.conversations.is_some())
+        if server.admin
+            || (self.policy == HttpPolicy::ReadOnly
+                && (server.persona_mcp() || server.conversations.is_some()))
         {
             return empty(503);
         }

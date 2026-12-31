@@ -93,6 +93,9 @@ impl CoreDispatcher<'_> {
             && let Ok(Some(access)) = self.work_persona_access(connection)
             && access.notes == scope
         {
+            if input.get("retryKey").is_some() {
+                return Err(super::invalid("Persona notes do not support retryKey"));
+            }
             return access.remember(self, input, connection);
         }
         let scope = self.write_scope(&input["scope"], connection)?;
@@ -205,31 +208,75 @@ impl CoreDispatcher<'_> {
         };
         // Only explicit hookless retry IDs bind a single payload. Core compares
         // its content_hash under the same per-Scope key, including across relays.
-        save.dedupe_key = Some(
-            if let Some(id) = save.conversation_id.filter(|id| {
-                let bytes = id.as_bytes();
-                bytes.starts_with(keys::REMEMBER_RETRY_PREFIX) && bytes[6] >> 4 == 8
-            }) {
-                format!("memnive-remember-retry:{scope}:{id}").into_bytes()
-            } else {
-                // Ordinary conversations can contain many distinct Memories.
-                let fields = json!([
-                    save.body,
-                    save.source_tag,
-                    save.speaker,
-                    save.occurred_at,
-                    save.conversation_id.map(|id| id.to_string()),
-                ]);
-                format!(
-                    "memnive-remember:{scope}:{}",
-                    sha256_hex(fields.to_string())
-                )
-                .into_bytes()
-            },
-        );
+        save.dedupe_key = Some(if let Some(id) = input["retryKey"].as_str() {
+            format!("memnive-remember-retry:{scope}:{id}").into_bytes()
+        } else {
+            // Ordinary conversations can contain many distinct Memories.
+            let fields = json!([
+                save.body,
+                save.source_tag,
+                save.speaker,
+                save.occurred_at,
+                save.conversation_id.map(|id| id.to_string()),
+            ]);
+            format!(
+                "memnive-remember:{scope}:{}",
+                sha256_hex(fields.to_string())
+            )
+            .into_bytes()
+        });
         // A Memory saved without an observation time was observed now.
-        let saved = core.save_observed_now(&save, &self.cancel)?;
+        let saved = match core.save_observed_now(&save, &self.cancel) {
+            // Core includes conversation_id in its payload check. After reconnect,
+            // retry against the original conversation, leaving all content checks to Core.
+            Err(memnive_core::Error::Conflict) if input.get("retryKey").is_some() => {
+                // A forgotten row leaves the new request's conversation intact.
+                if let Some(original) = self
+                    .retry_conversation(scope, save.dedupe_key.as_deref().expect("remember key"))?
+                {
+                    save.conversation_id = original;
+                }
+                core.save_observed_now(&save, &self.cancel)?
+            }
+            result => result?,
+        };
         Ok(json!({"id":saved.to_string()}))
+    }
+
+    fn retry_conversation(
+        &self,
+        scope: ScopeId,
+        key: &[u8],
+    ) -> DispatchResult<Option<Option<ConversationId>>> {
+        use rusqlite::{Connection, OpenFlags, OptionalExtension};
+        use sha2::{Digest, Sha256};
+
+        // Temporary schema dependency until Core supports dedupe lookup or
+        // retries independent of conversation_id. A stored ID can itself be NULL.
+        let path = &self.paths.database;
+        // NOFOLLOW checks every component, including macOS /var. Resolve only the parent.
+        let parent = path
+            .parent()
+            .expect("database parent")
+            .canonicalize()
+            .map_err(DispatchError::internal_with_cause)?;
+        let db = Connection::open_with_flags(
+            parent.join(path.file_name().expect("database file")),
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )
+        .map_err(DispatchError::internal_with_cause)?;
+        let digest: [u8; 32] = Sha256::digest(key).into();
+        db.query_row(
+            "SELECT conversation_id FROM memory_input WHERE scope_id = ? AND dedupe_key = ?",
+            rusqlite::params![scope.as_bytes(), digest],
+            |row| {
+                Ok(row
+                    .get::<_, Option<[u8; 16]>>(0)?
+                    .map(ConversationId::from_bytes))
+            },
+        )
+        .optional()
+        .map_err(DispatchError::internal_with_cause)
     }
 
     fn forget(&self, core: &Core, connection: &Connection, input: &Value) -> DispatchResult {
@@ -466,6 +513,51 @@ mod tests {
 
     use memnive_protocol::session::Dispatcher;
     use uuid::Uuid;
+
+    #[cfg(unix)]
+    #[test]
+    fn retry_lookup_resolves_a_symlinked_parent_but_not_the_database_file() {
+        use std::os::unix::fs::symlink;
+        let (home, mut paths) = super::super::tests::home();
+        let storage = Storage::open(&paths);
+        let alias = home.path().join("alias");
+        symlink(paths.database.parent().unwrap(), &alias).unwrap();
+        let file = home.path().join("linked.db");
+        symlink(&paths.database, &file).unwrap();
+        paths.database = alias.join(paths.database.file_name().unwrap());
+        let dispatcher = CoreDispatcher::new(&paths, storage);
+        let scope = dispatcher
+            .core()
+            .unwrap()
+            .create_scope("work", &[], &[], &dispatcher.cancel)
+            .unwrap();
+        assert_eq!(
+            dispatcher.retry_conversation(scope, b"forgotten").unwrap(),
+            None
+        );
+        let hello = dispatcher
+            .connect(
+                &json!({
+                    "connectionKind":"scoped",
+                    "memoryAccess":{"readScopes":["work"],"writeScopes":["work"],"writeScope":"work"}
+                }),
+                None,
+            )
+            .unwrap()
+            .0;
+        let mut input =
+            json!({"body":"text","retryKey":"a".repeat(64),"conversationId":Uuid::now_v7()});
+        let saved = dispatcher.write("memory.remember", &input, &hello).unwrap();
+        input["conversationId"] = json!(Uuid::now_v7());
+        assert_eq!(
+            dispatcher.write("memory.remember", &input, &hello).unwrap(),
+            saved
+        );
+        drop(dispatcher);
+        paths.database = file;
+        let dispatcher = CoreDispatcher::new(&paths, Storage::Unavailable { kind: "test" });
+        assert!(dispatcher.retry_conversation(scope, b"forgotten").is_err());
+    }
 
     #[test]
     fn remember_reuses_the_id_for_the_same_redacted_body_and_scope() {

@@ -71,6 +71,45 @@ fn normal_instructions_keep_scope_and_forget_safeguards() {
 }
 
 #[test]
+fn memory_read_explains_when_to_filter_or_prefer_nearby_records() {
+    for (http, persona, contract) in [
+        (false, false, "memory_read"),
+        (true, false, "memory_read"),
+        (false, true, "memory_read_persona"),
+        (true, true, "memory_read_http"),
+    ] {
+        let listed = super::tools::tools(&["memory_read"], http, persona);
+        let description = listed["tools"][0]["description"].as_str().unwrap();
+        let (intro, _) = description.split_once("\n\n").unwrap();
+        assert!(!intro.contains("use persona_context"));
+        assert!(intro.ends_with("nearTime on search. Stop when answered."));
+        assert_eq!(
+            memory_read_argument_list(&listed).contains("persona_direction"),
+            persona
+        );
+        assert!(intro.contains("recurring topics with a known period"));
+        assert!(intro.contains("for approximate dates, prefer nearTime on search"));
+        assert!(!intro.contains("retry without it"));
+        let (_, example) = intro
+            .split_once("observedPeriod on search/find, e.g. ")
+            .unwrap();
+        let (period, _) = example
+            .split_once(". Use full RFC 3339 timestamps.")
+            .unwrap();
+        let period: Value = serde_json::from_str(period).unwrap();
+        for args in [
+            json!({"action":"search","query":"通知","observedPeriod":period}),
+            json!({"action":"find","words":["通知"],"observedPeriod":period}),
+        ] {
+            assert!(
+                super::contracts::valid(contract, &args),
+                "{contract}: {args}"
+            );
+        }
+    }
+}
+
+#[test]
 fn memory_read_description_lists_arguments_by_action() {
     let listed = super::tools::tools(super::tools::names(false), false, false);
     let description = listed["tools"][0]["description"].as_str().unwrap();
@@ -2154,6 +2193,47 @@ async fn cui_relay_errors_only_expose_the_public_kind() {
 }
 
 #[tokio::test]
+async fn keyed_remember_sends_only_the_write_and_preserves_validation_errors() {
+    let home = tempfile::tempdir().unwrap();
+    MemoryKeyStore::for_home(home.path())
+        .unwrap()
+        .ensure_base_keys()
+        .unwrap();
+    for (message, code) in [
+        ("Unknown field `retryKey`", "FAILED_PRECONDITION"),
+        ("Invalid Worker memory parameters", "INVALID_ARGUMENT"),
+        ("Invalid body", "INVALID_ARGUMENT"),
+        ("Unknown scope retryKey", "INVALID_ARGUMENT"),
+        ("Persona notes do not support retryKey", "INVALID_ARGUMENT"),
+    ] {
+        let (mut tools, mut peer) = reconnect::connected(home.path());
+        tools.http = Some(super::HttpPolicy::Standard);
+        let input = json!({"action":"remember","content":"note","idempotencyKey":"one"});
+        let worker = async {
+            let write = reconnect::receive(&mut peer).await;
+            assert_eq!(write["method"], "memory.remember");
+            assert_eq!(write["params"]["retryKey"].as_str().unwrap().len(), 64);
+            assert!(write["params"].get("conversationId").is_none());
+            let error = super::failure(
+                write["requestId"].as_str().unwrap(),
+                "INVALID_ARGUMENT",
+                message,
+                false,
+            );
+            reconnect::reply(&mut peer, &write, &error).await;
+        };
+        let (result, ()) = tokio::join!(tools.cui_call("memory_write", input), worker);
+        assert_eq!(result["error"]["code"], code, "{result}");
+        let detail = result["error"]["message"].as_str().unwrap();
+        if code == "FAILED_PRECONDITION" || message == "Invalid Worker memory parameters" {
+            assert!(detail.contains("idempotencyKey") && detail.contains("restart"));
+        } else {
+            assert_eq!(detail, message);
+        }
+    }
+}
+
+#[tokio::test]
 async fn cui_oversized_turn_is_rejected_before_writing_the_frame() {
     let home = tempfile::tempdir().unwrap();
     MemoryKeyStore::for_home(home.path())
@@ -2179,6 +2259,49 @@ async fn cui_oversized_turn_is_rejected_before_writing_the_frame() {
     assert_eq!(result["error"]["code"], "PAYLOAD_TOO_LARGE", "{result}");
     assert_eq!(result["error"]["retryable"], false);
     assert!(tools.client.is_some());
+}
+
+#[tokio::test]
+async fn capture_turn_stops_on_policy_change_but_continues_after_a_duplicate() {
+    let home = tempfile::tempdir().unwrap();
+    MemoryKeyStore::for_home(home.path())
+        .unwrap()
+        .ensure_base_keys()
+        .unwrap();
+    for reason in ["captureOff", "captureScopeUnset", "alreadyCaptured"] {
+        let (mut tools, mut peer) = reconnect::connected(home.path());
+        tools.tool_source = Some("cli".into());
+        let input = json!({"action":"capture_turn","conversationId":"chat","turnId":"one","prompt":"question","reply":"answer"});
+        let skipped = json!({"status":"skipped","stored":false,"reason":reason});
+        let worker = async {
+            let mut session = reconnect::session();
+            session["capture"] = true.into();
+            session["captureScope"] = session["readScopes"][0].clone();
+            reply_to_read(&mut peer, &session).await;
+            let user = reply_to_read(&mut peer, &skipped).await;
+            assert_eq!(user["params"]["speaker"], "user");
+            if reason == "alreadyCaptured" {
+                let assistant = reply_to_read(
+                    &mut peer,
+                    &json!({"id":"01900000-0000-4000-8000-000000000001"}),
+                )
+                .await;
+                assert_eq!(assistant["params"]["speaker"], "assistant");
+            }
+        };
+        let (result, ()) = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            tokio::join!(tools.cui_call("memory_write", input), worker)
+        })
+        .await
+        .unwrap();
+        let pair = &result["structuredContent"];
+        assert_eq!(pair["user"], skipped, "{result}");
+        if reason == "alreadyCaptured" {
+            assert_eq!(pair["assistant"]["status"], "stored");
+        } else {
+            assert_eq!(pair["assistant"], skipped);
+        }
+    }
 }
 
 #[tokio::test]

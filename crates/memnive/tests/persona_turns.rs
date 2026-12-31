@@ -304,6 +304,12 @@ fn persona_hello_initializes_only_the_requested_generation_without_changing_conf
     assert_eq!(selected["writeScopes"][0]["id"], json!(notes));
     assert_eq!(selected["readScopes"], selected["writeScopes"]);
     assert_eq!(fs::read(&config_path).unwrap(), before);
+    d.expect_error(
+        "INVALID_ARGUMENT",
+        &mut explicit,
+        "memory.remember",
+        json!({"scope":notes,"body":"For Yuki","retryKey":"a".repeat(64)}),
+    );
     d.call(
         &mut explicit,
         "memory.remember",

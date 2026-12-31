@@ -258,11 +258,12 @@ async fn apply_installer(
     let current = &before.current;
     let json_mode = change.confirm.json;
     let target = release.map(|(_, version)| version);
-    let Some((status, installer)) =
+    let Some((status, installer, requested_version)) =
         run_installer(paths, before, change, directory, release, &mut report).await?
     else {
         return Ok(report);
     };
+    let outcome = installer["data"]["outcome"].as_str();
     if !status.success() {
         report.status = status
             .code()
@@ -276,52 +277,58 @@ async fn apply_installer(
             }
             report.issues.extend(child);
         }
-        report.data["installer"] = installer;
-        return Ok(report);
+    } else {
+        report.issues.extend(child_issues(&installer));
+        if json_mode
+            && !matches!(
+                outcome,
+                Some("applied" | "planned" | "unchanged" | "cancelled")
+            )
+        {
+            report.data["installer"] = installer;
+            report.installer_error("The release installer returned an invalid result.");
+            return Ok(report);
+        }
+        report.data["outcome"] = json!(outcome);
+        if target.is_none() {
+            report.data["targetVersion"] =
+                installer["data"]["receipt"]["current"]["version"].clone();
+            report.data["updateAvailable"] = json!(outcome != Some("unchanged"));
+        }
     }
-
-    report.issues.extend(child_issues(&installer));
-    let outcome = installer["data"]["outcome"].as_str();
-    if json_mode
-        && !matches!(
-            outcome,
-            Some("applied" | "planned" | "unchanged" | "cancelled")
-        )
-    {
-        report.data["installer"] = installer;
-        report.installer_error("The release installer returned an invalid result.");
-        return Ok(report);
-    }
-    report.data["outcome"] = json!(outcome);
-    if target.is_none() {
-        report.data["targetVersion"] = installer["data"]["receipt"]["current"]["version"].clone();
-        report.data["updateAvailable"] = json!(outcome != Some("unchanged"));
-    }
-    if !change.dry_run && (!json_mode || outcome == Some("applied")) {
+    if !change.dry_run && (!status.success() || !json_mode || outcome == Some("applied")) {
         let applied_id = installer["data"]["receipt"]["current"]["releaseId"].as_str();
-        if outcome == Some("applied") {
+        if status.success() && outcome == Some("applied") {
             report.data["installedVersion"] = json!(
                 installer["data"]["receipt"]["current"]["version"]
                     .as_str()
                     .or(target)
             );
         }
-        let refresh_enabled =
-            env::var_os("MEMNIVE_NO_INSTALL_REFRESH").is_none_or(|value| value != "1");
+        let refresh_enabled = status.success()
+            && env::var_os("MEMNIVE_NO_INSTALL_REFRESH").is_none_or(|value| value != "1");
         match paths.load() {
             // In text mode the installer's stdout goes directly to the terminal.
             // A new current slot for the requested version signals activation.
             Ok(Some(after))
                 if after.repository == before.repository
-                    && target.is_none_or(|version| after.current.version == version)
+                    && after.current.version == requested_version
                     && after.current.release_id != current.release_id
                     && applied_id.is_none_or(|id| id == after.current.release_id) =>
             {
+                let mut message = String::from(
+                    "If `serve --http` is running, restart it to use the updated binary and Worker.",
+                );
+                if !status.success() {
+                    message.push_str(
+                        " Integration refresh was skipped. Run `memnive install` if needed.",
+                    );
+                }
                 report.issues.push(json!({
                     "severity": "warning",
                     "code": "MCP_HTTP_RESTART_REQUIRED",
                     "category": "FAILED_PRECONDITION",
-                    "message": "If `serve --http` is running, restart it to use the updated binary and Worker."
+                    "message": message
                 }));
                 if refresh_enabled {
                     refresh(paths, &after.current, json_mode, &mut report).await;
@@ -410,7 +417,7 @@ async fn run_installer(
     directory: &Path,
     release: Option<(&ReleaseSource<'_>, &str)>,
     report: &mut Report,
-) -> Result<Option<(ExitStatus, Value)>> {
+) -> Result<Option<(ExitStatus, Value, String)>> {
     require_recovered(paths)?;
     if paths
         .load()
@@ -504,7 +511,7 @@ async fn run_installer(
         report.issues.push(json!({"severity":"warning","code":"DATABASE_ID_RESTORE_FAILED","category":"FAILED_PRECONDITION",
             "message":format!("Could not restore the previous database identity: {error}")}));
     }
-    Ok(Some((status, installer)))
+    Ok(Some((status, installer, version.to_owned())))
 }
 
 fn restore_unapplied(

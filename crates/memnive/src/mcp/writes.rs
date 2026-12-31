@@ -70,25 +70,26 @@ impl McpServer {
             }
             let home = self.home.clone();
             let id = id.to_owned();
-            let uuid = tokio::task::spawn_blocking(move || {
-                let store = MemoryKeyStore::for_home(home)?;
-                let digest = store.digest(
+            let digest = tokio::task::spawn_blocking(move || {
+                MemoryKeyStore::for_home(home)?.digest(
                     keys::FINGERPRINT_KEY,
                     format!("hookless-remember-v1\0{id}").as_bytes(),
-                )?;
-                let mut bytes: [u8; 16] = digest[..16].try_into().expect("16 digest bytes");
-                bytes[..keys::REMEMBER_RETRY_PREFIX.len()]
-                    .copy_from_slice(keys::REMEMBER_RETRY_PREFIX);
-                Ok::<_, std::io::Error>(uuid::Builder::from_custom_bytes(bytes).into_uuid())
+                )
             })
             .await
             .map_err(|_| {
                 super::failure(request, "INTERNAL", "Remember preparation failed.", false)
             })?
             .map_err(|_| key_unavailable(request))?;
-            params["conversationId"] = json!(uuid);
+            params["retryKey"] = crate::encoding::hex(&digest).into();
         }
-        let value = self.worker("memory.remember", params, request).await?;
+        let keyed = params.get("retryKey").is_some();
+        let value = match self.worker("memory.remember", params, request).await {
+            Err(error) if keyed && error["error"]["code"] == "INVALID_ARGUMENT" => {
+                return Err(keyed_remember_error(error, request));
+            }
+            result => result?,
+        };
         Ok(json!({"status":"stored","stored":true,"ref":memory_ref(&value["id"])}))
     }
 
@@ -118,17 +119,20 @@ impl McpServer {
         .await
         .map_err(|_| super::failure(request, "INTERNAL", "Capture preparation failed.", false))?
         .map_err(|_| key_unavailable(request))?;
-        let (first, second) = prepared.ok_or_else(|| {
-            ref_error(
-                request,
-                "Capture content exceeds 1,048,576 UTF-16 code units after redaction.",
-            )
-        })?;
+        let (first, second) = prepared.map_err(|message| ref_error(request, message))?;
         let Some(second) = second else {
             return self.send_capture(first, request).await;
         };
         let failed = |failure: Value| json!({"status":"failed","error":failure["error"]});
         let user = self.send_capture(first, request).await?;
+        if user["status"] == "skipped"
+            && matches!(
+                user["reason"].as_str(),
+                Some("captureOff" | "captureScopeUnset")
+            )
+        {
+            return Ok(json!({"user":user,"assistant":user}));
+        }
         let assistant = self
             .send_capture(second, request)
             .await
@@ -205,14 +209,49 @@ impl McpServer {
     }
 }
 
+fn keyed_remember_error(mut failure: Value, request: &str) -> Value {
+    let message = &mut failure["error"]["message"];
+    let Some(text) = message.as_str() else {
+        return failure;
+    };
+    let normalized = text.replace(['`', '\'', '"', ':'], "").to_ascii_lowercase();
+    if [
+        "unknown field retrykey",
+        "unsupported field retrykey",
+        "unexpected field retrykey",
+        "unknown property retrykey",
+        "unsupported retrykey",
+        "retrykey is not supported",
+        "retrykey is unsupported",
+    ]
+    .iter()
+    .any(|phrase| normalized.contains(phrase))
+    {
+        return super::failure(
+            request,
+            "FAILED_PRECONDITION",
+            "This Worker does not support idempotencyKey. Update and restart the Worker.",
+            false,
+        );
+    }
+    // Older strict schemas return the same error as other invalid inputs.
+    if text == "Invalid Worker memory parameters" {
+        *message =
+            format!("{text}. If the Worker predates idempotencyKey, update and restart it.").into();
+    }
+    failure
+}
+
 // Build all masked Worker parameters before sending either half of a turn.
 // A second chunk means the redacted text no longer fits in one capture.
 fn prepare_capture(
     keys: &chunks::Keys,
     source: Option<&str>,
     input: &Value,
-) -> Option<(Value, Option<Value>)> {
-    let conversation = input["conversationId"].as_str()?;
+) -> Result<(Value, Option<Value>), &'static str> {
+    let conversation = input["conversationId"]
+        .as_str()
+        .expect("validated capture field");
     let prepare = |speaker: &str, message: &str, field: &str| {
         let chunks = chunks::prepare(
             keys,
@@ -220,10 +259,14 @@ fn prepare_capture(
             conversation,
             message,
             speaker,
-            input[field].as_str()?,
+            input[field].as_str().expect("validated capture field"),
         );
-        let [chunk] = chunks.as_slice() else {
-            return None;
+        let chunk = match chunks.as_slice() {
+            [chunk] => chunk,
+            [] => return Err("Capture content is empty after redaction."),
+            _ => {
+                return Err("Capture content exceeds 1,048,576 UTF-16 code units after redaction.");
+            }
         };
         let mut params = json!({
             "session":chunk.session, "event":chunk.event,
@@ -235,21 +278,42 @@ fn prepare_capture(
         if let Some(at) = input.get("observedAt") {
             params["occurredAt"] = at.clone();
         }
-        Some(params)
+        Ok(params)
     };
     if input["action"] == "capture_turn" {
         // The event digest includes speaker, so a turn ID is also the
         // matching single-message ID for each role.
-        let turn = input["turnId"].as_str()?;
+        let turn = input["turnId"].as_str().expect("validated capture field");
         let user = prepare("user", turn, "prompt")?;
         let assistant = prepare("assistant", turn, "reply")?;
-        Some((user, Some(assistant)))
+        Ok((user, Some(assistant)))
     } else {
         let message = input["messageId"].as_str().unwrap_or_default();
-        Some((
-            prepare(input["speaker"].as_str()?, message, "content")?,
+        Ok((
+            prepare(
+                input["speaker"].as_str().expect("validated capture field"),
+                message,
+                "content",
+            )?,
             None,
         ))
+    }
+}
+
+#[test]
+fn empty_capture_content_is_distinct_from_oversized_content() {
+    let keys = chunks::Keys {
+        fingerprint: [0; 32],
+        redaction: [0; 32],
+    };
+    for input in [
+        json!({"action":"capture","conversationId":"chat","speaker":"user","content":""}),
+        json!({"action":"capture_turn","conversationId":"chat","turnId":"one","prompt":"hello","reply":""}),
+    ] {
+        assert_eq!(
+            prepare_capture(&keys, None, &input).unwrap_err(),
+            "Capture content is empty after redaction."
+        );
     }
 }
 

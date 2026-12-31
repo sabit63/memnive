@@ -182,6 +182,7 @@ test("Remember records a body with optional Core metadata and returns one input 
     body: "text",
     scope: id,
     conversationId: requestId,
+    retryKey: "a".repeat(64),
     speaker: "user",
     occurredAt: "2020-01-01T00:00:00Z",
     sourceTag: "import",
@@ -194,6 +195,8 @@ test("Remember records a body with optional Core metadata and returns one input 
     { body: "" },
     { body: "bad\0input" },
     { body: "text", sourceTag: "" },
+    { body: "text", retryKey: "a".repeat(63) },
+    { body: "text", retryKey: "g".repeat(64) },
     { body: "text", occurredAt: "2020-01-01" },
   ]) {
     assert.equal(

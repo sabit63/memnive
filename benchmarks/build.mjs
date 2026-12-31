@@ -21,6 +21,12 @@ try {
     "contracts/generated",
   ])
     cpSync(join(root, name), join(copy, name), { recursive: true });
+  const recall = process.argv.includes("--mcp-recall");
+  if (recall)
+    cpSync(
+      join(import.meta.dirname, "mcp-recall/seed.rs"),
+      join(copy, "crates/memnive/examples/mcp-recall-graph.rs"),
+    );
   const file = join(copy, "crates/memnive/src/ipc/client.rs");
   const source = readFileSync(file, "utf8");
   const write = "stream.write_all(&frame).await?;";
@@ -49,6 +55,7 @@ try {
       "--all-features",
       "--bin",
       "memnive",
+      ...(recall ? ["--example", "mcp-recall-graph"] : []),
       "--target-dir",
       target,
     ],

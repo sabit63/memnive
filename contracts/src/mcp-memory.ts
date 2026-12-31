@@ -366,7 +366,7 @@ const singleMessageWrites = [
   MemoryWriteInputSchema.extend({
     idempotencyKey: captureId
       .describe(
-        "Optional stable ID for one work Memory per Scope. Reuse it with identical content and metadata on retries. Unsupported for persona notes.",
+        "Optional stable ID for one work Memory per Scope. Reuse it with identical content and metadata across retries, even after reconnecting. It does not set conversation identity. Unsupported for persona notes.",
       )
       .optional(),
   }),

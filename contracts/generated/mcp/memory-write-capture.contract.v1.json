@@ -88,7 +88,7 @@
                 "$ref": "#/$defs/d7"
               }
             ],
-            "description": "Optional stable ID for one work Memory per Scope. Reuse it with identical content and metadata on retries. Unsupported for persona notes."
+            "description": "Optional stable ID for one work Memory per Scope. Reuse it with identical content and metadata across retries, even after reconnecting. It does not set conversation identity. Unsupported for persona notes."
           },
           "observedAt": {
             "$ref": "#/$defs/d2"

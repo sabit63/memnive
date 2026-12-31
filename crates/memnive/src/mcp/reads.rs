@@ -37,16 +37,17 @@ fn http_session(session: &Value, text: &str, tools: &[&str]) -> Value {
         .as_str()
         .filter(|_| writable);
     let capture = log.is_some() && session["capture"] == true;
-    let persona = writes
-        .iter()
-        .any(|name| !crate::scope_host::is_work_scope(name));
+    let persona = tools.contains(&"memory_persona_context")
+        && writes
+            .iter()
+            .any(|name| !crate::scope_host::is_work_scope(name));
     // A capture grant permits forgetting even when capture is switched off.
     let forget =
         tools.contains(&"memory_forget") && writes::forget_scopes(session).next().is_some();
     json!({
         "text": text,
         "readOnly": writes.is_empty() && log.is_none() && !forget,
-        "allowedTools": tools,
+        "allowedTools": tools.iter().filter(|&&name| name != "memory_persona_context" || persona).collect::<Vec<_>>(),
         "allowedActions": {
             "read": !reads.is_empty(), "write": !writes.is_empty(),
             "capture": capture, "forget": forget, "persona": persona,
@@ -55,6 +56,15 @@ fn http_session(session: &Value, text: &str, tools: &[&str]) -> Value {
         "defaultScope": default, "captureScope": log,
         "captureEnabled": capture, "personaEnabled": persona,
     })
+}
+
+#[test]
+fn http_session_withholds_persona_tools_without_live_notes() {
+    let session = json!({"readScopes":[],"writeScopes":[{"name":"work"}]});
+    let permissions = http_session(&session, "", &super::HOOKLESS_TOOLS);
+    assert_eq!(permissions["allowedTools"], json!(super::MEMORY_TOOLS));
+    assert_eq!(permissions["allowedActions"]["persona"], false);
+    assert_eq!(permissions["personaEnabled"], false);
 }
 
 #[test]

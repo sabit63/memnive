@@ -115,16 +115,17 @@ impl CoreDispatcher<'_> {
                 ));
             }
             let encoded = input["targetId"].as_str();
-            let config = if encoded.is_some() {
-                self.config().ok()
+            // Explicit targets remain recoverable even if selection cannot be read.
+            let selected = if encoded.is_some() {
+                self.config()
+                    .ok()
+                    .and_then(|config| self.work.selected(Capability::Vector, &config))
             } else {
-                Some(self.config()?)
-            };
-            let selected = config.and_then(|config| {
                 self.work
-                    .selected(Capability::Vector, &config)
-                    .map(|provider| self.work.target(&provider).id)
-            });
+                    .try_selected(Capability::Vector, &self.config()?)
+                    .map_err(|_| super::providers::catalog_error())?
+            }
+            .map(|provider| self.work.target(&provider).id);
             let target = if let Some(encoded) = encoded {
                 let mut bytes = [0; 32];
                 for (i, byte) in bytes.iter_mut().enumerate() {

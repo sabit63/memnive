@@ -1491,6 +1491,29 @@ fn empty_lists_show_the_command_specific_message() {
 }
 
 #[tokio::test]
+async fn work_retry_rejects_input_with_any_named_selector() {
+    let home = tempfile::tempdir().unwrap();
+    let base = [
+        "admin",
+        "work",
+        "retry",
+        "--input",
+        r#"{"kind":"vector","confirmAllScopes":true}"#,
+    ];
+    assert!(parse(&args(home.path(), &base)).await.is_ok());
+    for selector in [
+        &["--kind", "vector"][..],
+        &["--scope", "team"],
+        &["--stage", "plan"],
+        &["--target-id", &"a".repeat(64)],
+        &["--selected"],
+    ] {
+        let command = args(home.path(), &[&base[..], selector].concat());
+        assert!(parse(&command).await.is_err(), "{selector:?}");
+    }
+}
+
+#[tokio::test]
 async fn vector_retry_requires_an_explicit_target_choice() {
     let home = tempfile::tempdir().unwrap();
     let base = ["admin", "work", "retry", "--kind", "vector"];

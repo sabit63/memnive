@@ -6,7 +6,14 @@ const INTRO: &str = "\
 Self-contained task? skip this tool including session. For history, check session first. \
 Resume: recent. Decisions: search (timeline=true for changes, recency=\"observed\" for latest, conversationOf for one conversation). \
 Identifiers: find with words. For m_ refs use get for full text or context for nearby turns. \
-Use sources only for c_/t_ refs. Stop when answered.";
+Use sources only for c_/t_ refs.";
+
+const TIME_GUIDANCE: &str = "\
+For when something was said, use observedPeriod on search/find, e.g. \
+{\"from\":\"2024-07-01T00:00:00Z\",\"to\":\"2024-08-01T00:00:00Z\"}. \
+Use full RFC 3339 timestamps. knownAt is the recording cutoff. validPeriod is for Claim applicability. \
+Prefer observedPeriod for reliable time bounds or recurring topics with a known period. \
+Otherwise, for approximate dates, prefer nearTime on search.";
 
 #[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
 struct Argument<'a> {
@@ -18,6 +25,7 @@ type Form<'a> = BTreeSet<Argument<'a>>;
 
 pub(super) fn description(schema: &Value, contract: &str) -> &'static str {
     static DESCRIPTION: OnceLock<String> = OnceLock::new();
+    // The persona schemas also list persona_direction in the argument table.
     static PERSONA: OnceLock<String> = OnceLock::new();
     let cache = match contract {
         "memory_read_http" | "memory_read_persona" => &PERSONA,
@@ -66,8 +74,9 @@ pub(super) fn description(schema: &Value, contract: &str) -> &'static str {
                 rows.push((label, vec![arguments]));
             }
         }
-        let mut text =
-            format!("{INTRO}\n\nArguments by action (* required, choose one group after +):");
+        let mut text = format!(
+            "{INTRO} {TIME_GUIDANCE} Stop when answered.\n\nArguments by action (* required, choose one group after +):"
+        );
         for (label, forms) in rows {
             write!(text, "\n- {label}: {}", describe_forms(&forms)).expect("String write");
         }

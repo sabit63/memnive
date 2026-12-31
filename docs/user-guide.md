@@ -1456,7 +1456,7 @@ tailscale serve --https=443 off
 > **既定の `mcp.token` は同じホームの待受け間で共通です。** `--read-only` は `memory_read` だけを公開し、人格・書込み・自動保存・忘却を無効にします。`--no-forget` は `memory_forget` を無効にします。同じトークンで別のポートにも接続できるため、権限を分けるには待受けごとに異なる `--token-file PATH` を指定してください。所有者だけがアクセスできるディレクトリを使います。ファイルがなければ起動時に生成します。
 
 - `memnive serve --http` はフォアグラウンドで動き続けます。常駐させるときは、systemd などで管理してください。
-- トークンを替えるには、同じトークンファイルを使う `memnive serve --http` をすべて止め、そのファイル を消してから起動し直します。最初の起動時に新しいトークンが作られます。
+- トークンを替えるには、同じトークンファイルを使う `memnive serve --http` をすべて止め、そのファイルを消してから起動し直します。最初の起動時に新しいトークンが作られます。
 - 許可する Scope は起動時に名前で指定し、Worker への接続ごとにその名前の Scope を探します。許可した Scope を改名・削除するときは、先に止めて、指定した名前を確かめてから起動し直してください。
 - Memnive を更新したときも、起動し直してください。
 - Tailscale Serve の公開は、Memnive を止めても残ります。使わなくなったら公開もやめてください。
@@ -1477,7 +1477,7 @@ memnive serve --http --port 47400 --persona mira
 **既定の権限では、トークンを持つ全クライアントが同じ人格の記憶を参照・保存・忘却できます。** ほかのエージェントと共有している覚え書きや過去の会話も対象です。
 
 1. `memory_read` の `session` で `Persona enabled` と `Persona turn saving` を確認します。作業ログの `Capture` とは別の設定です。
-2. 応答を作る前に `memory_persona_context`（`action` なし）を呼び、返された `context` を AI に渡します。クライアントで `contextTicket` を保持します。人格を使う HTTP でも `memory_read` は `readOnlyHint: true`、`idempotentHint: true` で、一覧に `outputSchema` はありません。HTTP の `session` では `structuredContent` で権限を確認できます。
+2. 応答を作る前に `memory_persona_context`（`action` なし）を呼び、返された `context` を AI に渡します。クライアントで `contextTicket` を保持します。人格を使う HTTP では、読取り時にも保留中のターンを保存することがあるため、`memory_read` は `readOnlyHint: false`、`idempotentHint: false` で、一覧に `outputSchema` はありません。HTTP の `session` では `structuredContent` で権限を確認できます。
 3. 最終応答が決まったら `memory_write` の `persona_turn` に発言と応答をまとめて送ります。文脈を渡した場合だけチケットを添えます。忘却を頼まれたターン、保存しないよう頼まれたターン、`memory_forget` を呼んだターンは送信から外します。
 
 HTTP MCP と `memnive tool` のどちらでも、`memory_persona_context` の `contextMode` を選べます。

@@ -103,12 +103,13 @@ pub(super) fn tools(names: &[&str], http: bool, persona: bool) -> Value {
         } else {
             description.to_owned()
         };
-        let read = name == "memory_read";
+        // Persona scope resolution can finish pending delivery and forgetting.
+        let read_only = name == "memory_read" && !persona;
         let mut tool = json!({
             "name":name, "description":description, "inputSchema":input_schema,
-            "annotations":{"readOnlyHint":read,"destructiveHint":matches!(name, "memory_forget" | "memory_admin"),"idempotentHint":read,"openWorldHint":false}
+            "annotations":{"readOnlyHint":read_only,"destructiveHint":matches!(name, "memory_forget" | "memory_admin"),"idempotentHint":read_only,"openWorldHint":false}
         });
-        if !read {
+        if name != "memory_read" {
             tool["outputSchema"] = contracts::output_schema(contract).expect("tool output contract");
         }
         tool
@@ -149,6 +150,7 @@ impl McpServer {
 
     pub(super) fn known_tool(&self, name: &str) -> bool {
         names(self.admin).contains(&name)
+            || (self.http.is_some() && name == "memory_admin")
             || (!self.admin && self.hookless() && name == "memory_persona_context")
     }
 
@@ -160,6 +162,7 @@ impl McpServer {
             }
             Some(HttpPolicy::NoForget) => &["memory_read", "memory_write"],
             _ if self.hookless() && persona => &HOOKLESS_TOOLS,
+            Some(HttpPolicy::Standard) => &MEMORY_TOOLS,
             _ => names(self.admin),
         }
     }
@@ -289,12 +292,10 @@ impl McpServer {
         }
         // prepare_tool may query session.get and deliver a queued persona turn.
         let action = input["action"].as_str().unwrap_or_default();
-        let denied = match self.http {
-            Some(HttpPolicy::ReadOnly) => name != "memory_read" || action.starts_with("persona_"),
-            Some(HttpPolicy::NoForget) => name == "memory_forget",
-            _ => false,
-        };
-        if denied {
+        if self.http.is_some()
+            && (!self.allowed_tools(self.persona_mcp()).contains(&name)
+                || (self.http == Some(HttpPolicy::ReadOnly) && action.starts_with("persona_")))
+        {
             return Err(failure(
                 &request,
                 "SCOPE_DENIED",
@@ -309,7 +310,7 @@ impl McpServer {
             ));
         }
         let persona = self.prepare_tool(&request, Some((name, action))).await?;
-        if name == "memory_persona_context" && !persona {
+        if !self.allowed_tools(persona).contains(&name) {
             return Err(failure(
                 &request,
                 "SCOPE_DENIED",

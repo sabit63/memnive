@@ -12,10 +12,6 @@ use std::{
 pub const REDACTION_KEY: &str = "memnive/redaction/v1";
 pub const FINGERPRINT_KEY: &str = "memnive/payload-fingerprint/v1";
 
-// UUIDv8 namespace for explicit hookless remember retries. The Worker also
-// receives ordinary transport-derived conversation UUIDs over the relay.
-pub(crate) const REMEMBER_RETRY_PREFIX: &[u8; 4] = b"MRV1";
-
 pub struct MemoryKeyStore {
     root: PathBuf,
 }

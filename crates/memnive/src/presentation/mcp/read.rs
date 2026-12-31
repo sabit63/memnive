@@ -230,18 +230,28 @@ fn newer_memories(hits: &[Value]) -> String {
         }
         let excerpt = hit.get("excerpt").unwrap_or(&hit["record"]["excerpt"]);
         let mut chars = text(&excerpt["text"]).chars();
-        let mut preview: String = chars.by_ref().take(96).collect();
+        let mut preview = String::new();
+        if excerpt["omittedBefore"] == true {
+            preview.push('…');
+        }
+        preview.extend(chars.by_ref().take(96));
         if chars.next().is_some() || excerpt["omittedAfter"] == true {
             preview.push('…');
         }
-        writeln!(
+        write!(
             output,
-            "- {} {} {}",
+            "- {} {} ",
             code(&memory_ref(&hit["ref"]["id"])),
             code(text(&hit["at"])),
-            code(&preview)
         )
         .expect("String write");
+        if hit["unverified"] == true {
+            output.push_str("Match: **unverified** ");
+        }
+        if let Some(speaker) = hit["record"]["attributes"]["speaker"].as_str() {
+            write!(output, "Speaker: {} ", code(speaker)).expect("String write");
+        }
+        writeln!(output, "{}", code(&preview)).expect("String write");
     }
     if !output.is_empty() {
         output.push('\n');
@@ -815,6 +825,21 @@ fn section_heading(number: usize, segment: &Segment, continued: bool) -> String 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn newer_memories_preserve_match_speaker_and_omissions() {
+        use serde_json::json;
+        let summary = newer_memories(&[
+            json!({"scopeId":"work","at":"2026-01-01T00:00:00Z","record":{"kind":"claim"}}),
+            json!({"scopeId":"work","at":"2026-01-02T00:00:00Z","ref":{"id":"a"},
+                "record":{"kind":"memory","attributes":{"speaker":"assistant"}},
+                "unverified":true,"excerpt":{"text":"middle","omittedBefore":true,"omittedAfter":true}}),
+        ]);
+        assert!(
+            summary.contains("Match: **unverified** Speaker: `assistant` `…middle…`"),
+            "{summary}"
+        );
+    }
 
     #[test]
     fn newer_memories_keep_rank_and_fit_only_on_the_first_page() {

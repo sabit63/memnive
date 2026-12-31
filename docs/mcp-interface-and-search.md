@@ -33,7 +33,7 @@ Memnive の MCP サーバーと、連携する Hook・SKILL の仕様をまと�
 - **トランスポート**: JSON-RPC 2.0 を stdio で送受信します。1 メッセージは LF で終端した UTF-8 の JSON 1 つで、上限は 8 MiB です。要求は受け取った順に処理します。`--http` を付けると、stdio の代わりに [Streamable HTTP](#streamable-http) で待ち受けます。
 - **プロトコル版（`initialize`）**: `protocolVersion` に `2025-11-25` または `2025-06-18` を指定すると提示した版が返ります。それ以外の文字列には対応する最新版の `2025-11-25` を返し、継続可否はクライアントが判断します。省略した場合や、数値・`null` など文字列以外を渡した場合は JSON-RPC の引数エラー `-32602` を返します。
 - **機能と初期化手順**: 初期化で通知する機能は `tools` のみです。`notifications/initialized` の後に `tools/list` と `tools/call` を使用します。`resources/list` と `resources/templates/list` を直接呼ぶと、いずれも空の一覧が返ります。
-- **スキーマと引数一覧**: `tools/list` は各 tool の `inputSchema` を返し、文脈取得（`memory_persona_context`）・書込み・忘却・管理の tool には `outputSchema` も返します。`memory_read` の説明には入力契約から生成した action 別の引数一覧があり、必須・任意の引数、組み合わせ条件、`cursor` で続きを呼べる action と引数を確認できます。
+- **スキーマと引数一覧**: `tools/list` は各 tool の `inputSchema` を返し、文脈取得（`memory_persona_context`）・書込み・忘却・管理の tool には `outputSchema` も返します。[`memory_read` の説明](../crates/memnive/src/mcp/tools/read_description.rs)には[発言時期に応じた検索条件の選び方](#話題と発言時期から経緯をたどる)と、入力契約から生成した action 別の引数一覧があり、必須・任意の引数、組み合わせ条件、`cursor` で続きを呼べる action と引数を確認できます。
 
 ### データの保存先
 
@@ -109,9 +109,9 @@ CUI でも `memnive tool list` と `memnive tool call <tool_name> [--json <JSON>
 | `memory_admin`           | `--admin`                   | `export`・`topic.rebuild`・`memory.forget`                                                  | `memory.export`・`topic.rebuild`・`memory.forget`        | あり                                    |
 
 - `memory_persona_context` には `action` を付けません。ほかの tool では必須です。MCP の成功時は `isError: false` と `content[0].text` を返します。`memory_persona_context` と `capture_turn` の本文は JSON 文字列です。
-- 人格を指定した HTTP でも `memory_read` は `readOnlyHint: true`、`idempotentHint: true` で、一覧に `outputSchema` はありません。HTTP の `session` は `structuredContent` に本文、許可された tool・操作、Scope、`captureEnabled`、`readOnly` などを返します。書込み可能な接続で原文用 Scope が設定済みなら、保存が Off でも `readOnly` は `false` です。人格ありの HTTP・CUI では通常の読取りにも `{ "text": "…" }` が付きます。チケットを記録する `memory_persona_context` は両ヒントとも `false` です。
+- `memory_read` の一覧に `outputSchema` はありません。HTTP の `session` は `structuredContent` に本文、許可された tool・操作、Scope、`captureEnabled`、`readOnly` などを返します。書込み可能な接続で原文用 Scope が設定済みなら、保存が Off でも `readOnly` は `false` です。人格ありの HTTP・CUI では通常の読取りにも `{ "text": "…" }` が付きます。人格の覚え書きが書込み先にない場合、`allowedTools` に `memory_persona_context` は含まれず、`personaEnabled` と `allowedActions.persona` はともに `false` です。
 - CUI の一覧と `memory_read`・`memory_write` の実行は `session.get` の `writeScopes` で人格の覚え書きに書き込めるかを確認します。人格が無効な場合、`memory_read` の一覧には `outputSchema` がなく、実行結果にも `structuredContent` は付きません。`memory_persona_context`・`persona_turn` と学びの方向を読み書きする action は `SCOPE_DENIED` を返します。人格が一時的に利用できない場合は再試行可能な `FAILED_PRECONDITION` を返します。作業用 Scope の `memory_forget` は保留中の人格ターンを配達しないよう、人格の事前照会を省き、`workOnly: true` で権限を確認します。
-- `readOnlyHint` と `idempotentHint` が `true` なのは `memory_read` のみ、`destructiveHint` は読取り・文脈取得・追記（`memory_write`）で `false`、削除を含む `memory_forget`・`memory_admin` で `true`、すべて `openWorldHint: false` です。
+- 人格を明示した接続や、ディレクトリ・ホームの人格設定を継承できる対応ホストの接続では、現在有効な人格がなくても `memory_read` の `readOnlyHint` と `idempotentHint` はともに `false` です。読取り時にも保留中のターンの保存や忘却の完了、覚え書き用 Scope の作成が起こり得るためです。人格を無効にした接続や人格に対応しない接続では、`memory_read` の両ヒントは `true` です。`destructiveHint` は読取り・文脈取得・追記（`memory_write`）で `false`、削除を含む `memory_forget`・`memory_admin` で `true`、すべて `openWorldHint: false` です。
 
 ### 公開参照と cursor
 
@@ -145,6 +145,37 @@ CUI でも `memnive tool list` と `memnive tool call <tool_name> [--json <JSON>
 
 根拠がそろったら照会を終えます。完全な識別子を `find` で探して該当なしなら、新しい手掛かりや入力の誤りがない限り、不足分だけを利用者に確認します。提案への返答や検索結果の原文を確かめる追加照会は必要に応じて行います。利用できない場合は、依頼なしに初期化や権限の拡張をしません。
 
+#### 話題と発言時期から経緯をたどる
+
+**話した期間が確かなとき**や、毎年の会費のように**繰り返す話題で対象の時期が分かるとき**は、`search` または `find` の `observedPeriod` で発言時期を絞ります。開始日時の `from` を含み、終了日時の `to` は含みません。
+
+たとえば「2024 年 7 月に話した山吹会の年会費の経緯」を調べるには、7 月 1 日から 8 月 1 日の直前までを指定します。`search` に `timeline: true` を付けると、上位候補をページ内で時系列に並べます。
+
+```json
+{
+  "action": "search",
+  "query": "山吹会 年会費",
+  "observedPeriod": {
+    "from": "2024-07-01T00:00:00Z",
+    "to": "2024-08-01T00:00:00Z"
+  },
+  "timeline": true
+}
+```
+
+**「2025 年 8 月ごろだったと思う」のように時期が曖昧なとき**は、`search` の `nearTime` で目安の日時に近い記録を優先します。前後の月も候補に残せます。`observedPeriod` を併用すると、その期間外の記録は対象から外れます。
+
+```json
+{
+  "action": "search",
+  "query": "遠雷 機材 運搬",
+  "nearTime": "2025-08-15T00:00:00+09:00",
+  "timeline": true
+}
+```
+
+日時には日付・時刻・タイムゾーンを含む RFC 3339 形式を使います。`Z` は UTC、`+09:00` は日本標準時のオフセットです。発言時期とは別に、その時点までに**記録済み**の内容に絞るには `knownAt`、Claim の**適用期間**を指定するには `validPeriod` を使います。
+
 ### action 一覧
 
 | action              | 用途                                                                            | 必須引数・主な任意引数                                                                                                                                                                                                      |
@@ -169,11 +200,9 @@ CUI でも `memnive tool list` と `memnive tool call <tool_name> [--json <JSON>
 
 検索結果の `Conversation:` は Scope と会話 ID の組から作る比較用の表示です。追加検索には `Ref:` の値を使います。同じ会話でも別の話題は別の判断です。別会話の発言を根拠にするには対象の案件・方針に明示的に言及しているかを確認します。
 
-方針変更の直後は、まだ Claim に反映されていない発言が上位の Claim より下に出ることがあります。`search`・`find`・`related` の結果では、Claim ごとに最新根拠時刻（`Latest evidence`。根拠 Memory のうち一番新しい発言時刻、なければ保存時刻）を表示します。時系列表示では、これに加えて公開時刻（`Published`）も表示します。時系列表示を使わない `search` では、最初の Claim より下位にある同じ Scope の Memory のうち、その Claim の最新根拠より新しいものを順位順に最大 3 件、先頭ページに抜粋します。補足と先頭の検索結果全体が `charBudget` に収まらない場合は補足を省きます。
+方針変更の直後は、まだ Claim に反映されていない発言が上位の Claim より下に出ることがあります。`search`・`find`・`related` の結果では、Claim ごとに最新根拠時刻（`Latest evidence`。根拠 Memory のうち一番新しい発言時刻、なければ保存時刻）を表示します。時系列表示では、これに加えて公開時刻（`Published`）も表示します。時系列表示を使わない `search` では、最初の Claim より下位にある同じ Scope の Memory のうち、その Claim の最新根拠より新しいものを順位順に最大 3 件、先頭ページに抜粋します。補足にも発言者（記録がある場合）、未検証の一致（`unverified`）、抜粋の前後の省略（`…`）を表示します。補足と先頭の検索結果全体が `charBudget` に収まらない場合は補足を省きます。
 
 `search` の `preset: "current"` は `recency: "observed"`、`kinds: ["memory", "claim"]`、`includeRepresented: true` を既定にします。個別に指定した条件を優先します。
-
-選択中の Vector Provider の失敗を全 Scope で再試行するには、`memnive admin work retry --kind vector --selected` を実行します。対象を ID で指定する場合は `--selected` の代わりに `--target-id ID` を使います。
 
 方針の変化を調べるときは `{"action":"search","query":"保存先の変更","timeline":true}` と指定できます。検索の上位候補を発言時刻順（不明なら保存時刻順）に並べます。1 ページに収まらないときは、関連度の高い候補から先のページに入れ、ページごとに時刻順に並べます。後のページほど関連度が低く、ページをまたぐと時刻は戻ります。既定では Memory と Claim が対象で、Claim の根拠になった Memory も含みます。Claim には立場・適用期間・公開時刻・最新根拠時刻・根拠の Memory 参照を最大 3 件表示します。適用期間は、検索結果では両端とも不明なら省きます。残りは `sources` で確認します。後から取り込んだ古い発言は `Saved` と `Observed` を区別します。過去に記録済みだった内容の取得には `knownAt`、方針の適用時点の絞り込みには `validAt` を使用します。
 
@@ -258,7 +287,7 @@ Memory だけの検索結果と `context` では、全発言に共通する保�
 - HTTP や登録端末を含む MCP 接続から書き込んだ覚え書きは、同じ人格を使う全ディレクトリ・全セッションで AI の文脈に入ります。書き込みは信頼できるクライアントにだけ許可してください。本文はマスキング後に 1 件あたり 1,024 UTF-16 コード単位までです。超えると `INVALID_ARGUMENT` が返ります。
 - `scope` に `session` の書込先のうち、知識用 Scope の名前を指定すると作業の記憶になります。覚え書きの Scope を名指ししたときだけ、Worker はマスクした本文と時刻を人格の SDK の `record_note` に渡します。`speaker` と `source` は覚え書きには使いません。保存順で最後に残っている覚え書きと同じ本文を送ると、時刻を変えずに同じ `ref` を返します。
 - 成功すると `# Memory saved` と Memory の `ref` を返し、`structuredContent` にも `ref` を返します。
-- HTTP・CUI の `remember` では、作業用 Scope 内の Memory 1 件ごとに任意の `idempotencyKey`（1〜512 文字）を指定できます。再接続後も同じキー、本文、メタデータで再送すると同じ `ref` が返ります。別の記憶には新しいキーを使います。人格の覚え書きではキーを省いてください。同じキーで内容を変えると `CONFLICT` になります。
+- HTTP・CUI の `remember` では、作業用 Scope 内の Memory 1 件ごとに任意の `idempotencyKey`（1〜512 文字）を指定できます。再接続後も同じキー、本文、メタデータで再送すると同じ `ref` が返ります。別の記憶には新しいキーを使います。人格の覚え書きではキーを省いてください。同じキーで内容を変えると `CONFLICT` になります。キーは会話 ID とは独立しています。Memory を忘却するとキーも削除され、忘却後に同じキーで再送すると新たに保存されます。旧 Worker がキーを拒否した場合は、Worker を更新して再起動してください。
 
 ### 学びの方向の読取りと変更
 
@@ -280,7 +309,7 @@ Seed や学びの送信許可は変わりません。学びを許可した人格
 
 `memnive serve --http --port 47400 --persona mira` または `MEMNIVE_PERSONA=mira memnive serve --http --port 47400` で起動します。Worker が待受け前に ID を確認し、存在しない人格と作成途中の人格を拒否します。人格はプロセスの全セッションで共通です。tool 引数に人格 ID や保存先を指定できません。MCP で `memory_persona_context` と `persona_turn` を公開するのは、人格を明示して起動した HTTP の接続だけです。`--no-persona` や指定なしの HTTP、stdio の接続では tool の契約に含めません。
 
-CUI の `memnive tool` では `--persona ID`・`--no-persona`、`MEMNIVE_PERSONA` の順に優先します。人格と作業用 Scope の両方を省くと、`--dir`（省略時は現在のディレクトリ）の人格設定、次にホームの既定を使います。`--read-scopes`・`--write-scopes`・`--default-scope`・`--capture-scope` または対応する環境変数を 1 つでも指定した場合は、`--persona ID` または `MEMNIVE_PERSONA=ID` で明示した人格だけを使います。継承した人格でも覚え書き用 Scope に書き込めれば `tool list` に両操作 が載ります。以降の引数と保存手順は HTTP と共通です。
+CUI の `memnive tool` では `--persona ID`・`--no-persona`、`MEMNIVE_PERSONA` の順に優先します。人格と作業用 Scope の両方を省くと、`--dir`（省略時は現在のディレクトリ）の人格設定、次にホームの既定を使います。`--read-scopes`・`--write-scopes`・`--default-scope`・`--capture-scope` または対応する環境変数を 1 つでも指定した場合は、`--persona ID` または `MEMNIVE_PERSONA=ID` で明示した人格だけを使います。継承した人格でも覚え書き用 Scope に書き込めれば `tool list` に両操作が載ります。以降の引数と保存手順は HTTP と共通です。
 
 `memnive remote` でサーバーにつないだ端末で起動した場合は、起動したディレクトリが `memnive uninit` などで止められていると、端末の Worker がこの 2 つの操作をサーバーへ送る前に `SCOPE_DENIED`（`Persona access is disabled for this connection`）で拒否します。入力の検査はその前に行うので、不正な引数には `INVALID_ARGUMENT` が返ります。
 
@@ -330,7 +359,7 @@ HTTP MCP と CUI の `memory_persona_context` には任意の `contextMode` を�
 
 人格を使わない HTTP・CUI では、`memory_write` の `capture_turn` で利用者の発言（`prompt`）と最終応答（`reply`）をまとめて送れます。会話ごとの `conversationId` とターンごとの `turnId` が必須です。再送時は同じ ID と本文を使い、結果の `user` と `assistant` を両方確認してください。
 
-利用者の発言の保存に失敗すると最終応答の保存を試みず、MCP は `isError: true`、CUI は `ok: false`（終了コード 1）を返します。応答だけが失敗した場合は成功結果の `assistant.status` が `failed` になり、`assistant.error` に理由が入ります。
+利用者の発言が `captureOff` または `captureScopeUnset` でスキップされた場合、応答を送らず両方に同じ結果を返します。`alreadyCaptured` なら応答の保存を続けます。利用者の発言の保存に失敗すると最終応答の保存を試みず、MCP は `isError: true`、CUI は `ok: false`（終了コード 1）を返します。応答だけが失敗した場合は成功結果の `assistant.status` が `failed` になり、`assistant.error` に理由が入ります。
 
 単独の発言には `capture` を使います。stdio ではどちらも公開しません。
 
@@ -392,7 +421,7 @@ HTTP MCP と CUI の `memory_persona_context` には任意の `contextMode` を�
 
 ## 管理接続
 
-`memnive serve --admin` は別の接続で `memory_admin` だけを公開します。Worker には `scoped` で接続し、起動時に与えた Scope の読取り・書込み権限を使います。
+`memnive serve --admin` は別の接続で `memory_admin` だけを公開します。Worker には `scoped` で接続し、起動時に与えた Scope の読取り・書込み権限を使います。Vector Provider の失敗を再試行する CLI 操作は[ユーザーガイド](user-guide.md#dashboard-から設定する)を参照してください。
 
 | action          | 入力と応答                                                                                                                                                                               |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

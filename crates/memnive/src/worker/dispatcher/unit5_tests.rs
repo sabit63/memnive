@@ -2514,6 +2514,32 @@ fn generation_starts_when_the_login_shell_reports_the_key_late() {
 }
 
 #[test]
+fn selected_vector_retry_reports_a_corrupt_catalog() {
+    let (_home, paths) = home();
+    let (mut dispatcher, mut admin) = admin_worker(&paths, None, None);
+    configure(&mut dispatcher, &mut admin, false, true);
+    std::fs::write(paths.root.join("providers.v1.json"), "{").unwrap();
+    let response = send(
+        &mut dispatcher,
+        &mut admin,
+        "admin.work.retry",
+        json!({"kind":"vector","confirmAllScopes":true}),
+    );
+    assert_error("PROVIDER_UNAVAILABLE", &response);
+    assert_eq!(
+        response["error"]["message"],
+        "Provider catalog is unavailable"
+    );
+    let explicit = call(
+        &mut dispatcher,
+        &mut admin,
+        "admin.work.retry",
+        json!({"kind":"vector","confirmAllScopes":true,"targetId":"a".repeat(64)}),
+    );
+    assert_eq!(explicit["cleared"], 0);
+}
+
+#[test]
 fn selected_vector_retry_requires_a_provider() {
     let (_home, paths) = home();
     let (mut dispatcher, mut admin) = admin_worker(&paths, None, None);

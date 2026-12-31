@@ -640,6 +640,24 @@ fn search_filters_by_record_time_and_ranks_by_recency_or_proximity() {
 }
 
 #[test]
+fn ordinary_uuid_v8_conversations_accept_distinct_memories() {
+    let (_home, paths) = home();
+    let mut dispatcher = open_with_global(&paths);
+    let mut session = scoped(
+        &mut dispatcher,
+        access(&["global"], &["global"], Some("global")),
+    );
+    let [first, second] = ["first", "second"].map(|body| {
+        dispatcher.call(
+            &mut session,
+            "memory.remember",
+            json!({"conversationId":"4d525631-0000-8000-8000-000000000001","body":body}),
+        )
+    });
+    assert_ne!(first["id"], second["id"]);
+}
+
+#[test]
 fn remember_redacts_and_retries_and_get_preserves_utf8() {
     let (_home, paths) = home();
     let mut dispatcher = open_with_global(&paths);

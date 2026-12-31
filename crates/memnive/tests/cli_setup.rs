@@ -2027,7 +2027,7 @@ async fn local_update_rejects_unknown_versions_and_protects_downgrades() {
         ("applied", 0, true, false),
         ("cancelled", 0, false, true),
         ("error", 1, false, true),
-        ("error", 1, true, true),
+        ("error", 7, true, true),
         ("applied", 0, false, true),
         ("applied", 0, true, true),
     ] {
@@ -2061,15 +2061,16 @@ async fn local_update_rejects_unknown_versions_and_protects_downgrades() {
             .unwrap()
             .iter()
             .find(|issue| issue["code"] == "MCP_HTTP_RESTART_REQUIRED");
-        assert_eq!(warning.is_some(), activated && status == 0, "{output}");
+        assert_eq!(warning.is_some(), activated, "{output}");
         if let Some(issue) = warning {
             assert_eq!(issue["severity"], "warning");
-            assert!(
-                issue["message"]
-                    .as_str()
-                    .unwrap()
-                    .contains("If `serve --http` is running")
+            let message = issue["message"].as_str().unwrap();
+            assert!(message.contains("If `serve --http` is running"));
+            assert_eq!(
+                message.contains("Integration refresh was skipped"),
+                status != 0
             );
+            assert_eq!(message.contains("`memnive install`"), status != 0);
         }
         let observed = fs::read(checkout.join("observed")).unwrap();
         assert_ne!(observed, old);
