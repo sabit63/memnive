@@ -2799,6 +2799,53 @@ async fn update_unchanged_refreshes_owned_instructions_but_check_does_not() {
 
 #[cfg(unix)]
 #[tokio::test]
+async fn rollback_probe_rechecks_reviewed_slot_under_lock() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let (_, _, folder) = native_runtime_fixture(home, b"#!/bin/sh\nexit 0\n");
+    let paths = memnive::release::Paths::new(home, &BTreeMap::new()).unwrap();
+    let planned = paths.load().unwrap().unwrap().current;
+    paths.verify_slot(&planned).unwrap();
+    let marker = home.join("executed");
+    fs::write(
+        folder.join("memnive"),
+        format!("#!/bin/sh\n: > '{}'\n", marker.display()),
+    )
+    .unwrap();
+    let _lock = paths.lock().unwrap();
+    let error = paths.probe_slot(&planned).await.unwrap_err();
+    assert!(error.to_string().contains("integrity"));
+    assert!(!marker.exists());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn update_unchanged_rejects_tampered_slot_before_refresh() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let (_, _, folder) = native_runtime_fixture(home, b"#!/bin/sh\n: > intact\n");
+    let paths = memnive::release::Paths::new(home, &BTreeMap::new()).unwrap();
+    let slot = paths.load().unwrap().unwrap().current;
+    paths.verify_slot(&slot).unwrap();
+    fs::write(folder.join("memnive"), b"#!/bin/sh\n: > marker\n").unwrap();
+    assert!(paths.verified_executable(&slot).is_err());
+    let mut update = isolated_command(home, home, &["update", "0.1.0", "--yes", "--json"]);
+    update.env_remove("MEMNIVE_NO_INSTALL_REFRESH");
+    let result = document(&update.output().await.unwrap(), 0);
+    assert!(!home.join("marker").exists());
+    assert!(
+        result["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|issue| issue["code"] == "INSTALL_REFRESH_FAILED"
+                && issue["message"].as_str().unwrap().contains("integrity")),
+        "{result}"
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn uninstall_purges_recorded_integration_without_worker_keys() {
     let temporary = tempfile::tempdir().unwrap();
     let home = temporary.path();

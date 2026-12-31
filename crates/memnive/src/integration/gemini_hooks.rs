@@ -98,8 +98,8 @@ pub(super) fn plan(
         }
         Ok(false)
     };
-    json_settings::edit_hook_groups(&object, replace, definitions(id, selection))?;
-    let next = root.to_string();
+    let preserved = json_settings::edit_hook_groups(&object, replace, definitions(id, selection))?;
+    let next = format!("{preserved}{root}");
     Ok(Change {
         component: "hook".into(),
         locator: GEMINI.locator.into(),
@@ -117,13 +117,25 @@ pub(super) fn plan(
 
 pub(super) fn remove(text: &str, id: &str) -> Result<String> {
     let (root, object) = document(text)?;
-    json_settings::edit_hook_groups(&object, |hook| Ok(adapters::ours(hook, id)), Map::new())?;
-    Ok(root.to_string())
+    let preserved =
+        json_settings::edit_hook_groups(&object, |hook| Ok(adapters::ours(hook, id)), Map::new())?;
+    Ok(format!("{preserved}{root}"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gemini_keeps_inline_comments_before_owned_groups_and_commands() {
+        let text = r#"{"hooks":{"BeforeAgent":[/* group */ {"hooks":[{"command":"memnive __hook --host gemini --connection id"}]}, {"hooks":[{"command":"other"}, /* command */ {"command":"memnive __hook --host gemini --connection id"}]}]}}"#;
+        let removed = remove(text, "id").unwrap();
+        assert_eq!(removed.matches("/* group */").count(), 1);
+        assert_eq!(removed.matches("/* command */").count(), 1);
+        assert!(removed.contains("other"));
+        assert!(!removed.contains("__hook"));
+        assert_eq!(extract(&removed, "id").unwrap(), None);
+    }
 
     #[test]
     fn gemini_hooks_preserve_comments_in_empty_containers_and_reject_conflicts() {

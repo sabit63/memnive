@@ -156,13 +156,20 @@ export class DashboardApi {
   >();
   readonly #request: typeof fetch;
   readonly #recovery: DashboardRecovery;
+  readonly #launchSecret: string;
 
+  /**
+   * `launchSecret` proves to the HTTP server, together with the cookie, that
+   * this page is the one it launched. Desktop has no server and needs none.
+   */
   constructor(
     request: typeof fetch = (...args) => globalThis.fetch(...args),
     recovery: DashboardRecovery = browserRecovery,
+    launchSecret = "",
   ) {
     this.#request = request;
     this.#recovery = recovery;
+    this.#launchSecret = launchSecret;
   }
 
   /** The runtime's version, undefined until the session is read. */
@@ -268,8 +275,8 @@ export class DashboardApi {
   }
 
   async #sendHeartbeat(): Promise<void> {
-    // A token from before a Dashboard server restart is refused once, then
-    // the new session's token is read.
+    // A refused token is read again once. A restarted Dashboard server also
+    // refuses this page's launch secret, which reports the session as lost.
     for (const renewed of [false, true]) {
       if (!this.#csrfToken) await this.#readSession();
       const sent = this.#csrfToken;
@@ -325,7 +332,9 @@ export class DashboardApi {
   async #loadSession(): Promise<void> {
     const sessionResponse = await this.#fetch(
       "/api/session",
-      undefined,
+      this.#launchSecret === ""
+        ? undefined
+        : { headers: { "x-memnive-csrf": this.#launchSecret } },
       "session",
     );
     const session: unknown = await sessionResponse.json().catch(() => ({}));
@@ -542,8 +551,13 @@ export class DashboardApi {
 
   /** Verify the published file before handing a one-use URL to the browser's download manager. */
   async downloadStage(transfer: DashboardTransferV1): Promise<string> {
+    if (!this.#csrfToken) await this.heartbeat();
     const path = `/api/dashboard/stage/${encodeURIComponent(transfer.stageId)}`;
-    const response = await this.#fetch(path, { method: "HEAD" }, "transfer");
+    const response = await this.#fetch(
+      path,
+      { method: "HEAD", headers: { "x-memnive-csrf": this.#csrfToken } },
+      "transfer",
+    );
     if (!response.ok) {
       throw new DashboardApiError(
         "transfer",
@@ -595,8 +609,8 @@ export class DashboardApi {
    * The Dashboard server answers 503 only when it cannot reach the Worker,
    * and 504 when the Worker did not answer in time. It answers 412 and 429
    * without asking the Worker, so these say nothing about the connection.
-   * It refuses a CSRF token from before its restart without asking the
-   * Worker, so the request is sent again once with the new session's token.
+   * It refuses an outdated CSRF token without asking the Worker, so the
+   * request is sent again once if the session still yields a token.
    */
   async #workerFetch(
     input: RequestInfo | URL,

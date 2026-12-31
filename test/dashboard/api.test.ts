@@ -640,11 +640,11 @@ void test("DashboardApi keeps the connection when the session or the heartbeat i
 
     busy = "/api/heartbeat";
     await refused(() => api.heartbeat());
-    // The Dashboard server restarted, and the renewal of the token is refused.
+    // The token is outdated, and its renewal is refused.
     for (const path of ["/api/session", "/api/heartbeat"]) {
       busy = undefined;
       await api.heartbeat();
-      token += "-restarted";
+      token += "-renewed";
       busy = path;
       await refused(status);
     }
@@ -697,58 +697,157 @@ void test("DashboardApi marks 401 as disconnected and uses non-JSON response tex
   );
 });
 
-void test("DashboardApi renews a CSRF token that a restarted Dashboard server refuses", async () => {
-  let token = "before-restart";
-  let refuseAll = false;
-  const readBodies: Array<RequestInit["body"]> = [];
-  const sent: Array<{ readonly path: string; readonly csrf?: string }> = [];
-  const api = new DashboardApi(async (input, init) => {
+/**
+ * A Dashboard server's guards. A restart replaces the cookie and the launch
+ * secret together, and the session is only read with both.
+ */
+function restartableServer() {
+  let run = 1;
+  const cookie = () => `cookie-${run}`;
+  const secret = () => `secret-${run}`;
+  // Every tab of the browser shares the cookie.
+  let browserCookie = cookie();
+  const accepted: string[] = [];
+  const request: typeof fetch = async (input, init) => {
     const path = requestPath(input);
-    const csrf = (init?.headers as Record<string, string> | undefined)?.[
-      "x-memnive-csrf"
-    ];
-    if (path === "/api/dashboard/read") readBodies.push(init?.body);
-    sent.push({ path, ...(csrf === undefined ? {} : { csrf }) });
+    if (browserCookie !== cookie())
+      return new Response(
+        "Restart memnive dashboard --http and open the printed URL.",
+        { status: 401 },
+      );
+    if (new Headers(init?.headers).get("x-memnive-csrf") !== secret())
+      return new Response("csrf required", { status: 403 });
+    accepted.push(path);
     if (path === "/api/session")
       return json({
         schemaVersion: 1,
         destination: "a".repeat(64),
-        csrfToken: token,
+        csrfToken: secret(),
         applicationVersion: "0.1.0",
       });
-    if (refuseAll || csrf !== token)
-      return new Response("csrf required", { status: 403 });
     if (path === "/api/heartbeat") return new Response(null, { status: 204 });
-    return json({
-      schemaVersion: 1,
-      result:
-        path === "/api/dashboard/read"
-          ? { ok: true, value: searchPage([]) }
-          : { ok: true, value: "ready" },
+    return json({ schemaVersion: 1, result: { ok: true, value: "ready" } });
+  };
+  return {
+    accepted,
+    restart: () => {
+      run += 1;
+    },
+    /** Open the printed URL and return the new page's client. */
+    launch: () => {
+      browserCookie = cookie();
+      return new DashboardApi(request, undefined, secret());
+    },
+  };
+}
+
+void test("DashboardApi cannot replay Worker operations from a page older than a Dashboard server restart", async (t) => {
+  for (const [name, relaunched, status] of [
+    ["with the old cookie", false, 401],
+    ["with the cookie of a new launch in another tab", true, 403],
+  ] as const) {
+    await t.test(name, async () => {
+      const server = restartableServer();
+      const stale = server.launch();
+      assert.equal(await stale.invoke("system.status", {}), "ready");
+
+      server.restart();
+      const fresh = relaunched ? server.launch() : undefined;
+      server.accepted.length = 0;
+      const operations = [
+        () =>
+          stale.invokeWrite(
+            "admin.scope.create",
+            { name: "stale" },
+            { expectedConfigRevision: 0 },
+          ),
+        () => stale.invoke("system.status", {}),
+        () => stale.read("memory.search", { query: "alpha" }),
+        () => stale.remote({ action: "status" }),
+        () => stale.deleteStage(STAGE_ID),
+        () => stale.heartbeat(),
+      ];
+      const refused = (error: unknown) =>
+        error instanceof DashboardApiError && error.status === status;
+      // One at a time, and refused together so that they share a renewal.
+      for (const operation of operations)
+        await assert.rejects(operation, refused);
+      for (const result of await Promise.allSettled(
+        operations.map((operation) => operation()),
+      ))
+        assert.ok(result.status === "rejected" && refused(result.reason));
+      assert.deepEqual(server.accepted, []);
+      assert.equal(stale.connection, "error");
+
+      // Only the page of the new launch reaches the Worker.
+      if (fresh === undefined) return;
+      assert.equal(await fresh.invoke("system.status", {}), "ready");
+      assert.deepEqual(server.accepted, [
+        "/api/session",
+        "/api/heartbeat",
+        "/api/dashboard/system",
+      ]);
     });
-  });
+  }
+});
+
+void test("DashboardApi renews an outdated CSRF token while the session accepts its launch secret", async () => {
+  const secret = "launch-secret";
+  let token = "first";
+  let refuseAll = false;
+  const readBodies: Array<RequestInit["body"]> = [];
+  const sent: Array<{ readonly path: string; readonly csrf?: string }> = [];
+  const api = new DashboardApi(
+    async (input, init) => {
+      const path = requestPath(input);
+      const csrf = (init?.headers as Record<string, string> | undefined)?.[
+        "x-memnive-csrf"
+      ];
+      if (path === "/api/dashboard/read") readBodies.push(init?.body);
+      sent.push({ path, ...(csrf === undefined ? {} : { csrf }) });
+      if (path === "/api/session" && csrf === secret)
+        return json({
+          schemaVersion: 1,
+          destination: "a".repeat(64),
+          csrfToken: token,
+          applicationVersion: "0.1.0",
+        });
+      if (refuseAll || csrf !== token)
+        return new Response("csrf required", { status: 403 });
+      if (path === "/api/heartbeat") return new Response(null, { status: 204 });
+      return json({
+        schemaVersion: 1,
+        result:
+          path === "/api/dashboard/read"
+            ? { ok: true, value: searchPage([]) }
+            : { ok: true, value: "ready" },
+      });
+    },
+    undefined,
+    secret,
+  );
   assert.equal(await api.invoke("system.status", {}), "ready");
 
-  // The server restarts with a new token: the request is sent again once.
-  token = "after-restart";
+  // The session yields a new token: the request is sent again once.
+  token = "second";
   sent.length = 0;
   assert.equal(await api.invoke("system.status", {}), "ready");
   assert.deepEqual(sent, [
-    { path: "/api/dashboard/system", csrf: "before-restart" },
-    { path: "/api/session" },
-    { path: "/api/heartbeat", csrf: "after-restart" },
-    { path: "/api/dashboard/system", csrf: "after-restart" },
+    { path: "/api/dashboard/system", csrf: "first" },
+    { path: "/api/session", csrf: secret },
+    { path: "/api/heartbeat", csrf: "second" },
+    { path: "/api/dashboard/system", csrf: "second" },
   ]);
   assert.equal(api.connection, "ready");
 
-  token = "read-restart";
+  token = "third";
   await api.read("memory.search", { query: "alpha" });
   assert.equal(readBodies.length, 2);
   assert.ok(readBodies[0]);
   assert.equal(readBodies[1], readBodies[0]);
 
   // The heartbeat renews it the same way.
-  token = "second-restart";
+  token = "fourth";
   await api.heartbeat();
   assert.equal(await api.invoke("system.status", {}), "ready");
 
@@ -759,45 +858,50 @@ void test("DashboardApi renews a CSRF token that a restarted Dashboard server re
 });
 
 void test("DashboardApi keeps a renewed CSRF token when another refusal arrives during the renewal", async () => {
-  let token = "before-restart";
+  const secret = "launch-secret";
+  let token = "first";
   let holdHeartbeat = false;
   let releaseHeartbeat: (() => void) | undefined;
   let releaseRefusal: (() => void) | undefined;
-  const api = new DashboardApi(async (input, init) => {
-    const path = requestPath(input);
-    const csrf = (init?.headers as Record<string, string> | undefined)?.[
-      "x-memnive-csrf"
-    ];
-    if (path === "/api/session")
+  const api = new DashboardApi(
+    async (input, init) => {
+      const path = requestPath(input);
+      const csrf = (init?.headers as Record<string, string> | undefined)?.[
+        "x-memnive-csrf"
+      ];
+      if (path === "/api/session" && csrf === secret)
+        return json({
+          schemaVersion: 1,
+          destination: "a".repeat(64),
+          csrfToken: token,
+          applicationVersion: "0.1.0",
+        });
+      if (csrf !== token) {
+        // The search's refusal arrives only after the invoke has renewed.
+        if (path === "/api/dashboard/read")
+          await new Promise<void>((resolve) => {
+            releaseRefusal = resolve;
+          });
+        return new Response("csrf required", { status: 403 });
+      }
+      if (path === "/api/heartbeat") {
+        if (holdHeartbeat)
+          await new Promise<void>((resolve) => {
+            releaseHeartbeat = resolve;
+          });
+        return new Response(null, { status: 204 });
+      }
       return json({
         schemaVersion: 1,
-        destination: "a".repeat(64),
-        csrfToken: token,
-        applicationVersion: "0.1.0",
+        result:
+          path === "/api/dashboard/read"
+            ? { ok: true, value: searchPage([]) }
+            : { ok: true, value: "ready" },
       });
-    if (csrf !== token) {
-      // The search's refusal arrives only after the invoke has renewed.
-      if (path === "/api/dashboard/read")
-        await new Promise<void>((resolve) => {
-          releaseRefusal = resolve;
-        });
-      return new Response("csrf required", { status: 403 });
-    }
-    if (path === "/api/heartbeat") {
-      if (holdHeartbeat)
-        await new Promise<void>((resolve) => {
-          releaseHeartbeat = resolve;
-        });
-      return new Response(null, { status: 204 });
-    }
-    return json({
-      schemaVersion: 1,
-      result:
-        path === "/api/dashboard/read"
-          ? { ok: true, value: searchPage([]) }
-          : { ok: true, value: "ready" },
-    });
-  });
+    },
+    undefined,
+    secret,
+  );
   const settle = async (done: () => boolean) => {
     for (let turn = 0; turn < 200 && !done(); turn += 1)
       await new Promise((resolve) => setImmediate(resolve));
@@ -805,7 +909,7 @@ void test("DashboardApi keeps a renewed CSRF token when another refusal arrives 
   };
   assert.equal(await api.invoke("system.status", {}), "ready");
 
-  token = "after-restart";
+  token = "second";
   holdHeartbeat = true;
   const invoked = api.invoke("system.status", {});
   const searched = api.read("memory.search", { query: "alpha" });
@@ -1025,6 +1129,54 @@ void test("DashboardApi read and write helpers reject stale or malformed results
   });
 });
 
+void test("DashboardApi sends its launch secret with every request", async () => {
+  const secret = "launch-secret";
+  const sent: string[] = [];
+  const request: typeof fetch = async (input, init) => {
+    const path = requestPath(input);
+    if (new Headers(init?.headers).get("x-memnive-csrf") !== secret)
+      return new Response("csrf required", { status: 403 });
+    sent.push(`${init?.method ?? "GET"} ${path}`);
+    if (path === "/api/session")
+      return json({
+        schemaVersion: 1,
+        destination: "a".repeat(64),
+        csrfToken: secret,
+        applicationVersion: "0.1.0",
+      });
+    if (path === "/api/heartbeat") return new Response(null, { status: 204 });
+    return new Response(null, {
+      headers: { "content-length": "3", etag: `"${ABC_SHA256}"` },
+    });
+  };
+  const stage = `/api/dashboard/stage/${STAGE_ID}`;
+  const url = await new DashboardApi(request, undefined, secret).downloadStage({
+    kind: "download",
+    stageId: STAGE_ID,
+    sizeBytes: 3,
+    sha256: ABC_SHA256,
+  });
+  // The download manager's own GET carries no header, and no secret either.
+  assert.equal(url, `${stage}?sha256=${ABC_SHA256}`);
+  assert.deepEqual(sent, [
+    "GET /api/session",
+    "POST /api/heartbeat",
+    `HEAD ${stage}`,
+  ]);
+
+  // A page without the secret, or with one from before a restart, says how to
+  // open a new session.
+  for (const outdated of ["", "outdated"])
+    await assert.rejects(
+      () => new DashboardApi(request, undefined, outdated).heartbeat(),
+      {
+        kind: "session",
+        status: 403,
+        message: "Restart memnive dashboard --http and open the printed URL.",
+      },
+    );
+});
+
 void test("DashboardApi stage lifecycle validates envelopes, integrity, and cleanup", async (t) => {
   for (const status of [204, 404]) {
     await t.test(`delete accepts ${status}`, async (t) => {
@@ -1042,7 +1194,7 @@ void test("DashboardApi stage lifecycle validates envelopes, integrity, and clea
   });
 
   await t.test("download HTTP failure", async (t) => {
-    mockFetch(t, [new Response(null, { status: 404 })]);
+    mockFetch(t, [...sessionResponses(), new Response(null, { status: 404 })]);
     await assert.rejects(
       () =>
         new DashboardApi().downloadStage({
@@ -1070,6 +1222,7 @@ void test("DashboardApi stage lifecycle validates envelopes, integrity, and clea
   ]) {
     await t.test("download integrity mismatch", async (t) => {
       mockFetch(t, [
+        ...sessionResponses(),
         new Response(null, {
           headers: { "content-length": "3", etag: `"${ABC_SHA256}"` },
         }),

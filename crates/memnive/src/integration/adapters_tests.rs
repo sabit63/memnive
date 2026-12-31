@@ -4307,6 +4307,10 @@ fn agy_hook_preserves_other_groups_and_rejects_foreign_connections() {
     let repaired: Value = serde_json::from_str(&next).unwrap();
     assert_eq!(repaired["memnive"]["enabled"], false);
     assert_eq!(repaired["memnive"]["PreToolUse"][1]["hooks"], json!([user]));
+    let removed: Value =
+        serde_json::from_str(&remove(&next, id, "hook", locator).unwrap()).unwrap();
+    assert_eq!(removed["memnive"]["enabled"], false);
+    assert_eq!(removed["memnive"]["PreToolUse"][0]["hooks"], json!([user]));
     assert_eq!(install(Some(&next)).unwrap().replacement.unwrap(), next);
     let duplicate = r#"{"memnive":{},"memnive":{}}"#;
     assert!(absent(duplicate, id, "hook", locator).is_err());
@@ -4360,6 +4364,72 @@ fn agy_task(home: &std::path::Path) -> super::super::Input {
         },
         now: 0,
     }
+}
+
+#[tokio::test]
+async fn catalog_post_publish_failure_restores_absence_or_previous_files() {
+    use super::super::{FAIL_AFTER_PUBLISH, agy_hooks};
+    let home = tempfile::tempdir().unwrap();
+    let mut task = agy_task(home.path());
+    FAIL_AFTER_PUBLISH.set(true);
+    assert_eq!(
+        direct_execute(&mut task).await.unwrap_err().reason,
+        "INTEGRATION_APPLY_FAILED"
+    );
+    assert!(!task.catalog.exists());
+    direct_execute(&mut task).await.unwrap();
+    let catalog = std::fs::read(&task.catalog).unwrap();
+    let hooks = task.files.read(agy_hooks::LOCATOR).unwrap().unwrap();
+    task.set_operation("remove", json!({"integrationId":task.request}));
+    FAIL_AFTER_PUBLISH.set(true);
+    assert_eq!(
+        direct_execute(&mut task).await.unwrap_err().reason,
+        "INTEGRATION_APPLY_FAILED"
+    );
+    assert_eq!(std::fs::read(&task.catalog).unwrap(), catalog);
+    assert_eq!(task.files.read(agy_hooks::LOCATOR).unwrap(), Some(hooks));
+}
+
+#[test]
+fn catalog_restore_refuses_a_concurrent_edit() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("data/integrations.v1.json");
+    let mut publication = super::super::CatalogPublication::default();
+    publication.save(&path, &[]).unwrap();
+    std::fs::write(&path, "changed").unwrap();
+    assert!(publication.restore(&path).is_err());
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "changed");
+}
+
+#[tokio::test]
+async fn rollback_refuses_a_previous_intermediate_version() {
+    use super::super::{Applied, rollback};
+    let home = tempfile::tempdir().unwrap();
+    let files = agy_task(home.path()).files;
+    let locator = "user:.gemini/settings.json";
+    files.write(locator, Some("intermediate")).unwrap();
+    let changes = ["intermediate", "last"].map(|text| Change {
+        locator: locator.into(),
+        component: "hook".into(),
+        action: "update".into(),
+        expected: None,
+        replacement: Some(text.into()),
+        managed: String::new(),
+    });
+    let applied = [0, 1].map(|index| Applied {
+        index,
+        path: files.resolve_file(locator).unwrap(),
+    });
+    let snapshots = BTreeMap::from([(locator.into(), Some("original".into()))]);
+    assert!(
+        rollback(&files, &applied, &snapshots, &changes)
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        files.read(locator).unwrap().as_deref(),
+        Some("intermediate")
+    );
 }
 
 #[tokio::test]
@@ -4694,10 +4764,21 @@ async fn json_hook_disablement_precedes_mcp_test_and_preserves_unrelated_setting
         assert_eq!(error.reason, "INTEGRATION_INGESTION_CONFLICT", "{error:?}");
         assert_eq!(error.details["path"], json!(path));
         assert_eq!(fs::read_to_string(&path).unwrap(), disabled);
-        fs::write(&path, installed).unwrap();
+        if agent == Agent::Gemini {
+            fs::write(&path, installed).unwrap();
+        }
         task.set_operation("remove", json!({"integrationId":task.request}));
         direct_execute(&mut task).await.unwrap();
-        assert_eq!(fs::read_to_string(path).unwrap(), original);
+        assert!(task.records.is_empty());
+        let remaining = fs::read_to_string(path).unwrap();
+        if agent == Agent::Agy {
+            assert_eq!(
+                serde_json::from_str::<Value>(&remaining).unwrap(),
+                json!({"other":{"enabled":false}})
+            );
+        } else {
+            assert_eq!(remaining, original);
+        }
     }
 }
 

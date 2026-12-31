@@ -32,6 +32,7 @@ export const testGroups = Object.freeze({
     "test/dashboard/browser.test.mjs",
   ],
   runtime: [
+    "benchmarks/report.test.mjs",
     "test/runtime/cli-output.test.mjs",
     "test/runtime/runtime-layers.test.mjs",
     "test/runtime/test-runner.test.mjs",

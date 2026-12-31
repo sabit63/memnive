@@ -60,6 +60,13 @@ impl BrowserAuth {
     }
 }
 
+/// The cookie reaches every port of this host, so it cannot identify a browser
+/// on its own. This secret is only handed to the page in a URL fragment, which
+/// stays within the origin, port included.
+pub(super) fn valid_csrf(headers: &HeaderMap, csrf: &str) -> bool {
+    header(headers, "x-memnive-csrf").is_some_and(|token| digest(token) == digest(csrf))
+}
+
 pub(super) fn valid_origin(headers: &HeaderMap, port: u16, require_origin: bool) -> bool {
     let Some(host) = header(headers, "host") else {
         return false;

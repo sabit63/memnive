@@ -269,7 +269,8 @@ async fn handle(request: Request<Incoming>, state: Arc<State>) -> Reply {
         return state.text(400, "request path is invalid");
     };
     let method = request.method().as_str();
-    if (path == "/api" || path.starts_with("/api/")) && !state.auth.accepts(request.headers()) {
+    let api = path == "/api" || path.starts_with("/api/");
+    if api && !state.auth.accepts(request.headers()) {
         return state.text(
             401,
             "Restart memnive dashboard --http and open the printed URL.",
@@ -292,13 +293,25 @@ async fn handle(request: Request<Incoming>, state: Arc<State>) -> Reply {
         let Ok(cookie) = state.auth.redeem(token) else {
             return state.text(500, "could not initialize dashboard session");
         };
-        let mut redirect = state.response_builder(303, None, 0).header("location", "/");
-        if let Some(cookie) = cookie {
-            redirect = redirect.header("set-cookie", cookie);
-        }
+        let redirect = state.response_builder(303, None, 0);
+        // Only the browser that redeems the launch token learns the secret.
+        let redirect = match cookie {
+            Some(cookie) => redirect
+                .header("location", format!("/#k={}", state.csrf))
+                .header("set-cookie", cookie),
+            None => redirect.header("location", "/"),
+        };
         return redirect.body(full(Bytes::new())).unwrap();
     }
-    if let Some(id) = path.strip_prefix("/api/dashboard/stage/")
+    let stage = path.strip_prefix("/api/dashboard/stage/");
+    // The browser's download manager cannot send the header. Its GET needs the
+    // stage's random UUID instead, which only a reply to a request with the
+    // secret discloses and which the first download uses up.
+    let download = method == "GET" && stage.is_some();
+    if api && !download && !security::valid_csrf(request.headers(), &state.csrf) {
+        return state.text(403, "csrf required");
+    }
+    if let Some(id) = stage
         && matches!(method, "HEAD" | "GET")
     {
         return state
@@ -308,9 +321,6 @@ async fn handle(request: Request<Incoming>, state: Arc<State>) -> Reply {
     if let Some(endpoint) = Endpoint::parse(method, &path) {
         if matches!(endpoint, Endpoint::Session) {
             return state.api("", endpoint, Value::Null).await;
-        }
-        if http::header(request.headers(), "x-memnive-csrf") != Some(&state.csrf) {
-            return state.text(403, "csrf required");
         }
         if !matches!(
             http::header(request.headers(), "content-type"),
@@ -366,13 +376,15 @@ impl State {
         let Some(worker) = &self.worker else {
             return self.text(503, "worker unavailable");
         };
+        let mut file = match worker.open_stage(id).await {
+            Ok(file) => file,
+            Err(error) => return self.text(error.status, error.message),
+        };
+        // Only a stage that can be served keeps an idle server running.
         let active = LongRequest::begin(self);
-        let stages = worker.staging().clone();
-        let stage_id = id.to_owned();
         let expected = query.and_then(|value| value.strip_prefix("sha256="));
         let verify = head || expected.is_some();
-        let opened = tokio::task::spawn_blocking(move || {
-            let mut file = stages.open(&stage_id)?;
+        let measured = tokio::task::spawn_blocking(move || {
             let (size, digest) = if verify {
                 let (size, hash) = crate::dashboard_staging::fingerprint(&file)?;
                 file.rewind()?;
@@ -383,7 +395,7 @@ impl State {
             Ok::<_, io::Error>((file, size, digest))
         })
         .await;
-        let (file, size, digest) = match opened {
+        let (file, size, digest) = match measured {
             Ok(Ok(stage)) => stage,
             Ok(Err(error)) => {
                 let failure = worker::Failure::stage_io(&error);
@@ -657,9 +669,9 @@ mod tests {
         } else {
             (second, first)
         };
-        for redirect in [&wrong, &redeemed, &replayed] {
+        for (redirect, location) in [(&wrong, "/"), (&redeemed, "/#k=csrf"), (&replayed, "/")] {
             assert!(redirect.starts_with("HTTP/1.1 303"));
-            assert!(redirect.contains("\r\nlocation: /\r\n"));
+            assert!(redirect.contains(&format!("\r\nlocation: {location}\r\n")));
             assert!(redirect.contains("\r\nreferrer-policy: no-referrer\r\n"));
             assert!(redirect.contains("\r\ncache-control: no-store\r\n"));
         }
@@ -687,17 +699,34 @@ mod tests {
                     &state,
                     "GET",
                     "/api/session",
-                    &format!("Cookie: {invalid}\r\n")
+                    &format!("Cookie: {invalid}\r\nX-Memnive-CSRF: csrf\r\n")
                 )
                 .await
                 .starts_with("HTTP/1.1 401")
             );
         }
+        // The cookie alone, which another port can capture, opens nothing.
+        for (method, path) in [
+            ("GET", "/api/session"),
+            ("HEAD", "/api/dashboard/stage/id"),
+            ("GET", "/api/unknown"),
+        ] {
+            for csrf in [
+                "",
+                "X-Memnive-CSRF: wrong\r\n",
+                "X-Memnive-CSRF: csrf\r\nX-Memnive-CSRF: csrf\r\n",
+            ] {
+                let refused =
+                    exchange(&state, method, path, &format!("Cookie: {pair}\r\n{csrf}")).await;
+                assert!(refused.starts_with("HTTP/1.1 403"), "{method} {path}");
+                assert!(!refused.contains("csrfToken"));
+            }
+        }
         let session = exchange(
             &state,
             "GET",
             "/api/session",
-            &format!("Cookie: ignored=value; {pair}\r\n"),
+            &format!("Cookie: ignored=value; {pair}\r\nX-Memnive-CSRF: csrf\r\n"),
         )
         .await;
         assert!(session.starts_with("HTTP/1.1 200"));
@@ -729,6 +758,7 @@ mod tests {
             &mut crate::platform::open_private_file(&path, true).unwrap(),
         )
         .unwrap();
+        worker.stages.track(&id);
         let transfer = store.download(&id).unwrap();
         assert_eq!(transfer["sizeBytes"], bytes);
         let digest = transfer["sha256"].as_str().unwrap();
@@ -767,7 +797,42 @@ mod tests {
         assert!(!path.exists());
         assert_eq!(state.stage(&id, true, None).await.status(), 404);
         std::fs::create_dir(&path).unwrap();
+        state.worker.as_ref().unwrap().stages.track(&id);
         assert_eq!(state.stage(&id, true, None).await.status(), 500);
+    }
+
+    #[tokio::test]
+    async fn refused_stage_downloads_do_not_extend_the_idle_deadline() {
+        let home = tempfile::tempdir().unwrap();
+        let paths = crate::platform::PlatformPaths::for_home(home.path()).unwrap();
+        paths.prepare_run_directory().unwrap();
+        let worker = worker::SystemConnection::new(paths, home.path().join("memnive"));
+        let new_stage = || {
+            let (id, path) = worker.staging().reserve().unwrap();
+            crate::platform::open_private_file(&path, true).unwrap();
+            (id, path)
+        };
+        let (foreign, foreign_path) = new_stage();
+        let (missing, missing_path) = new_stage();
+        worker.stages.track(&missing);
+        std::fs::remove_file(missing_path).unwrap();
+        let (owned, _) = new_stage();
+        worker.stages.track(&owned);
+        let state = State {
+            worker: Some(worker),
+            ..state()
+        };
+        let deadline = state.idle.borrow().deadline;
+        for id in ["invalid", &foreign, &missing] {
+            for head in [true, false] {
+                assert_eq!(state.stage(id, head, None).await.status(), 404, "{id}");
+                let idle = state.idle.borrow();
+                assert_eq!((idle.deadline, idle.active_long), (deadline, 0), "{id}");
+            }
+        }
+        assert!(foreign_path.exists());
+        drop(state.stage(&owned, false, None).await);
+        assert!(state.idle.borrow().deadline > deadline);
     }
 
     #[test]

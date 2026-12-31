@@ -3,14 +3,15 @@ use super::{
     Error, Result, check_integration_recorded_paths, confirm, finish_with_warnings,
     friendly_locators,
     install::{agent_label, integration_warning},
-    integration_error, stopped_worker,
+    integration_error,
+    worker::stopped_worker_at,
 };
 use crate::{
     cli_admin,
     cli_args::{Agent, Confirm, Uninstall},
     cli_release, cli_ui,
 };
-use memnive::{host_setup, platform::PlatformPaths};
+use memnive::host_setup;
 use serde_json::{Value, json};
 use std::{io, path::Path};
 
@@ -128,7 +129,7 @@ async fn uninstall(
         )
         .into());
     }
-    let paths = PlatformPaths::for_home(home)?;
+    let paths = plan.confirmed_paths()?;
     let records = host_setup::integrations(home)?;
     let mut mismatches = records
         .iter()
@@ -222,7 +223,14 @@ async fn uninstall(
         .await?;
         return Ok(json!({"outcome":"handed_off","resultFile":result_file}));
     }
-    let (mut lease, _) = stopped_worker(home).await?;
+    let paths = plan.confirmed_paths()?;
+    let (mut lease, _) = stopped_worker_at(&paths).await?;
+    plan.verify_worker(&lease)?;
+    if host_setup::integrations(home)? != records {
+        return Err(Error::state(
+            "Agent integrations changed during review. Nothing was removed.",
+        ));
+    }
     locked.stage(&executable, options.purge)?;
     // After staging, a failed terminal write must not skip deleting the staged files.
     for record in &records {
@@ -296,9 +304,9 @@ async fn uninstall(
     }
     released?;
     if options.purge {
-        std::fs::remove_dir(paths.root.join("run"))?;
-        std::fs::remove_dir(&paths.root)?;
-        paths.purge_location()?;
+        remove_purged_dir(&paths.root.join("run"), &paths)?;
+        remove_purged_dir(&paths.root, &paths)?;
+        plan.purge_location(&paths)?;
     }
     locked.remove_empty_runtime_dirs();
     if !mode.json {
@@ -377,6 +385,37 @@ fn cleanup_codex_directories(
             ),
         );
     }
+}
+
+fn remove_purged_dir(directory: &Path, paths: &memnive::platform::PlatformPaths) -> Result<()> {
+    std::fs::remove_dir(directory).map_err(|error| {
+        if paths.separate_data() {
+            Error::state(format!(
+                "Memnive data was deleted, but {} could not be removed ({error}). Remove any remaining files there and delete the recorded location file (location.v1.json) manually before reinstalling.",
+                directory.display()
+            ))
+        } else {
+            Error::state(format!(
+                "Memnive data was deleted, but {} could not be removed ({error}). Remove any remaining files there manually.",
+                directory.display()
+            ))
+        }
+    })
+}
+
+#[test]
+fn remove_purged_dir_reports_location_file_when_separate_data_stays_non_empty() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path().join("home");
+    let data = temp.path().join("data");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::create_dir_all(&data).unwrap();
+    let (paths, _) = memnive::platform::PlatformPaths::for_install(&home, Some(&data)).unwrap();
+    std::fs::write(data.join("leftover"), b"x").unwrap();
+    let error = remove_purged_dir(&data, &paths).unwrap_err();
+    let message = error.issues[0]["message"].as_str().unwrap();
+    assert!(message.contains("location.v1.json"));
+    assert!(message.contains("could not be removed"));
 }
 
 #[test]

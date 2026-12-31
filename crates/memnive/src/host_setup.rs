@@ -613,6 +613,7 @@ pub struct UninstallFiles {
     receipt_before: Option<String>,
     cargo_receipts: Option<(String, String, Vec<&'static str>)>,
     integrations_before: Vec<Value>,
+    location_before: Option<String>,
     runtime: crate::release::Paths,
 }
 
@@ -672,7 +673,9 @@ fn cargo_install(home: &Path) -> io::Result<Option<(String, String, Vec<&'static
 
 impl UninstallFiles {
     pub fn plan(home: &Path, env: &BTreeMap<String, String>, purge: bool) -> io::Result<Self> {
-        let root = PlatformPaths::for_home(home)?.root;
+        let paths = PlatformPaths::for_home(home)?;
+        let location_before = paths.location_snapshot()?;
+        let root = paths.root;
         match crate::release::real_directory(&root) {
             Ok(()) => (),
             Err(e) if e.kind() == io::ErrorKind::NotFound => (),
@@ -758,6 +761,7 @@ impl UninstallFiles {
             receipt_before,
             cargo_receipts,
             integrations_before: integrations(home)?,
+            location_before,
             runtime,
         })
     }
@@ -777,10 +781,31 @@ impl UninstallFiles {
     }
     pub fn review_sha256(&self) -> String {
         crate::encoding::sha256_hex(crate::canonical::canonical_bytes(&json!({
-            "root":self.root,"removals":self.removals,"userPath":self.user_path,"retained":self.retained,"codexDirectories":self.codex_directories,
+            "root":self.root,"location":self.location_before,"removals":self.removals,"userPath":self.user_path,"retained":self.retained,"codexDirectories":self.codex_directories,
             "receipt":self.receipt_before,"shim":self.shim_before,"cargo":self.cargo_receipts,"integrations":self.integrations_before
         })))
     }
+    pub fn confirmed_paths(&self) -> io::Result<PlatformPaths> {
+        let paths = PlatformPaths::for_home(&self.home)?;
+        if paths.root != self.root || paths.location_snapshot()? != self.location_before {
+            return Err(invalid("The data directory changed during review."));
+        }
+        Ok(paths)
+    }
+
+    pub fn verify_worker(&self, lease: &platform::WorkerLease) -> io::Result<()> {
+        if lease.paths.root != self.root {
+            return Err(invalid(
+                "The Worker lease belongs to another data directory.",
+            ));
+        }
+        Ok(())
+    }
+
+    pub fn purge_location(&self, paths: &PlatformPaths) -> io::Result<()> {
+        paths.purge_location(self.location_before.as_deref())
+    }
+
     /// Acquire before changing Agent settings, stopping the Worker, or deleting files.
     pub fn lock(&self) -> io::Result<LockedUninstall<'_>> {
         Ok(LockedUninstall {
@@ -831,6 +856,7 @@ impl LockedUninstall<'_> {
     /// The caller holds the stopped Worker's lease through deletion.
     pub fn stage(&mut self, executable: &Path, purge: bool) -> io::Result<()> {
         self.plan.check_removal(executable)?;
+        self.plan.confirmed_paths()?;
         if self.plan.owned.contains(&self.plan.runtime.versions) {
             self.plan.runtime.check_data_root(&self.plan.root)?;
         }
@@ -1087,6 +1113,40 @@ mod tests {
     use super::*;
 
     const MARKERS_IN_INSTRUCTIONS: &str = "developer_instructions = \"\"\"\r\n# memnive:directory:start\r\nkeep this\r\n# memnive:directory:end\r\n\"\"\"\n";
+
+    #[test]
+    fn purge_rejects_another_lease_and_changed_location_after_confirmation() {
+        let home = tempfile::tempdir().unwrap();
+        let first = tempfile::tempdir().unwrap();
+        let second = tempfile::tempdir().unwrap();
+        let separate = |target: &Path| {
+            let (paths, _) = PlatformPaths::for_install(home.path(), Some(target)).unwrap();
+            platform::ensure_private_directory(&paths.root).unwrap();
+            fs::create_dir_all(paths.root.join("keys")).unwrap();
+            fs::create_dir_all(paths.database.parent().unwrap()).unwrap();
+            fs::write(&paths.database, []).unwrap();
+            paths
+        };
+        let a = separate(first.path());
+        let b = separate(second.path());
+        a.save_location().unwrap();
+        let plan = UninstallFiles::plan(home.path(), &BTreeMap::new(), true).unwrap();
+        let lease = platform::WorkerLease::acquire(&b).unwrap();
+        assert!(plan.verify_worker(&lease).is_err());
+        let location = home.path().join(".memnive/location.v1.json");
+        let mut bytes = fs::read(&location).unwrap();
+        bytes.push(b' ');
+        fs::write(&location, &bytes).unwrap();
+        assert!(plan.confirmed_paths().is_err());
+        assert!(plan.purge_location(&a).is_err());
+        assert_eq!(fs::read(location).unwrap(), bytes);
+        b.save_location().unwrap();
+        assert!(plan.confirmed_paths().is_err());
+        assert!(plan.purge_location(&a).is_err());
+        assert_eq!(PlatformPaths::for_home(home.path()).unwrap().root, b.root);
+        assert!(a.database.exists());
+        assert!(b.database.exists());
+    }
 
     #[test]
     fn cargo_searches_and_passes_only_absolute_path_entries() {

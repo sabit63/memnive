@@ -43,7 +43,9 @@ fn new_file_path(path: &Path) -> Result<PathBuf> {
             Ok(_) => {
                 #[cfg(unix)]
                 if fs::metadata(parent).map_err(Error::io)?.is_dir() {
-                    return Ok(path.to_owned());
+                    return Ok(fs::canonicalize(parent)
+                        .map_err(Error::io)?
+                        .join(path.strip_prefix(parent).expect("ancestor")));
                 }
                 #[cfg(windows)]
                 {
@@ -64,6 +66,34 @@ fn new_file_path(path: &Path) -> Result<PathBuf> {
         }
     }
     Err(Error::io("missing integration root"))
+}
+
+// Only rollback may recreate a missing link target. Check the entire chain
+// against the previously resolved file, including just before publication.
+pub(super) fn restore_link_target(link: &Path, applied: &Path, text: &str) -> Result<()> {
+    let verify = || {
+        let mut path = link.to_owned();
+        for _ in 0..40 {
+            let target = fs::read_link(&path).map_err(Error::io)?;
+            path = path
+                .parent()
+                .ok_or_else(|| Error::io("invalid integration link"))?
+                .join(target);
+            match fs::symlink_metadata(&path) {
+                Ok(meta) if meta.is_symlink() => continue,
+                Err(error)
+                    if error.kind() == std::io::ErrorKind::NotFound
+                        && new_file_path(&path)? == applied =>
+                {
+                    return Ok(());
+                }
+                _ => break,
+            }
+        }
+        Err(Error::io("rollback link target changed"))
+    };
+    verify()?;
+    replace(applied, text, verify)
 }
 
 pub(super) fn resolve(path: &Path, allow_link: bool) -> Result<PathBuf> {
@@ -89,7 +119,7 @@ pub(super) fn resolve(path: &Path, allow_link: bool) -> Result<PathBuf> {
         let meta = fs::symlink_metadata(&target).map_err(Error::io)?;
         (target, meta)
     } else {
-        (path.to_owned(), meta)
+        (fs::canonicalize(path).map_err(Error::io)?, meta)
     };
     if !meta.is_file() || is_link(&meta) {
         return Err(Error::io(format!(
@@ -102,7 +132,7 @@ pub(super) fn resolve(path: &Path, allow_link: bool) -> Result<PathBuf> {
     Ok(target)
 }
 
-pub(super) fn replace(path: &Path, text: &str) -> Result<()> {
+pub(super) fn replace(path: &Path, text: &str, verify: impl FnOnce() -> Result<()>) -> Result<()> {
     let parent = path
         .parent()
         .ok_or_else(|| Error::io("invalid integration path"))?;
@@ -134,6 +164,7 @@ pub(super) fn replace(path: &Path, text: &str) -> Result<()> {
     }
     temp.write_all(text.as_bytes()).map_err(Error::io)?;
     temp.as_file().sync_all().map_err(Error::io)?;
+    verify()?;
     temp.persist(crate::platform::long_path(path).map_err(Error::io)?)
         .map_err(Error::io)?;
     Ok(())
@@ -147,7 +178,7 @@ fn replacement_inherits_the_directory_acl() {
     ensure_private_directory(home.path()).unwrap();
     let path = home.path().join("config.toml");
     crate::platform::open_private_file(&path, true).unwrap();
-    replace(&path, "new").unwrap();
+    replace(&path, "new", || Ok(())).unwrap();
     assert_eq!(
         fs::read_to_string(resolve(&path, true).unwrap()).unwrap(),
         "new"
@@ -219,7 +250,7 @@ fn linked_configuration_updates_the_owned_target_and_keeps_the_link() {
     assert!(resolve(&link, false).is_err());
     let target = resolve(&link, true).unwrap();
     assert_eq!(target, path.canonicalize().unwrap());
-    replace(&target, "new").unwrap();
+    replace(&target, "new", || Ok(())).unwrap();
     assert_eq!(fs::read_to_string(&link).unwrap(), "new");
     assert!(link.is_symlink());
     fs::remove_file(target).unwrap();
@@ -274,6 +305,87 @@ mod tests {
         let mut old = String::new();
         previous.read_to_string(&mut old).unwrap();
         assert_eq!(old, "# user\n");
+    }
+
+    #[tokio::test]
+    async fn rollback_restores_a_created_config_now_linked_to_dotfiles() {
+        use crate::integration::{Applied, Change, after_removal, rollback};
+        let home = tempfile::tempdir().unwrap();
+        let files = files(home.path());
+        let locator = "user:.gemini/settings.json";
+        let config = files.path(locator).unwrap();
+        fs::create_dir_all(config.parent().unwrap()).unwrap();
+        let target = home.path().join("dotfiles.json");
+        let old = r#"{"mcpServers":{"memnive":{}}}"#;
+        fs::write(&target, old).unwrap();
+        symlink(&target, &config).unwrap();
+        let record = serde_json::json!({"managed":{"mcp":{"locator":locator,"fileExisted":false}}});
+        let change = Change {
+            component: "mcp".into(),
+            locator: locator.into(),
+            action: "delete".into(),
+            expected: Some(old.into()),
+            replacement: after_removal(&record, locator, "{}".into()),
+            managed: String::new(),
+        };
+        assert!(change.replacement.is_none());
+        let path = files.resolve_file(locator).unwrap();
+        files
+            .write_checked(locator, &path, Some(old), change.replacement.as_deref())
+            .unwrap();
+        assert!(!target.exists());
+        let other = home.path().join("other.json");
+        fs::remove_file(&config).unwrap();
+        symlink(&other, &config).unwrap();
+        assert!(restore_link_target(&config, &path, old).is_err());
+        assert!(!other.exists());
+        fs::remove_file(&config).unwrap();
+        symlink("../dotfiles.json", &config).unwrap();
+        rollback(
+            &files,
+            &[Applied { index: 0, path }],
+            &BTreeMap::from([(locator.into(), Some(old.into()))]),
+            &[change],
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            fs::read_link(config).unwrap(),
+            Path::new("../dotfiles.json")
+        );
+        assert_eq!(fs::read_to_string(target).unwrap(), old);
+    }
+
+    #[test]
+    fn checked_write_rejects_changed_contents_and_retargeted_links() {
+        let home = tempfile::tempdir().unwrap();
+        let files = files(home.path());
+        let locator = "user:.codex/config.toml";
+        let link = files.path(locator).unwrap();
+        fs::create_dir(link.parent().unwrap()).unwrap();
+        let a = home.path().join("a");
+        let b = home.path().join("b");
+        fs::write(&a, "before").unwrap();
+        fs::write(&b, "before").unwrap();
+        symlink(&a, &link).unwrap();
+        let path = files.resolve_file(locator).unwrap();
+        fs::write(&a, "edited").unwrap();
+        assert!(
+            files
+                .write_checked(locator, &path, Some("before"), Some("new"))
+                .is_err()
+        );
+        assert_eq!(fs::read_to_string(&a).unwrap(), "edited");
+        fs::write(&a, "before").unwrap();
+        fs::remove_file(&link).unwrap();
+        symlink(&b, &link).unwrap();
+        assert!(
+            files
+                .write_checked(locator, &path, Some("before"), Some("new"))
+                .is_err()
+        );
+        assert_eq!(fs::read_to_string(a).unwrap(), "before");
+        assert_eq!(fs::read_to_string(b).unwrap(), "before");
     }
 
     #[test]

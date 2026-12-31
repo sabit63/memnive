@@ -1088,6 +1088,67 @@ fn single_turn_jsonl(question: &str) -> String {
 }
 
 #[test]
+fn oversized_history_is_skipped_without_replaying_its_valid_prefix() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("large.jsonl");
+    fs::write(&path, single_turn_jsonl("must not import")).unwrap();
+    fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_len(reader::MAX_EXPANDED_BYTES + 1)
+        .unwrap();
+    fs::write(root.path().join("small.jsonl"), single_turn_jsonl("valid")).unwrap();
+    for workers in [1, 8] {
+        let (messages, result) = transcript(&reader_input(root.path()), workers, |_| Ok(()));
+        result.unwrap();
+        assert!(
+            messages
+                .iter()
+                .any(|m| m["reason"] == "CONVERSATION_TOO_LARGE")
+        );
+        let chunks: Vec<_> = messages.iter().filter(|m| m["type"] == "chunk").collect();
+        assert_eq!(chunks.len(), 1);
+        assert_eq!(chunks[0]["chunk"]["content"], "valid");
+    }
+}
+
+#[test]
+fn prefetch_reservations_are_held_through_replay() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let root = tempfile::tempdir().unwrap();
+    let count = 3 * reader::READ_AHEAD_FILES;
+    for i in 0..count {
+        fs::write(
+            root.path().join(format!("{i}.jsonl")),
+            single_turn_jsonl("valid"),
+        )
+        .unwrap();
+    }
+    let active = AtomicUsize::new(0);
+    let mut processed = 0;
+    reader::read_inner(
+        &reader_input(root.path()),
+        reader::ReadMode::Import(&|_| {
+            assert!(active.fetch_add(1, Ordering::SeqCst) < reader::READ_AHEAD_FILES);
+            Ok(true)
+        }),
+        8,
+        || Ok(()),
+        |message| {
+            if message["name"] == "processedFiles" {
+                active.fetch_sub(1, Ordering::SeqCst);
+                processed += 1;
+            }
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert_eq!(processed, count);
+    assert_eq!(active.into_inner(), 0);
+}
+
+#[test]
 fn parallel_history_matches_serial_across_read_ahead_windows() {
     use crate::platform::capture_since::CaptureAgent;
     for (agent, workers, extra_files) in [

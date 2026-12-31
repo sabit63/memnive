@@ -218,13 +218,7 @@ async fn execute(home: &Path, args: &Update) -> Result<Report> {
         if !args.change.dry_run
             && env::var_os("MEMNIVE_NO_INSTALL_REFRESH").is_none_or(|value| value != "1")
         {
-            refresh(
-                &paths,
-                &current.release_id,
-                args.change.confirm.json,
-                &mut report,
-            )
-            .await;
+            refresh(&paths, current, args.change.confirm.json, &mut report).await;
         }
         return Ok(report);
     }
@@ -322,7 +316,7 @@ async fn apply_installer(
                         && after.current.release_id != current.release_id
                         && applied_id.is_none_or(|id| id == after.current.release_id) =>
                 {
-                    refresh(paths, &after.current.release_id, json_mode, &mut report).await;
+                    refresh(paths, &after.current, json_mode, &mut report).await;
                 }
                 Ok(_) if outcome.is_none() => {}
                 Ok(_) => report
@@ -521,9 +515,9 @@ fn restore_unapplied(
     Ok(())
 }
 
-async fn refresh(paths: &Paths, id: &str, json_mode: bool, report: &mut Report) {
+async fn refresh(paths: &Paths, slot: &release::Slot, json_mode: bool, report: &mut Report) {
     let result = async {
-        let executable = paths.executable(id)?;
+        let executable = paths.verified_executable(slot)?;
         let mut command = Command::new(executable);
         command
             .args(["install", "--refresh", "--home"])

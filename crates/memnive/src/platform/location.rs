@@ -160,13 +160,37 @@ impl PlatformPaths {
         super::config::write_secure(&self.home.join(LOCATION), &serde_json::to_vec(&location)?)
     }
 
+    /// Bind uninstall confirmation to the exact location record, including absence.
+    #[cfg(feature = "cli")]
+    pub(crate) fn location_snapshot(&self) -> io::Result<Option<String>> {
+        use std::io::Read;
+        let mut bytes = Vec::new();
+        match read_private_file(&self.home.join(LOCATION)) {
+            Ok(mut file) => file.read_to_end(&mut bytes)?,
+            Err(e) if e.kind() == io::ErrorKind::NotFound && !self.separate_data() => {
+                return Ok(None);
+            }
+            Err(e) => return Err(e),
+        };
+        let location: Location = serde_json::from_slice(&bytes)?;
+        if location.data_home.join(".memnive") != self.root {
+            return Err(invalid("The data directory changed during review.".into()));
+        }
+        Ok(Some(crate::encoding::sha256_hex(bytes)))
+    }
+
     /// Called after the data directory was successfully removed.
     #[cfg(feature = "cli")]
-    pub fn purge_location(&self) -> io::Result<()> {
+    pub(crate) fn purge_location(&self, confirmed: Option<&str>) -> io::Result<()> {
         use std::fs;
 
         if self.separate_data() {
             let local = self.home.join(".memnive");
+            if self.location_snapshot()?.as_deref() != confirmed {
+                return Err(invalid(
+                    "The location record changed during uninstall.".into(),
+                ));
+            }
             fs::remove_file(self.home.join(LOCATION))?;
             // A leftover update check cache does not affect a later install.
             for name in ["update-check.v1.json", "update-check.v1.lock"] {

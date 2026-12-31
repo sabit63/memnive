@@ -67,10 +67,17 @@ try {
   assert.equal(response.status(), 200);
   assert.equal(page.url(), new URL("/", url).href);
   const session = await page.evaluate(async () => {
-    const response = await fetch("/api/session");
-    return response.ok && (await response.json()).schemaVersion === 1;
+    const read = async (headers) => {
+      const response = await fetch("/api/session", { headers });
+      return response.status;
+    };
+    const secret = sessionStorage.getItem("memnive-csrf");
+    return [await read({}), await read({ "x-memnive-csrf": secret })];
   });
-  assert.equal(session, true);
+  assert.deepEqual(session, [403, 200]);
+  // The secret outlives a reload, although the address no longer carries it.
+  await page.reload({ waitUntil: "networkidle" });
+  await page.getByText("Connected", { exact: true }).first().waitFor();
   assert.equal(await page.title(), "MEMNIVE Dashboard");
   assert.deepEqual(errors, []);
   const { violations } = await new AxeBuilder({ page })

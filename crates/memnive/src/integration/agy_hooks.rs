@@ -15,8 +15,13 @@ fn definition(id: &str, selection: &PersonaSelection) -> Value {
     })
 }
 
-fn canonical(value: &Value) -> String {
-    String::from_utf8(crate::canonical::canonical_bytes(value)).expect("canonical JSON is UTF-8")
+fn canonical(mut value: Value) -> String {
+    if let Some(group) = value.as_object_mut()
+        && group.get("enabled").is_some_and(Value::is_boolean)
+    {
+        group.remove("enabled");
+    }
+    String::from_utf8(crate::canonical::canonical_bytes(&value)).expect("canonical JSON is UTF-8")
 }
 
 fn document(text: &str) -> Result<(jsonc_parser::cst::CstRootNode, jsonc_parser::cst::CstObject)> {
@@ -43,7 +48,6 @@ pub(super) fn extract(text: &str) -> Result<Option<String>> {
         .get(NAME)
         .map(|prop| {
             prop.to_serde_value()
-                .as_ref()
                 .map(canonical)
                 .ok_or_else(|| Error::io("Invalid Memnive Hook group"))
         })
@@ -99,10 +103,10 @@ pub(super) fn plan(
         }
     }
     // Keep the user's capture switch outside the receipt so diagnostics still report it.
-    let managed = canonical(&value);
-    if present["enabled"] == false {
-        value["enabled"] = json!(false);
+    if let Some(enabled) = present.get("enabled") {
+        value["enabled"] = enabled.clone();
     }
+    let managed = canonical(value.clone());
     if present != value {
         if let Some(prop) = property {
             prop.set_value(json_settings::input(value));
@@ -128,12 +132,23 @@ pub(super) fn plan(
 pub(super) fn remove(text: &str, id: &str) -> Result<String> {
     let (root, object) = document(text)?;
     if let Some(prop) = object.get(NAME) {
-        let kept = user_hooks(prop.to_serde_value().unwrap_or_default(), id);
+        let mut provider = prop.to_serde_value().unwrap_or_default();
+        let enabled = provider.as_object_mut().and_then(|v| v.remove("enabled"));
+        let mut kept = user_hooks(provider, id);
         if kept == json!({}) {
             prop.remove();
         } else {
+            if let Some(enabled) = enabled {
+                kept["enabled"] = enabled;
+            }
             prop.set_value(json_settings::input(kept));
         }
     }
     Ok(root.to_string())
+}
+
+#[test]
+fn only_boolean_switches_are_outside_the_receipt() {
+    assert_eq!(canonical(json!({"enabled":false})), canonical(json!({})));
+    assert_ne!(canonical(json!({"enabled":"false"})), canonical(json!({})));
 }

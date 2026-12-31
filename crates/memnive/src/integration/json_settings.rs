@@ -81,13 +81,43 @@ pub(super) fn edit_hooks(
     Ok(root.to_string())
 }
 
+// CST removal consumes adjacent trivia. Keep detached comments as a JSONC
+// preamble, even if the enclosing array or object is subsequently removed.
+pub(super) fn remove_item(node: CstNode, preserved: &mut String) {
+    let mut comments = node.leading_comments_same_line().collect::<Vec<_>>();
+    comments.reverse();
+    let mut before_comma = node
+        .next_siblings()
+        .find(|n| !n.is_trivia())
+        .is_some_and(|n| n.is_comma());
+    comments.extend(
+        node.next_siblings()
+            .take_while(|n| {
+                if n.is_comma() {
+                    before_comma = false;
+                    return true;
+                }
+                n.is_whitespace() || n.is_comment() || (before_comma && n.is_newline())
+            })
+            .filter_map(|n| n.as_comment()),
+    );
+    node.remove();
+    for comment in comments {
+        if comment.parent().is_none() {
+            preserved.push_str(&comment.raw_value());
+            preserved.push('\n');
+        }
+    }
+}
+
 pub(super) fn edit_hook_groups(
     object: &CstObject,
     owned: impl Fn(&Value) -> Result<bool>,
     mut fresh: Map<String, Value>,
-) -> Result<()> {
+) -> Result<String> {
+    let mut preserved = String::new();
     if fresh.is_empty() && object.get("hooks").is_none() {
-        return Ok(());
+        return Ok(preserved);
     }
     let hooks = object
         .object_value_or_create("hooks")
@@ -121,7 +151,7 @@ pub(super) fn edit_hook_groups(
             }
             if !ours.contains(&false) {
                 removed_at.get_or_insert(index);
-                group.remove();
+                remove_item(group, &mut preserved);
                 continue;
             }
             let hooks = group
@@ -130,7 +160,7 @@ pub(super) fn edit_hook_groups(
                 .ok_or_else(|| Error::io("Invalid Hook group"))?;
             for (hook, ours) in hooks.elements().into_iter().zip(ours) {
                 if ours {
-                    hook.remove();
+                    remove_item(hook, &mut preserved);
                 }
             }
         }
@@ -149,7 +179,7 @@ pub(super) fn edit_hook_groups(
     if hooks.properties().is_empty() {
         remove_empty(object.get("hooks").expect("edited hooks property").into());
     }
-    Ok(())
+    Ok(preserved)
 }
 
 // An otherwise empty JSONC container may still hold the user's comments.
@@ -167,4 +197,14 @@ fn remove_empty(node: CstNode) {
     {
         node.remove();
     }
+}
+
+#[test]
+fn removal_preserves_comments_before_a_comma_on_another_line() {
+    let text = "{\"mcpServers\":{\"memnive\":{}\n// keep\n, \"other\":{}}}";
+    let edited = super::json_mcp::GEMINI.remove(text).unwrap();
+    assert_eq!(edited.matches("// keep").count(), 1);
+    assert!(edited.contains("\"other\""));
+    assert!(!edited.contains("\"memnive\""));
+    document(&edited, true).unwrap();
 }

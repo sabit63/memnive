@@ -319,14 +319,17 @@ impl Files {
     }
 
     fn read(&self, locator: &str) -> Result<Option<String>> {
-        let path = self.resolve_file(locator)?;
-        let bytes = match std::fs::read(&path) {
+        self.read_at(locator, &self.resolve_file(locator)?)
+    }
+
+    fn read_at(&self, locator: &str, path: &Path) -> Result<Option<String>> {
+        let bytes = match std::fs::read(path) {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(Error::io(e)),
         };
         let text = String::from_utf8(bytes).map_err(|_| {
-            let logical = self.path(locator).unwrap_or(path);
+            let logical = self.path(locator).unwrap_or_else(|_| path.to_owned());
             Error::with(
                 "INTEGRATION_FILE_NOT_UTF8",
                 "An Agent integration file is not valid UTF-8.",
@@ -347,24 +350,46 @@ impl Files {
         Ok(Some(text))
     }
 
+    #[cfg(test)]
     fn write(&self, locator: &str, value: Option<&str>) -> Result<()> {
+        let path = self.resolve_file(locator)?;
+        let expected = self.read(locator)?;
+        self.write_checked(locator, &path, expected.as_deref(), value)?;
+        if value.is_none() {
+            self.remove_empty_skill_dirs(locator)?;
+        }
+        Ok(())
+    }
+
+    fn write_checked(
+        &self,
+        locator: &str,
+        path: &Path,
+        expected: Option<&str>,
+        value: Option<&str>,
+    ) -> Result<()> {
         if locator == adapters::CLAUDE_MCP {
             return Err(Error::io(
                 "Claude MCP entries must be changed through the Claude CLI",
             ));
         }
-        let path = self.resolve_file(locator)?;
-        if let Some(text) = value {
-            file_paths::replace(&path, text)?;
-        } else {
-            match std::fs::remove_file(path) {
-                Ok(()) => {}
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => return Err(Error::io(e)),
+        let verify = || {
+            if self.resolve_file(locator)? != path
+                || self.read_at(locator, path)?.as_deref() != expected
+            {
+                return Err(Error::io("Integration file changed before replacement."));
             }
-            self.remove_empty_skill_dirs(locator)?;
+            Ok(())
+        };
+        if let Some(text) = value {
+            file_paths::replace(path, text, verify)
+        } else {
+            verify()?;
+            if expected.is_some() {
+                std::fs::remove_file(path).map_err(Error::io)?;
+            }
+            Ok(())
         }
-        Ok(())
     }
     fn remove_empty_skill_dirs(&self, locator: &str) -> Result<()> {
         if let Some((agent, relative)) = skill_location(locator)
@@ -821,35 +846,105 @@ fn after_removal(record: &Value, locator: &str, text: String) -> Option<String> 
     (!empty || file_existed(record, locator) != Some(false)).then_some(text)
 }
 
-fn save(catalog: &Path, records: &[Value]) -> Result<()> {
-    let parent = catalog
-        .parent()
-        .ok_or_else(|| Error::io("invalid catalog path"))?;
-    crate::platform::ensure_private_directory(parent).map_err(Error::io)?;
-    if records.iter().any(|r| !catalog::valid_record(r)) {
-        return Err(Error::io("integration catalog record is invalid"));
+#[derive(Default)]
+struct CatalogPublication {
+    original: Option<Vec<u8>>,
+    published: Option<Vec<u8>>,
+}
+
+fn catalog_bytes(path: &Path) -> Result<Option<Vec<u8>>> {
+    use std::io::Read;
+    let mut file = match crate::platform::read_private_file(path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(Error::io(e)),
+    };
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).map_err(Error::io)?;
+    Ok(Some(bytes))
+}
+
+#[cfg(test)]
+thread_local! {
+    static FAIL_AFTER_PUBLISH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+impl CatalogPublication {
+    fn save(&mut self, catalog: &Path, records: &[Value]) -> Result<()> {
+        if records.iter().any(|r| !catalog::valid_record(r)) {
+            return Err(Error::io("integration catalog record is invalid"));
+        }
+        let mut sorted = records.to_vec();
+        sorted.sort_by(|a, b| {
+            a["integrationId"]
+                .as_str()
+                .cmp(&b["integrationId"].as_str())
+        });
+        let mut bytes =
+            serde_json::to_vec(&json!({"schemaVersion":1,"records":sorted})).map_err(Error::io)?;
+        bytes.push(b'\n');
+        self.publish(catalog, Some(bytes))
     }
-    let mut sorted = records.to_vec();
-    sorted.sort_by(|a, b| {
-        a["integrationId"]
-            .as_str()
-            .cmp(&b["integrationId"].as_str())
-    });
-    let mut temp =
-        tempfile::NamedTempFile::new_in(crate::platform::long_path(parent).map_err(Error::io)?)
+
+    fn restore(&mut self, catalog: &Path) -> Result<()> {
+        if self.published.is_none() {
+            return Ok(());
+        }
+        let original = self.original.take();
+        self.publish(catalog, original)
+    }
+
+    fn publish(&mut self, catalog: &Path, bytes: Option<Vec<u8>>) -> Result<()> {
+        let parent = catalog
+            .parent()
+            .ok_or_else(|| Error::io("invalid catalog path"))?;
+        crate::platform::ensure_private_directory(parent).map_err(Error::io)?;
+        let target = crate::platform::long_path(catalog).map_err(Error::io)?;
+        let temp = if let Some(data) = &bytes {
+            let mut temp = tempfile::NamedTempFile::new_in(
+                crate::platform::long_path(parent).map_err(Error::io)?,
+            )
             .map_err(Error::io)?;
-    #[cfg(windows)]
-    crate::platform::open_private_file(temp.path(), false).map_err(Error::io)?;
-    writeln!(temp, "{}", json!({"schemaVersion":1,"records":sorted})).map_err(Error::io)?;
-    temp.as_file().sync_all().map_err(Error::io)?;
-    temp.persist(crate::platform::long_path(catalog).map_err(Error::io)?)
-        .map_err(Error::io)?;
-    #[cfg(unix)]
-    std::fs::File::open(parent)
-        .and_then(|f| f.sync_all())
-        .map_err(Error::io)?;
-    crate::platform::read_private_file(catalog).map_err(Error::io)?;
-    Ok(())
+            #[cfg(windows)]
+            crate::platform::open_private_file(temp.path(), false).map_err(Error::io)?;
+            temp.write_all(data).map_err(Error::io)?;
+            temp.as_file().sync_all().map_err(Error::io)?;
+            Some(temp)
+        } else {
+            None
+        };
+        let current = catalog_bytes(catalog)?;
+        if self.published.is_none() {
+            self.original = current;
+        } else if self.published != current {
+            return Err(Error::io("Integration catalog changed after publication."));
+        }
+        if let Some(temp) = temp {
+            temp.persist(target).map_err(Error::io)?;
+        } else {
+            std::fs::remove_file(target).map_err(Error::io)?;
+        }
+        // Publication is visible even if the directory sync or validation fails.
+        self.published = bytes;
+        self.finish(catalog, parent)
+    }
+
+    fn finish(&self, catalog: &Path, parent: &Path) -> Result<()> {
+        #[cfg(test)]
+        if FAIL_AFTER_PUBLISH.replace(false) {
+            return Err(Error::io("Injected post-publish failure"));
+        }
+        #[cfg(unix)]
+        std::fs::File::open(parent)
+            .and_then(|f| f.sync_all())
+            .map_err(Error::io)?;
+        #[cfg(not(unix))]
+        let _ = parent;
+        if self.published != catalog_bytes(catalog)? {
+            return Err(Error::io("Integration catalog changed after publication."));
+        }
+        Ok(())
+    }
 }
 fn plan_value<'a>(id: &str, adapter: &str, changes: impl IntoIterator<Item = &'a Change>) -> Value {
     json!({"schemaVersion":1,"integrationId":id,"adapterId":adapter,"changes":changes.into_iter().map(Change::value).collect::<Vec<_>>()})
@@ -861,39 +956,51 @@ fn cancelled(signal: &watch::Receiver<bool>) -> Result<()> {
         Ok(())
     }
 }
+struct Applied {
+    index: usize,
+    path: PathBuf,
+}
+
 async fn rollback(
     files: &Files,
-    applied: &[String],
+    applied: &[Applied],
     snapshots: &Snapshots,
     changes: &[Change],
 ) -> Result<()> {
     let mut done = BTreeSet::new();
     let mut failures = Vec::new();
-    for locator in applied.iter().rev() {
+    for Applied { index, path } in applied.iter().rev() {
+        let change = &changes[*index];
+        let locator = &change.locator;
         if !done.insert(locator) {
             continue;
         }
         let old = snapshots[locator].as_deref();
         let result = async {
+            if change.replacement.is_none()
+                && !change.is_command()
+                && let Some(text) = old
+                && let link = files.path(locator)?
+                && link.is_symlink()
+                && !path.try_exists().map_err(Error::io)?
+            {
+                return file_paths::restore_link_target(&link, path, text);
+            }
             let current = files.read(locator)?;
             if same_content(locator, current.as_deref(), old)? {
                 return Ok(());
             }
-            if !changes.iter().any(|c| {
-                &c.locator == locator
-                    && same_content(locator, c.replacement.as_deref(), current.as_deref())
-                        .unwrap_or(false)
-            }) {
+            if !same_content(locator, change.replacement.as_deref(), current.as_deref())? {
                 return Err(Error::io("rollback target changed"));
             }
             if locator == adapters::CLAUDE_MCP {
-                let change = changes
-                    .iter()
-                    .find(|c| c.locator == *locator)
-                    .expect("applied change");
                 change_mcp(files, &change.inverse(), None).await
             } else {
-                files.write(locator, old)
+                files.write_checked(locator, path, current.as_deref(), old)?;
+                if old.is_none() {
+                    files.remove_empty_skill_dirs(locator)?;
+                }
+                Ok(())
             }
         }
         .await;
@@ -954,16 +1061,19 @@ async fn apply(
     let catalog = &task.catalog;
     let initial_add = task.operation == "admin.integration.add";
     cancelled(signal)?;
-    if initial_add {
-        save(catalog, records)?;
-    }
-    let mut catalog_written = initial_add;
+    let mut publication = CatalogPublication::default();
     let mut applied = Vec::new();
     let result = async {
-        for change in changes.iter() {
+        if initial_add {
+            publication.save(catalog, records)?;
+        }
+        for (index, change) in changes.iter().enumerate() {
             cancelled(signal)?;
+            let path = files
+                .resolve_file(&change.locator)
+                .map_err(|e| e.at(files, &change.locator))?;
             let content = files
-                .read(&change.locator)
+                .read_at(&change.locator, &path)
                 .map_err(|error| error.at(files, &change.locator))?;
             if !same_content(
                 &change.locator,
@@ -984,13 +1094,28 @@ async fn apply(
                     .map_err(|error| error.at(files, &change.locator))?;
                 continue;
             }
-            applied.push(change.locator.clone());
-            let written = if change.is_command() {
-                change_mcp(files, change, Some(signal)).await
+            if change.is_command() {
+                // A failed external command may already have changed the entry.
+                applied.push(Applied { index, path });
+                change_mcp(files, change, Some(signal))
+                    .await
+                    .map_err(|error| error.at(files, &change.locator))?;
             } else {
-                files.write(&change.locator, change.replacement.as_deref())
-            };
-            written.map_err(|error| error.at(files, &change.locator))?;
+                files
+                    .write_checked(
+                        &change.locator,
+                        &path,
+                        content.as_deref(),
+                        change.replacement.as_deref(),
+                    )
+                    .map_err(|error| error.at(files, &change.locator))?;
+                applied.push(Applied { index, path });
+                if change.replacement.is_none() {
+                    files
+                        .remove_empty_skill_dirs(&change.locator)
+                        .map_err(|e| e.at(files, &change.locator))?;
+                }
+            }
         }
         let codex_hook = records.iter().position(|record| {
             record["integrationId"] == id
@@ -1009,7 +1134,7 @@ async fn apply(
                 |hashes| {
                     if initial_add {
                         records[index]["managed"]["hook"]["trustedHashes"] = json!(hashes);
-                        save(catalog, records)?;
+                        publication.save(catalog, records)?;
                     }
                     Ok(())
                 },
@@ -1020,8 +1145,7 @@ async fn apply(
         }
         cancelled(signal)?;
         if !initial_add || codex_hook.is_some() {
-            save(catalog, records)?;
-            catalog_written = true;
+            publication.save(catalog, records)?;
         }
         record_new_hook_starts(task, id, records)
     }
@@ -1033,7 +1157,7 @@ async fn apply(
             }
             return Err(error);
         }
-        if catalog_written && let Err(error) = save(catalog, &task.records) {
+        if let Err(error) = publication.restore(catalog) {
             return Err(Error::with(
                 "INTEGRATION_ROLLBACK_FAILED",
                 "Could not restore the integration catalog after rollback.",

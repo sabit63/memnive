@@ -112,7 +112,7 @@ pub(super) async fn hooks(
     files: &Files,
     record: &Value,
     snapshots: &BTreeMap<String, Option<String>>,
-    applied: &mut Vec<String>,
+    applied: &mut Vec<super::Applied>,
     changes: &mut Vec<Change>,
     signal: watch::Receiver<bool>,
     before_trust_write: impl FnOnce(&BTreeSet<String>) -> Result<()>,
@@ -179,13 +179,16 @@ pub(super) async fn hooks(
         if content == before {
             return Ok(hashes);
         }
+        let path = files.resolve_file(locator)?;
         if files.read(locator)?.as_deref() != Some(&before) {
             return Err(Error::modified(id, locator, "hook"));
         }
         before_trust_write(&hashes)?;
-        if !applied.iter().any(|l| l == locator) {
-            applied.push(locator.into());
-        }
+        files.write_checked(locator, &path, Some(&before), Some(&content))?;
+        applied.push(super::Applied {
+            index: changes.len(),
+            path,
+        });
         changes.push(Change {
             component: "hook".into(),
             locator: locator.into(),
@@ -194,7 +197,6 @@ pub(super) async fn hooks(
             replacement: Some(content.clone()),
             managed: String::new(),
         });
-        files.write(locator, Some(&content))?;
         let verified = list(&mut session, &command, &source, &canonical_source, cwd).await?;
         if verified.iter().any(|h| {
             h["trustStatus"] != "trusted"

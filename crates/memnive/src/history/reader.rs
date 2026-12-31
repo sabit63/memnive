@@ -35,7 +35,35 @@ pub(super) mod agy;
 #[path = "claude.rs"]
 mod claude;
 
-pub(super) const READ_AHEAD_FILES: usize = 32;
+pub(super) const MAX_EXPANDED_BYTES: u64 = 128 * 1024 * 1024;
+const MAX_PROJECTED_BYTES: usize = 48 * 1024 * 1024;
+const MAX_OUTPUT_BYTES: usize = 32 * 1024 * 1024;
+const PREFETCH_BYTES: usize = 256 * 1024 * 1024;
+// Reserve the worst case before scheduling, through replay. Expanded input is
+// streamed. Later jobs cannot consume the first job's reservation and stall it.
+pub(super) const READ_AHEAD_FILES: usize =
+    PREFETCH_BYTES / (MAX_PROJECTED_BYTES + MAX_OUTPUT_BYTES);
+const _: () = assert!(READ_AHEAD_FILES > 0);
+
+struct Budget(usize);
+
+impl Budget {
+    fn charge(&mut self, bytes: usize) -> Result<()> {
+        self.0 = self
+            .0
+            .checked_sub(bytes)
+            .ok_or_else(|| fail("CONVERSATION_TOO_LARGE"))?;
+        Ok(())
+    }
+
+    // Store compact rows instead of retaining a preserve_order map per object.
+    // Reserve space for Vec growth and allocation metadata as well as the row.
+    fn output(&mut self, message: &Value) -> Result<Box<[u8]>> {
+        let row = serde_json::to_vec(message).map_err(|_| fail("READER_FAILED"))?;
+        self.charge(row.len() + 2 * size_of::<Box<[u8]>>() + 16)?;
+        Ok(row.into_boxed_slice())
+    }
+}
 
 pub(crate) type Result<T> = std::result::Result<T, String>;
 pub(crate) struct Input {
@@ -516,6 +544,9 @@ fn scan_lines(
         let block_start = offset;
         for byte in block {
             offset += 1;
+            if offset > MAX_EXPANDED_BYTES {
+                return Err(fail("CONVERSATION_TOO_LARGE"));
+            }
             if *byte == 10 {
                 check()?;
                 let valid = !oversized && std::str::from_utf8(&line).is_ok();
@@ -859,7 +890,24 @@ pub(super) fn read_inner(
     send(json!({"type":"source"}))?;
     let agent = input.agent;
     if agent == CaptureAgent::Agy {
-        return agy::read(input, mode, &root, &check, &mut send, |_| {});
+        let mut budget = Budget(MAX_OUTPUT_BYTES);
+        return agy::read(
+            input,
+            mode,
+            &root,
+            &check,
+            &mut |message| {
+                if message["type"] == "file" {
+                    budget = Budget(MAX_OUTPUT_BYTES);
+                }
+                // Agy reports failed conversations as issues outside the file.
+                if matches!(message["type"].as_str(), Some("chunk" | "event")) {
+                    budget.output(&message)?;
+                }
+                send(message)
+            },
+            |_| {},
+        );
     };
     let mut files = Vec::new();
     discover(&root, agent, 0, &mut files, &check, &mut send)?;
@@ -888,14 +936,14 @@ struct FileReader<'a> {
 }
 
 struct BufferedFile {
-    messages: Vec<Value>,
+    messages: Vec<Box<[u8]>>,
     bytes: Result<u64>,
 }
 
 impl BufferedFile {
     fn replay(self, send: &mut impl FnMut(Value) -> Result<()>) -> Result<u64> {
         for message in self.messages {
-            send(message)?;
+            send(serde_json::from_slice(&message).map_err(|_| fail("READER_FAILED"))?)?;
         }
         self.bytes
     }
@@ -930,7 +978,15 @@ impl FileReader<'_> {
         check: &impl Fn() -> Result<()>,
         send: &mut impl FnMut(Value) -> Result<()>,
     ) -> Result<()> {
-        self.deliver(files, send, |_, path, send| self.parse(path, check, send))
+        self.deliver(files, send, |_, path, send| {
+            let mut budget = Budget(MAX_OUTPUT_BYTES);
+            self.parse(path, check, &mut |message| {
+                if message["type"] != "count" {
+                    budget.output(&message)?;
+                }
+                send(message)
+            })
+        })
     }
 
     fn parallel(
@@ -955,7 +1011,7 @@ impl FileReader<'_> {
                 stopped: &stopped,
             };
             let mut started = false;
-            for _ in 0..workers {
+            for _ in 0..workers.min(READ_AHEAD_FILES) {
                 let receiver = Arc::clone(&receiver);
                 let worker_check = &worker_check;
                 let worker = thread::Builder::new().spawn_scoped(scope, move || {
@@ -1004,6 +1060,7 @@ impl FileReader<'_> {
     fn buffer(&self, path: &Path, check: &impl Fn() -> Result<()>) -> BufferedFile {
         let mut messages = Vec::new();
         let mut counts = BTreeMap::<String, u64>::new();
+        let mut budget = Budget(MAX_OUTPUT_BYTES);
         let bytes = self.parse(path, check, &mut |message| {
             check()?;
             if message["type"] == "count" {
@@ -1015,15 +1072,15 @@ impl FileReader<'_> {
                     counts.insert(name.to_owned(), amount);
                 }
             } else {
-                messages.push(message);
+                messages.push(budget.output(&message)?);
             }
             Ok(())
         });
-        messages.extend(
-            counts
-                .into_iter()
-                .map(|(name, amount)| json!({"type":"count","name":name,"amount":amount})),
-        );
+        messages.extend(counts.into_iter().map(|(name, amount)| {
+            serde_json::to_vec(&json!({"type":"count","name":name,"amount":amount}))
+                .expect("valid count")
+                .into_boxed_slice()
+        }));
         BufferedFile { messages, bytes }
     }
 
@@ -1055,6 +1112,7 @@ impl FileReader<'_> {
                             | "AFTER_CAPTURE_START"
                             | "CHILD_TASK"
                             | "FILE_INVALID"
+                            | "CONVERSATION_TOO_LARGE"
                     ) =>
                 {
                     send(json!({"type":"issue","reason":reason}))?;
@@ -1220,6 +1278,9 @@ fn hashed_lines(
     check: &impl Fn() -> Result<()>,
     accept: impl FnMut(Option<&[u8]>, u64) -> Result<ControlFlow<()>>,
 ) -> Result<FilePrefix> {
+    if matches!(part, FilePart::Body) && !file.compressed && file.length > MAX_EXPANDED_BYTES {
+        return Err(fail("CONVERSATION_TOO_LARGE"));
+    }
     let mut hash = prefix_mac(&input.keys.fingerprint);
     let mut complete_hash = hash.clone();
     // Compressed lengths are unrelated to the number of decoded bytes.
@@ -1255,7 +1316,10 @@ fn codex_metadata(
     let mut forget_calls = Vec::new();
     let mut open_turn: Option<Arc<str>> = None;
     let mut records = Vec::new();
+    let mut budget = Budget(MAX_PROJECTED_BYTES);
     let prefix = hashed_lines(input, file, FilePart::Body, check, |line, _| {
+        // Account even for empty/invalid lines, which still occupy a record.
+        budget.charge(2 * size_of::<CodexRecord>() + 32)?;
         let record = match project_line(parser, line)? {
             Some(projection @ Projection::Metadata { .. }) => {
                 let (thread, cwd, session, _) = metadata(projection, input.now)?;
@@ -1268,6 +1332,11 @@ fn codex_metadata(
             }
             Some(Projection::Forget { turn, thread }) => {
                 // Explicit IDs can refer to an earlier turn, even after completion.
+                // Include the temporary vector and the final set of shared IDs.
+                budget.charge(
+                    256 + thread.as_ref().map_or(0, String::capacity)
+                        + turn.as_ref().map_or(0, String::capacity),
+                )?;
                 forget_calls.push((thread, turn.map(Arc::from).or_else(|| open_turn.clone())));
                 CodexRecord::CountOnly
             }
@@ -1275,16 +1344,41 @@ fn codex_metadata(
                 if matches!(reason.as_str(), "FILE_INVALID" | "CHILD_TASK") {
                     return Err(reason);
                 }
+                budget.charge(reason.capacity())?;
                 CodexRecord::Issue(reason)
             }
             None => CodexRecord::Issue("RECORD_INVALID".into()),
             Some(projection) => {
+                let bytes = |s: &Option<String>| s.as_ref().map_or(0, String::capacity);
+                let strings = match &projection {
+                    Projection::Context { cwd } => bytes(cwd),
+                    Projection::Started { turn } => 2 * bytes(turn),
+                    Projection::Complete { turn, timestamp } => bytes(turn) + bytes(timestamp),
+                    Projection::Message {
+                        speaker,
+                        content,
+                        timestamp,
+                        turn,
+                        thread,
+                        ..
+                    } => {
+                        speaker.capacity()
+                            + bytes(content)
+                            + bytes(timestamp)
+                            + bytes(turn)
+                            + bytes(thread)
+                    }
+                    Projection::Metadata { .. }
+                    | Projection::Forget { .. }
+                    | Projection::Issue { .. } => unreachable!(),
+                };
+                budget.charge(size_of::<Projection>() + strings)?;
                 match &projection {
                     Projection::Started { turn } => open_turn = turn.as_deref().map(Arc::from),
                     Projection::Complete { turn, .. }
                         if turn.as_deref() == open_turn.as_deref() =>
                     {
-                        open_turn = None
+                        open_turn = None;
                     }
                     _ => {}
                 }
@@ -1410,4 +1504,83 @@ fn read_codex(
         output.finish_turn(incomplete, Err("TURN_INCOMPLETE"), send)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod budget_tests {
+    use super::*;
+
+    #[test]
+    fn imports_five_thousand_short_messages_in_one_file() {
+        use std::io::Write;
+        let home = tempfile::tempdir().unwrap();
+        let input = Input {
+            agent: CaptureAgent::Codex,
+            root: home.path().into(),
+            now: 1800000000000,
+            capture: Default::default(),
+            keys: Keys {
+                fingerprint: [1; 32],
+                redaction: [2; 32],
+            },
+        };
+        let mut file =
+            std::io::BufWriter::new(File::create(home.path().join("long.jsonl")).unwrap());
+        let time = "2000-01-01T00:00:00Z";
+        let header = |id: &str| {
+            json!({
+                "type":"session_meta",
+                "payload":{"id":id,"cwd":home.path(),"timestamp":time,"source":"cli","originator":"codex-tui"}
+            })
+        };
+        writeln!(file, "{}", header("session")).unwrap();
+        for i in 0..5000 {
+            let turn = i.to_string();
+            for payload in [
+                json!({"type":"task_started","turn_id":turn}),
+                json!({"type":"user_message","message":format!("question {i}")}),
+                json!({"type":"task_complete","turn_id":turn}),
+            ] {
+                writeln!(
+                    file,
+                    "{}",
+                    json!({"type":"event_msg","timestamp":time,"payload":payload})
+                )
+                .unwrap();
+            }
+        }
+        file.flush().unwrap();
+        // A second file enables parallel prefetch.
+        std::fs::write(
+            home.path().join("second.jsonl"),
+            format!("{}\n", header("other")),
+        )
+        .unwrap();
+        let mut chunks = 0;
+        read_inner(
+            &input,
+            ReadMode::Import(&|_| Ok(true)),
+            2,
+            || Ok(()),
+            |message| {
+                assert_ne!(message["type"], "issue", "{message}");
+                chunks += usize::from(message["type"] == "chunk");
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(chunks, 5000);
+    }
+
+    #[test]
+    fn projection_and_nested_output_stop_at_the_byte_limit() {
+        let mut budget = Budget(MAX_PROJECTED_BYTES);
+        budget.charge(MAX_PROJECTED_BYTES).unwrap();
+        assert_eq!(budget.charge(1).unwrap_err(), "CONVERSATION_TOO_LARGE");
+
+        let mut budget = Budget(64 * 1024);
+        let chunk = json!({"type":"chunk","chunk":{"content":"x".repeat(40 * 1024)}});
+        budget.output(&chunk).unwrap();
+        assert_eq!(budget.output(&chunk).unwrap_err(), "CONVERSATION_TOO_LARGE");
+    }
 }

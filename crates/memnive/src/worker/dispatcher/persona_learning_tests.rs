@@ -2108,6 +2108,6 @@ fn persona_delete_refuses_active_learning_and_pending_forgetting() {
 }
 
 #[path = "persona_belief_tests.rs"]
-mod belief_deletion;
+mod persona_belief;
 #[path = "persona_fork_tests.rs"]
-mod fork;
+mod persona_fork;

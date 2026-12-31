@@ -205,7 +205,11 @@ pub(crate) async fn list_scopes(
 }
 
 pub(crate) async fn existing_admin(home: &Path) -> Result<Option<WorkerIpcClient>> {
-    let endpoint = WorkerEndpoint::for_home(home)?;
+    existing_admin_at(&PlatformPaths::for_home(home)?).await
+}
+
+async fn existing_admin_at(paths: &PlatformPaths) -> Result<Option<WorkerIpcClient>> {
+    let endpoint = WorkerEndpoint::for_paths(paths);
     let mut client = match WorkerIpcClient::connect(&endpoint).await {
         Ok(c) => c,
         Err(e)
@@ -237,13 +241,21 @@ pub(crate) async fn existing_admin(home: &Path) -> Result<Option<WorkerIpcClient
 /// Quiesce the authenticated Worker and hold its ownership throughout runtime changes.
 pub(crate) async fn stopped_worker(home: &Path) -> Result<(WorkerLease, bool)> {
     let paths = PlatformPaths::for_home(home)?;
-    let was_running = stop_worker(home).await?;
-    Ok((acquire_worker_lease(&paths).await?, was_running))
+    stopped_worker_at(&paths).await
+}
+
+pub(super) async fn stopped_worker_at(paths: &PlatformPaths) -> Result<(WorkerLease, bool)> {
+    let was_running = stop_worker_at(paths).await?;
+    Ok((acquire_worker_lease(paths).await?, was_running))
 }
 
 pub(crate) async fn stop_worker(home: &Path) -> Result<bool> {
+    stop_worker_at(&PlatformPaths::for_home(home)?).await
+}
+
+async fn stop_worker_at(paths: &PlatformPaths) -> Result<bool> {
     // Stop only an authenticated Worker; never infer a kill target from a lock PID.
-    let existing = existing_admin(home).await?;
+    let existing = existing_admin_at(paths).await?;
     let was_running = existing.is_some();
     if let Some(mut client) = existing {
         let status = worker_status_reply(&mut client).await?;
@@ -265,7 +277,7 @@ pub(crate) async fn stop_worker(home: &Path) -> Result<bool> {
         if !ok && !process.exited()? {
             // The stopping Worker may already have closed its listener; wait
             // for that process below instead of asking it again.
-            if let Some(mut client) = existing_admin(home).await? {
+            if let Some(mut client) = existing_admin_at(paths).await? {
                 let status = worker_status_reply(&mut client).await?;
                 let (status, _, code) = cli_admin::interpret_reply("admin.worker.status", &status)
                     .ok_or_else(|| io::Error::other("Invalid Worker status."))?;

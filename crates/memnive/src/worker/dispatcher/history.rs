@@ -112,7 +112,6 @@ impl ImportBatch {
 #[derive(Default)]
 struct Batch {
     sessions: BTreeMap<String, SessionRange>,
-    import: ImportBatch,
 }
 
 struct SessionRange {
@@ -130,7 +129,6 @@ struct DirectoryGroup {
 struct PreparedSource {
     status: Value,
     groups: Vec<DirectoryGroup>,
-    import: ImportBatch,
 }
 
 pub(in crate::worker) type ReadSettings =
@@ -264,6 +262,7 @@ impl ReadPlan {
         agent: CaptureAgent,
         root: PathBuf,
         directory_filter: Option<&Path>,
+        save: impl FnMut(ImportBatch) -> DispatchResult<()>,
     ) -> DispatchResult<PreparedSource> {
         self.snapshot.cancel.check()?;
         let mut status = json!({"source":agent.source(),"found":false,"issues":{}});
@@ -286,7 +285,6 @@ impl ReadPlan {
             return Ok(PreparedSource {
                 status,
                 groups: Vec::new(),
-                import: ImportBatch::default(),
             });
         };
         let input = reader::Input {
@@ -302,6 +300,7 @@ impl ReadPlan {
             self.apply.then_some(&self.mappings),
             self.environment_id,
             &self.snapshot.cancel,
+            save,
         )?;
         let mut groups = Vec::with_capacity(batch.sessions.len());
         for (directory, sessions) in batch.sessions {
@@ -348,11 +347,7 @@ impl ReadPlan {
         }
         status["found"] = json!(found);
         status["issues"] = json!(issues);
-        Ok(PreparedSource {
-            status,
-            groups,
-            import: batch.import,
-        })
+        Ok(PreparedSource { status, groups })
     }
 }
 
@@ -656,7 +651,7 @@ impl ReadPlan {
 
     fn run_with(
         &self,
-        save: impl FnMut(ImportBatch, ScopeCounts) -> DispatchResult<ScopeCounts>,
+        mut save: impl FnMut(ImportBatch, ScopeCounts) -> DispatchResult<ScopeCounts>,
     ) -> DispatchResult {
         self.snapshot.cancel.check()?;
         let directory = self
@@ -666,19 +661,38 @@ impl ReadPlan {
             .transpose()
             .map_err(|_| super::invalid("Invalid history directory"))?
             .map(PathBuf::from);
-        let reads = self.sources.iter().map(|(agent, root)| {
-            self.prepare(*agent, root.clone(), directory.as_deref())
-                .map(|source| (*agent, source))
-        });
         if self.apply {
-            // The last save verifies the snapshot at commit. A later config change
-            // cannot invalidate an import that has already finished writing.
-            return import_sources(
-                &self.snapshot.cancel,
-                reads.map(|read| read.map(|(_, source)| source)),
-                save,
-            );
+            let mut counts = ScopeCounts::new();
+            let mut statuses = Vec::new();
+            for (agent, root) in &self.sources {
+                let mut saved = false;
+                let mut committed = saved_count(&counts);
+                let source = self
+                    .prepare(*agent, root.clone(), directory.as_deref(), |file| {
+                        counts = save(file, std::mem::take(&mut counts))?;
+                        committed = saved_count(&counts);
+                        saved = true;
+                        Ok(())
+                    })
+                    .map_err(|error| partial_import(error, committed))?;
+                // Even empty imports must validate the snapshot and target scopes.
+                if !saved {
+                    counts = save(ImportBatch::default(), counts)
+                        .map_err(|error| partial_import(error, committed))?;
+                }
+                statuses.push(source.status);
+            }
+            return Ok(import_result(counts, &statuses));
         }
+        let reads = self.sources.iter().map(|(agent, root)| {
+            self.prepare(
+                *agent,
+                root.clone(),
+                directory.as_deref(),
+                |_| unreachable!(),
+            )
+            .map(|source| (*agent, source))
+        });
         let value = self.scan(reads)?;
         self.snapshot.cancel.check()?;
         Ok(value)
@@ -725,19 +739,20 @@ impl ReadPlan {
     }
 }
 
-fn import_sources(
-    cancel: &Cancel,
-    sources: impl Iterator<Item = DispatchResult<PreparedSource>>,
-    mut save: impl FnMut(ImportBatch, ScopeCounts) -> DispatchResult<ScopeCounts>,
-) -> DispatchResult {
-    let mut counts = BTreeMap::<ScopeId, Counts>::new();
-    let mut statuses = Vec::new();
-    for source in sources {
-        let source = source?;
-        cancel.check()?;
-        counts = save(source.import, counts)?;
-        statuses.push(source.status);
+fn saved_count(counts: &ScopeCounts) -> usize {
+    counts.values().map(|count| count.0.saved).sum()
+}
+
+fn partial_import(mut error: DispatchError, saved: usize) -> DispatchError {
+    if saved > 0 {
+        let values = error.values.get_or_insert_with(|| Box::new(json!({})));
+        values["partial"] = json!(true);
+        values["saved"] = json!(saved);
     }
+    error
+}
+
+fn import_result(counts: ScopeCounts, statuses: &[Value]) -> Value {
     let scopes: Vec<_> = counts
         .into_iter()
         .map(|(scope, counts)| {
@@ -746,7 +761,7 @@ fn import_sources(
             value
         })
         .collect();
-    Ok(json!({"version":3,"scopes":scopes,"sources":statuses}))
+    json!({"version":3,"scopes":scopes,"sources":statuses})
 }
 
 fn read_source(
@@ -755,6 +770,7 @@ fn read_source(
     mappings: Option<&HashMap<String, ScopeId>>,
     environment_id: memnive_core::EnvironmentId,
     cancel: &Cancel,
+    mut save: impl FnMut(ImportBatch) -> DispatchResult<()>,
 ) -> DispatchResult<(Batch, bool, BTreeMap<String, usize>)> {
     let directory = |cwd: &str| -> reader::Result<Option<String>> {
         let path = directory_key(Path::new(cwd)).map_err(|_| "RECORD_INVALID")?;
@@ -778,6 +794,7 @@ fn read_source(
     let mut batch = Batch::default();
     let mut file = ImportBatch::default();
     let mut scope = None;
+    let mut save_error = None;
     let receive = |mut message: Value| {
         match message["type"].as_str() {
             Some("source") => found = true,
@@ -787,8 +804,14 @@ fn read_source(
             }
             Some("count") if message["name"] == "files" => file = ImportBatch::default(),
             Some("count") if message["name"] == "processedFiles" => {
-                batch.import.saves.append(&mut file.saves);
-                batch.import.agy_events.append(&mut file.agy_events);
+                // Only emitted after forget filtering and both prefix checks.
+                // Wait for the database before admitting another file.
+                if (!file.saves.is_empty() || !file.agy_events.is_empty())
+                    && let Err(error) = save(std::mem::take(&mut file))
+                {
+                    save_error = Some(error);
+                    return Err("DB_FAILED".into());
+                }
             }
             Some("issue") => {
                 *issues
@@ -862,9 +885,14 @@ fn read_source(
     } else {
         reader::list_sessions(input, cancel, receive)
     };
+    if let Some(error) = save_error {
+        return Err(error);
+    }
     cancel.check()?;
     if let Err(cause) = read {
-        found = false;
+        // A failed scan discards its rows. An import retains completed files
+        // and reports the interruption through the source's issues.
+        found &= mappings.is_some();
         *issues.entry(reason::normalize(&cause).into()).or_default() += 1;
         batch = Batch::default();
     }
@@ -1004,48 +1032,65 @@ mod tests {
     }
 
     #[test]
-    fn import_saves_each_source_before_reading_the_next() {
+    fn import_releases_each_verified_file_and_stops_on_save_error() {
         let home = tempfile::tempdir().unwrap();
         let core = Core::open(home.path().join("db")).unwrap();
         let cancel = Cancel::new();
         let scope = core.create_scope("logs", &[], &[], &cancel).unwrap();
         let environment_id = crate::worker::environment::register_test_device(&core, home.path());
-        let sources = ["codex", "claude-code"].into_iter().map(|source| {
-            if source == "claude-code" {
-                let saved = core.export_memories(scope, 10, None, &cancel).unwrap();
-                assert_eq!(saved.memories.len(), 1);
-                assert_eq!(saved.memories[0].body, "codex");
-                cancel.cancel();
-            }
-            Ok(PreparedSource {
-                status: json!({"source":source}),
-                groups: Vec::new(),
-                import: ImportBatch {
-                    saves: vec![SaveInput {
-                        environment_id,
-                        time_zone: None,
-                        scope_id: scope,
-                        body: source.into(),
-                        speaker: None,
-                        source_tag: Some(source.into()),
-                        occurred_at: None,
-                        conversation_id: None,
-                        dedupe_key: None,
-                    }],
-                    ..ImportBatch::default()
-                },
-            })
-        });
-        let error = import_sources(&cancel, sources, |batch, mut counts| {
-            batch.save(&core, &cancel, &mut counts)?;
-            Ok(counts)
-        })
-        .unwrap_err();
-        assert_eq!(error.code, "CANCELLED");
-        let saved = core
-            .export_memories(scope, 10, None, &Cancel::new())
+        let cwd = directory_key(home.path()).unwrap();
+        let input = reader::Input {
+            agent: CaptureAgent::Codex,
+            root: home.path().into(),
+            now: 1800000000000,
+            capture: Default::default(),
+            keys: Keys {
+                fingerprint: [1; 32],
+                redaction: [2; 32],
+            },
+        };
+        let mappings = HashMap::from([(group_key(&input.keys, input.agent, &cwd), scope)]);
+        let time = "2000-01-01T00:00:00Z";
+        for i in 0..3 {
+            let rows = [
+                json!({"type":"session_meta","payload":{"id":"session","cwd":cwd,"timestamp":time,"source":"cli","originator":"codex-tui"}}),
+                json!({"type":"event_msg","payload":{"type":"task_started","turn_id":"t"}}),
+                json!({"type":"event_msg","timestamp":time,"payload":{"type":"user_message","message":format!("question {i}")}}),
+                json!({"type":"event_msg","timestamp":time,"payload":{"type":"task_complete","turn_id":"t"}}),
+            ];
+            std::fs::write(
+                home.path().join(format!("{i}.jsonl")),
+                rows.map(|row| format!("{row}\n")).concat(),
+            )
             .unwrap();
-        assert_eq!(saved.memories.len(), 1);
-        assert_eq!(saved.memories[0].body, "codex");
+        }
+        let mut calls = 0;
+        let mut counts = ScopeCounts::new();
+        let result = read_source(
+            &input,
+            None,
+            Some(&mappings),
+            environment_id,
+            &cancel,
+            |batch| {
+                assert_eq!(batch.saves.len(), 1);
+                calls += 1;
+                if calls == 2 {
+                    return Err(conflict("changed"));
+                }
+                batch.save(&core, &cancel, &mut counts)
+            },
+        );
+        let error = partial_import(result.err().unwrap(), saved_count(&counts));
+        assert_eq!(error.code, "CONFLICT");
+        assert_eq!(*error.values.unwrap(), json!({"partial":true,"saved":1}));
+        assert_eq!(calls, 2);
+        assert_eq!(
+            core.export_memories(scope, 10, None, &cancel)
+                .unwrap()
+                .memories
+                .len(),
+            1
+        );
     }
 }

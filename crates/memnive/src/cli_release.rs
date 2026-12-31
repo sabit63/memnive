@@ -239,7 +239,7 @@ fn installation_summary(
     Some(summary)
 }
 async fn start(paths: &Paths, slot: &Slot) -> io::Result<()> {
-    let mut command = Command::new(paths.executable(&slot.release_id)?);
+    let mut command = Command::new(paths.verified_executable(slot)?);
     command.args(["worker", "start", "--yes", "--json"]);
     command.arg("--home").arg(&paths.home);
     let output = tokio::time::timeout(
@@ -527,14 +527,7 @@ async fn execute(home: &Path, command: &Runtime, warnings: &mut Vec<Value>) -> R
             .map_err(runtime_error)?
             .ok_or_else(|| Error::state("The release changed after confirmation. Run the command again to review the new release."))?
     } else {
-        release::probe(
-            &paths
-                .executable(&planned.release_id)
-                .map_err(runtime_error)?,
-            &planned.version,
-        )
-        .await
-        .map_err(runtime_error)?;
+        paths.probe_slot(&planned).await.map_err(runtime_error)?;
         planned
     };
     if let Some((mut lease, was_running, receipt)) = repair_lease {

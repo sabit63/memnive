@@ -382,7 +382,7 @@ impl CoreDispatcher<'_> {
         // Completion removes pending files. Finish reading the directory first.
         let keys = store
             .persona_keys()
-            .and_then(|keys| keys.collect::<std::io::Result<Vec<_>>>())
+            .and_then(Iterator::collect::<std::io::Result<Vec<_>>>)
             .map_err(DispatchError::internal_with_cause)?;
         for key in keys {
             if let Some(turn) = store

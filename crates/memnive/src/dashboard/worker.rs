@@ -146,7 +146,7 @@ struct Dispatch<'a> {
 pub struct SystemConnection {
     pub paths: PlatformPaths,
     endpoint: WorkerEndpoint,
-    stages: crate::dashboard_staging::OwnedStages,
+    pub(crate) stages: crate::dashboard_staging::OwnedStages,
     executable: PathBuf,
     remote: remote::Remote,
     clients: Mutex<HashMap<String, Arc<Mutex<Option<WorkerIpcClient>>>>>,
@@ -315,9 +315,29 @@ impl SystemConnection {
         self.stages.forget(id);
         Ok(())
     }
+    /// Dashboards share the staging directory. Each one serves only its own stages.
+    #[cfg(feature = "dashboard-http")]
+    fn check_stage_owner(&self, id: &str) -> Result<(), Failure> {
+        if self.stages.owns(id) {
+            Ok(())
+        } else {
+            Err(Failure::stage_io(&io::ErrorKind::NotFound.into()))
+        }
+    }
+    #[cfg(feature = "dashboard-http")]
+    pub(crate) async fn open_stage(&self, id: &str) -> Result<File, Failure> {
+        self.check_stage_owner(id)?;
+        let store = self.staging().clone();
+        let id = id.to_owned();
+        tokio::task::spawn_blocking(move || store.open(&id))
+            .await
+            .map_err(|_| Failure::internal())?
+            .map_err(|error| Failure::stage_io(&error))
+    }
     /// Takes the stage for one download. Of concurrent downloads, only one takes it.
     #[cfg(feature = "dashboard-http")]
     pub(crate) fn consume_stage(&self, id: &str) -> Result<(), Failure> {
+        self.check_stage_owner(id)?;
         self.staging()
             .unlink(id)
             .map_err(|error| Failure::stage_io(&error))?;
@@ -646,11 +666,14 @@ mod tests {
         paths.prepare_run_directory().unwrap();
         let client = SystemConnection::new(paths, PathBuf::new());
         let (id, path) = client.staging().reserve().unwrap();
-        client.remove_stage(&id).unwrap();
+        client.stages.track(&id);
         assert_eq!(client.consume_stage(&id).unwrap_err().status, 404);
         assert_eq!(client.consume_stage("invalid").unwrap_err().status, 404);
         std::fs::create_dir(&path).unwrap();
         assert_eq!(client.consume_stage(&id).unwrap_err().status, 500);
+        // Another Dashboard's stage is as good as missing.
+        client.stages.forget(&id);
+        assert_eq!(client.consume_stage(&id).unwrap_err().status, 404);
     }
 
     #[test]

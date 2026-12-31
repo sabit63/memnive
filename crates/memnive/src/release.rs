@@ -377,7 +377,7 @@ fn atomic(path: &Path, bytes: &[u8], executable: bool) -> io::Result<()> {
     let parent = path
         .parent()
         .ok_or_else(|| invalid("Missing parent directory."))?;
-    let temp = parent.join(format!(".runtime-{}.tmp", uuid::Uuid::new_v4()));
+    let temp = parent.join(format!(".memnive-runtime-{}.tmp", uuid::Uuid::new_v4()));
     let result = (|| {
         let mut options = fs::OpenOptions::new();
         options.write(true).create_new(true);
@@ -840,6 +840,16 @@ impl Paths {
         }
         Ok(Some(slot))
     }
+    /// Probe a previously reviewed slot only after rechecking it under the installer lock.
+    pub async fn probe_slot(&self, slot: &Slot) -> io::Result<()> {
+        probe(&self.verified_executable(slot)?, &slot.version).await
+    }
+
+    /// Recheck the reviewed slot immediately before executing its binary.
+    pub fn verified_executable(&self, slot: &Slot) -> io::Result<PathBuf> {
+        self.verify_slot(slot)?;
+        self.executable(&slot.release_id)
+    }
     pub fn verify_slot(&self, slot: &Slot) -> io::Result<()> {
         self.validate_slot(slot)?;
         let id = &slot.release_id;
@@ -896,7 +906,14 @@ impl Paths {
         }
         for dir in [&self.data, self.shim.parent().unwrap()] {
             if let Err(error) = self.clean_directory(dir, |name, kind| {
-                kind.is_file() && name.starts_with(".runtime-") && name.ends_with(".tmp")
+                kind.is_file()
+                    && name
+                        .strip_prefix(".memnive-runtime-")
+                        .and_then(|s| s.strip_suffix(".tmp"))
+                        .is_some_and(|s| {
+                            uuid::Uuid::parse_str(s)
+                                .is_ok_and(|id| id.get_version_num() == 4 && id.to_string() == s)
+                        })
             }) {
                 eprintln!("Warning: could not clean up {}: {error}", dir.display());
             }
@@ -1259,7 +1276,13 @@ mod tests {
         }
         directories(paths.shim.parent().unwrap()).unwrap();
         for dir in [&paths.data, paths.shim.parent().unwrap()] {
-            fs::write(dir.join(".runtime-test.tmp"), b"").unwrap();
+            for name in [
+                ".runtime-test.tmp",
+                ".memnive-runtime-test.tmp",
+                ".memnive-runtime-12345678-1234-4234-8234-123456789abc.tmp",
+            ] {
+                fs::write(dir.join(name), b"").unwrap();
+            }
         }
 
         let checkout = home.path().join("local checkout");
@@ -1279,7 +1302,12 @@ mod tests {
         assert!(paths.versions.join("1".repeat(64)).is_dir());
         assert!(paths.versions.join("2".repeat(64)).is_dir());
         for dir in [&paths.data, paths.shim.parent().unwrap()] {
-            assert!(!dir.join(".runtime-test.tmp").exists());
+            assert!(dir.join(".runtime-test.tmp").exists());
+            assert!(dir.join(".memnive-runtime-test.tmp").exists());
+            assert!(
+                !dir.join(".memnive-runtime-12345678-1234-4234-8234-123456789abc.tmp")
+                    .exists()
+            );
         }
     }
 

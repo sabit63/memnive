@@ -133,16 +133,33 @@ impl BrowserSession {
             .next()
             .unwrap()
             .to_owned();
-        let response = get_with_cookie(address, "/api/session", &cookie).await;
-        assert_eq!(response.status, 200);
-        let body: Value = serde_json::from_slice(&response.body).unwrap();
-        let csrf = body["csrfToken"].as_str().unwrap().to_owned();
+        let csrf = redirect.headers["location"]
+            .strip_prefix("/#k=")
+            .unwrap()
+            .to_owned();
         assert_eq!(csrf.len(), 43);
-        Self {
+        let mut session = Self {
             cookie,
             csrf,
-            destination: body["destination"].as_str().unwrap().into(),
-        }
+            destination: String::new(),
+        };
+        let response = session.read(address).await;
+        assert_eq!(response.status, 200);
+        let body: Value = serde_json::from_slice(&response.body).unwrap();
+        assert_eq!(body["csrfToken"], session.csrf);
+        session.destination = body["destination"].as_str().unwrap().into();
+        session
+    }
+
+    async fn read(&self, address: SocketAddr) -> Reply {
+        request(
+            address,
+            &format!(
+                "GET /api/session HTTP/1.1\r\nHost: {address}\r\nCookie: {}\r\nX-Memnive-CSRF: {}\r\nConnection: close\r\n\r\n",
+                self.cookie, self.csrf
+            ),
+        )
+        .await
     }
 }
 #[cfg(all(feature = "cli", unix))]
@@ -270,13 +287,27 @@ async fn rejects_foreign_or_ambiguous_hosts_origins_and_csrf_tokens() {
         let reply = request(
             address,
             &format!(
-                "GET /api/session HTTP/1.1\r\n{headers}Cookie: {}\r\nConnection: close\r\n\r\n",
-                session.cookie
+                "GET /api/session HTTP/1.1\r\n{headers}Cookie: {}\r\nX-Memnive-CSRF: {}\r\nConnection: close\r\n\r\n",
+                session.cookie, session.csrf
             ),
         )
         .await;
         assert!([400, 403].contains(&reply.status), "{headers}");
         assert!(!String::from_utf8_lossy(&reply.body).contains("csrfToken"));
+    }
+    // Another port can capture the cookie and send it with this Host and Origin.
+    let captured = format!(
+        "GET /api/session HTTP/1.1\r\nHost: {address}\r\nOrigin: http://{address}\r\nCookie: {}\r\n",
+        session.cookie
+    );
+    for csrf in ["", "X-Memnive-CSRF: wrong\r\n"] {
+        let reply = request(
+            address,
+            &format!("{captured}{csrf}Connection: close\r\n\r\n"),
+        )
+        .await;
+        assert_eq!(reply.status, 403);
+        assert_eq!(reply.body, b"csrf required");
     }
     let body = r#"{"schemaVersion":1}"#;
     let valid = heartbeat(address, &session, "application/json", body);
@@ -433,12 +464,7 @@ async fn valid_heartbeat_extends_idle_lifetime_and_drop_stops_the_listener() {
         204
     );
     tokio::time::sleep(Duration::from_millis(1100)).await;
-    assert_eq!(
-        get_with_cookie(address, "/api/session", &session.cookie)
-            .await
-            .status,
-        200
-    );
+    assert_eq!(session.read(address).await.status, 200);
     timeout(Duration::from_secs(3), server.wait_until_closed())
         .await
         .unwrap()
@@ -940,6 +966,72 @@ async fn dashboard_exports_can_be_downloaded_once_and_abandoned_stages_are_clean
 }
 
 #[tokio::test]
+async fn a_dashboard_does_not_serve_a_stage_that_another_dashboard_issued() {
+    use memnive::{Worker, platform::PlatformPaths};
+    use serde_json::json;
+
+    let _ports = PORT_TESTS.lock().await;
+    let home = tempfile::tempdir().unwrap();
+    crate::worker_fixture::initialize_worker_home(home.path());
+    let paths = PlatformPaths::for_home(home.path()).unwrap();
+    let mut worker = Worker::start_initialized(home.path(), None).await.unwrap();
+    worker.listen().await.unwrap();
+    let mut issuer = DashboardServer::connect_worker(DashboardOptions::default(), paths.clone())
+        .await
+        .unwrap();
+    let mut other = DashboardServer::connect_worker(DashboardOptions::default(), paths.clone())
+        .await
+        .unwrap();
+    let (address, other_address) = (issuer.address(), other.address());
+    let session = BrowserSession::open(&issuer).await;
+    let other_session = BrowserSession::open(&other).await;
+    let admin = async |body: Value| {
+        let message = session.post(address, "/api/dashboard/admin", &body.to_string());
+        let reply = request(address, &message).await;
+        assert_eq!(
+            reply.status,
+            200,
+            "{}",
+            String::from_utf8_lossy(&reply.body)
+        );
+        serde_json::from_slice::<Value>(&reply.body).unwrap()
+    };
+    let created = admin(json!({
+        "schemaVersion":1,"operation":"admin.scope.create","expectedConfigRevision":0,"input":{"name":"export"}
+    }))
+    .await;
+    let scope = &created["result"]["result"]["value"]["scopeId"];
+    let exported = admin(json!({
+        "schemaVersion":1,"operation":"admin.data.export","scopeId":scope,
+        "expectedConfigRevision":0,"input":{"scopeId":scope},"transfer":{"kind":"export"}
+    }))
+    .await;
+    let id = exported["result"]["transfer"]["stageId"].as_str().unwrap();
+    let path = paths.root.join(format!("run/dashboard/{id}.stage"));
+    let expected = std::fs::read(&path).unwrap();
+    let uri = format!("/api/dashboard/stage/{id}");
+
+    let head = format!(
+        "HEAD {uri} HTTP/1.1\r\nHost: {other_address}\r\nCookie: {}\r\nX-Memnive-CSRF: {}\r\nConnection: close\r\n\r\n",
+        other_session.cookie, other_session.csrf
+    );
+    assert_eq!(request(other_address, &head).await.status, 404);
+    let refused = get_with_cookie(other_address, &uri, &other_session.cookie).await;
+    assert_eq!(refused.status, 404);
+    assert_eq!(refused.body, b"Stage not found");
+    assert!(path.is_file());
+
+    // The refusal did not use the stage up for the Dashboard that issued it.
+    let fetched = get_with_cookie(address, &uri, &session.cookie).await;
+    assert_eq!(fetched.status, 200);
+    assert_eq!(fetched.body, expected);
+    assert!(!path.exists());
+    other.shutdown().await.unwrap();
+    issuer.shutdown().await.unwrap();
+    worker.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn pending_history_keeps_http_alive_allows_admin_and_cancels_on_disconnect() {
     use memnive::{
         ipc::LocalListener,
@@ -1089,7 +1181,7 @@ async fn remote_status_is_local_and_old_pages_cannot_write_after_a_round_trip() 
     let mut worker = Worker::start_initialized(home.path(), None).await.unwrap();
     worker.listen().await.unwrap();
     assert_eq!(request(address, &create).await.status, 412);
-    let new = get_with_cookie(address, "/api/session", &session.cookie).await;
+    let new = session.read(address).await;
     let body: Value = serde_json::from_slice(&new.body).unwrap();
     let current = body["destination"].as_str().unwrap();
     assert_ne!(current, session.destination);

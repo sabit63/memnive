@@ -112,15 +112,16 @@ impl Config {
         let Some(entry) = servers.get(mcp_config::NAME) else {
             return Ok(text.into());
         };
-        entry.remove();
-        let kept = root.to_string();
+        let mut preserved = String::new();
+        super::json_settings::remove_item(entry.into(), &mut preserved);
+        let kept = format!("{preserved}{root}");
         if !servers.properties().is_empty() {
             return Ok(kept);
         }
         let comments = comments(&root.children());
         property.remove();
         Ok(if self::comments(&root.children()) == comments {
-            root.to_string()
+            format!("{preserved}{root}")
         } else {
             kept
         })
@@ -201,6 +202,19 @@ mod tests {
             let (installed, _) = GEMINI.write(Some(original), &Default::default()).unwrap();
             assert_eq!(GEMINI.remove(&installed).unwrap(), original);
         }
+        let removed = GEMINI
+            .remove(r#"{"mcpServers":{"other":{}, /* keep */ "memnive":{}}}"#)
+            .unwrap();
+        assert_eq!(removed.matches("/* keep */").count(), 1);
+        assert_eq!(
+            GEMINI
+                .document(&removed)
+                .unwrap()
+                .1
+                .to_serde_value()
+                .unwrap(),
+            serde_json::json!({"mcpServers":{"other":{}}})
+        );
         for (commented, comment) in [
             (
                 "{\n  \"mcpServers\": {\n    // \"old\": {\"command\":\"old\"}\n  }\n}\n",
