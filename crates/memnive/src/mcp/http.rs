@@ -1,5 +1,5 @@
 //! Stateful Streamable HTTP with a single JSON response per request.
-use super::McpServer;
+use super::{HttpPolicy, McpServer};
 use crate::{
     http::{self, digest, header},
     platform,
@@ -36,24 +36,28 @@ type Token = CtOutput<Sha256>;
 
 pub struct HttpServer {
     listener: TcpListener,
+    policy: HttpPolicy,
     token_path: PathBuf,
     token: Token,
 }
 
 impl HttpServer {
     pub async fn bind(home: &Path, port: u16) -> io::Result<Self> {
-        let root = platform::PlatformPaths::for_home(home)?.root;
-        platform::validate_private_directory(&root)?;
-        let token_path = root.join("mcp.token");
-        let token = load_token(&root, &token_path).map_err(|error| {
-            io::Error::new(
-                error.kind(),
-                format!("MCP token file {}: {error}", token_path.display()),
-            )
-        })?;
+        Self::bind_with_options(home, port, None, HttpPolicy::Standard).await
+    }
+
+    /// Bind using a private token file and a fixed policy for every session.
+    pub async fn bind_with_options(
+        home: &Path,
+        port: u16,
+        token_file: Option<&Path>,
+        policy: HttpPolicy,
+    ) -> io::Result<Self> {
+        let (token_path, token) = listener_token(home, token_file)?;
         let listener = TcpListener::bind(("127.0.0.1", port)).await?;
         Ok(Self {
             listener,
+            policy,
             token_path,
             token,
         })
@@ -73,6 +77,7 @@ impl HttpServer {
     {
         let state = Arc::new(State {
             token: self.token,
+            policy: self.policy,
             connect,
             sessions: Mutex::default(),
         });
@@ -91,10 +96,30 @@ impl HttpServer {
     }
 }
 
-fn load_token(root: &Path, path: &Path) -> io::Result<Token> {
+fn listener_token(home: &Path, token_file: Option<&Path>) -> io::Result<(PathBuf, Token)> {
+    let root = platform::PlatformPaths::for_home(home)?.root;
+    platform::validate_private_directory(&root)?;
+    let token_path = match token_file {
+        Some(path) => std::path::absolute(path)?,
+        None => root.join("mcp.token"),
+    };
+    let parent = token_path
+        .parent()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "Expected a token file path"))?;
+    let token = load_token(parent, &token_path).map_err(|error| {
+        io::Error::new(
+            error.kind(),
+            format!("MCP token file {}: {error}", token_path.display()),
+        )
+    })?;
+    Ok((token_path, token))
+}
+
+fn load_token(parent: &Path, path: &Path) -> io::Result<Token> {
+    platform::validate_private_directory(parent)?;
     let file = match platform::read_private_file(path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            let mut temporary = tempfile::NamedTempFile::new_in(platform::long_path(root)?)?;
+            let mut temporary = tempfile::NamedTempFile::new_in(platform::long_path(parent)?)?;
             platform::open_private_file(temporary.path(), false)?;
             writeln!(temporary, "{}", http::random_token()?)?;
             temporary.as_file().sync_all()?;
@@ -104,7 +129,7 @@ fn load_token(root: &Path, path: &Path) -> io::Result<Token> {
                 return Err(error.error);
             }
             #[cfg(unix)]
-            std::fs::File::open(root)?.sync_all()?;
+            std::fs::File::open(parent)?.sync_all()?;
             platform::read_private_file(path)?
         }
         result => result?,
@@ -135,6 +160,7 @@ fn load_token(root: &Path, path: &Path) -> io::Result<Token> {
 
 struct State<C> {
     token: Token,
+    policy: HttpPolicy,
     connect: C,
     sessions: Mutex<HashMap<String, Arc<AsyncMutex<Session>>>>,
 }
@@ -205,7 +231,14 @@ where
         let Ok(mut server) = (self.connect)().await else {
             return empty(503);
         };
-        server.http = true;
+        // A custom connector must not let a read deliver a pending persona turn.
+        if server.admin
+            || (self.policy == HttpPolicy::ReadOnly
+                && (server.persona_mcp() || server.conversations.is_some()))
+        {
+            return empty(503);
+        }
+        server.http = Some(self.policy);
         let Some(response) = server.receive(message).await else {
             return empty(400);
         };

@@ -114,18 +114,30 @@ impl CoreDispatcher<'_> {
                     "CONFIRMATION_REQUIRED",
                 ));
             }
-            let encoded = input["targetId"].as_str().expect("validated target");
-            let mut bytes = [0; 32];
-            for (i, byte) in bytes.iter_mut().enumerate() {
-                *byte = u8::from_str_radix(&encoded[i * 2..i * 2 + 2], 16)
-                    .map_err(|_| invalid("Invalid Vector target"))?;
+            let encoded = input["targetId"].as_str();
+            // Explicit targets remain recoverable even if selection cannot be read.
+            let selected = if encoded.is_some() {
+                self.config()
+                    .ok()
+                    .and_then(|config| self.work.selected(Capability::Vector, &config))
+            } else {
+                self.work
+                    .try_selected(Capability::Vector, &self.config()?)
+                    .map_err(|_| super::providers::catalog_error())?
             }
-            let target = TargetId::from_bytes(bytes);
+            .map(|provider| self.work.target(&provider).id);
+            let target = if let Some(encoded) = encoded {
+                let mut bytes = [0; 32];
+                for (i, byte) in bytes.iter_mut().enumerate() {
+                    *byte = u8::from_str_radix(&encoded[i * 2..i * 2 + 2], 16)
+                        .map_err(|_| invalid("Invalid Vector target"))?;
+                }
+                TargetId::from_bytes(bytes)
+            } else {
+                selected.ok_or_else(|| invalid("No Vector provider is selected"))?
+            };
             let cleared = core.clear_vector_failures(target, &self.cancel)?;
-            if let Ok(config) = self.config()
-                && let Some(provider) = self.work.selected(Capability::Vector, &config)
-                && self.work.target(&provider).id == target
-            {
+            if selected == Some(target) {
                 self.work
                     .lock()
                     .clear_blocked_since(|(_, kind)| matches!(kind, Kind::Vector(_)));

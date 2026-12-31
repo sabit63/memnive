@@ -200,10 +200,11 @@ async fn directory_and_explicit_tools_use_json_or_stdin() {
     assert!(session.get("structuredContent").is_none());
     let rejected = tool(
         home,
-        &["tool", "call", "memory_read", "--dir", "project"],
-        Some(json!({"action":"persona_context","conversationId":"chat","turnId":"one","query":"Orion"})),
+        &["tool", "call", "memory_persona_context", "--dir", "project"],
+        Some(json!({"conversationId":"chat","turnId":"one","query":"Orion"})),
         false,
-    ).await;
+    )
+    .await;
     assert_eq!(rejected["error"]["code"], "SCOPE_DENIED");
     let write = &["tool", "call", "memory_write", "--dir", "project"];
     let remember = json!({"action":"remember","content":"orchid"});
@@ -292,15 +293,26 @@ async fn inherited_persona_tickets_and_capture_across_processes() {
         ),
     ] {
         let list = tool(home, args, None, true).await;
-        for action in ["persona_context", "persona_turn"] {
+        assert_eq!(
+            list["tools"].as_array().unwrap().len(),
+            if enabled { 4 } else { 3 }
+        );
+        assert_eq!(list.to_string().contains("capture_turn"), !enabled);
+        for action in ["memory_persona_context", "persona_turn"] {
             assert_eq!(list.to_string().contains(action), enabled);
         }
     }
     let denied = tool(
         home,
-        &["tool", "call", "memory_read", "--read-scopes", "work"],
+        &[
+            "tool",
+            "call",
+            "memory_persona_context",
+            "--read-scopes",
+            "work",
+        ],
         Some(json!({
-            "action":"persona_context","conversationId":"chat","turnId":"denied","query":"Orion"
+            "conversationId":"chat","turnId":"denied","query":"Orion"
         })),
         false,
     )
@@ -310,9 +322,10 @@ async fn inherited_persona_tickets_and_capture_across_processes() {
         ("full", &[][..]),
         ("incremental", &["--source", "writer.foo-2_1"]),
     ] {
-        let mut read = vec!["tool", "call", "memory_read"];
+        let mut read = vec!["tool", "call", "memory_persona_context"];
         read.extend_from_slice(flags);
-        let input = json!({"action":"persona_context","conversationId":"chat","turnId":mode,"query":"Orion","contextMode":mode});
+        let input =
+            json!({"conversationId":"chat","turnId":mode,"query":"Orion","contextMode":mode});
         let context = tool(home, &read, Some(input), true).await;
         assert_eq!(context["structuredContent"]["contextKind"], "full");
         assert_eq!(
@@ -343,8 +356,8 @@ async fn inherited_persona_rejects_a_ticket_after_switching() {
         fixture::persona::create(&worker, id).await;
     }
     fixture::persona::select(home, Some("mira"));
-    let query = |turn| json!({"action":"persona_context","conversationId":"chat","turnId":turn,"query":"hello","contextMode":"incremental"});
-    let read = &["tool", "call", "memory_read"];
+    let query = |turn| json!({"conversationId":"chat","turnId":turn,"query":"hello","contextMode":"incremental"});
+    let read = &["tool", "call", "memory_persona_context"];
     let write = &["tool", "call", "memory_write"];
     let first = tool(home, read, Some(query("one")), true).await;
     assert_eq!(first["structuredContent"]["contextKind"], "full");

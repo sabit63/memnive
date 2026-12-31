@@ -12,46 +12,300 @@
         "structuredContent": {
           "anyOf": [
             {
-              "anyOf": [
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "text": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "text"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "context": {
-                      "type": "string"
-                    },
-                    "contextKind": {
-                      "enum": [
-                        "full",
-                        "incremental"
-                      ],
-                      "type": "string"
-                    },
-                    "contextTicket": {
-                      "format": "uuid",
-                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "context",
-                    "contextTicket",
-                    "contextKind"
-                  ],
-                  "type": "object"
+              "additionalProperties": false,
+              "properties": {
+                "text": {
+                  "type": "string"
                 }
-              ]
+              },
+              "required": [
+                "text"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "context": {
+                  "type": "string"
+                },
+                "contextKind": {
+                  "enum": [
+                    "full",
+                    "incremental"
+                  ],
+                  "type": "string"
+                },
+                "contextTicket": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "context",
+                "contextTicket",
+                "contextKind"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "assistant": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "ref": {
+                          "description": "Pass the returned ref unchanged, including its timestamp if present.",
+                          "maxLength": 128,
+                          "pattern": "^m_[0-9a-fA-F]{32}$",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": "stored",
+                          "type": "string"
+                        },
+                        "stored": {
+                          "const": true,
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "stored",
+                        "ref"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "reason": {
+                          "enum": [
+                            "captureScopeUnset",
+                            "captureOff",
+                            "alreadyCaptured"
+                          ],
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": "skipped",
+                          "type": "string"
+                        },
+                        "stored": {
+                          "const": false,
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "stored",
+                        "reason"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "error": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "code": {
+                              "enum": [
+                                "INVALID_ARGUMENT",
+                                "FAILED_PRECONDITION",
+                                "PAYLOAD_TOO_LARGE",
+                                "SCOPE_DENIED",
+                                "UNSUPPORTED",
+                                "NOT_FOUND",
+                                "CONFLICT",
+                                "DB_BUSY",
+                                "WORKER_UNAVAILABLE",
+                                "STORAGE_UNAVAILABLE",
+                                "SEARCH_CHANGED",
+                                "SCHEMA_INCOMPATIBLE",
+                                "INTEGRITY_ERROR",
+                                "PROVIDER_DENIED",
+                                "PROVIDER_UNAVAILABLE",
+                                "PROVIDER_RATE_LIMITED",
+                                "PROVIDER_INVALID_RESPONSE",
+                                "DEADLINE_EXCEEDED",
+                                "CANCELLED",
+                                "INTERNAL"
+                              ],
+                              "type": "string"
+                            },
+                            "details": {
+                              "additionalProperties": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "type": "null"
+                                  },
+                                  {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  {
+                                    "items": {
+                                      "type": "number"
+                                    },
+                                    "type": "array"
+                                  }
+                                ]
+                              },
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "type": "object"
+                            },
+                            "message": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "reason": {
+                              "enum": [
+                                "INVALID_CURSOR",
+                                "CURSOR_EXPIRED",
+                                "KNOWN_AT_MISMATCH",
+                                "AGENT_HOST_VERSION_UNSUPPORTED",
+                                "CAPABILITY_UNAVAILABLE",
+                                "CAPTURE_DELIVERY_FAILED",
+                                "CAPTURE_UNAVAILABLE",
+                                "CONFIRMATION_REQUIRED",
+                                "CREDENTIAL_MISSING",
+                                "DATABASE_NOT_INITIALIZED",
+                                "DATABASE_USAGE_UNAVAILABLE",
+                                "GENERATION_NOT_SELECTED",
+                                "SCOPE_ROLE_MISMATCH",
+                                "FORGET_MULTIPLE_SCOPES",
+                                "JSONL_HEADER_INVALID",
+                                "JSONL_FOOTER_MISMATCH",
+                                "JSONL_MEMORY_ROW_INVALID",
+                                "JSONL_SCOPE_MAPPING_MISSING",
+                                "JSONL_LINE_INVALID",
+                                "JSONL_MALFORMED",
+                                "JSONL_FILE_UNREADABLE",
+                                "MANAGED_CONTENT_MODIFIED",
+                                "PERSONA_ARCHIVAL_PENDING",
+                                "PERSONA_BUSY",
+                                "PROCESS_ENVIRONMENT_INVALID",
+                                "PROJECT_AMBIGUOUS",
+                                "PROVIDER_CHECK_FAILED",
+                                "PROVIDER_EXISTS",
+                                "PROVIDER_IN_USE",
+                                "PROVIDER_REMOVED",
+                                "PROVIDER_UNAVAILABLE",
+                                "REDACTION_KEY_UNAVAILABLE",
+                                "RESTORE_NOT_PENDING",
+                                "RESTORE_PENDING",
+                                "SCOPE_PERMISSION_REQUIRED",
+                                "SYSTEM_READ_ONLY",
+                                "WORKING_DIRECTORY_UNVERIFIED",
+                                "WORKER_STOPPED",
+                                "WORKER_STOPPING",
+                                "WORKER_TRANSITION_IN_PROGRESS"
+                              ],
+                              "type": "string"
+                            },
+                            "retryable": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message",
+                            "retryable"
+                          ],
+                          "type": "object"
+                        },
+                        "status": {
+                          "const": "failed",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "error"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                },
+                "user": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "ref": {
+                          "description": "Pass the returned ref unchanged, including its timestamp if present.",
+                          "maxLength": 128,
+                          "pattern": "^m_[0-9a-fA-F]{32}$",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": "stored",
+                          "type": "string"
+                        },
+                        "stored": {
+                          "const": true,
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "stored",
+                        "ref"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "reason": {
+                          "enum": [
+                            "captureScopeUnset",
+                            "captureOff",
+                            "alreadyCaptured"
+                          ],
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": "skipped",
+                          "type": "string"
+                        },
+                        "stored": {
+                          "const": false,
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "stored",
+                        "reason"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "user",
+                "assistant"
+              ],
+              "type": "object"
             },
             {
               "anyOf": [

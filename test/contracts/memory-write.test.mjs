@@ -7,6 +7,9 @@ import {
 import { CoreErrorSchema } from "../../contracts/dist/common.js";
 import {
   CaptureMemoryWriteInputSchema,
+  CaptureMemoryWriteOutputSchema,
+  MemoryPersonaContextInputSchema,
+  PersonaContextOutputSchema,
   HttpMemoryReadInputSchema,
   HttpMemoryReadOutputSchema,
   HttpMemoryWriteInputSchema,
@@ -120,10 +123,16 @@ test("HTTP capture requires a conversation ID and accepts a host message ID", ()
 
 test("HTTP persona actions require stable IDs and cannot choose a persona or Scope", () => {
   const ids = { conversationId: "muse/thread-42", turnId: "turn-7" };
-  const context = { action: "persona_context", ...ids, query: "hello" };
+  const context = { ...ids, query: "hello" };
+  const legacy = { action: "persona_context", ...context };
+  assert.equal(HttpMemoryReadInputSchema.safeParse(legacy).success, false);
+  assert.equal(
+    MemoryPersonaContextInputSchema.safeParse(legacy).success,
+    false,
+  );
   const pair = { action: "persona_turn", ...ids, prompt: "hello", reply: "hi" };
   for (const [schema, input] of [
-    [HttpMemoryReadInputSchema, context],
+    [MemoryPersonaContextInputSchema, context],
     [HttpMemoryWriteInputSchema, pair],
   ]) {
     assert.deepEqual(schema.parse(input), input);
@@ -150,14 +159,19 @@ test("HTTP persona actions require stable IDs and cannot choose a persona or Sco
   };
   assert.deepEqual(HttpMemoryWriteInputSchema.parse(supplied), supplied);
   assert.equal(
-    HttpMemoryReadOutputSchema.safeParse({ context: "text" }).success,
+    PersonaContextOutputSchema.safeParse({ context: "text" }).success,
     false,
   );
   const result = { context: "text", contextTicket: id };
-  assert.equal(HttpMemoryReadOutputSchema.safeParse(result).success, false);
+  assert.equal(
+    HttpMemoryReadOutputSchema.safeParse({ ...result, contextKind: "full" })
+      .success,
+    false,
+  );
+  assert.equal(PersonaContextOutputSchema.safeParse(result).success, false);
   for (const contextKind of ["full", "incremental", "slim", null]) {
     assert.equal(
-      HttpMemoryReadOutputSchema.safeParse({ ...result, contextKind }).success,
+      PersonaContextOutputSchema.safeParse({ ...result, contextKind }).success,
       contextKind === "full" || contextKind === "incremental",
     );
   }
@@ -168,6 +182,7 @@ test("Remember records a body with optional Core metadata and returns one input 
     body: "text",
     scope: id,
     conversationId: requestId,
+    retryKey: "a".repeat(64),
     speaker: "user",
     occurredAt: "2020-01-01T00:00:00Z",
     sourceTag: "import",
@@ -180,6 +195,8 @@ test("Remember records a body with optional Core metadata and returns one input 
     { body: "" },
     { body: "bad\0input" },
     { body: "text", sourceTag: "" },
+    { body: "text", retryKey: "a".repeat(63) },
+    { body: "text", retryKey: "g".repeat(64) },
     { body: "text", occurredAt: "2020-01-01" },
   ]) {
     assert.equal(
@@ -212,4 +229,75 @@ test("IPC exposes storage and search changes in the existing error envelope", ()
       true,
     );
   }
+});
+
+test("only hookless remember accepts an idempotency key", () => {
+  const input = { action: "remember", content: "hello" };
+  for (const schema of [
+    CaptureMemoryWriteInputSchema,
+    HttpMemoryWriteInputSchema,
+  ]) {
+    schema.parse(input);
+    assert.equal(
+      schema.safeParse({ ...input, conversationId: "chat" }).success,
+      false,
+    );
+    schema.parse({ ...input, idempotencyKey: "😀".repeat(512) });
+    for (const idempotencyKey of ["", "a".repeat(513), "bad\0id", null]) {
+      assert.equal(
+        schema.safeParse({ ...input, idempotencyKey }).success,
+        false,
+      );
+    }
+  }
+  for (const schema of [
+    MemoryWriteInputSchema,
+    PersonaMemoryWriteInputSchema,
+  ]) {
+    assert.equal(
+      schema.safeParse({ ...input, idempotencyKey: "chat" }).success,
+      false,
+    );
+  }
+});
+
+test("capture_turn requires a complete pair and is exclusive to non-persona hookless tools", () => {
+  const pair = {
+    action: "capture_turn",
+    conversationId: "chat",
+    turnId: "one",
+    prompt: "hello",
+    reply: "hi",
+  };
+  CaptureMemoryWriteInputSchema.parse(pair);
+  for (const schema of [
+    MemoryWriteInputSchema,
+    PersonaMemoryWriteInputSchema,
+    HttpMemoryWriteInputSchema,
+  ]) {
+    assert.equal(schema.safeParse(pair).success, false);
+  }
+  for (const field of ["conversationId", "turnId", "prompt", "reply"]) {
+    assert.equal(
+      CaptureMemoryWriteInputSchema.safeParse({ ...pair, [field]: "" }).success,
+      false,
+    );
+  }
+  const user = { status: "stored", stored: true, ref: "m_" + "a".repeat(32) };
+  const assistant = {
+    status: "failed",
+    error: { code: "WORKER_UNAVAILABLE", message: "offline", retryable: true },
+  };
+  CaptureMemoryWriteOutputSchema.parse({ user, assistant });
+  assert.equal(
+    CaptureMemoryWriteOutputSchema.safeParse({
+      user: assistant,
+      assistant: { status: "notAttempted" },
+    }).success,
+    false,
+  );
+  assert.equal(
+    CaptureMemoryWriteOutputSchema.safeParse({ user }).success,
+    false,
+  );
 });

@@ -1,5 +1,6 @@
 use super::*;
 use crate::mcp::tests::reconnect::{connected, receive, reply, session};
+use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 
 const AUTH: &str = "Authorization: Bearer custom+/==\r\n";
@@ -9,9 +10,14 @@ const PING: &str = r#"{"jsonrpc":"2.0","id":2,"method":"ping"}"#;
 type TestState = State<Box<dyn Fn() -> std::future::Ready<io::Result<McpServer>> + Send + Sync>>;
 
 fn state(workers: Arc<Mutex<Vec<DuplexStream>>>) -> Arc<TestState> {
+    state_with_token(workers, digest("custom+/=="))
+}
+
+fn state_with_token(workers: Arc<Mutex<Vec<DuplexStream>>>, token: Token) -> Arc<TestState> {
     let home = tempfile::tempdir().unwrap();
     Arc::new(State {
-        token: digest("custom+/=="),
+        policy: HttpPolicy::Standard,
+        token,
         connect: Box::new(move || {
             let (mut server, peer) = connected(home.path());
             server.initialized = false;
@@ -185,6 +191,92 @@ fn token_file_is_private_stable_and_never_replaces_invalid_input() {
     }
 }
 
+#[tokio::test]
+async fn custom_listener_tokens_are_private_stable_and_isolated() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join(".memnive");
+    let private = home.path().join("tokens");
+    for dir in [&root, &private] {
+        platform::ensure_private_directory(dir).unwrap();
+    }
+    let (default, _) = listener_token(home.path(), None).unwrap();
+    assert_eq!(default, root.join("mcp.token"));
+    let original = std::fs::read(&default).unwrap();
+    let listener = |name: &str| {
+        let path = private.join(name);
+        let (resolved, token) = listener_token(home.path(), Some(&path)).unwrap();
+        assert_eq!(resolved, path);
+        platform::read_private_file(&path).unwrap();
+        assert!(listener_token(home.path(), Some(&path)).unwrap().1 == token);
+        let secret = std::fs::read_to_string(path).unwrap();
+        (
+            state_with_token(Arc::default(), token),
+            format!("Authorization: Bearer {}\r\n", secret.trim_end()),
+        )
+    };
+    let (first, a) = listener("first.token");
+    let (second, b) = listener("second.token");
+    exchange(&first, &a, INIT, 200).await;
+    exchange(&second, &b, INIT, 200).await;
+    exchange(&first, &b, INIT, 401).await;
+    exchange(&second, &a, INIT, 401).await;
+    assert_eq!(std::fs::read(default).unwrap(), original);
+}
+
+#[test]
+fn custom_token_rejects_missing_parents_and_unsafe_paths_without_repair() {
+    let home = tempfile::tempdir().unwrap();
+    let private = home.path().join("tokens");
+    let path = private.join("listener");
+    platform::ensure_private_directory(&home.path().join(".memnive")).unwrap();
+    let load = || listener_token(home.path(), Some(&path));
+    assert!(load().is_err());
+    assert!(!private.exists());
+    platform::ensure_private_directory(&private).unwrap();
+    load().unwrap();
+    std::fs::write(&path, "not valid").unwrap();
+    assert!(load().is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "not valid");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        std::fs::write(&path, "valid").unwrap();
+        for (target, loose, strict) in [(&path, 0o644, 0o600), (&private, 0o755, 0o700)] {
+            let set = |mode| {
+                std::fs::set_permissions(target, std::fs::Permissions::from_mode(mode)).unwrap()
+            };
+            set(loose);
+            assert!(load().is_err());
+            assert_eq!(
+                std::fs::metadata(target).unwrap().permissions().mode() & 0o777,
+                loose
+            );
+            set(strict);
+        }
+        let target = private.join("real");
+        std::fs::rename(&path, &target).unwrap();
+        symlink(&target, &path).unwrap();
+        assert!(load().is_err());
+        assert!(path.is_symlink());
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "valid");
+        let alias = home.path().join("alias");
+        symlink(&private, &alias).unwrap();
+        assert!(listener_token(home.path(), Some(&alias.join("real"))).is_err());
+    }
+}
+
+async fn listed(client: &(Arc<TestState>, String)) -> Value {
+    let response = exchange(
+        &client.0,
+        &client.1,
+        r#"{"jsonrpc":"2.0","id":4,"method":"tools/list"}"#,
+        200,
+    )
+    .await;
+    let response: Value = serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap();
+    response["result"]["tools"].clone()
+}
+
 async fn capture_session(home: &Path, log: Option<&str>) -> (Arc<TestState>, String) {
     http_session(McpServer::connect(home, options(home, log)).await.unwrap()).await
 }
@@ -215,13 +307,23 @@ fn options(home: &Path, log: Option<&str>) -> crate::mcp::ConnectionOptions {
 }
 
 async fn http_session(server: McpServer) -> (Arc<TestState>, String) {
+    session_with_policy(server, HttpPolicy::Standard).await
+}
+
+async fn session_with_policy(server: McpServer, policy: HttpPolicy) -> (Arc<TestState>, String) {
     let server = Mutex::new(Some(server));
     let state: Arc<TestState> = Arc::new(State {
+        policy,
         token: digest("custom+/=="),
         connect: Box::new(move || std::future::ready(Ok(server.lock().unwrap().take().unwrap()))),
         sessions: Mutex::default(),
     });
-    let headers = session_headers(&exchange(&state, AUTH, INIT, 200).await);
+    let init = exchange(&state, AUTH, INIT, 200).await;
+    if policy == HttpPolicy::ReadOnly {
+        assert!(init.contains("read-only"));
+        assert!(!init.contains("memory_write") && !init.contains("memory_forget"));
+    }
+    let headers = session_headers(&init);
     exchange(
         &state,
         &headers,
@@ -237,6 +339,175 @@ async fn call(client: &(Arc<TestState>, String), name: &str, args: Value) -> Val
     let reply = exchange(&client.0, &client.1, &body.to_string(), 200).await;
     let response: Value = serde_json::from_str(reply.split_once("\r\n\r\n").unwrap().1).unwrap();
     response["result"].clone()
+}
+
+#[tokio::test]
+async fn http_rejects_admin_connectors_for_every_policy() {
+    let home = tempfile::tempdir().unwrap();
+    for policy in [
+        HttpPolicy::Standard,
+        HttpPolicy::NoForget,
+        HttpPolicy::ReadOnly,
+    ] {
+        let (mut server, _peer) = connected(home.path());
+        server.admin = true;
+        let server = Mutex::new(Some(server));
+        let state: Arc<TestState> = Arc::new(State {
+            policy,
+            token: digest("custom+/=="),
+            connect: Box::new(move || {
+                std::future::ready(Ok(server.lock().unwrap().take().unwrap()))
+            }),
+            sessions: Mutex::default(),
+        });
+        exchange(&state, AUTH, INIT, 503).await;
+    }
+}
+
+#[tokio::test]
+async fn listener_policy_controls_advertising_direct_calls_and_live_session_permissions() {
+    use crate::mcp::tests::reconnect::with_worker;
+    use memnive_protocol::access::PersonaSelection;
+    let (home, worker, _) = persona::setup().await;
+    let connect = async |policy| {
+        let mut options = options(home.path(), None);
+        options.access.read_scopes = vec!["work".into(), "missing".into()];
+        if policy == HttpPolicy::ReadOnly {
+            options.persona = PersonaSelection::Disabled;
+        } else {
+            options.access.write_scopes = vec!["work".into()];
+            options.access.write_scope = Some("work".into());
+        }
+        let server = with_worker(&worker, McpServer::connect(home.path(), options))
+            .await
+            .unwrap();
+        session_with_policy(server, policy).await
+    };
+    let standard = connect(HttpPolicy::Standard).await;
+    let limited = connect(HttpPolicy::NoForget).await;
+    let read = connect(HttpPolicy::ReadOnly).await;
+    for (client, names, write, forget) in [
+        (
+            &standard,
+            json!(["memory_read", "memory_write", "memory_forget"]),
+            true,
+            true,
+        ),
+        (
+            &limited,
+            json!(["memory_read", "memory_write"]),
+            true,
+            false,
+        ),
+        (&read, json!(["memory_read"]), false, false),
+    ] {
+        let admin = call(client, "memory_admin", json!({"action":"memory.forget"})).await;
+        assert_eq!(admin["isError"], true, "{admin}");
+        assert!(admin.to_string().contains("SCOPE_DENIED"), "{admin}");
+        let tools = listed(client).await;
+        let listed_names: Vec<_> = tools
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tool| &tool["name"])
+            .collect();
+        assert_eq!(json!(listed_names), names);
+        assert_eq!(tools[0]["annotations"]["readOnlyHint"], true);
+        assert_eq!(tools[0]["annotations"]["idempotentHint"], true);
+        assert!(!tools[0].to_string().contains("persona_context"));
+        let result = call(client, "memory_read", json!({"action":"session"})).await;
+        assert_eq!(result["isError"], false, "{result}");
+        assert_eq!(
+            result["structuredContent"],
+            json!({
+                "text":result["content"][0]["text"], "readOnly": !write, "allowedTools":names,
+                "allowedActions":{"read":true,"write":write,"forget":forget,"capture":false,"persona":false},
+                "readScopes":["work"], "writeScopes":if write { vec!["work"] } else { vec![] },
+                "defaultScope":write.then_some("work"), "captureScope":null,
+                "captureEnabled":false, "personaEnabled":false
+            })
+        );
+    }
+    let remember = json!({"action":"remember","content":"Orion"});
+    let saved = call(&limited, "memory_write", remember.clone()).await;
+    assert_eq!(saved["isError"], false, "{saved}");
+    let reference = &saved["structuredContent"]["ref"];
+    let preview = json!({"action":"preview","scope":"work","refs":[reference]});
+    let selected = call(&standard, "memory_forget", preview.clone()).await;
+    assert_eq!(selected["isError"], false, "{selected}");
+    let execute = &selected["structuredContent"]["nextCalls"][0]["arguments"];
+    assert_eq!(execute["action"], "execute");
+    for client in [&limited, &read] {
+        for args in [&preview, execute] {
+            let result = call(client, "memory_forget", args.clone()).await;
+            assert_eq!(result["isError"], true, "{result}");
+            assert!(
+                result["content"][0]["text"]
+                    .as_str()
+                    .unwrap()
+                    .contains("SCOPE_DENIED")
+            );
+        }
+    }
+    for (tool, args) in [
+        ("memory_write", remember),
+        ("memory_write", json!({"action":"capture"})),
+        ("memory_write", json!({"action":"capture_turn"})),
+        ("memory_persona_context", json!({})),
+        ("memory_write", json!({"action":"persona_turn"})),
+        ("memory_read", json!({"action":"persona_context"})),
+        ("memory_read", json!({"action":"persona_direction"})),
+    ] {
+        let result = call(&read, tool, args).await;
+        assert_eq!(result["isError"], true, "{result}");
+        assert!(
+            result["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("SCOPE_DENIED")
+        );
+    }
+    let get = call(
+        &read,
+        "memory_read",
+        json!({"action":"get","ref":reference}),
+    )
+    .await;
+    assert!(
+        get["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Orion"),
+        "{get}"
+    );
+    let forgotten = call(&standard, "memory_forget", execute.clone()).await;
+    assert_eq!(forgotten["isError"], false, "{forgotten}");
+    worker.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn http_session_preserves_stdio_markdown_and_reports_capture_only_grants() {
+    use crate::mcp::tests::reconnect::with_worker;
+    let (home, worker, _) = persona::setup().await;
+    let options = options(home.path(), Some("log"));
+    let mut server = with_worker(&worker, McpServer::connect(home.path(), options))
+        .await
+        .unwrap();
+    let args = json!({"action":"session"});
+    let stdio = server.call_tool("memory_read", args.clone()).await;
+    assert_eq!(stdio["isError"], false, "{stdio}");
+    assert!(stdio.get("structuredContent").is_none());
+    let client = http_session(server).await;
+    let http = call(&client, "memory_read", args).await;
+    assert_eq!(http["content"], stdio["content"]);
+    let permissions = &http["structuredContent"];
+    assert_eq!(permissions["text"], stdio["content"][0]["text"]);
+    assert_eq!(permissions["captureScope"], "log");
+    assert_eq!(permissions["captureEnabled"], false);
+    assert_eq!(permissions["readOnly"], false);
+    assert_eq!(permissions["allowedActions"]["write"], false);
+    assert_eq!(permissions["allowedActions"]["forget"], true);
+    worker.shutdown().await.unwrap();
 }
 
 #[tokio::test]
@@ -413,7 +684,7 @@ mod persona {
 
     type Client = (Arc<TestState>, String);
 
-    async fn setup() -> (tempfile::TempDir, Worker, Config) {
+    pub(super) async fn setup() -> (tempfile::TempDir, Worker, Config) {
         let home = tempfile::tempdir().unwrap();
         crate::keys::MemoryKeyStore::for_home(home.path())
             .unwrap()
@@ -481,21 +752,8 @@ mod persona {
         Ok(http_session(server).await)
     }
 
-    async fn listed(client: &Client) -> Value {
-        let response = exchange(
-            &client.0,
-            &client.1,
-            r#"{"jsonrpc":"2.0","id":4,"method":"tools/list"}"#,
-            200,
-        )
-        .await;
-        let response: Value =
-            serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap();
-        response["result"]["tools"].clone()
-    }
-
     async fn success(client: &Client, tool: &str, args: Value) -> Value {
-        let context = args["action"] == "persona_context";
+        let context = tool == "memory_persona_context";
         let result = call(client, tool, args).await;
         assert_eq!(result["isError"], false, "{result}");
         if context {
@@ -520,22 +778,114 @@ mod persona {
     }
 
     #[tokio::test]
+    async fn hookless_remember_retries_across_http_sessions_only_with_explicit_id() {
+        let (home, worker, _) = setup().await;
+        let connect = async || {
+            let mut options = options(home.path(), None);
+            options.access.write_scopes = vec!["work".into()];
+            options.access.write_scope = Some("work".into());
+            let server = with_worker(&worker, McpServer::connect(home.path(), options))
+                .await
+                .unwrap();
+            http_session(server).await
+        };
+        let first = connect().await;
+        let next = connect().await;
+        let mut input =
+            json!({"action":"remember","content":"Orion","idempotencyKey":"thread/会話"});
+        let saved = success(&first, "memory_write", input.clone()).await;
+        assert!(saved["ref"].is_string());
+        assert_eq!(success(&next, "memory_write", input.clone()).await, saved);
+        input["content"] = json!("changed");
+        let conflict = call(&next, "memory_write", input.clone()).await;
+        assert_eq!(conflict["isError"], true, "{conflict}");
+        assert!(conflict.to_string().contains("CONFLICT"), "{conflict}");
+        input["idempotencyKey"] = json!("another");
+        assert_ne!(success(&next, "memory_write", input).await, saved);
+        let grouped = success(
+            &first,
+            "memory_write",
+            json!({"action":"remember","content":"Vega","idempotencyKey":"different"}),
+        )
+        .await;
+        let found = call(
+            &first,
+            "memory_read",
+            json!({"action":"search","query":"Vega","conversationOf":saved["ref"]}),
+        )
+        .await;
+        assert_eq!(found["isError"], false, "{found}");
+        assert!(
+            found["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains(grouped["ref"].as_str().unwrap()),
+            "{found}"
+        );
+        let ordinary = json!({"action":"remember","content":"Orion"});
+        let original = success(&first, "memory_write", ordinary.clone()).await;
+        assert_ne!(original, saved);
+        assert_eq!(
+            success(&first, "memory_write", ordinary.clone()).await,
+            original
+        );
+        assert_ne!(success(&next, "memory_write", ordinary).await, original);
+        worker.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn capture_turn_retries_match_individual_messages_across_sessions() {
+        let (home, worker, config) = setup().await;
+        let first = connect(home.path(), &worker, Some("log"), None)
+            .await
+            .unwrap();
+        assert!(
+            listed(&first).await[1]["inputSchema"]
+                .to_string()
+                .contains("capture_turn")
+        );
+        let pair = json!({"action":"capture_turn","conversationId":"chat","turnId":"one","prompt":"question","reply":"answer"});
+        let off = success(&first, "memory_write", pair.clone()).await;
+        assert_eq!(off["user"]["reason"], "captureOff");
+        assert_eq!(off["assistant"], off["user"]);
+        enable_capture(&worker, &config).await;
+        let saved = success(&first, "memory_write", pair.clone()).await;
+        let next = connect(home.path(), &worker, Some("log"), None)
+            .await
+            .unwrap();
+        assert_eq!(success(&next, "memory_write", pair.clone()).await, saved);
+        assert_ne!(saved["user"]["ref"], saved["assistant"]["ref"]);
+        for (speaker, field) in [("user", "prompt"), ("assistant", "reply")] {
+            let message = json!({"action":"capture","speaker":speaker,"content":pair[field],"conversationId":"chat","messageId":"one"});
+            assert!(saved[speaker]["ref"].is_string(), "{saved}");
+            assert_eq!(
+                success(&next, "memory_write", message).await,
+                saved[speaker]
+            );
+        }
+        worker.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
     async fn incremental_context_survives_reconnect_but_resets_on_worker_restart() {
         let (home, worker, _) = setup().await;
         let home = home.path();
         let query = |id: &str| {
-            json!({"action":"persona_context","conversationId":"Muse/会話",
+            json!({"conversationId":"Muse/会話",
             "turnId":id,"query":"Orion","contextMode":"incremental"})
         };
         let first = connect(home, &worker, None, Some("mira")).await.unwrap();
-        let result = success(&first, "memory_read", query("one")).await;
+        let result = success(&first, "memory_persona_context", query("one")).await;
         assert_eq!(result["contextKind"], "full");
         let full = result["context"].as_str().unwrap();
         assert!(
             full.contains("Evening") && full.contains("Orion background"),
             "{full}"
         );
-        assert_eq!(success(&first, "memory_read", query("one")).await, result);
+        assert_eq!(
+            success(&first, "memory_persona_context", query("one")).await,
+            result
+        );
         let mut pair = turn("one");
         pair["contextTicket"] = result["contextTicket"].clone();
         assert_eq!(
@@ -543,7 +893,7 @@ mod persona {
             true
         );
         let next = connect(home, &worker, None, Some("mira")).await.unwrap();
-        let slim = success(&next, "memory_read", query("two")).await;
+        let slim = success(&next, "memory_persona_context", query("two")).await;
         assert_eq!(slim["contextKind"], "incremental");
         let text = slim["context"].as_str().unwrap();
         assert!(
@@ -557,7 +907,7 @@ mod persona {
         let mut default = query("four");
         default.as_object_mut().unwrap().remove("contextMode");
         for input in [explicit, default] {
-            let value = success(&next, "memory_read", input).await;
+            let value = success(&next, "memory_persona_context", input).await;
             assert!(
                 value["context"].as_str().unwrap().contains("Evening"),
                 "{value}"
@@ -566,7 +916,7 @@ mod persona {
         worker.shutdown().await.unwrap();
         let worker = Worker::start_initialized(home, None).await.unwrap();
         let after = connect(home, &worker, None, Some("mira")).await.unwrap();
-        let reset = success(&after, "memory_read", query("five")).await;
+        let reset = success(&after, "memory_persona_context", query("five")).await;
         assert_eq!(reset["contextKind"], "full");
         assert!(
             reset["context"].as_str().unwrap().contains("Evening"),
@@ -606,9 +956,9 @@ mod persona {
             assert!(schema.is_valid(&message));
             assert!(message["structuredContent"]["ref"].is_string(), "{message}");
             let mut pair = turn(tag);
-            let query = json!({"action":"persona_context","conversationId":pair["conversationId"],
+            let query = json!({"conversationId":pair["conversationId"],
                 "turnId":tag,"query":"Orion","contextMode":if source.is_none() {"full"} else {"incremental"}});
-            let result = tools.cui_call("memory_read", query).await;
+            let result = tools.cui_call("memory_persona_context", query).await;
             assert!(schema.is_valid(&result));
             // Explicit full did not register the conversation for incremental delivery.
             assert_eq!(
@@ -776,9 +1126,9 @@ mod persona {
                 server.call_tool("memory_write", turn("blocked")).await["isError"],
                 true
             );
-            let query = json!({"action":"persona_context","conversationId":"chat","turnId":"blocked","query":"Orion"});
+            let query = json!({"conversationId":"chat","turnId":"blocked","query":"Orion"});
             assert_eq!(
-                server.call_tool("memory_read", query).await["isError"],
+                server.call_tool("memory_persona_context", query).await["isError"],
                 true
             );
         }
@@ -793,10 +1143,11 @@ mod persona {
             .await
             .unwrap();
         let mut pair = turn("restore");
-        let query = json!({"action":"persona_context","conversationId":pair["conversationId"],
+        let query = json!({"conversationId":pair["conversationId"],
             "turnId":pair["turnId"],"query":"Orion"});
         pair["contextTicket"] =
-            success(&client, "memory_read", query.clone()).await["contextTicket"].clone();
+            success(&client, "memory_persona_context", query.clone()).await["contextTicket"]
+                .clone();
         let assert_expired = async |pair: &Value| {
             let rejected = call(&client, "memory_write", pair.clone()).await;
             assert_eq!(rejected["isError"], true, "{rejected}");
@@ -809,7 +1160,7 @@ mod persona {
         for _ in 0..2 {
             crate::worker::advance_restore_epoch(&paths).unwrap();
             assert_expired(&pair).await;
-            let fresh = success(&client, "memory_read", query.clone()).await;
+            let fresh = success(&client, "memory_persona_context", query.clone()).await;
             assert_ne!(fresh["contextTicket"], pair["contextTicket"]);
             assert_expired(&pair).await;
             pair["contextTicket"] = fresh["contextTicket"].clone();
@@ -868,9 +1219,9 @@ mod persona {
             success(&plain, "memory_write", capture).await["reason"],
             "captureScopeUnset"
         );
-        let query = json!({"action":"persona_context","conversationId":"Muse/会話","turnId":"one","query":"Orion"});
+        let query = json!({"conversationId":"Muse/会話","turnId":"one","query":"Orion"});
         assert_eq!(
-            call(&plain, "memory_read", query.clone()).await["isError"],
+            call(&plain, "memory_persona_context", query.clone()).await["isError"],
             true
         );
         assert_eq!(
@@ -880,11 +1231,29 @@ mod persona {
         let first = connect(home, &worker, None, Some("mira")).await.unwrap();
         let tools = listed(&first).await;
         assert_eq!(tools[0]["annotations"]["readOnlyHint"], false);
+        assert_eq!(tools[0]["annotations"]["idempotentHint"], false);
         assert!(
-            tools[0]["inputSchema"]
+            !tools[0]["inputSchema"]
                 .to_string()
                 .contains("persona_context")
         );
+        assert!(tools[0].get("outputSchema").is_none());
+        assert_eq!(tools[3]["name"], "memory_persona_context");
+        assert_eq!(
+            tools[3]["annotations"],
+            json!({"readOnlyHint":false,"idempotentHint":false,"destructiveHint":false,"openWorldHint":false})
+        );
+        let mut legacy = query.clone();
+        legacy["action"] = json!("persona_context");
+        let error = call(&first, "memory_read", legacy).await;
+        assert_eq!(error["isError"], true);
+        assert!(error.to_string().contains("memory_persona_context"));
+        assert!(!tools[1].to_string().contains("capture_turn"));
+        let mut capture = turn("no");
+        capture["action"] = json!("capture_turn");
+        let denied = call(&first, "memory_write", capture).await;
+        assert_eq!(denied["isError"], true);
+        assert!(denied.to_string().contains("persona_turn"));
         assert!(tools[1]["inputSchema"].to_string().contains("persona_turn"));
         let status = session(&first).await;
         for label in [
@@ -899,6 +1268,12 @@ mod persona {
         let notes = scope_before(&status, "` (persona notes)");
         let background = scope_before(&status, "` (persona background");
         assert_eq!(refs(&first, background, "Orion").await.len(), 1);
+        let rejected = call(&first, "memory_write", json!({"action":"remember","scope":notes,"idempotencyKey":"key","content":"Vega preference"})).await;
+        assert_eq!(rejected["isError"], true);
+        assert!(
+            rejected.to_string().contains("idempotencyKey"),
+            "{rejected}"
+        );
         success(
             &first,
             "memory_write",
@@ -908,7 +1283,7 @@ mod persona {
         )
         .await;
         assert_eq!(refs(&first, notes, "Vega").await.len(), 1);
-        let context = call(&first, "memory_read", query.clone()).await;
+        let context = call(&first, "memory_persona_context", query.clone()).await;
         let ticket = &context["structuredContent"]["contextTicket"];
         assert!(ticket.is_string(), "{context}");
         assert_eq!(
@@ -923,7 +1298,7 @@ mod persona {
         );
         let next = connect(home, &worker, None, Some("mira")).await.unwrap();
         assert_eq!(
-            success(&next, "memory_read", query).await["contextTicket"],
+            success(&next, "memory_persona_context", query).await["contextTicket"],
             *ticket
         );
         let mut pair = turn("one");
@@ -1012,9 +1387,9 @@ mod persona {
         let mut pair = turn("interrupted");
         let context = success(
             &client,
-            "memory_read",
+            "memory_persona_context",
             json!({
-                "action":"persona_context","conversationId":pair["conversationId"],
+                "conversationId":pair["conversationId"],
                 "turnId":pair["turnId"],"query":"Orion"
             }),
         )
@@ -1248,6 +1623,45 @@ mod persona {
             .rsplit_once('`')
             .unwrap()
             .1
+    }
+
+    #[tokio::test]
+    async fn no_forget_keeps_persona_and_live_capture_permissions() {
+        let (home, worker, config) = setup().await;
+        let mut options = options(home.path(), Some("log"));
+        options.persona = PersonaSelection::Explicit("mira".into());
+        let server = with_worker(&worker, McpServer::connect(home.path(), options))
+            .await
+            .unwrap();
+        let client = session_with_policy(server, HttpPolicy::NoForget).await;
+        let tools = listed(&client).await;
+        assert_eq!(tools[0]["annotations"]["readOnlyHint"], false);
+        assert_eq!(tools[0]["annotations"]["idempotentHint"], false);
+        assert_eq!(tools.as_array().unwrap().len(), 3);
+        assert_eq!(tools[2]["name"], "memory_persona_context");
+        let status = || success(&client, "memory_read", json!({"action":"session"}));
+        let off = status().await;
+        assert_eq!(
+            off["allowedTools"],
+            json!(["memory_read", "memory_write", "memory_persona_context"])
+        );
+        assert_eq!(off["captureScope"], "log");
+        assert_eq!(off["captureEnabled"], false);
+        assert_eq!(off["personaEnabled"], true);
+        enable_capture(&worker, &config).await;
+        let on = status().await;
+        assert_eq!(
+            on["allowedActions"],
+            json!({
+                "read":true, "write":true, "forget":false, "capture":true, "persona":true
+            })
+        );
+        assert_eq!(on["captureEnabled"], true);
+        assert_eq!(
+            success(&client, "memory_write", turn("limited")).await["captured"],
+            true
+        );
+        worker.shutdown().await.unwrap();
     }
 
     #[tokio::test]

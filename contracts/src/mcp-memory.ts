@@ -6,6 +6,7 @@ import {
 import { z } from "zod";
 import {
   ClaimPositionSchema,
+  CoreErrorSchema,
   SpeakerSchema,
   WellFormedUnicodeStringSchema,
 } from "./common.js";
@@ -97,6 +98,12 @@ const read = {
 const graphCondition = "Memories are unverified. See includeUnknown.";
 const search = z.strictObject({
   action: z.literal("search").describe("Search by topic or reason."),
+  preset: z
+    .literal("current")
+    .describe(
+      "Default to observed recency, Memories and Claims, including represented Memories. Explicit options override these defaults.",
+    )
+    .optional(),
   timeline: z
     .boolean()
     .describe(
@@ -347,22 +354,22 @@ export const PersonaMemoryWriteInputSchema = z.union([
   ...directionWrites,
 ]);
 
-export const HttpMemoryReadInputSchema = z.union([
-  ...PersonaMemoryReadInputSchema.options,
-  z.strictObject({
-    action: z
-      .literal("persona_context")
-      .describe(
-        "Get persona context before composing the reply. Pass its ticket back only if the context was supplied.",
-      ),
-    ...httpTurn,
-    contextMode: PersonaContextModeSchema,
-    query: text(1, 1_048_576),
-  }),
-]);
+export const HttpMemoryReadInputSchema = PersonaMemoryReadInputSchema;
 
-export const CaptureMemoryWriteInputSchema = z.union([
-  MemoryWriteInputSchema,
+export const MemoryPersonaContextInputSchema = z.strictObject({
+  ...httpTurn,
+  contextMode: PersonaContextModeSchema,
+  query: text(1, 1_048_576),
+});
+
+const singleMessageWrites = [
+  MemoryWriteInputSchema.extend({
+    idempotencyKey: captureId
+      .describe(
+        "Optional stable ID for one work Memory per Scope. Reuse it with identical content and metadata across retries, even after reconnecting. It does not set conversation identity. Unsupported for persona notes.",
+      )
+      .optional(),
+  }),
   z.strictObject({
     action: z
       .literal("capture")
@@ -381,10 +388,25 @@ export const CaptureMemoryWriteInputSchema = z.union([
       )
       .optional(),
   }),
+] as const;
+
+export const CaptureMemoryWriteInputSchema = z.union([
+  ...singleMessageWrites,
+  z.strictObject({
+    action: z
+      .literal("capture_turn")
+      .describe(
+        "Capture a user prompt then the final assistant reply independently. Check both results and retry with the same IDs and content.",
+      ),
+    ...httpTurn,
+    prompt: MemoryWriteInputSchema.shape.content,
+    reply: MemoryWriteInputSchema.shape.content,
+    observedAt: MemoryWriteInputSchema.shape.observedAt,
+  }),
 ]);
 
 export const HttpMemoryWriteInputSchema = z.union([
-  ...CaptureMemoryWriteInputSchema.options,
+  ...singleMessageWrites,
   ...directionWrites,
   z.strictObject({
     action: z
@@ -485,7 +507,7 @@ export const MemoryAdminOutputSchema = z.union([
   WorkerForgetOutputSchema,
 ]);
 
-// Read results are Markdown TextContent, without an advertised MCP outputSchema.
+// Ordinary reads return Markdown TextContent.
 export const MemoryReadOutputSchema = z.strictObject({ text: z.string() });
 export const MemoryWriteOutputSchema = z.strictObject({
   status: z.literal("stored"),
@@ -494,18 +516,53 @@ export const MemoryWriteOutputSchema = z.strictObject({
 });
 export const HttpMemoryReadOutputSchema = z.union([
   MemoryReadOutputSchema,
-  PersonaContextOutputSchema,
+  MemoryReadOutputSchema.extend({
+    readOnly: z.boolean(),
+    allowedTools: z.array(
+      z.enum([
+        "memory_read",
+        "memory_write",
+        "memory_forget",
+        "memory_persona_context",
+      ]),
+    ),
+    allowedActions: z.strictObject({
+      read: z.boolean(),
+      write: z.boolean(),
+      capture: z.boolean(),
+      forget: z.boolean(),
+      persona: z.boolean(),
+    }),
+    readScopes: z.array(scopeName),
+    writeScopes: z.array(scopeName),
+    defaultScope: scopeName.nullable(),
+    captureScope: scopeName.nullable(),
+    captureEnabled: z.boolean(),
+    personaEnabled: z.boolean(),
+  }),
 ]);
-export const CaptureMemoryWriteOutputSchema = z.union([
+const singleMessageResults = [
   MemoryWriteOutputSchema,
   CaptureSkippedSchema,
+] as const;
+const captureFailure = z.strictObject({
+  status: z.literal("failed"),
+  error: CoreErrorSchema,
+});
+export const CaptureTurnOutputSchema = z.strictObject({
+  user: z.union(singleMessageResults),
+  assistant: z.union([...singleMessageResults, captureFailure]),
+});
+export const CaptureMemoryWriteOutputSchema = z.union([
+  ...singleMessageResults,
+  CaptureTurnOutputSchema,
 ]);
 export const PersonaMemoryWriteOutputSchema = z.union([
   MemoryWriteOutputSchema,
   DirectionResultSchema,
 ]);
 export const HttpMemoryWriteOutputSchema = z.union([
-  ...CaptureMemoryWriteOutputSchema.options,
+  ...singleMessageResults,
   DirectionResultSchema,
   z.strictObject({
     status: z.literal("stored"),

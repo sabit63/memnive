@@ -1,14 +1,21 @@
 import { z } from "zod";
 import { CoreErrorSchema, PublicIdSchema } from "./common.js";
 import {
-  HttpMemoryReadOutputSchema,
+  CaptureTurnOutputSchema,
+  MemoryReadOutputSchema,
+  PersonaContextOutputSchema,
   HttpMemoryWriteOutputSchema,
   MemoryForgetOutputSchema,
 } from "./mcp-memory.js";
 
 const toolSchema = z.record(z.string(), z.unknown());
 const tool = z.strictObject({
-  name: z.enum(["memory_read", "memory_write", "memory_forget"]),
+  name: z.enum([
+    "memory_read",
+    "memory_write",
+    "memory_forget",
+    "memory_persona_context",
+  ]),
   description: z.string().min(1),
   inputSchema: toolSchema,
   outputSchema: toolSchema.optional(),
@@ -36,7 +43,9 @@ export const ToolCallSchema = z.discriminatedUnion("ok", [
     text: z.string(),
     structuredContent: z
       .union([
-        HttpMemoryReadOutputSchema,
+        MemoryReadOutputSchema,
+        PersonaContextOutputSchema,
+        CaptureTurnOutputSchema,
         HttpMemoryWriteOutputSchema,
         MemoryForgetOutputSchema,
       ])

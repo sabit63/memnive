@@ -17,7 +17,7 @@ pub(super) mod reconnect;
 pub(super) fn server_without_worker(home: &Path) -> McpServer {
     let launched_at = chrono::Utc::now();
     McpServer {
-        http: false,
+        http: None,
         tool_source: None,
         launched_at,
         connected_at: launched_at,
@@ -78,10 +78,15 @@ fn memory_read_explains_when_to_filter_or_prefer_nearby_records() {
         (false, true, "memory_read_persona"),
         (true, true, "memory_read_http"),
     ] {
-        let listed = super::tools::tools(false, http, persona);
+        let listed = super::tools::tools(&["memory_read"], http, persona);
         let description = listed["tools"][0]["description"].as_str().unwrap();
         let (intro, _) = description.split_once("\n\n").unwrap();
-        assert_eq!(intro.contains("use persona_context"), http && persona);
+        assert!(!intro.contains("use persona_context"));
+        assert!(intro.ends_with("nearTime on search. Stop when answered."));
+        assert_eq!(
+            memory_read_argument_list(&listed).contains("persona_direction"),
+            persona
+        );
         assert!(intro.contains("recurring topics with a known period"));
         assert!(intro.contains("for approximate dates, prefer nearTime on search"));
         assert!(!intro.contains("retry without it"));
@@ -106,14 +111,14 @@ fn memory_read_explains_when_to_filter_or_prefer_nearby_records() {
 
 #[test]
 fn memory_read_description_lists_arguments_by_action() {
-    let listed = super::tools::tools(false, false, false);
+    let listed = super::tools::tools(super::tools::names(false), false, false);
     let description = listed["tools"][0]["description"].as_str().unwrap();
     assert!(description.contains("skip this tool including session"));
     assert!(description.contains("check session first"));
     assert_eq!(
         memory_read_argument_list(&listed),
         "Arguments by action (* required, choose one group after +):
-- search: query*, appliesTo, charBudget, conversationOf, includeRepresented, includeUnknown, kinds, knownAt, knownSince, limit, nearTime, observedPeriod, occurredPeriod, position, recency, relatedTo, scopes, timeline + (validAt) or (validPeriod*)
+- search: query*, appliesTo, charBudget, conversationOf, includeRepresented, includeUnknown, kinds, knownAt, knownSince, limit, nearTime, observedPeriod, occurredPeriod, position, preset, recency, relatedTo, scopes, timeline + (validAt) or (validPeriod*)
 - context: ref*, after, before, charBudget, knownAt, scopes
 - recent: charBudget, conversations + (none) or (query*, limit)
 - remembered: charBudget, knownAt, limit, words
@@ -186,7 +191,7 @@ async fn initialize_negotiates_string_versions_and_rejects_invalid_types() {
 #[test]
 fn tool_annotations_describe_read_write_forget_and_admin() {
     for admin in [false, true] {
-        let listed = super::tools::tools(admin, false, false);
+        let listed = super::tools::tools(super::tools::names(admin), false, false);
         for tool in listed["tools"].as_array().unwrap() {
             let (read_only, destructive, idempotent) = match tool["name"].as_str().unwrap() {
                 "memory_read" => (true, false, true),
@@ -433,6 +438,14 @@ async fn direction_tools_list_offline_without_connecting_to_a_worker() {
             .contains("persona_direction_set"),
         "{reply}"
     );
+    assert_eq!(reply["result"]["tools"].as_array().unwrap().len(), 3);
+    assert!(!reply.to_string().contains("memory_persona_context"));
+    assert!(!reply.to_string().contains("capture_turn"));
+    let legacy = server
+        .call_tool("memory_read", json!({"action":"persona_context"}))
+        .await;
+    assert_eq!(legacy["isError"], true);
+    assert!(!legacy.to_string().contains("memory_persona_context"));
     assert!(server.client.is_none());
 }
 
@@ -2009,8 +2022,8 @@ async fn cui_live_list_read_write_forget_and_structured_errors() {
     assert_eq!(session["ok"], true, "{session}");
     assert!(session.get("structuredContent").is_none());
     let denied = call(
-        "memory_read",
-        json!({"action":"persona_context","conversationId":"chat","turnId":"1","query":"Orion"}),
+        "memory_persona_context",
+        json!({"conversationId":"chat","turnId":"1","query":"Orion"}),
     )
     .await;
     assert_eq!(denied["error"]["code"], "SCOPE_DENIED", "{denied}");
@@ -2108,8 +2121,8 @@ async fn cui_unavailable_persona_actions_are_retryable() {
             json!({"action":"persona_turn","conversationId":"chat","turnId":"1","prompt":"Orion","reply":"stars"}),
         ),
         (
-            "memory_read",
-            json!({"action":"persona_context","conversationId":"chat","turnId":"1","query":"Orion"}),
+            "memory_persona_context",
+            json!({"conversationId":"chat","turnId":"1","query":"Orion"}),
         ),
     ] {
         let unavailable = async {
@@ -2180,6 +2193,47 @@ async fn cui_relay_errors_only_expose_the_public_kind() {
 }
 
 #[tokio::test]
+async fn keyed_remember_sends_only_the_write_and_preserves_validation_errors() {
+    let home = tempfile::tempdir().unwrap();
+    MemoryKeyStore::for_home(home.path())
+        .unwrap()
+        .ensure_base_keys()
+        .unwrap();
+    for (message, code) in [
+        ("Unknown field `retryKey`", "FAILED_PRECONDITION"),
+        ("Invalid Worker memory parameters", "INVALID_ARGUMENT"),
+        ("Invalid body", "INVALID_ARGUMENT"),
+        ("Unknown scope retryKey", "INVALID_ARGUMENT"),
+        ("Persona notes do not support retryKey", "INVALID_ARGUMENT"),
+    ] {
+        let (mut tools, mut peer) = reconnect::connected(home.path());
+        tools.http = Some(super::HttpPolicy::Standard);
+        let input = json!({"action":"remember","content":"note","idempotencyKey":"one"});
+        let worker = async {
+            let write = reconnect::receive(&mut peer).await;
+            assert_eq!(write["method"], "memory.remember");
+            assert_eq!(write["params"]["retryKey"].as_str().unwrap().len(), 64);
+            assert!(write["params"].get("conversationId").is_none());
+            let error = super::failure(
+                write["requestId"].as_str().unwrap(),
+                "INVALID_ARGUMENT",
+                message,
+                false,
+            );
+            reconnect::reply(&mut peer, &write, &error).await;
+        };
+        let (result, ()) = tokio::join!(tools.cui_call("memory_write", input), worker);
+        assert_eq!(result["error"]["code"], code, "{result}");
+        let detail = result["error"]["message"].as_str().unwrap();
+        if code == "FAILED_PRECONDITION" || message == "Invalid Worker memory parameters" {
+            assert!(detail.contains("idempotencyKey") && detail.contains("restart"));
+        } else {
+            assert_eq!(detail, message);
+        }
+    }
+}
+
+#[tokio::test]
 async fn cui_oversized_turn_is_rejected_before_writing_the_frame() {
     let home = tempfile::tempdir().unwrap();
     MemoryKeyStore::for_home(home.path())
@@ -2205,4 +2259,181 @@ async fn cui_oversized_turn_is_rejected_before_writing_the_frame() {
     assert_eq!(result["error"]["code"], "PAYLOAD_TOO_LARGE", "{result}");
     assert_eq!(result["error"]["retryable"], false);
     assert!(tools.client.is_some());
+}
+
+#[tokio::test]
+async fn capture_turn_stops_on_policy_change_but_continues_after_a_duplicate() {
+    let home = tempfile::tempdir().unwrap();
+    MemoryKeyStore::for_home(home.path())
+        .unwrap()
+        .ensure_base_keys()
+        .unwrap();
+    for reason in ["captureOff", "captureScopeUnset", "alreadyCaptured"] {
+        let (mut tools, mut peer) = reconnect::connected(home.path());
+        tools.tool_source = Some("cli".into());
+        let input = json!({"action":"capture_turn","conversationId":"chat","turnId":"one","prompt":"question","reply":"answer"});
+        let skipped = json!({"status":"skipped","stored":false,"reason":reason});
+        let worker = async {
+            let mut session = reconnect::session();
+            session["capture"] = true.into();
+            session["captureScope"] = session["readScopes"][0].clone();
+            reply_to_read(&mut peer, &session).await;
+            let user = reply_to_read(&mut peer, &skipped).await;
+            assert_eq!(user["params"]["speaker"], "user");
+            if reason == "alreadyCaptured" {
+                let assistant = reply_to_read(
+                    &mut peer,
+                    &json!({"id":"01900000-0000-4000-8000-000000000001"}),
+                )
+                .await;
+                assert_eq!(assistant["params"]["speaker"], "assistant");
+            }
+        };
+        let (result, ()) = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            tokio::join!(tools.cui_call("memory_write", input), worker)
+        })
+        .await
+        .unwrap();
+        let pair = &result["structuredContent"];
+        assert_eq!(pair["user"], skipped, "{result}");
+        if reason == "alreadyCaptured" {
+            assert_eq!(pair["assistant"]["status"], "stored");
+        } else {
+            assert_eq!(pair["assistant"], skipped);
+        }
+    }
+}
+
+#[tokio::test]
+async fn capture_turn_returns_a_tool_error_if_the_user_message_fails() {
+    let home = tempfile::tempdir().unwrap();
+    MemoryKeyStore::for_home(home.path())
+        .unwrap()
+        .ensure_base_keys()
+        .unwrap();
+    let (mut tools, mut peer) = reconnect::connected(home.path());
+    tools.tool_source = Some("cli".into());
+    let input = json!({"action":"capture_turn","conversationId":"chat","turnId":"one","prompt":"question","reply":"answer"});
+    let worker = async {
+        let mut session = reconnect::session();
+        session["capture"] = true.into();
+        session["captureScope"] = session["readScopes"][0].clone();
+        reply_to_read(&mut peer, &session).await;
+        let user = reconnect::receive(&mut peer).await;
+        assert_eq!(user["params"]["speaker"], "user");
+        let failure = super::failure(
+            user["requestId"].as_str().unwrap(),
+            "STORAGE_UNAVAILABLE",
+            "Storage unavailable.",
+            true,
+        );
+        reconnect::reply(&mut peer, &user, &failure).await;
+    };
+    let (result, ()) = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        tokio::join!(tools.cui_call("memory_write", input), worker)
+    })
+    .await
+    .unwrap();
+    assert_eq!(result["ok"], false, "{result}");
+    assert_eq!(result["error"]["code"], "STORAGE_UNAVAILABLE");
+}
+
+#[tokio::test]
+async fn capture_turn_masks_each_message_and_reports_partial_worker_failure() {
+    let home = tempfile::tempdir().unwrap();
+    MemoryKeyStore::for_home(home.path())
+        .unwrap()
+        .ensure_base_keys()
+        .unwrap();
+    let (mut tools, mut peer) = reconnect::connected(home.path());
+    tools.tool_source = Some("cli".into());
+    let secret = "ghp_synthetic12345678901234567890";
+    let input = json!({"action":"capture_turn","conversationId":"private-chat","turnId":"private-turn",
+        "prompt":format!("question {secret}"),"reply":format!("answer {secret}")});
+    let worker = async {
+        let mut session = reconnect::session();
+        session["capture"] = true.into();
+        session["captureScope"] = session["readScopes"][0].clone();
+        assert_eq!(
+            reply_to_read(&mut peer, &session).await["method"],
+            "session.get"
+        );
+        let user = reply_to_read(
+            &mut peer,
+            &json!({"id":"01900000-0000-4000-8000-000000000001"}),
+        )
+        .await;
+        let assistant = reconnect::receive(&mut peer).await;
+        for (request, role, body) in [
+            (&user, "user", "question"),
+            (&assistant, "assistant", "answer"),
+        ] {
+            assert_eq!(request["method"], "memory.capture");
+            assert_eq!(request["params"]["speaker"], role);
+            assert_eq!(request["params"]["sourceTag"], "cli");
+            let wire = request.to_string();
+            assert!(wire.contains(body));
+            assert!(!wire.contains(secret) && !wire.contains("private-"));
+        }
+        let failure = super::failure(
+            assistant["requestId"].as_str().unwrap(),
+            "STORAGE_UNAVAILABLE",
+            "Storage unavailable.",
+            true,
+        );
+        reconnect::reply(&mut peer, &assistant, &failure).await;
+    };
+    let (output, ()) = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        tokio::join!(tools.cui_call("memory_write", input), worker)
+    })
+    .await
+    .unwrap();
+    assert!(
+        memnive_protocol::contract::cui_tool_call().is_valid(&output),
+        "{output}"
+    );
+    let pair = &output["structuredContent"];
+    assert!(pair["user"]["ref"].is_string(), "{output}");
+    assert_eq!(pair["assistant"]["status"], "failed");
+    assert_eq!(pair["assistant"]["error"]["code"], "STORAGE_UNAVAILABLE");
+    assert_eq!(pair["assistant"]["error"]["retryable"], true);
+    assert_eq!(
+        serde_json::from_str::<Value>(output["text"].as_str().unwrap()).unwrap(),
+        *pair
+    );
+}
+
+#[tokio::test]
+async fn capture_turn_checks_masked_reply_size_before_sending_the_prompt() {
+    let home = tempfile::tempdir().unwrap();
+    MemoryKeyStore::for_home(home.path())
+        .unwrap()
+        .ensure_base_keys()
+        .unwrap();
+    let (mut tools, mut peer) = reconnect::connected(home.path());
+    tools.tool_source = Some("cli".into());
+    let reply = format!(
+        "{} ghp_synthetic12345678901234567890",
+        " ".repeat(1_048_540)
+    );
+    let input = json!({"action":"capture_turn","conversationId":"chat","turnId":"one","prompt":"hello","reply":reply});
+    let mut session = reconnect::session();
+    session["capture"] = true.into();
+    session["captureScope"] = session["readScopes"][0].clone();
+    let (result, query) = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        tokio::join!(
+            tools.cui_call("memory_write", input),
+            reply_to_read(&mut peer, &session)
+        )
+    })
+    .await
+    .unwrap();
+    assert_eq!(query["method"], "session.get");
+    assert_eq!(result["error"]["code"], "INVALID_ARGUMENT", "{result}");
+    assert!(
+        result["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("after redaction")
+    );
 }

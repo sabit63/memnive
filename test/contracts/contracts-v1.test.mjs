@@ -486,6 +486,7 @@ test("Scope operations, work and usage expose Core fields", () => {
     [
       { kind: "llm", scopeId: id, stage: "contents" },
       { kind: "vector", targetId: "a".repeat(64), confirmAllScopes: true },
+      { kind: "vector", confirmAllScopes: true },
     ],
     [
       { kind: "llm", scopeId: id, stage: "claim" },
@@ -497,6 +498,8 @@ test("Scope operations, work and usage expose Core fields", () => {
         confirmAllScopes: true,
       },
       { kind: "vector", targetId: "a".repeat(64), confirmAllScopes: false },
+      { kind: "vector" },
+      { kind: "vector", confirmAllScopes: false },
     ],
   );
   const undatedWork = {
@@ -510,8 +513,9 @@ test("Scope operations, work and usage expose Core fields", () => {
   check(
     "system.work",
     "output",
-    [{ items: [work] }],
+    [{ items: [work, { ...work, targetId: "a".repeat(64) }] }],
     [
+      { items: [{ ...work, targetId: "bad" }] },
       { items: [undatedWork] },
       { items: [{ ...work, pending: { count: 99, more: true } }] },
       { items: [{ ...work, pending: { count: 101, more: false } }] },

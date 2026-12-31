@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 async fn http_capture_requires_a_conversation_id_before_contacting_the_worker() {
     let home = tempfile::tempdir().unwrap();
     let mut server = tests::server_without_worker(home.path());
-    server.http = true;
+    server.http = Some(Default::default());
     let input = json!({"action":"capture","speaker":"user","content":"hello"});
     let result = server.call_tool("memory_write", input).await;
     let text = tests::text(&result);
@@ -77,7 +77,8 @@ async fn times_before_the_epoch_report_the_argument_before_contacting_the_worker
             preview,
         ),
     ] {
-        server.http = contract.ends_with("_http") || contract.ends_with("_capture");
+        server.http =
+            (contract.ends_with("_http") || contract.ends_with("_capture")).then(Default::default);
         server.hello = if contract.ends_with("_http") {
             json!({"client":{"kind":"mcp"},"personaSelection":{"mode":"explicit"}})
         } else {
@@ -257,7 +258,7 @@ fn listed_input_and_output_schemas_use_portable_patterns() {
         (false, true, true),
         (true, false, false),
     ] {
-        let list = tools::tools(admin, http, persona);
+        let list = tools::tools(tools::names(admin), http, persona);
         for tool in list["tools"].as_array().unwrap() {
             for schema in ["inputSchema", "outputSchema"] {
                 if let Some(schema) = tool.get(schema) {

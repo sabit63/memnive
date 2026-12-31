@@ -27,6 +27,10 @@ export function variantTools(tools, arm) {
     base?.includes("Use sources only for c_/t_ refs. " + stop),
     "Unexpected memory_read description",
   );
+  assert.ok(
+    !base.includes("observedPeriod on search/find"),
+    "Unexpected time guidance",
+  );
   return tools.map((tool) =>
     tool !== t
       ? tool

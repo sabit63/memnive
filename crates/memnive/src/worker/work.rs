@@ -414,12 +414,21 @@ impl Work {
     }
 
     pub(super) fn selected(&self, capability: Capability, config: &Config) -> Option<Provider> {
+        self.try_selected(capability, config).ok().flatten()
+    }
+
+    pub(super) fn try_selected(
+        &self,
+        capability: Capability,
+        config: &Config,
+    ) -> crate::Result<Option<Provider>> {
+        let Some(id) = capability.selected(config) else {
+            return Ok(None);
+        };
         let path = self.paths.root.join("providers.v1.json");
-        Registry::new(&path)
-            .get(capability.selected(config)?)
-            .ok()
-            .flatten()
-            .filter(|provider| capability.matches(provider))
+        Ok(Registry::new(&path)
+            .get(id)?
+            .filter(|provider| capability.matches(provider)))
     }
 
     pub(super) fn key(&self, name: &str) -> Option<ApiKey> {

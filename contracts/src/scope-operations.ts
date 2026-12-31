@@ -288,7 +288,9 @@ export const scopeOperations = {
       ScopeIdInputSchema.extend({ kind: z.literal("llm"), stage: StageSchema }),
       z.strictObject({
         kind: z.literal("vector"),
-        targetId: HexSha256Schema,
+        targetId: HexSha256Schema.optional().describe(
+          "Defaults to the selected Vector provider’s target.",
+        ),
         confirmAllScopes: z
           .literal(true)
           .describe("Clears failures for this target across all Scopes."),

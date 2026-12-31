@@ -30,6 +30,8 @@ pub(crate) struct Segment {
 }
 
 pub(crate) struct Page {
+    /// Optional first-page context, omitted if it would prevent pagination.
+    pub supplement: String,
     pub heading: String,
     pub segments: Vec<Segment>,
     /// Shown after the last segment in place of a continuation.

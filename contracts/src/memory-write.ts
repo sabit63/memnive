@@ -11,6 +11,7 @@ import { MemoryDateSchema } from "./memory-types.js";
 export const MemoryRememberInputSchema = z.strictObject({
   scope: CoreIdSchema.optional(),
   conversationId: ConversationIdSchema.optional(),
+  retryKey: HexSha256Schema.optional(),
   body: MemoryTextSchema.max(1_048_576),
   occurredAt: MemoryDateSchema.optional(),
   speaker: SpeakerSchema.optional(),

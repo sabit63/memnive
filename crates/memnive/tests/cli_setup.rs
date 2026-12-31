@@ -2019,12 +2019,21 @@ async fn local_update_rejects_unknown_versions_and_protects_downgrades() {
             format!("/bin/cp after '{}'", paths.receipt.display()),
         )
     };
-    for (outcome, status, activated) in [
-        ("cancelled", 0, false),
-        ("error", 1, false),
-        ("error", 1, true),
-        ("applied", 0, true),
+    let token = PlatformPaths::for_home(home)
+        .unwrap()
+        .root
+        .join("mcp.token");
+    for (outcome, status, activated, has_token) in [
+        ("applied", 0, true, false),
+        ("cancelled", 0, false, true),
+        ("error", 1, false, true),
+        ("error", 7, true, true),
+        ("applied", 0, false, true),
+        ("applied", 0, true, true),
     ] {
+        if has_token {
+            write_private_fixture(&token, b"unused");
+        }
         write_private_fixture(&id, &old);
         fs::write(&paths.receipt, &receipt).unwrap();
         let publish = if activated { activate.as_str() } else { "" };
@@ -2034,13 +2043,51 @@ async fn local_update_rejects_unknown_versions_and_protects_downgrades() {
             format!("{observe}\n{publish}\necho '{result}'\nexit {status}\n"),
         )
         .unwrap();
-        let output = document(&update("--yes").await, status);
+        let output = document(
+            &isolated_command(
+                home,
+                home,
+                &["update", "--local", "checkout", "--yes", "--json"],
+            )
+            .env("MEMNIVE_NO_INSTALL_REFRESH", "1")
+            .output()
+            .await
+            .unwrap(),
+            status,
+        );
         assert_eq!(output["data"]["outcome"], outcome);
+        let warning = output["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|issue| issue["code"] == "MCP_HTTP_RESTART_REQUIRED");
+        assert_eq!(warning.is_some(), activated, "{output}");
+        if let Some(issue) = warning {
+            assert_eq!(issue["severity"], "warning");
+            let message = issue["message"].as_str().unwrap();
+            assert!(message.contains("If `serve --http` is running"));
+            assert_eq!(
+                message.contains("Integration refresh was skipped"),
+                status != 0
+            );
+            assert_eq!(message.contains("`memnive install`"), status != 0);
+        }
         let observed = fs::read(checkout.join("observed")).unwrap();
         assert_ne!(observed, old);
-        let expected = if activated { &observed } else { &old };
+        // An applied installer result also prevents undo when the receipt disagrees.
+        let expected = if activated || outcome == "applied" {
+            &observed
+        } else {
+            &old
+        };
         assert_eq!(&fs::read(&id).unwrap(), expected);
     }
+
+    fs::write(&paths.receipt, &receipt).unwrap();
+    write_private_fixture(&id, &old);
+    let text = invoke(home, home, &["update", "--local", "checkout", "--yes"]).await;
+    assert_status(&text, 0);
+    assert!(String::from_utf8_lossy(&text.stderr).contains("If `serve --http` is running"));
 
     // An unreadable post-install receipt cannot establish that activation failed.
     fs::write(&paths.receipt, &receipt).unwrap();
@@ -2751,6 +2798,9 @@ async fn update_unchanged_refreshes_owned_instructions_but_check_does_not() {
     let instructions = home.join(".codex/AGENTS.md");
     let stale = fs::read(&instructions).unwrap();
 
+    let root = PlatformPaths::for_home(home).unwrap().root;
+    fs::create_dir_all(&root).unwrap();
+    write_private_fixture(&root.join("mcp.token"), b"unused");
     let mut check = isolated_command(home, &caller, &["update", "--check", "--json"]);
     check.env("MEMNIVE_TEST_RELEASE_SOURCE", source.path());
     let checked = document(&check.output().await.unwrap(), 0);
@@ -2780,6 +2830,16 @@ async fn update_unchanged_refreshes_owned_instructions_but_check_does_not() {
     let mut update = isolated_command(home, &caller, &["update", "--yes", "--json"]);
     update.env("MEMNIVE_TEST_RELEASE_SOURCE", source.path());
     let updated = document(&update.output().await.unwrap(), 0);
+    for report in [&checked, &planned, &skipped, &updated] {
+        assert!(
+            !report["issues"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|issue| issue["code"] == "MCP_HTTP_RESTART_REQUIRED"),
+            "{report}"
+        );
+    }
     assert_eq!(updated["data"]["outcome"], "unchanged");
     assert_eq!(updated["data"]["installer"], Value::Null);
     assert_eq!(updated["data"]["refresh"]["outcome"], "ok");

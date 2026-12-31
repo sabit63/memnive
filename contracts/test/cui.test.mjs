@@ -43,16 +43,21 @@ await test("tool listings carry MCP definitions and reject malformed tools", () 
     description: "Read memory",
     inputSchema,
     annotations: {
-      readOnlyHint: false,
+      readOnlyHint: true,
       destructiveHint: false,
-      idempotentHint: false,
+      idempotentHint: true,
       openWorldHint: false,
     },
   };
   const list = (item) => ({ ok: true, tools: [item] });
   check(
     "tools-list",
-    [list(tool), list({ ...tool, outputSchema }), failure],
+    [
+      list(tool),
+      list({ ...tool, outputSchema }),
+      list({ ...tool, name: "memory_persona_context" }),
+      failure,
+    ],
     [
       list({ ...tool, name: "memory_admin" }),
       list({ ...tool, inputSchema: [] }),
@@ -69,6 +74,13 @@ await test("tool calls distinguish text, structured results and Core errors", ()
     "tool-call",
     [
       success,
+      {
+        ...success,
+        structuredContent: {
+          user: { status: "stored", stored: true, ref: "m_" + "a".repeat(32) },
+          assistant: { status: "failed", error },
+        },
+      },
       {
         ...success,
         structuredContent: {
@@ -110,9 +122,8 @@ await test("tool calls distinguish text, structured results and Core errors", ()
 await test("context mode is optional and limited to full or incremental", () => {
   for (const [id, input] of [
     [
-      "mcp.memory-read-http",
+      "mcp.memory-persona-context",
       {
-        action: "persona_context",
         conversationId: "chat",
         turnId: "1",
         query: "hello",

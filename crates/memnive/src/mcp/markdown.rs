@@ -43,7 +43,8 @@ pub(super) fn direction(value: &Value) -> String {
 
 pub(super) fn render(tool: &str, input: &Value, value: &Value) -> String {
     match tool {
-        "memory_read" if input["action"] == "persona_context" => value.to_string(),
+        "memory_persona_context" => value.to_string(),
+        "memory_write" if input["action"] == "capture_turn" => value.to_string(),
         "memory_write" if value.get("changed").is_some() => direction(value),
         "memory_write" if input["action"] == "persona_turn" => format!(
             "# Persona turn saved\n\nContext supplied: {}\nWork log captured: {}\n",

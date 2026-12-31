@@ -204,7 +204,7 @@ impl CoreDispatcher<'_> {
                 TicketStatus::Unknown => false,
                 TicketStatus::Stale => {
                     return Err(conflict(
-                        "Persona context is unknown or expired after restore. Request persona_context again",
+                        "Persona context is unknown or expired after restore. Request memory_persona_context again",
                     ));
                 }
                 TicketStatus::Issued {
@@ -214,7 +214,9 @@ impl CoreDispatcher<'_> {
                     session: origin,
                 } => {
                     if persona_id != access.binding.persona_id || issued != generation {
-                        return Err(conflict("Persona changed. Request persona_context again"));
+                        return Err(conflict(
+                            "Persona changed. Request memory_persona_context again",
+                        ));
                     }
                     turn == key && origin == session
                 }

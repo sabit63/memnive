@@ -520,7 +520,7 @@ fn not_found() -> DispatchError {
     DispatchError::new("NOT_FOUND", -32002, "Provider not found")
 }
 
-fn catalog_error() -> DispatchError {
+pub(super) fn catalog_error() -> DispatchError {
     DispatchError::new(
         "PROVIDER_UNAVAILABLE",
         -32004,

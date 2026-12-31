@@ -1490,6 +1490,73 @@ fn empty_lists_show_the_command_specific_message() {
     }
 }
 
+#[tokio::test]
+async fn work_retry_rejects_input_with_any_named_selector() {
+    let home = tempfile::tempdir().unwrap();
+    let base = [
+        "admin",
+        "work",
+        "retry",
+        "--input",
+        r#"{"kind":"vector","confirmAllScopes":true}"#,
+    ];
+    assert!(parse(&args(home.path(), &base)).await.is_ok());
+    for selector in [
+        &["--kind", "vector"][..],
+        &["--scope", "team"],
+        &["--stage", "plan"],
+        &["--target-id", &"a".repeat(64)],
+        &["--selected"],
+    ] {
+        let command = args(home.path(), &[&base[..], selector].concat());
+        assert!(parse(&command).await.is_err(), "{selector:?}");
+    }
+}
+
+#[tokio::test]
+async fn vector_retry_requires_an_explicit_target_choice() {
+    let home = tempfile::tempdir().unwrap();
+    let base = ["admin", "work", "retry", "--kind", "vector"];
+    let command = |flags: &[&str]| args(home.path(), &[&base[..], flags].concat());
+    for flags in [
+        &[][..],
+        &["--selected", "--target-id", &"a".repeat(64)],
+        &["--selected", "--scope", "team"],
+        &["--selected", "--stage", "plan"],
+        &["--selected", "--input", "{}"],
+    ] {
+        assert!(parse(&command(flags)).await.is_err(), "{flags:?}");
+    }
+    let inv = parse(&command(&["--selected", "--json"])).await.unwrap();
+    assert_eq!(inv.input, json!({"kind":"vector","confirmAllScopes":true}));
+    assert!(needs_confirmation(&inv));
+    assert!(confirm_invocation(&inv).is_err());
+}
+
+#[test]
+fn work_status_lists_distinct_targets_and_displays_disabled_work_as_off() {
+    let items = ["a", "b", "a"].map(|id| {
+        json!({
+            "scopeId":"team","kind":"vector","subject":"memory","targetId":id.repeat(64),
+            "pending":{"count":0},"blocked":{"code":"SCOPE_PERMISSION_REQUIRED"}
+        })
+    });
+    let output = human_output("admin work status", &json!({"items":items}));
+    assert_eq!(
+        output.lines().filter(|line| line.ends_with(" off")).count(),
+        3
+    );
+    assert!(!output.contains("SCOPE_PERMISSION_REQUIRED"));
+    for id in ["a", "b"] {
+        assert_eq!(
+            output
+                .matches(&format!("Vector target ID: {}", id.repeat(64)))
+                .count(),
+            1
+        );
+    }
+}
+
 #[test]
 fn work_status_shows_one_row_per_item() {
     let data = json!({"items":[
