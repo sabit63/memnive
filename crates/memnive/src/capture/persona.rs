@@ -49,6 +49,12 @@ pub(crate) fn staged_delay(at: i64, now: i64) -> std::time::Duration {
     }
 }
 
+pub(crate) enum PendingTurn {
+    None,
+    Ready,
+    Started,
+}
+
 pub const WAKE_ADAPTER: &str = "personal:persona";
 
 #[derive(Default)]
@@ -753,6 +759,30 @@ impl Store {
         Ok(self
             .scan_turn(key)?
             .is_some_and(|turn| !turn.started && turn.reply.is_none()))
+    }
+
+    // Direct Core reads cannot distinguish a partial SDK commit from a saved
+    // turn. Inspect signed files without quarantining or starting a delivery.
+    pub(crate) fn pending_turn(&self, binding: &PersonaBinding) -> io::Result<PendingTurn> {
+        let keys = match self.persona_keys() {
+            Ok(keys) => keys,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(PendingTurn::None),
+            Err(e) => return Err(e),
+        };
+        let mut pending = PendingTurn::None;
+        for key in keys {
+            let turn = self.read_turn(&key?)?.ok_or(io::ErrorKind::NotFound)?;
+            if turn.binding == *binding {
+                if turn.started {
+                    return Ok(PendingTurn::Started);
+                }
+                if turn.reply.is_some() {
+                    // Keep looking for a partial commit, which takes precedence.
+                    pending = PendingTurn::Ready;
+                }
+            }
+        }
+        Ok(pending)
     }
 
     pub(crate) fn persona_keys(&self) -> io::Result<impl Iterator<Item = io::Result<String>>> {

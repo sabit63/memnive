@@ -1477,7 +1477,7 @@ memnive serve --http --port 47400 --persona mira
 **既定の権限では、トークンを持つ全クライアントが同じ人格の記憶を参照・保存・忘却できます。** ほかのエージェントと共有している覚え書きや過去の会話も対象です。
 
 1. `memory_read` の `session` で `Persona enabled` と `Persona turn saving` を確認します。作業ログの `Capture` とは別の設定です。
-2. 応答を作る前に `memory_persona_context`（`action` なし）を呼び、返された `context` を AI に渡します。クライアントで `contextTicket` を保持します。人格を使う HTTP では、読取り時にも保留中のターンを保存することがあるため、`memory_read` は `readOnlyHint: false`、`idempotentHint: false` で、一覧に `outputSchema` はありません。HTTP の `session` では `structuredContent` で権限を確認できます。
+2. 応答を作る前に `memory_persona_context`（`action` なし）を呼び、返された `context` を AI に渡します。クライアントで `contextTicket` を保持します。人格の設定にかかわらず、どの接続でも `memory_read` は `readOnlyHint: true`、`idempotentHint: true` で、一覧に `outputSchema` はありません。HTTP の `session` では `structuredContent` で権限を確認できます。
 3. 最終応答が決まったら `memory_write` の `persona_turn` に発言と応答をまとめて送ります。文脈を渡した場合だけチケットを添えます。忘却を頼まれたターン、保存しないよう頼まれたターン、`memory_forget` を呼んだターンは送信から外します。
 
 HTTP MCP と `memnive tool` のどちらでも、`memory_persona_context` の `contextMode` を選べます。

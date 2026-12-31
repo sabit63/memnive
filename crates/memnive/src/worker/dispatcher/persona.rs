@@ -2,7 +2,11 @@ use super::{
     Connection, CoreDispatcher, DispatchError, DispatchResult, confirmation, conflict, invalid,
     records,
 };
-use crate::capture::{Store, persona::utterance_key, persona_links::RestoreEpoch};
+use crate::capture::{
+    Store,
+    persona::{PendingTurn, utterance_key},
+    persona_links::RestoreEpoch,
+};
 use crate::platform::{
     config, ensure_private_directory, open_private_file,
     persona::{self, PersonaBinding, PersonaSelection},
@@ -14,7 +18,7 @@ use psynive_core::{
 };
 use serde_json::{Value, json};
 use std::{
-    collections::HashSet,
+    collections::{BTreeSet, HashSet},
     io,
     path::Path,
     time::{Duration, Instant},
@@ -190,7 +194,18 @@ impl CoreDispatcher<'_> {
         selection: &PersonaSelection,
         operation: impl FnOnce(SharedPersona, &PersonaBinding) -> DispatchResult<T>,
     ) -> DispatchResult<Option<T>> {
+        self.resolve_binding(directory, selection)?
+            .map(|binding| self.with_bound_persona(&binding, operation))
+            .transpose()
+    }
+
+    fn resolve_binding(
+        &self,
+        directory: &Path,
+        selection: &PersonaSelection,
+    ) -> DispatchResult<Option<PersonaBinding>> {
         persona::resolve_with_selection(self.paths, directory, selection)
+            .map(persona::Status::binding)
             .map_err(|error| {
                 if error.get_ref().is_some_and(
                     <dyn std::error::Error + Send + Sync>::is::<persona::ArchivalPending>,
@@ -199,10 +214,7 @@ impl CoreDispatcher<'_> {
                 } else {
                     DispatchError::internal_with_cause(error)
                 }
-            })?
-            .binding()
-            .map(|binding| self.with_bound_persona(&binding, operation))
-            .transpose()
+            })
     }
 
     // Both persona use and an MCP hello need a notes generation. Only
@@ -490,55 +502,15 @@ impl CoreDispatcher<'_> {
         }))
     }
 
-    pub(super) fn persona_access(
+    fn connection_binding(
         &self,
         connection: &Connection,
-    ) -> DispatchResult<Option<PersonaAccess>> {
+    ) -> DispatchResult<Option<PersonaBinding>> {
         if !connection.persona_mcp || connection.persona_selection == PersonaSelection::Disabled {
             return Ok(None);
         }
         let Some(project) = connection.project_path.as_deref() else {
             return Ok(None);
-        };
-        let access = |persona: SharedPersona, binding: &PersonaBinding| {
-            // Direct Core reads bypass the SDK's filtering of unfinished turns.
-            // Withhold only the conversation if delivery could not finish.
-            let ready = self.deliver_ready(Some((&persona, binding)));
-            persona.finish_forgetting(PARTNER_ID, &self.cancel)?;
-            let notes = persona.ensure_notes_scope(PARTNER_ID, &self.cancel)?;
-            let bindings = persona.scope_bindings(&self.cancel)?;
-            let mut conversation = None;
-            let mut readable = Vec::new();
-            for scope in self.current_scopes()? {
-                if crate::scope_host::is_work_scope(&scope.name) {
-                    continue;
-                }
-                let Some((_, purpose)) = bindings.iter().find(|(id, _)| *id == scope.id) else {
-                    continue;
-                };
-                match purpose {
-                    ScopePurpose::Conversation(p) if ready && p == PARTNER_ID => {
-                        conversation = Some(scope);
-                    }
-                    ScopePurpose::Notes(p) | ScopePurpose::Background(BeliefScope::Partner(p))
-                        if p == PARTNER_ID =>
-                    {
-                        readable.push(scope);
-                    }
-                    ScopePurpose::Background(BeliefScope::Global) => readable.push(scope),
-                    _ => {}
-                }
-            }
-            if !readable.iter().any(|s| s.id == notes) {
-                return Err(super::denied());
-            }
-            Ok(PersonaAccess {
-                persona,
-                binding: binding.clone(),
-                notes,
-                conversation,
-                readable,
-            })
         };
         if connection.peer.is_some() {
             // A peer's path belongs to its filesystem. Only the terminal
@@ -562,11 +534,145 @@ impl CoreDispatcher<'_> {
                 PersonaSelection::Explicit(id) => id.clone(),
                 PersonaSelection::Disabled => return Ok(None),
             };
-            self.with_bound_persona(&PersonaBinding { persona_id }, access)
-                .map(Some)
+            Ok(Some(PersonaBinding { persona_id }))
         } else {
-            self.with_selected_persona(Path::new(project), &connection.persona_selection, access)
+            self.resolve_binding(Path::new(project), &connection.persona_selection)
         }
+    }
+
+    // Only private Core scopes with an SDK binding for this partner are eligible.
+    fn persona_scopes(
+        &self,
+        bindings: &[(ScopeId, ScopePurpose)],
+    ) -> DispatchResult<PersonaScopes> {
+        let mut conversation = None;
+        let mut notes = None;
+        let mut readable = Vec::new();
+        let scopes = self.current_scopes()?;
+        if bindings
+            .iter()
+            .any(|(id, _)| !scopes.iter().any(|scope| &scope.id == id))
+        {
+            return Err(super::denied());
+        }
+        for scope in scopes {
+            if crate::scope_host::is_work_scope(&scope.name) {
+                continue;
+            }
+            let Some((_, purpose)) = bindings.iter().find(|(id, _)| *id == scope.id) else {
+                continue;
+            };
+            match purpose {
+                ScopePurpose::Conversation(p) if p == PARTNER_ID => conversation = Some(scope),
+                ScopePurpose::Notes(p) if p == PARTNER_ID => {
+                    notes = Some(scope.id);
+                    readable.push(scope);
+                }
+                ScopePurpose::Background(BeliefScope::Partner(p)) if p == PARTNER_ID => {
+                    readable.push(scope);
+                }
+                ScopePurpose::Background(BeliefScope::Global) => readable.push(scope),
+                _ => {}
+            }
+        }
+        Ok(PersonaScopes {
+            notes: notes.ok_or_else(super::denied)?,
+            conversation,
+            readable,
+        })
+    }
+
+    pub(super) fn persona_access(
+        &self,
+        connection: &Connection,
+    ) -> DispatchResult<Option<PersonaAccess>> {
+        let Some(binding) = self.connection_binding(connection)? else {
+            return Ok(None);
+        };
+        self.with_bound_persona(&binding, |persona, binding| {
+            let ready = self.deliver_ready(Some((&persona, binding)));
+            persona.finish_forgetting(PARTNER_ID, &self.cancel)?;
+            let notes = persona.ensure_notes_scope(PARTNER_ID, &self.cancel)?;
+            let scopes = self.persona_scopes(&persona.scope_bindings(&self.cancel)?)?;
+            if scopes.notes != notes {
+                return Err(super::denied());
+            }
+            Ok(Some(PersonaAccess {
+                persona,
+                binding: binding.clone(),
+                notes,
+                conversation: scopes.conversation.filter(|_| ready),
+            }))
+        })
+    }
+
+    fn persona_read_access(
+        &self,
+        connection: &Connection,
+        read: Inspection<'_>,
+    ) -> DispatchResult<Option<ReadAccess>> {
+        let Some(binding) = self.connection_binding(connection)? else {
+            return Ok(None);
+        };
+        self.require_local_personas()?;
+        self.check_persona_archive()?;
+        let id = &binding.persona_id;
+        let dir = self.inspection_directory(id)?;
+        let snapshot = SharedPersona::inspect_access(
+            &dir,
+            PARTNER_ID,
+            matches!(read, Inspection::Direction),
+            &self.cancel,
+        )?;
+        check_seed_name(&snapshot.seed.name)?;
+        let store = Store::local(self.paths).map_err(DispatchError::internal_with_cause)?;
+        if snapshot.has_uncleaned_forgetting || store.persona_forgetting_pending(id).unwrap_or(true)
+        {
+            self.schedule_persona_retry();
+            return Err(super::denied());
+        }
+        let mut scopes = self
+            .persona_scopes(&snapshot.bindings)
+            .inspect_err(|_| self.schedule_notes_retry(connection))?;
+        // Core reads bypass the SDK's turn filtering. Only a named conversation
+        // or the session inventory needs to examine pending deliveries.
+        if snapshot.has_pending_release {
+            self.schedule_persona_retry();
+            scopes.conversation = None;
+        } else if let Some(scope) = &scopes.conversation {
+            let requested = match read {
+                Inspection::Session => true,
+                Inspection::Scopes(ids) => ids.is_some_and(|ids| ids.contains(&scope.id)),
+                Inspection::Direction => false,
+            };
+            if !requested {
+                scopes.conversation = None;
+            } else {
+                match store.pending_turn(&binding) {
+                    Ok(PendingTurn::None) => (),
+                    // A lost Hook wake must not strand a complete pair.
+                    Ok(PendingTurn::Ready) => self.schedule_persona_retry(),
+                    Ok(PendingTurn::Started) | Err(_) => {
+                        self.schedule_persona_retry();
+                        scopes.conversation = None;
+                    }
+                }
+            }
+        }
+        Ok(Some(ReadAccess {
+            scopes,
+            binding,
+            direction: snapshot.learning_direction,
+        }))
+    }
+
+    pub(super) fn work_persona_read_access(
+        &self,
+        connection: &Connection,
+        read: Inspection<'_>,
+    ) -> DispatchResult<Option<PersonaScopes>> {
+        self.optional_persona(self.persona_read_access(connection, read))
+            .map(|access| access.map(|a| a.scopes))
     }
 
     // Work grants remain usable when the optional persona cannot be opened.
@@ -574,7 +680,11 @@ impl CoreDispatcher<'_> {
         &self,
         connection: &Connection,
     ) -> DispatchResult<Option<PersonaAccess>> {
-        self.persona_access(connection)
+        self.optional_persona(self.persona_access(connection))
+    }
+
+    fn optional_persona<T>(&self, result: DispatchResult<Option<T>>) -> DispatchResult<Option<T>> {
+        result
             .inspect(|access| {
                 if access.is_some() {
                     self.last_persona_error.set(None);
@@ -857,8 +967,10 @@ impl CoreDispatcher<'_> {
     }
 
     pub(in crate::worker) fn recover_personas(&mut self) {
-        self.persona_retry_at.set(None);
-        self.drain_personas();
+        self.run_persona_pass(true);
+    }
+
+    fn recover_persona_state(&self) {
         if self.core().is_err() || self.require_local_personas().is_err() {
             return;
         }
@@ -909,10 +1021,32 @@ impl CoreDispatcher<'_> {
                 _ => (),
             }
         }
-        for id in selected {
-            if let Err(error) = self.initialize_persona(id) {
+        // Explicit selections live only on the connection. A failed hello
+        // cannot rely on a later session read to create its notes.
+        for connection in self.connections.values() {
+            if let PersonaSelection::Explicit(id) = &connection.persona_selection
+                && connection.retry_explicit_notes.get()
+                && !connection
+                    .revoked
+                    .as_ref()
+                    .is_some_and(tokio::sync::watch::Receiver::is_closed)
+            {
+                selected.insert(id);
+            }
+        }
+        selected.retain(|id| match self.initialize_persona(id) {
+            Ok(_) => true,
+            Err(error) => {
                 self.log_error("persona notes recovery", &error);
                 self.schedule_persona_retry();
+                false
+            }
+        });
+        for connection in self.connections.values() {
+            if let PersonaSelection::Explicit(id) = &connection.persona_selection
+                && selected.contains(id)
+            {
+                connection.retry_explicit_notes.set(false);
             }
         }
     }
@@ -935,24 +1069,28 @@ impl CoreDispatcher<'_> {
         let enabled = config.unwrap_or_default().learns(id);
         let released = self.with_persona(id, false, |persona| {
             match persona.release_turn_text(PARTNER_ID, enabled, &Cancel::new()) {
-                Ok(_) => Ok(()),
-                Err(Error::Leased) => {
-                    self.schedule_persona_retry();
-                    Ok(())
-                }
+                Ok(_) => Ok(true),
+                Err(Error::Leased) => Ok(false),
                 Err(error) => Err(error.into()),
             }
         });
-        if enabled {
-            self.wake_learning();
-        }
-        if released.is_err() {
-            self.log_release_failure(id);
+        match released {
+            Ok(true) => {
+                self.failed_releases.borrow_mut().remove(id);
+                if enabled {
+                    self.wake_learning();
+                }
+            }
+            Ok(false) => self.schedule_persona_retry(),
+            Err(_) => self.log_release_failure(id),
         }
     }
 
     fn log_release_failure(&self, subject: &str) {
         self.schedule_persona_retry();
+        if !self.failed_releases.borrow_mut().insert(subject.to_owned()) {
+            return;
+        }
         let _ = crate::worker_logs::append(
             &self.paths.root.join("logs"),
             "warning",
@@ -963,6 +1101,12 @@ impl CoreDispatcher<'_> {
     }
 
     pub(in crate::worker) fn drain_personas(&mut self) {
+        self.run_persona_pass(false);
+    }
+
+    fn run_persona_pass(&mut self, full: bool) {
+        // A queue-only scan cannot clear an earlier notes or release retry.
+        let previous = self.persona_retry_at.take();
         // Rebuild the earliest deadline from the signed queue on every full scan.
         self.persona_delivery_at.set(None);
         // Keep intents with originals blocked until their remote save is durable.
@@ -970,14 +1114,62 @@ impl CoreDispatcher<'_> {
             self.schedule_persona_retry();
         }
         self.recover_forgetting();
-        self.persona_delivery_retry_at =
-            (!self.deliver_ready(None)).then(|| Instant::now() + PERSONA_RETRY_INTERVAL);
+        let delivered = self.deliver_ready(None);
+        if full {
+            self.recover_persona_state();
+        }
+
+        // SQLite waits can outlast the whole interval. Anchor retries to
+        // completion, including failures observed early in the scan.
+        let finished = Instant::now();
+        if self.forget_retry_at.get().is_some() {
+            self.forget_retry_at
+                .set(Some(finished + PERSONA_RETRY_INTERVAL));
+        }
+        let retry = self.persona_retry_at.get().is_some();
+        if retry || !delivered {
+            let delay = (self.persona_backoff.get() * 2)
+                .clamp(PERSONA_RETRY_INTERVAL, Duration::from_secs(300));
+            self.persona_backoff.set(delay);
+            let at = finished + delay;
+            self.persona_delivery_retry_at = (!delivered).then_some(at);
+            self.persona_retry_at.set(retry.then_some(at));
+        } else {
+            self.persona_delivery_retry_at = None;
+            if full || previous.is_none() {
+                self.persona_backoff.set(Duration::ZERO);
+                self.failed_releases.get_mut().clear();
+            }
+        }
+        if !full && !retry {
+            self.persona_retry_at.set(previous);
+        }
     }
 
-    pub(super) fn schedule_persona_retry(&self) {
+    pub(super) fn schedule_notes_retry(&self, connection: &Connection) {
+        connection.retry_explicit_notes.set(matches!(
+            connection.persona_selection,
+            PersonaSelection::Explicit(_)
+        ));
+        self.schedule_persona_retry();
+    }
+
+    // A newly admitted write should not wait for an unrelated long cooldown.
+    // Observing an existing problem on a read leaves that cooldown intact.
+    fn schedule_new_persona_retry(&self) {
+        self.persona_backoff.set(Duration::ZERO);
+        let at = Instant::now() + PERSONA_RETRY_INTERVAL;
+        if self.persona_retry_at.get().is_none_or(|old| at < old) {
+            self.persona_retry_at.set(Some(at));
+        }
+    }
+
+    fn schedule_persona_retry(&self) {
         if self.persona_retry_at.get().is_none() {
-            self.persona_retry_at
-                .set(Some(Instant::now() + PERSONA_RETRY_INTERVAL));
+            let at = self
+                .persona_delivery_retry_at
+                .unwrap_or_else(|| Instant::now() + PERSONA_RETRY_INTERVAL);
+            self.persona_retry_at.set(Some(at));
         }
     }
 
@@ -1159,12 +1351,30 @@ impl CoreDispatcher<'_> {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum Inspection<'a> {
+    Session,
+    Scopes(Option<&'a BTreeSet<ScopeId>>),
+    Direction,
+}
+
+struct ReadAccess {
+    scopes: PersonaScopes,
+    binding: PersonaBinding,
+    direction: Option<psynive_core::EffectiveLearningDirection>,
+}
+
+pub(super) struct PersonaScopes {
+    pub(super) notes: ScopeId,
+    pub(super) conversation: Option<Scope>,
+    pub(super) readable: Vec<Scope>,
+}
+
 pub(super) struct PersonaAccess {
     persona: SharedPersona,
     binding: PersonaBinding,
     pub(super) notes: ScopeId,
     pub(super) conversation: Option<Scope>,
-    pub(super) readable: Vec<Scope>,
 }
 
 fn validate_note(body: &str) -> DispatchResult<()> {

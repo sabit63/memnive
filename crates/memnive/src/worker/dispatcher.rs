@@ -81,6 +81,8 @@ pub(super) struct CoreDispatcher<'a> {
     persona_delivery_at: Cell<Option<i64>>,
     persona_delivery_retry_at: Option<Instant>,
     persona_retry_at: Cell<Option<Instant>>,
+    persona_backoff: Cell<std::time::Duration>,
+    failed_releases: std::cell::RefCell<HashSet<String>>,
     last_persona_error: Cell<Option<std::borrow::Cow<'static, str>>>,
     last_background_search_error: Cell<Option<std::mem::Discriminant<psynive_core::Error>>>,
     used_confirmations: HashSet<[u8; 32]>,
@@ -126,6 +128,8 @@ impl<'a> CoreDispatcher<'a> {
             persona_delivery_at: Cell::new(None),
             persona_delivery_retry_at: None,
             persona_retry_at: Cell::new(None),
+            persona_backoff: Cell::default(),
+            failed_releases: Default::default(),
             last_persona_error: Cell::new(None),
             last_background_search_error: Cell::new(None),
             used_confirmations: HashSet::new(),
@@ -173,6 +177,12 @@ impl<'a> CoreDispatcher<'a> {
     }
 
     pub(super) fn take_reopened(&mut self) -> bool {
+        if self.reopened {
+            // The old connections cannot select personas in the restored home.
+            for connection in self.connections.values() {
+                connection.retry_explicit_notes.set(false);
+            }
+        }
         std::mem::take(&mut self.reopened)
     }
 
@@ -440,9 +450,8 @@ impl<'a> CoreDispatcher<'a> {
                 value
             }
             "persona.http-turn" => self.http_turn(input, connection)?,
-            "persona.direction.show" | "persona.direction.update" => {
-                self.scoped_direction(input, connection)?
-            }
+            "persona.direction.show" => self.show_direction(connection)?,
+            "persona.direction.update" => self.scoped_direction(input, connection)?,
             "admin.persona.direction.show" | "admin.persona.direction.update" => {
                 self.admin_direction(input)?
             }
@@ -450,7 +459,7 @@ impl<'a> CoreDispatcher<'a> {
                 let persona = if input["workOnly"] == true {
                     Ok(None)
                 } else {
-                    self.work_persona_access(connection)
+                    self.work_persona_read_access(connection, persona::Inspection::Session)
                 };
                 connection.session(self.captures(connection)?, persona)
             }
@@ -678,7 +687,7 @@ impl CoreDispatcher<'_> {
             self.log_error("system.hello", &error);
             connection.persona_unavailable();
             if connection.persona_mcp {
-                self.schedule_persona_retry();
+                self.schedule_notes_retry(&connection);
             }
         }
         connection.revoked = revoked;

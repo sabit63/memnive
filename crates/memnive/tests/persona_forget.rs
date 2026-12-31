@@ -576,13 +576,15 @@ fn startup_releases_unbound_personas_and_failed_release_retries_after_forget() {
     assert_eq!(conversation_len(&d, mira), 42);
     assert_eq!(warnings(), 1);
     assert_persona_retry(&d);
+    d.recover_personas();
+    assert_eq!(warnings(), 1);
 
     bind(&paths, Some("mira"));
     let key = capture_pair(&d, &store, &access);
     d.drain_personas();
     assert!(store.persona_pair(&key, None).unwrap().is_none());
     assert_eq!(conversation_len(&d, mira), 44);
-    assert_eq!(warnings(), 2);
+    assert_eq!(warnings(), 1);
     let mut mcp = claude(&mut d, &json!(access));
     let ids = work_ids(&d, scope);
     let preview = worker_preview(&mut d, &mut mcp, scope, ids[0]);
@@ -590,13 +592,13 @@ fn startup_releases_unbound_personas_and_failed_release_retries_after_forget() {
     assert_eq!(work_ids(&d, scope), [ids[1]]);
     assert!(store.unfinished_forgetting().unwrap().is_empty());
     assert_eq!(conversation_len(&d, mira), 42);
-    assert_eq!(warnings(), 3);
+    assert_eq!(warnings(), 1);
 
     persona.execute_batch("DROP TRIGGER interrupt").unwrap();
     let preview = worker_preview(&mut d, &mut mcp, scope, ids[1]);
     d.call(&mut mcp, "memory.forget", execute(&preview));
     assert_eq!(conversation_len(&d, mira), 40);
-    assert_eq!(warnings(), 3);
+    assert_eq!(warnings(), 1);
 }
 
 #[test]
@@ -1028,6 +1030,7 @@ fn recovery_isolates_unavailable_personas_and_quarantines_invalid_intents() {
     );
     fs::rename(offline, mira).unwrap();
     bind(&paths, Some("mira"));
+    d.recover_personas();
     assert_eq!(
         d.call(&mut mcp, "session.get", json!({}))["writeScopes"]
             .as_array()
@@ -1555,6 +1558,7 @@ async fn persona_conversation_is_readable_only_by_name_across_folders() {
         let event = capture_event(Host::ClaudeCode, &input).unwrap().unwrap();
         store.stage_persona(&event).unwrap();
     }
+    d.drain_personas();
     let session = tool(&mut d, &mut mcp, "memory_read", json!({"action":"session"})).await;
     let text = session["content"][0]["text"].as_str().unwrap();
     let line = text
@@ -1791,6 +1795,12 @@ fn forget_permissions_block_access_until_repaired() {
     assert_eq!(work_ids(&d, scope).len(), 2);
     assert_eq!(sdk(&d, "mira").list_traces(PARTNER).unwrap().len(), 1);
     fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    assert_eq!(
+        d.call(&mut mcp, "session.get", json!({}))["writeScopes"],
+        json!([])
+    );
+    assert!(path.is_file());
+    d.recover_personas();
     assert_eq!(
         d.call(&mut mcp, "session.get", json!({}))["writeScopes"]
             .as_array()
@@ -3110,14 +3120,20 @@ fn session_get_repairs_remote_delivery_before_retrying_accepted_forget() {
 
 #[test]
 fn background_recovery_repairs_remote_delivery_before_retrying_accepted_forget() {
+    let mut delays = [5, 10].into_iter();
     check_remote_delivery_before_forget(|d, _| {
         assert!(d.persona_delivery_delay().is_none());
-        assert_persona_retry(d);
+        let expected = std::time::Duration::from_secs(delays.next().unwrap());
+        assert_eq!(d.persona_backoff.get(), expected);
+        let delay = d.persona_retry_delay().unwrap();
+        assert!(!delay.is_zero() && delay <= expected);
         d.recover_personas();
     });
 }
 
-fn check_remote_delivery_before_forget(retry: impl Fn(&mut CoreDispatcher<'_>, &mut Session)) {
+fn check_remote_delivery_before_forget(
+    mut retry: impl FnMut(&mut CoreDispatcher<'_>, &mut Session),
+) {
     let (_temp, paths) = home();
     let (mut d, store, scope, access) = setup(&paths);
     let _lease = serve(&mut d);

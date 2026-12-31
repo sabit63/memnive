@@ -742,6 +742,25 @@ impl Store {
         Ok(true)
     }
 
+    // Promotion publishes the signed intent before removing the urgent marker.
+    // Until then its destination is unresolved. Quarantined files stay isolated.
+    pub(crate) fn persona_forgetting_pending(&self, persona: &str) -> io::Result<bool> {
+        if !self.urgent_files()?.is_empty() {
+            return Ok(true);
+        }
+        for path in super::urgent::published_entries(&self.root.join(FORGETTING))? {
+            if path.extension().is_some_and(|ext| ext == "json")
+                && self
+                    .read_forget_intent(&path)?
+                    .persona_ids()
+                    .any(|id| id == persona)
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     // A backup must fail closed without quarantining or rewriting live intents.
     pub(crate) fn check_forget_intent(&self, path: &std::path::Path) -> io::Result<()> {
         self.read_forget_intent(path).map(drop)

@@ -231,7 +231,7 @@ where
         let Ok(mut server) = (self.connect)().await else {
             return empty(503);
         };
-        // A custom connector must not let a read deliver a pending persona turn.
+        // Keep read-only HTTP connections limited to work scopes even with a custom connector.
         if server.admin
             || (self.policy == HttpPolicy::ReadOnly
                 && (server.persona_mcp() || server.conversations.is_some()))

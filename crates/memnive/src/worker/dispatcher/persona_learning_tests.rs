@@ -147,6 +147,28 @@ fn quarantined_forget_blocks_status_and_lease_until_removed() {
 }
 
 #[test]
+fn leased_persona_release_does_not_wake_learning() {
+    let (_home, paths) = home();
+    seed(&paths, true);
+    let mut d = setup(&paths, None, None);
+    let revision = d.config().unwrap().revision;
+    // A wake invalidates the cached scan, even without any running lanes.
+    assert!(d.acquire_learning(revision, None, &Cancel::new()).is_none());
+    let (grant, lease) = d
+        .acquire_learning(revision, Some(100_000), &Cancel::new())
+        .unwrap();
+    assert!(d.work.lock().learning.is_some());
+    d.recover_personas();
+    assert!(d.work.lock().learning.is_some());
+    assert!(d.persona_retry_delay().is_some());
+    assert!(logged(&paths.root.join("logs"), "PERSONA_RELEASE_FAILED").is_empty());
+    d.abort_learning(&grant, lease);
+    d.recover_personas();
+    assert!(d.work.lock().learning.is_none());
+    assert!(d.persona_retry_delay().is_none());
+}
+
+#[test]
 fn invalid_forget_blocks_learning_only_after_the_active_lease_clears() {
     let (_home, paths) = home();
     seed(&paths, true);

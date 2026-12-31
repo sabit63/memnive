@@ -247,7 +247,7 @@ impl super::PersonaAccess {
         // A direct forget can commit tombstones before Core cleanup fails.
         // It has no work-scope ticket to wake the Worker.
         execute(&self.persona, ids, &preview)
-            .inspect_err(|_| dispatcher.schedule_persona_retry())?;
+            .inspect_err(|_| dispatcher.schedule_new_persona_retry())?;
         if turns.is_some() {
             dispatcher.release_persona(&self.binding.persona_id);
         }
@@ -284,7 +284,6 @@ fn persona_notes_check_cancellation_then_finish_pending_deletions() {
         },
         notes,
         conversation: None,
-        readable: vec![],
     };
     let plan = access.notes_plan(&[id].into(), &d.cancel).unwrap();
     d.cancel.cancel();
@@ -496,7 +495,7 @@ impl CoreDispatcher<'_> {
     fn mark_forgetting_pending(&self) {
         // A request may finish the journal before the background pass. Keep
         // that pass scheduled for the subsequent release of old turn text.
-        self.schedule_persona_retry();
+        self.schedule_new_persona_retry();
         // The first retry can run on the next request. A new ticket must
         // neither postpone an earlier retry nor bypass its cooldown.
         if self.forget_retry_at.get().is_none() {
@@ -516,7 +515,7 @@ impl CoreDispatcher<'_> {
         let result = self.apply_intent(store, ticket, intent, None);
         let needs_retry = result.map_or(true, |progress| progress.pending());
         if needs_retry {
-            self.schedule_persona_retry();
+            self.schedule_new_persona_retry();
             if self.forget_retry_at.get().is_none() {
                 self.forget_retry_at
                     .set(Some(Instant::now() + PERSONA_RETRY_INTERVAL));

@@ -387,6 +387,7 @@ fn all_hosts_require_an_active_local_persona_for_hooks_and_mcp() {
     };
     check(&mut d, "0", false);
     bind(&paths, Some("mira"));
+    d.recover_personas();
     check(&mut d, "1", true);
     bind(&paths, None);
     check(&mut d, "2", false);
@@ -542,6 +543,7 @@ async fn notes_use_the_three_tools_and_survive_only_until_forgotten() {
     drop(sdk);
     stage(&paths, &store, "prior", "UserPromptSubmit", None);
     stage(&paths, &store, "prior", "Stop", None);
+    d.drain_personas();
     let status = d.call(&mut mcp, "session.get", json!({}));
     assert_eq!(status["writeScope"]["id"], work);
     assert_eq!(status["readScopes"].as_array().unwrap().len(), 3);
@@ -730,6 +732,7 @@ async fn persona_only_has_no_default_and_rechecks_binding_and_interrupted_saves(
     let (mut d, store, _, _) = setup(&paths);
     let mut mcp = claude(&mut d, &json!(MemoryAccess::default()));
     bind(&paths, Some("mira"));
+    d.recover_personas();
     let initial = d.call(&mut mcp, "session.get", json!({}));
     let note = &initial["writeScopes"][0];
     assert!(initial.get("writeScope").is_none());
@@ -753,6 +756,7 @@ async fn persona_only_has_no_default_and_rechecks_binding_and_interrupted_saves(
     db.execute_batch("CREATE TRIGGER interrupt_turn BEFORE INSERT ON recorded_input WHEN NEW.owner='persona' BEGIN SELECT RAISE(ABORT,'interrupted'); END;").unwrap();
     stage(&paths, &store, "pending", "UserPromptSubmit", None);
     stage(&paths, &store, "pending", "Stop", None);
+    d.drain_personas();
     // A partial pair cannot be exposed through direct Core reads. Notes stay usable.
     assert_eq!(d.call(&mut mcp, "session.get", json!({})), initial);
     let found = d.call(
@@ -762,6 +766,7 @@ async fn persona_only_has_no_default_and_rechecks_binding_and_interrupted_saves(
     );
     assert!(found.to_string().contains("Use short replies."), "{found}");
     db.execute_batch("DROP TRIGGER interrupt_turn").unwrap();
+    d.drain_personas();
     let mut recovered = d.call(&mut mcp, "session.get", json!({}));
     let saved = recovered
         .as_object_mut()
@@ -770,6 +775,7 @@ async fn persona_only_has_no_default_and_rechecks_binding_and_interrupted_saves(
     assert!(saved.is_some());
     assert_eq!(recovered, initial);
     bind(&paths, Some("yuki"));
+    d.recover_personas();
     let other = d.call(&mut mcp, "session.get", json!({}));
     assert!(!other.to_string().contains(note["name"].as_str().unwrap()));
     assert_eq!(
@@ -817,6 +823,215 @@ async fn persona_only_has_no_default_and_rechecks_binding_and_interrupted_saves(
 }
 
 #[test]
+fn persona_reads_inspect_pending_work_without_modifying_either_store() {
+    use crate::capture::{persona::PENDING_SCANS, persona_links::ForgetIntent};
+    use crate::encoding::sha256_hex;
+
+    for state in [
+        "prompt",
+        "ready",
+        "started",
+        "damaged",
+        "urgent",
+        "malformed",
+        "orphan",
+        "releasing",
+        "uncleaned",
+        "intent",
+        "missing",
+    ] {
+        let (_temp, paths) = home();
+        let (mut d, store, work, grant) = setup(&paths);
+        // Simulate a selection made after hello, before the notes retry.
+        let mut mcp = claude(&mut d, &json!(grant));
+        bind(&paths, Some("mira"));
+        if state != "missing" {
+            d.initialize_persona("mira").unwrap();
+        }
+        let Action::Context(saved) = stage(&paths, &store, "saved", "UserPromptSubmit", None)
+        else {
+            panic!("prompt")
+        };
+        stage(&paths, &store, "saved", "Stop", None);
+        d.drain_personas();
+        let dir = paths.root.join("personas/mira");
+        let bindings = SharedPersona::inspect_scope_bindings(&dir).unwrap();
+        let scope = |purpose| {
+            bindings
+                .iter()
+                .find(|(_, p)| *p == purpose)
+                .map(|(id, _)| id.to_string())
+        };
+        let conversation = scope(ScopePurpose::Conversation(persona::PARTNER_ID.into())).unwrap();
+        let notes = scope(ScopePurpose::Notes(persona::PARTNER_ID.into()));
+        assert_eq!(notes.is_none(), state == "missing");
+        let Action::Context(next) = stage(&paths, &store, "next", "UserPromptSubmit", None) else {
+            panic!("prompt")
+        };
+        let pending = paths
+            .root
+            .join(format!("capture/persona/pending/{}.json", next.key));
+        let db = rusqlite::Connection::open(dir.join("persona.db")).unwrap();
+        match state {
+            "ready" => {
+                stage(&paths, &store, "next", "Stop", None);
+                assert!(
+                    !store
+                        .persona_pair(&next.key, None)
+                        .unwrap()
+                        .unwrap()
+                        .started
+                );
+                assert!(d.persona_retry_delay().is_none());
+            }
+            "urgent" => {
+                // Force the Hook's signed fallback without promoting it.
+                let replacement = paths.bundle_replacement();
+                ensure_private_directory(&replacement).unwrap();
+                let record = crate::capture::Record {
+                    source: "claude-code".into(),
+                    session: "session".into(),
+                    turn: "saved".into(),
+                    directory: paths.home.to_str().unwrap().into(),
+                    body: crate::capture::Content::ForgetTurn,
+                };
+                let queued = store
+                    .enqueue(Host::ClaudeCode.permission_source(), &json!({}), &record)
+                    .unwrap();
+                assert_eq!(queued["urgent"], true);
+                fs::remove_dir(replacement).unwrap();
+            }
+            "malformed" => {
+                let path = paths.root.join(format!(
+                    "capture/persona/forgetting/{}.json",
+                    Uuid::new_v4()
+                ));
+                config::write_secure(&path, b"{").unwrap();
+            }
+            "orphan" => {
+                // Keep the notes binding intact, break a different registered Scope.
+                assert_eq!(
+                    db.execute("UPDATE partner SET scope_id = randomblob(16)", [])
+                        .unwrap(),
+                    1
+                );
+                SharedPersona::inspect_scope_bindings(&dir).unwrap();
+            }
+            "started" => {
+                stage(&paths, &store, "next", "Stop", None);
+                let turn = store.persona_pair(&next.key, None).unwrap().unwrap();
+                assert!(
+                    store
+                        .persona_pair(&next.key, Some(&turn.binding))
+                        .unwrap()
+                        .unwrap()
+                        .started
+                );
+            }
+            "damaged" => fs::write(&pending, b"broken").unwrap(),
+            "releasing" => assert_eq!(
+                db.execute("UPDATE shared_turn SET text_state='releasing'", [])
+                    .unwrap(),
+                1
+            ),
+            "uncleaned" => assert_eq!(
+                db.execute(
+                    "INSERT INTO forgotten_input(input_id) SELECT utterance_id FROM shared_turn",
+                    []
+                )
+                .unwrap(),
+                1
+            ),
+            "intent" => {
+                store
+                    .begin_forgetting(&ForgetIntent {
+                        scope: work,
+                        originals: vec![],
+                        pending: BTreeMap::new(),
+                        saved: [("mira".into(), vec![saved.key])].into(),
+                    })
+                    .unwrap();
+            }
+            _ => {}
+        }
+        // Keep a connection open so a checkpoint cannot obscure a WAL change.
+        db.execute_batch("BEGIN; SELECT * FROM shared_turn;")
+            .unwrap();
+        let core = rusqlite::Connection::open(&paths.database).unwrap();
+        let snapshot = || {
+            let mut files = BTreeMap::new();
+            for path in [
+                dir.join("persona.db"),
+                dir.join("persona.db-wal"),
+                pending.clone(),
+            ]
+            .into_iter()
+            .chain(
+                ["persona/forgetting", "forget-urgent"]
+                    .into_iter()
+                    .flat_map(|queue| fs::read_dir(paths.root.join("capture").join(queue)))
+                    .flatten()
+                    .map(|e| e.unwrap().path()),
+            ) {
+                files.insert(path.clone(), sha256_hex(fs::read(path).unwrap()));
+            }
+            let version: i64 = core
+                .query_row("PRAGMA data_version", [], |r| r.get(0))
+                .unwrap();
+            (files, version)
+        };
+        let before = snapshot();
+        let unavailable = matches!(
+            state,
+            "missing" | "uncleaned" | "intent" | "urgent" | "malformed" | "orphan"
+        );
+        let visible = matches!(state, "prompt" | "ready");
+        for _ in 0..2 {
+            let status = d.call(&mut mcp, "session.get", json!({}));
+            assert_eq!(status["readScopes"][0]["id"], json!(work));
+            assert_eq!(
+                status["personaConversation"]["id"].is_string(),
+                visible,
+                "{state}"
+            );
+            PENDING_SCANS.set(0);
+            let search = d.call(&mut mcp, "memory.search", json!({"query":"private"}));
+            assert!(!search.to_string().contains("private question"));
+            if unavailable {
+                assert_eq!(status["diagnostics"][0]["code"], "PERSONA_UNAVAILABLE");
+                assert_eq!(status["readScopes"].as_array().unwrap().len(), 1);
+                assert_eq!(status["writeScopes"], json!([]));
+                d.expect_error(
+                    "SCOPE_DENIED",
+                    &mut mcp,
+                    "persona.direction.show",
+                    json!({}),
+                );
+            } else {
+                assert_eq!(status["writeScopes"][0]["id"], json!(notes));
+                d.call(&mut mcp, "persona.direction.show", json!({}));
+                d.call(
+                    &mut mcp,
+                    "memory.find",
+                    json!({"scopes":[notes],"words":"private"}),
+                );
+            }
+            assert_eq!(PENDING_SCANS.get(), 0, "{state}");
+            let named = json!({"scopes":[conversation],"query":"private"});
+            if visible {
+                assert_eq!(d.persona_retry_delay().is_some(), state == "ready");
+                d.call(&mut mcp, "memory.search", named);
+                assert_eq!(PENDING_SCANS.get(), 1);
+            } else {
+                d.expect_error("SCOPE_DENIED", &mut mcp, "memory.search", named);
+                assert_persona_retry(&d);
+            }
+            assert_eq!(snapshot(), before, "{state}");
+        }
+    }
+}
+
+#[test]
 fn interrupted_forgetting_hides_scopes_until_cleanup_succeeds() {
     let (_temp, paths) = home();
     let (mut d, _, _, _) = setup(&paths);
@@ -848,6 +1063,11 @@ fn interrupted_forgetting_hides_scopes_until_cleanup_succeeds() {
         json!({"scopes":[scope],"target":{"kind":"memory","id":id.to_string()}}),
     );
     db.execute_batch("DROP TRIGGER uncleaned").unwrap();
+    assert_eq!(
+        d.call(&mut mcp, "session.get", json!({}))["readScopes"],
+        json!([])
+    );
+    d.recover_personas();
     assert_eq!(d.call(&mut mcp, "session.get", json!({})), status);
     assert_eq!(
         d.call(
@@ -1054,6 +1274,8 @@ async fn work_only_reads_and_writes_skip_persona_resolution_even_with_a_cold_mcp
     assert_eq!(saved["structuredContent"]["stored"], true, "{saved}");
     assert!(pending());
     d.call(&mut mcp, "memory.find", json!({"words":"question"}));
+    assert!(pending());
+    d.drain_personas();
     assert!(!pending());
 }
 
@@ -1072,6 +1294,7 @@ async fn persona_named_user_has_distinct_mcp_speaker_labels() {
     for event in ["UserPromptSubmit", "Stop"] {
         stage(&paths, &store, "prior", event, None);
     }
+    d.drain_personas();
     let mut mcp = claude(&mut d, &json!(MemoryAccess::default()));
     let session = d.call(&mut mcp, "session.get", json!({}));
     let name = &session["personaConversation"]["name"];
@@ -1130,6 +1353,12 @@ fn persona_reads_reuse_environment_labels_until_registration_changes() {
         "old name"
     );
     d.call(&mut mcp, "memory.find", read);
+    assert_eq!(
+        d.environment_labels.lock().unwrap().as_ref().unwrap()[&id]["name"],
+        "old name"
+    );
+    d.recover_personas();
+    d.environment_labels(&Connection::default()).unwrap();
     assert_eq!(
         d.environment_labels.lock().unwrap().as_ref().unwrap()[&id]["name"],
         "psynive-core"
@@ -1461,7 +1690,11 @@ async fn damaged_pending_does_not_hide_another_personas_notes_or_turns() {
     let session = d.call(&mut mcp, "session.get", json!({}));
     let name = &session["writeScopes"][0]["name"];
     assert!(name.is_string(), "{session}");
+    assert!(pending.exists());
+    assert!(session.get("personaConversation").is_none());
+    d.drain_personas();
     assert!(pending.with_extension("invalid").exists());
+    assert!(d.call(&mut mcp, "session.get", json!({}))["personaConversation"]["id"].is_string());
     let saved = tool(
         &mut d,
         &mut mcp,
@@ -1813,6 +2046,7 @@ async fn direction_rechecks_persona_masks_statements_and_preserves_versions() {
         json!({}),
     );
     bind(&paths, Some("mira"));
+    d.recover_personas();
     let read = tool(
         &mut d,
         &mut mcp,

@@ -23,6 +23,20 @@ impl CoreDispatcher<'_> {
         )
     }
 
+    pub(in crate::worker::dispatcher) fn show_direction(
+        &self,
+        connection: &Connection,
+    ) -> DispatchResult {
+        let access = self
+            .persona_read_access(connection, super::Inspection::Direction)?
+            .ok_or_else(denied)?;
+        let generation = self.direction_generation(&access.binding.persona_id)?;
+        Ok(Self::direction_value(
+            access.direction.as_ref().ok_or_else(denied)?,
+            generation,
+        ))
+    }
+
     pub(in crate::worker::dispatcher) fn scoped_direction(
         &self,
         input: &Value,
@@ -120,14 +134,21 @@ impl CoreDispatcher<'_> {
             None
         };
         let current = persona.effective_learning_direction()?;
-        let mut result = json!({
-            "stateVersion":current.state_version, "personaGeneration":generation,
-            "statement":current.statement, "source":current.source.as_str(), "revision":current.revision,
-            "updatedAt":current.updated_at.map(date),
-        });
+        let mut result = Self::direction_value(&current, generation);
         if let Some(changed) = changed {
             result["changed"] = json!(changed);
         }
         Ok(result)
+    }
+
+    fn direction_value(
+        current: &psynive_core::EffectiveLearningDirection,
+        generation: Uuid,
+    ) -> Value {
+        json!({
+            "stateVersion":current.state_version, "personaGeneration":generation,
+            "statement":current.statement, "source":current.source.as_str(), "revision":current.revision,
+            "updatedAt":current.updated_at.map(date),
+        })
     }
 }
