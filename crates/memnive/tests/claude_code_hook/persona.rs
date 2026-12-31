@@ -79,16 +79,17 @@ pub(crate) fn supplied_turns(home: &Path, name: &str) -> i64 {
         .unwrap()
 }
 
-pub(crate) fn originals(home: &Path) -> Vec<memnive_core::ExportedMemory> {
-    let core = Core::open(PlatformPaths::for_home(home).unwrap().database).unwrap();
-    let cancel = Cancel::new();
-    let scope = core
-        .list_scopes(&cancel)
+pub(crate) fn originals(home: &Path, name: &str) -> Vec<memnive_core::ExportedMemory> {
+    let paths = PlatformPaths::for_home(home).unwrap();
+    let dir = paths.root.join("personas").join(name);
+    let conversation = psynive_core::ScopePurpose::Conversation("memnive-user".into());
+    let (scope, _) = psynive_core::SharedPersona::inspect_scope_bindings(&dir)
         .unwrap()
         .into_iter()
-        .find(|s| psynive_core::is_shared_scope_name(&s.name))
-        .unwrap();
-    core.export_memories(scope.id, 10, None, &cancel)
+        .find(|(_, purpose)| *purpose == conversation)
+        .expect("missing conversation scope");
+    let core = Core::open(paths.database).unwrap();
+    core.export_memories(scope, 10, None, &Cancel::new())
         .unwrap()
         .memories
 }
@@ -154,7 +155,7 @@ async fn duplicate_hooks_and_restart_repair_provenance_even_after_off() {
     worker.shutdown().await.unwrap();
 
     embedded_worker(home).await.shutdown().await.unwrap();
-    let before = originals(home);
+    let before = originals(home, "mira");
     assert_eq!(before.len(), 2);
     for side in ["prompt", "reply"] {
         assert!(before.iter().any(|m| m.body == pair[side]["text"]
@@ -167,7 +168,7 @@ async fn duplicate_hooks_and_restart_repair_provenance_even_after_off() {
         .execute_batch("DROP TRIGGER interrupt_turn")
         .unwrap();
     embedded_worker(home).await.shutdown().await.unwrap();
-    assert_eq!(originals(home), before);
+    assert_eq!(originals(home, "mira"), before);
     assert_eq!(traces(home, "mira"), 1);
     assert!(files(home).is_empty());
     select(home, Some("mira"));
@@ -425,7 +426,7 @@ async fn embedded_context_is_scoped_to_the_binding_and_checks_it_again() {
     }
     worker.shutdown().await.unwrap();
     assert_eq!(traces(home, "mira"), 1);
-    assert_eq!(originals(home).len(), 2);
+    assert_eq!(originals(home, "mira").len(), 2);
 }
 
 // Report an empty project grant. A missing Codex executable would instead
@@ -642,7 +643,7 @@ async fn stop_wakes_an_idle_worker_without_capture() {
             && let Ok(_lease) = WorkerLease::acquire(&paths)
         {
             assert_eq!(traces(home, "mira"), 1);
-            assert_eq!(originals(home).len(), 2);
+            assert_eq!(originals(home, "mira").len(), 2);
             break;
         }
         assert!(tokio::time::Instant::now() < deadline);
@@ -844,12 +845,12 @@ async fn committed_pair_replays_after_receipt_write_failure_without_duplicate_tr
     embedded_worker(home).await.shutdown().await.unwrap();
     assert_eq!(traces(home, "mira"), 1);
     assert!(path.is_file());
-    let saved = originals(home);
+    let saved = originals(home, "mira");
     fs::remove_file(&receipts).unwrap();
     embedded_worker(home).await.shutdown().await.unwrap();
     assert!(files(home).is_empty());
     assert_eq!(traces(home, "mira"), 1);
-    assert_eq!(originals(home), saved);
+    assert_eq!(originals(home, "mira"), saved);
 }
 
 pub(super) fn serve_command(

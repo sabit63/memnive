@@ -39,6 +39,7 @@ export function resolveTestFiles(group, groups = testGroups) {
     const linuxOnly = new Set([
       ...groups.contracts,
       "benchmarks/report.test.mjs",
+      "benchmarks/mcp-recall/report.test.mjs",
       "test/runtime/runtime-layers.test.mjs",
     ]);
     return dedupeTestFiles([

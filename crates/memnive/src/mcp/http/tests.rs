@@ -243,7 +243,7 @@ fn custom_token_rejects_missing_parents_and_unsafe_paths_without_repair() {
         std::fs::write(&path, "valid").unwrap();
         for (target, loose, strict) in [(&path, 0o644, 0o600), (&private, 0o755, 0o700)] {
             let set = |mode| {
-                std::fs::set_permissions(target, std::fs::Permissions::from_mode(mode)).unwrap()
+                std::fs::set_permissions(target, std::fs::Permissions::from_mode(mode)).unwrap();
             };
             set(loose);
             assert!(load().is_err());
