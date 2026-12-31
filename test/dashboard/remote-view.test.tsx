@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test, { afterEach } from "node:test";
+import test, { afterEach, beforeEach, mock } from "node:test";
 import type {
   DashboardRemoteRequestV1,
   DashboardRemoteStateV1,
@@ -7,6 +7,7 @@ import type {
 import { App } from "../../packages/dashboard/src/app.js";
 import { entityId, scopeId } from "./knowledge-fixtures.js";
 import {
+  act,
   baseSummary,
   cleanup,
   destination,
@@ -20,7 +21,33 @@ import {
   type Call,
 } from "./ui-fixture.js";
 
-afterEach(cleanup);
+/** The page's own timeouts, held until a test lets them pass. Testing Library
+ *  and user-event wait on Node's timers, which stay real. */
+const timers = new Map<number, { delay?: number; run: () => void }>();
+let lastTimer = 0;
+const delays = () => [...timers.values()].map(({ delay }) => delay);
+
+beforeEach(() => {
+  mock.method(window, "setTimeout", (run: () => void, delay?: number) => {
+    timers.set(++lastTimer, { delay, run });
+    return lastTimer;
+  });
+  mock.method(window, "clearTimeout", (id?: number) => {
+    timers.delete(id ?? 0);
+  });
+});
+
+afterEach(() => {
+  let left: Array<number | undefined> = [];
+  try {
+    cleanup();
+    left.push(...delays());
+  } finally {
+    timers.clear();
+    mock.restoreAll();
+  }
+  assert.deepEqual(left, [], "An unmounted page leaves no window.setTimeout");
+});
 
 type State = Omit<DashboardRemoteStateV1, "schemaVersion" | "destination">;
 type Job = NonNullable<State["job"]>;
@@ -28,6 +55,16 @@ const server = { host: "studio.local", port: 47321 };
 const none = { captures: 0, forgets: 0 };
 const unsent = { captures: 3, forgets: 1 };
 const slow = { timeout: 4000 };
+
+/** Lets the page's next check of the switch come due, once it is scheduled. */
+async function poll(delay = 500) {
+  await waitFor(() => assert.ok(delays().includes(delay)), slow);
+  const due = [...timers].find(([, timer]) => timer.delay === delay);
+  assert.ok(due, `No check is due in ${delay} ms`);
+  const [id, { run }] = due;
+  timers.delete(id);
+  await act(async () => run());
+}
 
 /** A Dashboard server that answers `plans` in turn, a failure in place of one
  *  it cannot make, and ends each run with `end`. */
@@ -135,6 +172,32 @@ function launch(
   return { reloads: () => count };
 }
 
+void test("A page checks every 500 ms during a switch, every 30 s otherwise, and never once closed", async () => {
+  const home = device(
+    { mode: "offline", ...server, pending: none },
+    [{ pending: none }],
+    () => ({}),
+  );
+  const next = (delay: number) =>
+    waitFor(() => assert.deepEqual(delays(), [delay]), slow);
+  launch(home);
+  const leave = await screen.findByRole("button", { name: "Leave server" });
+  await next(30_000);
+  await poll(30_000);
+  await next(30_000);
+  await userEvent.click(leave);
+  await next(500); // planning
+  await poll();
+  await next(30_000); // planned
+  const dialog = within(screen.getByRole("dialog"));
+  await userEvent.click(dialog.getByRole("button", { name: "Leave server" }));
+  await next(500); // running
+  await poll();
+  await next(500); // still running
+  cleanup();
+  assert.deepEqual(delays(), []);
+});
+
 void test("An unreachable server leaves the device online and lets it go offline", async () => {
   const home = device(
     { mode: "online", ...server, pending: unsent },
@@ -149,10 +212,12 @@ void test("An unreachable server leaves the device online and lets it go offline
   await panel.findByText("unreachable");
   await userEvent.click(panel.getByRole("button", { name: "Go offline" }));
   const dialog = within(await screen.findByRole("dialog"));
+  await poll();
   await dialog.findByText("3 captures, 1 forget", {}, slow);
   assert.equal(page.reloads(), 0);
   await userEvent.click(dialog.getByRole("button", { name: "Go offline" }));
   await dialog.findByRole("button", { name: "Stop" });
+  await poll();
   await screen.findByText("Offline", { selector: "h2" }, slow);
   assert.equal(page.reloads(), 1);
   assert.deepEqual(
@@ -175,11 +240,13 @@ void test("Captures waiting on this device keep it from going online", async () 
     await screen.findByRole("button", { name: "Go online" }),
   );
   const dialog = within(await screen.findByRole("dialog"));
+  await poll();
   await dialog.findByText("2 captures", {}, slow);
   dialog.getByText("3 captures, 1 forget");
   const confirm = dialog.getByRole("button", { name: "Go online" });
   assert.ok(confirm.matches(":disabled"));
   await userEvent.click(dialog.getByRole("button", { name: "Check again" }));
+  await poll();
   await dialog.findByRole(
     "button",
     {
@@ -208,8 +275,11 @@ void test("Leaving shows the unsent records again when they changed", async () =
     await screen.findByRole("button", { name: "Leave server" }),
   );
   const dialog = within(await screen.findByRole("dialog"));
+  await poll();
   await dialog.findByText("3 captures, 1 forget", {}, slow);
   await userEvent.click(dialog.getByRole("button", { name: "Leave server" }));
+  await poll();
+  await poll();
   await dialog.findByText("4 captures, 1 forget", {}, slow);
   dialog.getByText(/changed before confirmation/u);
   assert.deepEqual(
@@ -286,6 +356,7 @@ void test("A connection check during a switch keeps the Worker status request id
       await screen.findByRole("button", { name: "Go offline" }),
     );
     const dialog = within(await screen.findByRole("dialog"));
+    await poll();
     const confirm = await dialog.findByRole(
       "button",
       {
@@ -323,6 +394,7 @@ void test("Overview reads nothing while the switch runs", async () => {
     await screen.findByRole("button", { name: "Leave server" }),
   );
   const dialog = within(await screen.findByRole("dialog"));
+  await poll();
   await userEvent.click(
     await dialog.findByRole(
       "button",
@@ -377,6 +449,7 @@ void test("A refused confirmation is reported where it was given", async () => {
     await screen.findByRole("button", { name: "Leave server" }),
   );
   const dialog = within(await screen.findByRole("dialog"));
+  await poll();
   const confirm = await dialog.findByRole(
     "button",
     {
@@ -534,13 +607,16 @@ void test("A machine becomes a server on another port when the first is taken", 
   assert.deepEqual(home.requests, []);
   const port = dialog.getByLabelText("Port");
   await userEvent.type(port, "80{Enter}");
+  await poll();
   await dialog.findByText(/cannot be used/u, {}, slow);
   await userEvent.clear(dialog.getByLabelText("Port"));
   await userEvent.type(dialog.getByLabelText("Port"), "47321{Enter}");
+  await poll();
   await dialog.findByText("Encryption", {}, slow);
   dialog.getByText("47321");
   dialog.getByText("2");
   await userEvent.click(dialog.getByRole("button", { name: "Start server" }));
+  await poll();
   await screen.findByText("Server", { selector: "h2" }, slow);
   assert.equal(page.reloads(), 1);
   assert.deepEqual(
@@ -574,8 +650,11 @@ void test("Starting a server confirms the same port again when the details chang
   );
   const dialog = within(await screen.findByRole("dialog"));
   await userEvent.type(dialog.getByLabelText("Port"), "47321{Enter}");
+  await poll();
   await dialog.findByText("0", {}, slow);
   await userEvent.click(dialog.getByRole("button", { name: "Start server" }));
+  await poll();
+  await poll();
   await dialog.findByText("1", {}, slow);
   dialog.getByText(/changed before confirmation/u);
   assert.deepEqual(
@@ -620,6 +699,7 @@ void test("Planning a server disables its controls until the plan returns", asyn
   } finally {
     release();
   }
+  await poll();
   await dialog.findByText("0", {}, slow);
   assert.equal(
     home.requests.filter(({ action }) => action === "plan").length,
@@ -645,8 +725,10 @@ void test("A server stops after showing how many devices it has", async () => {
     await screen.findByRole("button", { name: "Stop server" }),
   );
   const dialog = within(await screen.findByRole("dialog"));
+  await poll();
   await dialog.findByText("2", {}, slow);
   await userEvent.click(dialog.getByRole("button", { name: "Stop server" }));
+  await poll();
   await screen.findByText("Standalone", { selector: "h2" }, slow);
 });
 
@@ -817,7 +899,9 @@ void test("New memories are sent once every Scope has a place on the server", as
   );
   const page = launch(home);
   const dialog = await openOnline();
+  await poll();
   await choose(dialog, "New memories");
+  await poll();
   await dialog.findByText("137 memories", {}, slow);
   dialog.getByText("May return");
   assert.ok(
@@ -831,6 +915,7 @@ void test("New memories are sent once every Scope has a place on the server", as
   );
   assert.ok(!run.matches(":disabled"));
   await userEvent.click(run);
+  await poll();
   await screen.findByText("Online", { selector: "h2" }, slow);
   assert.equal(page.reloads(), 1);
   assert.deepEqual(
@@ -890,7 +975,9 @@ void test("Upload choices show new and existing server permissions", async () =>
   );
   launch(home);
   const dialog = await openOnline();
+  await poll();
   await choose(dialog, "New memories");
+  await poll();
   const select = await dialog.findByRole(
     "combobox",
     { name: /dotfiles/u },
@@ -942,12 +1029,16 @@ void test("A place that left the server has to be chosen again", async () => {
   );
   launch(home);
   const dialog = await openOnline();
+  await poll();
   await choose(dialog, "New memories");
+  await poll();
   await userEvent.selectOptions(
     await dialog.findByRole("combobox", { name: /dotfiles/u }, slow),
     "notes",
   );
   await userEvent.click(dialog.getByRole("button", { name: "Go online" }));
+  await poll();
+  await poll();
   await dialog.findByText(/changed before confirmation/u, {}, slow);
   await dialog.findByRole("combobox", { name: /dotfiles/u }, slow);
   assert.ok(
@@ -989,7 +1080,9 @@ void test("The whole database is sent again only when the server has none of it"
     );
     launch(home);
     const dialog = await openOnline();
+    await poll();
     await choose(dialog, "Whole database");
+    await poll();
     for (const text of shown) await dialog.findByText(text, {}, slow);
     assert.ok(
       !dialog.getByRole("button", { name: "Go online" }).matches(":disabled"),
@@ -1021,11 +1114,15 @@ void test("A download shows what it replaces, and stops only before it switches"
     await screen.findByRole("button", { name: "Go offline" }),
   );
   const dialog = within(await screen.findByRole("dialog"));
+  await poll();
   await choose(dialog, "Server database");
+  await poll();
   await dialog.findByText("12 memories", {}, slow);
   await userEvent.click(dialog.getByRole("button", { name: "Go offline" }));
+  await poll();
   await dialog.findByText("1.0 KiB / 4.0 KiB", {}, slow);
   dialog.getByRole("button", { name: "Stop" });
+  await poll();
   await dialog.findByText("Switching", {}, slow);
   assert.ok(!dialog.queryByRole("button", { name: "Stop" }));
 });
@@ -1041,7 +1138,9 @@ void test("A download waits for what the server has not received", async () => {
     await screen.findByRole("button", { name: "Go offline" }),
   );
   const dialog = within(await screen.findByRole("dialog"));
+  await poll();
   await choose(dialog, "Server database");
+  await poll();
   await dialog.findByText("0 memories", {}, slow);
   dialog.getByRole("button", { name: "Check again" });
   assert.ok(
@@ -1060,7 +1159,9 @@ void test("A download blocked by personas explains the local restrictions", asyn
     await screen.findByRole("button", { name: "Go offline" }),
   );
   const dialog = within(await screen.findByRole("dialog"));
+  await poll();
   await choose(dialog, "Server database");
+  await poll();
   await dialog.findByText(
     "This device has personas. Its database cannot be replaced.",
     {},
@@ -1079,12 +1180,16 @@ void test("An unreachable server still lets the device go offline without a down
     await screen.findByRole("button", { name: "Go offline" }),
   );
   const dialog = within(await screen.findByRole("dialog"));
+  await poll();
   await choose(dialog, "Server database");
+  await poll();
   await dialog.findByText(/could not be reached/u, {}, slow);
   await choose(dialog, "None");
   const run = await dialog.findByRole("button", { name: "Go offline" }, slow);
+  await poll();
   await waitFor(() => assert.ok(!run.matches(":disabled")), slow);
   await userEvent.click(run);
+  await poll();
   await screen.findByText("Offline", { selector: "h2" }, slow);
 });
 
@@ -1171,9 +1276,11 @@ void test("Registering goes on to the way online, and a refused code can be repl
   await userEvent.type(dialog.getByLabelText("Host"), server.host);
   await userEvent.type(dialog.getByLabelText("Port"), String(server.port));
   await userEvent.type(dialog.getByLabelText("Code"), "old{Enter}");
+  await poll();
   await dialog.findByText(/did not accept this code/u, {}, slow);
   await userEvent.clear(dialog.getByLabelText("Code"));
   await userEvent.type(dialog.getByLabelText("Code"), "new{Enter}");
+  await poll();
   await waitFor(() => assert.equal(page.reloads(), 1), slow);
   assert.deepEqual(
     home.requests.map((request) =>

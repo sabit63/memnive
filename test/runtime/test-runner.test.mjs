@@ -8,11 +8,73 @@ import {
   buildTestArguments,
   repositoryRoot,
   resolveTestFiles,
+  testEnvironment,
 } from "../../scripts/test-runner.mjs";
 import { declaredTestFiles } from "./runtime-layer-checks.mjs";
 
 test("all registered test files exist", () => {
   buildTestArguments(resolveTestFiles("all"));
+});
+
+test("Windows CI runs asset, release and native runtime tests once", () => {
+  const files = resolveTestFiles("windows-ci");
+  const all = resolveTestFiles("all");
+  assert.deepEqual(
+    files.sort(),
+    [
+      "test/dashboard/build.test.mjs",
+      "test/dashboard/browser.test.mjs",
+      ...all.filter((file) => file.startsWith("test/release/")),
+      "test/runtime/cli-output.test.mjs",
+      "test/runtime/rust-mcp.test.mjs",
+      "test/runtime/test-runner.test.mjs",
+    ].sort(),
+  );
+  // Confirm newly added non-contract tests default to running on Windows.
+  const custom = {
+    contracts: ["test/contracts/a.test.mjs"],
+    dashboard: [
+      "test/dashboard/build.test.mjs",
+      "test/dashboard/browser.test.mjs",
+    ],
+    runtime: ["test/runtime/new-win-check.test.mjs"],
+    release: ["test/release/r.test.mjs"],
+  };
+  assert.ok(
+    resolveTestFiles("windows-ci", custom).includes(
+      "test/runtime/new-win-check.test.mjs",
+    ),
+  );
+  for (const file of files) assert.ok(all.includes(file), file);
+  assert.equal(
+    testEnvironment("windows-ci", {}).MEMNIVE_RUST_TEST_BINARY,
+    join(
+      repositoryRoot,
+      "target/debug",
+      process.platform === "win32" ? "memnive.exe" : "memnive",
+    ),
+  );
+  const override = { MEMNIVE_RUST_TEST_BINARY: "custom" };
+  assert.deepEqual(testEnvironment("windows-ci", override), override);
+});
+
+test("CI workflow covers every release:gate step", async () => {
+  const workflow = await readFile(
+    join(repositoryRoot, ".github/workflows/ci.yml"),
+    "utf8",
+  );
+  for (const step of [
+    "pnpm run check:history-guest",
+    "pnpm run format:check",
+    "pnpm run lint",
+    "pnpm run lint:rust",
+    "node scripts/contracts.mjs check",
+    "pnpm run test:rust:built",
+    "node scripts/run-test-group.mjs non-dashboard",
+    "pnpm run coverage:gate",
+  ]) {
+    assert.ok(workflow.includes(step), `ci.yml is missing: ${step}`);
+  }
 });
 
 test("release gate and Dashboard coverage run every test file once", async () => {

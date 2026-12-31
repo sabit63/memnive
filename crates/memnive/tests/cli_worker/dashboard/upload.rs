@@ -437,6 +437,12 @@ async fn cancel_at_a_batch_boundary_keeps_the_worker_and_only_retries_the_remain
 async fn cancel_abandons_an_unacknowledged_import_and_restarts_the_worker() {
     let (host, server) = standalone();
     let (home, client) = standalone();
+    let wrapper = remote_wrapper(
+        &client.paths,
+        "MEMNIVE_INTERNAL_UPLOAD_CANCEL_GRACE_MS",
+        300,
+    );
+    let client = SystemConnection::new(client.paths, wrapper);
     let local = seed(&client.paths, "local", false);
     add(&client.paths, local, 129, None);
     let port = serve(&server).await;

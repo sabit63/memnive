@@ -596,12 +596,13 @@ mod tests {
             }))
             .unwrap();
         assert!(task.await.unwrap().unwrap());
-        let response = loop {
+        let (value, closed) = loop {
             match read(&mut local, 4096).await.unwrap() {
                 Reply::Alive => continue,
-                other => break other,
+                Reply::Response { value, closed } => break (value, closed),
             }
         };
-        assert!(matches!(response, Reply::Response { .. }));
+        assert_eq!(value, json!({"id": 1}));
+        assert!(!closed);
     }
 }

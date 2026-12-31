@@ -1,9 +1,7 @@
-import { resolve } from "node:path";
-import { testGroups } from "./test-groups.mjs";
-import { repositoryRoot, resolveTestFiles, runTests } from "./test-runner.mjs";
+import { resolveTestFiles, runTests, testEnvironment } from "./test-runner.mjs";
 
 const group = process.argv[2];
-const files = resolveTestFiles(group, testGroups);
+const files = resolveTestFiles(group);
 const testArgs = process.argv.slice(3);
 
 if (!files) {
@@ -15,14 +13,7 @@ if (files.length === 0) {
   process.exit(0);
 }
 
-const env = { ...process.env };
-if (["all", "non-dashboard", "runtime", "release"].includes(group)) {
-  env.MEMNIVE_RUST_TEST_BINARY ??= resolve(
-    repositoryRoot,
-    "target/debug",
-    process.platform === "win32" ? "memnive.exe" : "memnive",
-  );
-}
+const env = testEnvironment(group);
 const result = await runTests({ files, testArgs, env });
 if (result.error !== undefined) {
   console.error(result.error);

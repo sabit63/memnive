@@ -34,8 +34,37 @@ export function resolveTestFiles(group, groups = testGroups) {
       (file) => !dashboard.has(file),
     );
   }
+  if (group === "windows-ci") {
+    // Exclude only OS-independent groups; new tests default to running on Windows.
+    const linuxOnly = new Set([
+      ...groups.contracts,
+      "benchmarks/report.test.mjs",
+      "test/runtime/runtime-layers.test.mjs",
+    ]);
+    return dedupeTestFiles([
+      "test/dashboard/build.test.mjs",
+      "test/dashboard/browser.test.mjs",
+      ...resolveTestFiles("non-dashboard", groups).filter(
+        (file) => !linuxOnly.has(file),
+      ),
+    ]);
+  }
   const files = groups[group];
   return files === undefined ? undefined : dedupeTestFiles(files);
+}
+
+export function testEnvironment(group, env = process.env) {
+  const result = { ...env };
+  if (
+    ["all", "non-dashboard", "runtime", "release", "windows-ci"].includes(group)
+  ) {
+    result.MEMNIVE_RUST_TEST_BINARY ??= resolve(
+      repositoryRoot,
+      "target/debug",
+      process.platform === "win32" ? "memnive.exe" : "memnive",
+    );
+  }
+  return result;
 }
 
 /**
