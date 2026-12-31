@@ -267,7 +267,7 @@ async fn agy_is_detected_and_registers_managed_mcp_and_skills() {
         0,
     );
     let changes = preview["changes"][1]["changes"].as_array().unwrap();
-    assert_eq!(changes.len(), 11);
+    assert_eq!(changes.len(), 12);
     assert_eq!(changes[0]["component"], "mcp");
     assert_eq!(changes[1]["component"], "hook");
     assert!(
@@ -4554,7 +4554,7 @@ async fn install_dry_run_lists_agent_targets_without_creating_files() {
         let integration = &planned["changes"][1];
         assert_eq!(integration["action"], "create", "{planned}");
         let changes = integration["changes"].as_array().unwrap();
-        let skill_count = if agent == "codex" { 15 } else { 9 };
+        let skill_count = if agent == "codex" { 17 } else { 10 };
         assert_eq!(changes.len(), 3 + skill_count);
         assert_eq!(
             changes
