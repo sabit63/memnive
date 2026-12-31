@@ -110,8 +110,9 @@ CUI でも `memnive tool list` と `memnive tool call <tool_name> [--json <JSON>
 
 - `memory_persona_context` には `action` を付けません。ほかの tool では必須です。MCP の成功時は `isError: false` と `content[0].text` を返します。`memory_persona_context` と `capture_turn` の本文は JSON 文字列です。
 - `memory_read` の一覧に `outputSchema` はありません。HTTP の `session` は `structuredContent` に本文、許可された tool・操作、Scope、`captureEnabled`、`readOnly` などを返します。書込み可能な接続で原文用 Scope が設定済みなら、保存が Off でも `readOnly` は `false` です。人格ありの HTTP・CUI では通常の読取りにも `{ "text": "…" }` が付きます。人格の覚え書きが書込み先にない場合、`allowedTools` に `memory_persona_context` は含まれず、`personaEnabled` と `allowedActions.persona` はともに `false` です。
-- CUI の一覧と `memory_read`・`memory_write` の実行は `session.get` の `writeScopes` で人格の覚え書きに書き込めるかを確認します。人格が無効な場合、`memory_read` の一覧には `outputSchema` がなく、実行結果にも `structuredContent` は付きません。`memory_persona_context`・`persona_turn` と学びの方向を読み書きする action は `SCOPE_DENIED` を返します。人格が一時的に利用できない場合は再試行可能な `FAILED_PRECONDITION` を返します。作業用 Scope の `memory_forget` は保留中の人格ターンを配達しないよう、人格の事前照会を省き、`workOnly: true` で権限を確認します。
-- 人格を明示した接続や、ディレクトリ・ホームの人格設定を継承できる対応ホストの接続では、現在有効な人格がなくても `memory_read` の `readOnlyHint` と `idempotentHint` はともに `false` です。読取り時にも保留中のターンの保存や忘却の完了、覚え書き用 Scope の作成が起こり得るためです。人格を無効にした接続や人格に対応しない接続では、`memory_read` の両ヒントは `true` です。`destructiveHint` は読取り・文脈取得・追記（`memory_write`）で `false`、削除を含む `memory_forget`・`memory_admin` で `true`、すべて `openWorldHint: false` です。
+- CUI の一覧と `memory_read`・`memory_write` の実行は `session.get` の `writeScopes` で人格の覚え書きに書き込めるかを確認します。人格が無効な場合、`memory_read` の一覧には `outputSchema` がなく、実行結果にも `structuredContent` は付きません。`memory_persona_context`・`persona_turn` と学びの方向を読み書きする action は `SCOPE_DENIED` を返します。人格が一時的に利用できない場合は再試行可能な `FAILED_PRECONDITION` を返します。作業用 Scope の `memory_forget` は人格の事前照会を省き、`workOnly: true` で権限を確認します。
+- 人格の設定にかかわらず、stdio・HTTP・CUI のすべての接続で `memory_read` は `readOnlyHint: true`、`idempotentHint: true` です。ほかの tool は両方とも `false` です。`destructiveHint` は読取り・文脈取得・追記（`memory_write`）で `false`、削除を含む `memory_forget`・`memory_admin` で `true`、すべて `openWorldHint: false` です。
+- `memory_read` 自体は保留中のターンの保存、忘却の後片付け、Scope の作成を行いません。初回接続時の `system.hello` で、明示または継承した人格の覚え書き用 Scope を必要に応じて用意します。Worker は起動時やバックグラウンドで復旧を進め、リクエストの種類にかかわらず処理前にも期限を迎えた忘却を再試行します（`retry_pending_forgetting`）。
 
 ### 公開参照と cursor
 

@@ -243,6 +243,7 @@ impl CoreDispatcher<'_> {
         let different = || conflict("The persona turn already has different content");
         let admission = store
             .receive_pair(&turn)
+            .inspect_err(|_| self.schedule_new_persona_retry())
             .map_err(DispatchError::internal_with_cause)?;
         match admission {
             Admission::Forgotten => return Err(conflict("The persona turn was forgotten")),
@@ -252,7 +253,11 @@ impl CoreDispatcher<'_> {
                 return Err(invalid("The persona turn exceeds the 16 MiB record limit"));
             }
             Admission::Pending => {
-                if !self.deliver_persona(&store, &turn.key, Some(&turn.binding))? {
+                let delivered = self.deliver_persona(&store, &turn.key, Some(&turn.binding));
+                if !matches!(delivered, Ok(true)) {
+                    self.schedule_new_persona_retry();
+                }
+                if !delivered? {
                     return Err(conflict("The persona turn could not be delivered"));
                 }
             }

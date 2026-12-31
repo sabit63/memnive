@@ -1022,6 +1022,8 @@ mod persona {
         );
         config.persona_id = Some("mira".into());
         config::save(&file, &config).unwrap();
+        // A connection initializes the newly configured selection.
+        let _selected = connect(home, &worker, None, Some("mira")).await.unwrap();
         assert_eq!(stdio.list_tools(), list);
         let reply = stdio.call_tool("memory_read", read).await;
         assert_eq!(reply["isError"], false, "{reply}");
@@ -1049,9 +1051,12 @@ mod persona {
         .unwrap();
         for list in [
             listed(&http).await,
-            tools.cui_list().await,
-            stdio.list_tools(),
+            tools.cui_list().await["tools"].take(),
+            stdio.list_tools()["tools"].take(),
         ] {
+            assert_eq!(list[0]["name"], "memory_read");
+            assert_eq!(list[0]["annotations"]["readOnlyHint"], true);
+            assert_eq!(list[0]["annotations"]["idempotentHint"], true);
             let list = list.to_string();
             assert!(list.contains("persona_direction_set") && list.contains("current turn"));
         }
@@ -1230,8 +1235,8 @@ mod persona {
         );
         let first = connect(home, &worker, None, Some("mira")).await.unwrap();
         let tools = listed(&first).await;
-        assert_eq!(tools[0]["annotations"]["readOnlyHint"], false);
-        assert_eq!(tools[0]["annotations"]["idempotentHint"], false);
+        assert_eq!(tools[0]["annotations"]["readOnlyHint"], true);
+        assert_eq!(tools[0]["annotations"]["idempotentHint"], true);
         assert!(
             !tools[0]["inputSchema"]
                 .to_string()
@@ -1635,8 +1640,8 @@ mod persona {
             .unwrap();
         let client = session_with_policy(server, HttpPolicy::NoForget).await;
         let tools = listed(&client).await;
-        assert_eq!(tools[0]["annotations"]["readOnlyHint"], false);
-        assert_eq!(tools[0]["annotations"]["idempotentHint"], false);
+        assert_eq!(tools[0]["annotations"]["readOnlyHint"], true);
+        assert_eq!(tools[0]["annotations"]["idempotentHint"], true);
         assert_eq!(tools.as_array().unwrap().len(), 3);
         assert_eq!(tools[2]["name"], "memory_persona_context");
         let status = || success(&client, "memory_read", json!({"action":"session"}));

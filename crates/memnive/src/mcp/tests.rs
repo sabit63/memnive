@@ -190,8 +190,8 @@ async fn initialize_negotiates_string_versions_and_rejects_invalid_types() {
 
 #[test]
 fn tool_annotations_describe_read_write_forget_and_admin() {
-    for admin in [false, true] {
-        let listed = super::tools::tools(super::tools::names(admin), false, false);
+    for (admin, persona) in [(false, false), (false, true), (true, false)] {
+        let listed = super::tools::tools(super::tools::names(admin), false, persona);
         for tool in listed["tools"].as_array().unwrap() {
             let (read_only, destructive, idempotent) = match tool["name"].as_str().unwrap() {
                 "memory_read" => (true, false, true),

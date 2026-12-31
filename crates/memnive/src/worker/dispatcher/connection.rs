@@ -21,6 +21,7 @@ pub(super) struct Connection {
     pub(super) dashboard_scope: Option<ScopeId>,
     pub(super) external_session: Option<String>,
     pub(super) persona_mcp: bool,
+    pub(super) retry_explicit_notes: std::cell::Cell<bool>,
     pub(super) tool_client: bool,
     pub(super) persona_selection: PersonaSelection,
     pub(super) project_path: Option<String>,
@@ -254,7 +255,10 @@ impl CoreDispatcher<'_> {
         // A work-only read never opens the SDK or drains the turn queue.
         if persona != PersonaRead::None
             && wants_persona
-            && let Ok(Some(access)) = self.work_persona_access(connection)
+            && let Ok(Some(access)) = self.work_persona_read_access(
+                connection,
+                super::persona::Inspection::Scopes(requested.as_ref()),
+            )
         {
             if persona == PersonaRead::Notes {
                 allowed.insert(access.notes);
@@ -316,7 +320,7 @@ impl Connection {
     pub(super) fn session(
         &self,
         capture: bool,
-        access: DispatchResult<Option<super::persona::PersonaAccess>>,
+        access: DispatchResult<Option<super::persona::PersonaScopes>>,
     ) -> Value {
         let mut diagnostics = self.diagnostics.clone();
         let persona = access.unwrap_or_else(|_| {

@@ -297,6 +297,10 @@ async fn inherited_persona_tickets_and_capture_across_processes() {
             list["tools"].as_array().unwrap().len(),
             if enabled { 4 } else { 3 }
         );
+        let read = &list["tools"][0];
+        assert_eq!(read["name"], "memory_read");
+        assert_eq!(read["annotations"]["readOnlyHint"], true);
+        assert_eq!(read["annotations"]["idempotentHint"], true);
         assert_eq!(list.to_string().contains("capture_turn"), !enabled);
         for action in ["memory_persona_context", "persona_turn"] {
             assert_eq!(list.to_string().contains(action), enabled);

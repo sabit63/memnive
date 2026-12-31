@@ -531,6 +531,7 @@ pub(super) fn dispatch_with_capture(
     let mut draining = false;
     // Recover even when no client arrives before the first idle deadline.
     dispatcher.recover_personas();
+    let mut pending_command = receiver.try_recv().ok();
     let mut idle_since = std::time::Instant::now();
     loop {
         let idle = idle_timeout.filter(|_| sessions.is_empty() && !keepalive);
@@ -545,24 +546,33 @@ pub(super) fn dispatch_with_capture(
                     || idle
                         .is_none_or(|timeout| delay < timeout.saturating_sub(idle_since.elapsed())))
         });
-        // Check before receiving so a busy command queue cannot starve delivery.
+        // Alternate due passes with queued commands. Neither a busy inbox nor
+        // a delivery becoming due during a slow pass may starve the other.
         let due = delivery == Some(Duration::ZERO);
-        if due || retry == Some(Duration::ZERO) {
+        let retry_due = retry == Some(Duration::ZERO);
+        if pending_command.is_none() && (due || retry_due) {
             dispatcher.begin_request(Cancel::new(), None);
-            dispatcher.drain_personas();
+            if retry_due {
+                // A failed deletion or release can leave no signed turn to drain.
+                dispatcher.recover_personas();
+            } else {
+                dispatcher.drain_personas();
+            }
             if due && dispatcher.persona_retry_delay().is_some() {
                 idle_since = std::time::Instant::now();
             }
+            pending_command = receiver.try_recv().ok();
             continue;
         }
         let wake = learning.into_iter().chain(delivery).chain(retry).min();
-        let command = match (wake, idle) {
-            (Some(delay), _) => match receiver.recv_timeout(delay) {
+        let command = match (pending_command.take(), wake, idle) {
+            (Some(command), _, _) => command,
+            (None, Some(delay), _) => match receiver.recv_timeout(delay) {
                 Ok(command) => command,
                 Err(mpsc::RecvTimeoutError::Timeout) => continue,
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
             },
-            (None, Some(timeout)) => {
+            (None, None, Some(timeout)) => {
                 let poll = Duration::from_millis(20);
                 let timeout = if draining
                     || (timeout < poll
@@ -599,7 +609,7 @@ pub(super) fn dispatch_with_capture(
                     Err(mpsc::RecvTimeoutError::Disconnected) => break,
                 }
             }
-            (None, None) => match receiver.recv() {
+            (None, None, None) => match receiver.recv() {
                 Ok(command) => command,
                 Err(_) => break,
             },
@@ -751,7 +761,9 @@ pub(super) fn dispatch_with_capture(
             if dispatcher.replacement_recovery_pending() {
                 break;
             }
+            dispatcher.begin_request(Cancel::new(), None);
             dispatcher.recover_personas();
+            pending_command = receiver.try_recv().ok();
             if let Some(registry) = &dispatcher.registry {
                 registry.disconnect_all();
             }

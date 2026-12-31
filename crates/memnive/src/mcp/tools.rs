@@ -103,8 +103,7 @@ pub(super) fn tools(names: &[&str], http: bool, persona: bool) -> Value {
         } else {
             description.to_owned()
         };
-        // Persona scope resolution can finish pending delivery and forgetting.
-        let read_only = name == "memory_read" && !persona;
+        let read_only = name == "memory_read";
         let mut tool = json!({
             "name":name, "description":description, "inputSchema":input_schema,
             "annotations":{"readOnlyHint":read_only,"destructiveHint":matches!(name, "memory_forget" | "memory_admin"),"idempotentHint":read_only,"openWorldHint":false}
@@ -220,8 +219,7 @@ impl McpServer {
         {
             client.session = None;
         }
-        // Forget has one contract. Its own work-only lookup must run before
-        // any session query that could deliver a queued persona turn.
+        // Forget has one contract and performs its own work-only lookup.
         if self.tool_source.is_none() || matches!(call, Some(("memory_forget", _))) {
             return Ok(self.persona_mcp());
         }
@@ -290,7 +288,7 @@ impl McpServer {
         if !self.known_tool(name) {
             return Err(failure(&request, "INVALID_ARGUMENT", "Unknown tool", false));
         }
-        // prepare_tool may query session.get and deliver a queued persona turn.
+        // Enforce HTTP policy before prepare_tool resolves session grants.
         let action = input["action"].as_str().unwrap_or_default();
         if self.http.is_some()
             && (!self.allowed_tools(self.persona_mcp()).contains(&name)
