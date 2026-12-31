@@ -1,5 +1,8 @@
 import {
   BeliefSummarySchema,
+  DirectionSchema,
+  DirectionResultSchema,
+  DirectionUpdateSchema,
   personaReads,
   PersonaBindingSchema,
 } from "./persona-reads.js";
@@ -413,6 +416,17 @@ const TurnRecoverySchema = z.strictObject({
 
 export const adminOperationSchemas = {
   ...personaReads,
+  "admin.persona.direction.show": {
+    input: PersonaBindingSchema,
+    output: DirectionSchema.extend(PersonaBindingSchema.shape),
+  },
+  "admin.persona.direction.update": {
+    input: z.union([
+      DirectionUpdateSchema.options[0].extend(PersonaBindingSchema.shape),
+      DirectionUpdateSchema.options[1].extend(PersonaBindingSchema.shape),
+    ]),
+    output: DirectionResultSchema.extend(PersonaBindingSchema.shape),
+  },
   "admin.persona.create": {
     input: z.strictObject({
       personaId: PersonaIdSchema,

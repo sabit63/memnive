@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { CoreIdSchema, PersonaIdSchema } from "./common.js";
+import {
+  CoreIdSchema,
+  PersonaIdSchema,
+  PersonaGenerationSchema,
+  WellFormedUnicodeStringSchema,
+} from "./common.js";
 import { CountSchema } from "./core-records.js";
 import { MemoryDateSchema } from "./memory-types.js";
 
@@ -70,21 +75,59 @@ const change = z.discriminatedUnion("kind", [
     links: CountSchema.optional(),
   }),
 ]);
-const event = z.strictObject({
-  version: CountSchema,
-  createdAt: MemoryDateSchema,
-  kind: z.enum(["proposal", "forget", "consolidation", "admin"]),
-  changes: z.array(change),
-  counts: z.strictObject({
-    reviewed: CountSchema.optional(),
-    inputs: CountSchema.optional(),
-    traces: CountSchema.optional(),
-    beliefs: CountSchema.optional(),
-    links: CountSchema.optional(),
-    replacements: CountSchema.optional(),
-    exceptions: CountSchema.optional(),
+export const DirectionStatementSchema = WellFormedUnicodeStringSchema.and(
+  // oxlint-disable-next-line eslint/no-control-regex -- Core rejects NUL and counts Unicode scalars.
+  z.string().regex(/^[^\x00]{1,2000}$/u),
+).and(z.string().regex(/\S/u));
+
+export const directionVersion = {
+  expectedStateVersion: CountSchema,
+  expectedPersonaGeneration: PersonaGenerationSchema,
+};
+export const DirectionUpdateSchema = z.union([
+  z.strictObject({
+    ...directionVersion,
+    action: z.literal("set"),
+    statement: DirectionStatementSchema,
   }),
+  z.strictObject({ ...directionVersion, action: z.enum(["clear", "reset"]) }),
+]);
+export const DirectionSchema = z.strictObject({
+  stateVersion: CountSchema,
+  personaGeneration: PersonaGenerationSchema,
+  statement: DirectionStatementSchema.nullable(),
+  source: z.enum(["seed", "override", "cleared"]),
+  revision: CountSchema,
+  updatedAt: MemoryDateSchema.nullable(),
 });
+export const DirectionResultSchema = DirectionSchema.extend({
+  changed: z.boolean(),
+});
+
+const event = z.discriminatedUnion("kind", [
+  z.strictObject({
+    version: CountSchema,
+    createdAt: MemoryDateSchema,
+    kind: z.literal("direction"),
+    action: z.enum(["set", "clear", "reset"]),
+    revision: CountSchema,
+  }),
+  z.strictObject({
+    version: CountSchema,
+    createdAt: MemoryDateSchema,
+    kind: z.enum(["proposal", "forget", "consolidation", "admin"]),
+    changes: z.array(change),
+    counts: z.strictObject({
+      reviewed: CountSchema.optional(),
+      inputs: CountSchema.optional(),
+      traces: CountSchema.optional(),
+      beliefs: CountSchema.optional(),
+      links: CountSchema.optional(),
+      replacements: CountSchema.optional(),
+      exceptions: CountSchema.optional(),
+    }),
+  }),
+]);
 
 export const personaReads = {
   "admin.persona.seed": {
@@ -94,6 +137,7 @@ export const personaReads = {
       seed: z.strictObject({
         name: z.string(),
         profile: z.string(),
+        learning_direction: DirectionStatementSchema.nullish(),
         beliefs: z.array(z.string()),
         revisable_beliefs: z.array(z.string()),
         traits: z.array(

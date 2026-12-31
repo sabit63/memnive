@@ -335,6 +335,8 @@ function Details({
   // decides between two clicks that come before a render.
   const ownerRef = useRef<Owner>(undefined);
   const [owner, setOwner] = useState<Owner>();
+  // Held here, so that the text outlives a look at another tab.
+  const [draft, setDraft] = useState<string>();
   function claim(next: Owner) {
     if (ownerRef.current !== undefined) return false;
     ownerRef.current = next;
@@ -383,6 +385,8 @@ function Details({
               claim={() => claim("beliefs")}
               release={() => release("beliefs")}
               onSaving={actions.onSaving}
+              draft={draft}
+              setDraft={setDraft}
             />
           )}
           {tab === "Inspector" && <Inspector {...target} />}
@@ -710,6 +714,12 @@ function Seed({ api, item }: { api: DashboardApi; item: Persona }) {
       </div>
       <h3>Profile</h3>
       <p className="persona-text">{seed.profile}</p>
+      {seed.learning_direction != null && (
+        <>
+          <h3>Seed direction</h3>
+          <p className="persona-text">{seed.learning_direction}</p>
+        </>
+      )}
       {seed.beliefs.length > 0 && (
         <>
           <h3>Fixed beliefs</h3>

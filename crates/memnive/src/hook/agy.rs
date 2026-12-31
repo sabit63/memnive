@@ -62,6 +62,12 @@ pub(super) fn normalize(input: &Value) -> Result<Option<CaptureEvent<'_>>, Rejec
                 | (Some("call_mcp_tool"), Some(NAME), Some("memory_write"))
                     if event == "PostToolUse" && super::input::no_tool_error(input) =>
                 {
+                    let args = &call["args"];
+                    if super::input::direction_write(args)
+                        || super::input::direction_write(&args["Arguments"])
+                    {
+                        return Ok(None);
+                    }
                     field("transcriptPath")?;
                     return Ok(Some(CaptureEvent {
                         direct_host: Some(Host::Agy),

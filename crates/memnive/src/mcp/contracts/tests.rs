@@ -252,6 +252,7 @@ fn listed_input_and_output_schemas_use_portable_patterns() {
     }
     for (admin, http, persona) in [
         (false, false, false),
+        (false, false, true),
         (false, true, false),
         (false, true, true),
         (true, false, false),

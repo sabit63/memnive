@@ -286,6 +286,21 @@ mod tests {
     }
 
     #[test]
+    fn direction_update_requires_dashboard_revision_but_show_does_not() {
+        let admin = json!({"connectionKind":"global-admin"});
+        let mut request = json!({"schemaVersion":1,"operation":"admin.persona.direction.show","input":{"personaId":"sky"}});
+        prepare(&request, &admin, || panic!("read needs no revision")).unwrap();
+        request["operation"] = json!("admin.persona.direction.update");
+        request["input"] = json!({"personaId":"sky","action":"clear","expectedStateVersion":1,"expectedPersonaGeneration":uuid::Uuid::new_v4()});
+        assert_eq!(
+            prepare(&request, &admin, || Ok(3)).unwrap_err().code,
+            "CONFLICT"
+        );
+        request["expectedConfigRevision"] = json!(3);
+        prepare(&request, &admin, || Ok(3)).unwrap();
+    }
+
+    #[test]
     fn persona_delete_requires_global_admin_and_a_reviewed_execution() {
         let admin = json!({"connectionKind":"global-admin"});
         let mut request = json!({

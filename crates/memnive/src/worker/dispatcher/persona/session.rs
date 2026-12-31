@@ -49,6 +49,7 @@ pub(super) struct Delivery {
     /// All earlier messages considered on a full render, including omitted quotes.
     pub earlier_candidates: Option<HashSet<InputId>>,
     pub notes: [u8; 32],
+    pub direction: Option<[u8; 32]>,
     pub quoted: HashSet<QuoteKey>,
 }
 
@@ -58,6 +59,8 @@ pub(super) struct History {
     pub earlier_baseline: Option<HashSet<InputId>>,
     /// None means this turn needs the full persona, including unchanged notes.
     pub notes: Option<[u8; 32]>,
+    /// Only active guidance has a digest. Once removed, slim turns stay quiet.
+    pub direction: Option<[u8; 32]>,
     pub quoted: HashSet<QuoteKey>,
     since_full: u32,
 }
@@ -70,6 +73,7 @@ impl History {
     fn reset_for_full(&mut self) {
         *self = Self {
             earlier_baseline: self.earlier_baseline.take(),
+            direction: self.direction,
             ..Self::default()
         };
     }
@@ -154,6 +158,7 @@ impl Entry {
         };
         history.quoted.extend(&self.delivered.quoted);
         history.notes = Some(self.delivered.notes);
+        history.direction = self.delivered.direction;
         history.since_full = history.since_full.saturating_add(1);
         if interval.is_some_and(|n| n > 0 && history.since_full >= n) {
             history.reset_for_full();

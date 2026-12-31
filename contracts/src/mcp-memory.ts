@@ -1,3 +1,8 @@
+import {
+  DirectionResultSchema,
+  DirectionStatementSchema,
+  directionVersion,
+} from "./persona-reads.js";
 import { z } from "zod";
 import {
   ClaimPositionSchema,
@@ -307,8 +312,43 @@ export const PersonaContextModeSchema = contextKind
   .meta({ default: "full" })
   .optional();
 
-export const HttpMemoryReadInputSchema = z.union([
+export const PersonaMemoryReadInputSchema = z.union([
   ...MemoryReadInputSchema.options,
+  z.strictObject({
+    action: z
+      .literal("persona_direction")
+      .describe(
+        "Read the active persona's learning direction and both version fields before changing it.",
+      ),
+  }),
+]);
+
+const directionWrites = [
+  z.strictObject({
+    action: z.literal("persona_direction_set"),
+    ...directionVersion,
+    statement: DirectionStatementSchema,
+  }),
+  z.strictObject({
+    action: z
+      .literal("persona_direction_clear")
+      .describe("Disable guidance, including the seed direction."),
+    ...directionVersion,
+  }),
+  z.strictObject({
+    action: z
+      .literal("persona_direction_reset")
+      .describe("Resume following the seed direction."),
+    ...directionVersion,
+  }),
+] as const;
+export const PersonaMemoryWriteInputSchema = z.union([
+  MemoryWriteInputSchema,
+  ...directionWrites,
+]);
+
+export const HttpMemoryReadInputSchema = z.union([
+  ...PersonaMemoryReadInputSchema.options,
   z.strictObject({
     action: z
       .literal("persona_context")
@@ -345,6 +385,7 @@ export const CaptureMemoryWriteInputSchema = z.union([
 
 export const HttpMemoryWriteInputSchema = z.union([
   ...CaptureMemoryWriteInputSchema.options,
+  ...directionWrites,
   z.strictObject({
     action: z
       .literal("persona_turn")
@@ -459,8 +500,13 @@ export const CaptureMemoryWriteOutputSchema = z.union([
   MemoryWriteOutputSchema,
   CaptureSkippedSchema,
 ]);
+export const PersonaMemoryWriteOutputSchema = z.union([
+  MemoryWriteOutputSchema,
+  DirectionResultSchema,
+]);
 export const HttpMemoryWriteOutputSchema = z.union([
   ...CaptureMemoryWriteOutputSchema.options,
+  DirectionResultSchema,
   z.strictObject({
     status: z.literal("stored"),
     stored: z.literal(true),

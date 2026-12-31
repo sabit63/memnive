@@ -1,8 +1,15 @@
 import type { AdminOperationOutput } from "@memnive/contracts";
-import { useRef, useState, type RefObject } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { MemoryBody } from "./memory-body.js";
 import { IconButton } from "./icon-button.js";
 import { BeliefDeletion } from "./persona-belief-deletion.js";
+import { LearningDirection, useDirection } from "./persona-direction.js";
 import {
   Choices,
   DisclosurePages,
@@ -195,6 +202,8 @@ export function Beliefs({
   claim,
   release,
   onSaving,
+  draft,
+  setDraft,
   ...target
 }: Target & {
   /** A change is being saved, or the inventory is being read again. */
@@ -204,10 +213,14 @@ export function Beliefs({
   /** Asks to open a deletion, which another open dialog refuses. */
   claim: () => boolean;
   release: () => void;
-  /** Told while a deletion is being saved. */
+  /** Told while a deletion or the learning direction is being saved. */
   onSaving: (saving: boolean) => void;
+  /** A learning direction that is not saved. */
+  draft: string | undefined;
+  setDraft: (draft: string | undefined) => void;
 }) {
   const { api, personaId } = target;
+  const direction = useDirection(target);
   // Evidence and history belong to the beliefs they were read with: a persona
   // made again uses the same belief IDs for other beliefs.
   const epoch = useRef(0);
@@ -221,6 +234,18 @@ export function Beliefs({
     return { state, epoch: ++epoch.current };
   }
   const { data, run, status, busy } = usePersonaRequest(readState);
+  // A save can outlast the tab it was started in. What is read here before it
+  // ends can be from before it, so it is read again once it has ended.
+  const early = useRef(held);
+  const settle = useEffectEvent(() => {
+    if (!early.current) return;
+    early.current = false;
+    void run(readState, true);
+    direction.reload();
+  });
+  useEffect(() => {
+    if (!held) settle();
+  }, [held]);
   /** The belief whose deletion was opened last. */
   const [opened, setOpened] = useState<number>();
   const [open, setOpen] = useState(false);
@@ -238,52 +263,70 @@ export function Beliefs({
     release();
   }
   return (
-    <section
-      className="detail-stack persona-beliefs"
-      aria-label="Beliefs"
-      tabIndex={landing ? -1 : undefined}
-      onBlur={(event) => {
-        if (event.target === event.currentTarget) setLanding(false);
-      }}
-      ref={sectionRef}
-    >
-      {!data || (!busy && status) ? (
-        // After a failed read, what was read before may be out of date.
-        status
-      ) : (
-        <BeliefList
-          target={target}
-          data={data.state}
-          epoch={data.epoch}
-          busy={busy || held || blocked || open}
-          opened={opened}
-          triggerRef={triggerRef}
-          onDelete={(beliefId) => {
-            if (!claim()) return;
-            setOpened(beliefId);
-            setOpen(true);
-          }}
-        />
-      )}
-      {open && opened !== undefined && (
-        <BeliefDeletion
-          key={opened}
-          {...target}
-          beliefId={opened}
-          busy={held}
-          onSaving={onSaving}
-          // Nothing read before is shown again: it can be of another persona.
-          onOutdated={() => void run(readState)}
-          onDeleted={() => {
-            close(true);
-            // The list stays in place until it is read again.
-            void run(readState, true);
-          }}
-          onClose={() => close()}
-          returnFocusRef={returnFocusRef}
-        />
-      )}
-    </section>
+    <>
+      <LearningDirection
+        {...target}
+        request={direction}
+        draft={draft}
+        setDraft={setDraft}
+        busy={held || blocked || open}
+        onSaving={onSaving}
+        onChanged={() => void run(readState, true)}
+        // The persona can have been made again, with other beliefs.
+        onReload={() => void run(readState)}
+      />
+      <section
+        className="detail-stack persona-beliefs"
+        aria-label="Beliefs"
+        tabIndex={landing ? -1 : undefined}
+        onBlur={(event) => {
+          if (event.target === event.currentTarget) setLanding(false);
+        }}
+        ref={sectionRef}
+      >
+        {!data || (!busy && status) ? (
+          // After a failed read, what was read before may be out of date.
+          status
+        ) : (
+          <BeliefList
+            target={target}
+            data={data.state}
+            epoch={data.epoch}
+            busy={busy || held || blocked || open}
+            opened={opened}
+            triggerRef={triggerRef}
+            onDelete={(beliefId) => {
+              if (!claim()) return;
+              setOpened(beliefId);
+              setOpen(true);
+            }}
+          />
+        )}
+        {open && opened !== undefined && (
+          <BeliefDeletion
+            key={opened}
+            {...target}
+            beliefId={opened}
+            busy={held}
+            onSaving={onSaving}
+            // Nothing read before is shown again: it can be of another persona.
+            onOutdated={() => {
+              void run(readState);
+              direction.reload();
+            }}
+            onDeleted={() => {
+              close(true);
+              // The list stays in place until it is read again.
+              void run(readState, true);
+              // The deletion moved the version its changes are based on.
+              direction.reload();
+            }}
+            onClose={() => close()}
+            returnFocusRef={returnFocusRef}
+          />
+        )}
+      </section>
+    </>
   );
 }
 
@@ -456,6 +499,19 @@ function HistoryEntry({
   belief: (id: number) => string;
   values: State["values"];
 }) {
+  if (event.kind === "direction") {
+    return (
+      <div className="persona-entry">
+        <strong>Learning direction</strong>{" "}
+        <small className="muted">
+          {formatDate(event.createdAt)} · v{event.version}
+        </small>
+        <p>
+          {capitalize(event.action)} · Revision {event.revision}
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="persona-entry">
       <strong>{capitalize(event.kind)}</strong>{" "}

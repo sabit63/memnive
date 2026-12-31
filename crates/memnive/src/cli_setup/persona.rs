@@ -2,7 +2,9 @@ mod template;
 
 use super::{Error, Result, confirm, finish, worker};
 use crate::{
-    cli_args::{Belief, Change, Confirm, Embedding, Learning, Persona, PersonaArgs, WorkBoundary},
+    cli_args::{
+        Belief, Change, Confirm, Direction, Embedding, Learning, Persona, PersonaArgs, WorkBoundary,
+    },
     cli_ui,
 };
 use memnive::{
@@ -73,6 +75,18 @@ pub(super) async fn run(home: &Path, action: Persona) -> u8 {
         confirm: Confirm { json, yes: false },
     };
     let (command, change) = match &action {
+        Persona::Direction(action) => match action {
+            Direction::Show(target) => ("persona direction show", read(target.output.json)),
+            Direction::Set { change, .. } => {
+                ("persona direction set", read(change.target.output.json))
+            }
+            Direction::Clear(change) => {
+                ("persona direction clear", read(change.target.output.json))
+            }
+            Direction::Reset(change) => {
+                ("persona direction reset", read(change.target.output.json))
+            }
+        },
         Persona::Inspect { output, .. } => ("persona inspect", read(output.json)),
         Persona::Context { output, .. } => ("persona context", read(output.json)),
         Persona::List(output) => ("persona list", read(output.json)),
@@ -342,6 +356,65 @@ async fn delete_belief(
     Ok(result)
 }
 
+fn active_id(paths: &PlatformPaths, persona: Option<String>) -> Result<String> {
+    if let Some(id) = persona {
+        if !persona::valid_id(&id) {
+            return Err(Error::usage("Invalid persona ID."));
+        }
+        return Ok(id);
+    }
+    let selection = PersonaArgs::default().selection().map_err(Error::usage)?;
+    let status = persona::resolve_with_selection(paths, &std::env::current_dir()?, &selection)?;
+    status
+        .effective()
+        .map(str::to_owned)
+        .ok_or_else(|| Error::state("No persona is in use here. Check memnive persona status."))
+}
+
+async fn direction(home: &Path, paths: &PlatformPaths, action: Direction) -> Result<Value> {
+    let (target, update) = match action {
+        Direction::Show(target) => (target, None),
+        Direction::Clear(change) => (change.target, Some(("clear", change.version, None))),
+        Direction::Reset(change) => (change.target, Some(("reset", change.version, None))),
+        Direction::Set { text, file, change } => {
+            let statement = if let Some(path) = file {
+                let mut text = String::new();
+                // At most four UTF-8 bytes per scalar, plus one to detect overflow.
+                const READ_LIMIT: u64 = 4 * 2000 + 1;
+                std::fs::File::open(path)
+                    .and_then(|file| file.take(READ_LIMIT).read_to_string(&mut text))
+                    .map_err(|_| Error::usage("Cannot read the direction file as UTF-8. Use at most 2,000 characters."))?;
+                text
+            } else {
+                text.expect("clap requires TEXT or --file")
+            };
+            psynive_core::Psynive::validate_learning_direction(&statement).map_err(|_| {
+                Error::usage("Use 1 to 2,000 characters with nonblank text and no NUL.")
+            })?;
+            (
+                change.target,
+                Some(("set", change.version, Some(statement))),
+            )
+        }
+    };
+    let id = active_id(paths, target.persona)?;
+    with_worker(home, async |mut embedded| {
+        let mut send = async |method: &'static str, input| match &mut embedded {
+            Some(client) => worker::embedded_request(client, method, input).await,
+            None => worker::request(home, method, input, None).await,
+        };
+        let current = send("admin.persona.direction.show",json!({"personaId":id})).await?;
+        let Some((action, version, statement)) = update else { return Ok(current) };
+        let mut input = json!({"personaId":id, "action":action,
+            "expectedStateVersion":version.map_or_else(|| current["stateVersion"].clone(),Value::from),
+            "expectedPersonaGeneration":current["personaGeneration"]});
+        if let Some(statement) = statement {
+            input["statement"] = statement.into();
+        }
+        send("admin.persona.direction.update", input).await
+    }).await
+}
+
 async fn apply(home: &Path, action: Persona, change: Change) -> Result<Value> {
     let paths = PlatformPaths::for_home(home)?;
     let terminal_action = matches!(
@@ -392,6 +465,7 @@ async fn apply(home: &Path, action: Persona, change: Change) -> Result<Value> {
             }
             return Ok(data);
         }
+        Persona::Direction(action) => return direction(home, &paths, action).await,
         Persona::Belief(action) => return belief(home, action, change).await,
         Persona::Delete { persona: id, .. } => {
             const METHOD: &str = "admin.persona.delete";
@@ -548,19 +622,7 @@ async fn apply(home: &Path, action: Persona, change: Change) -> Result<Value> {
             return Ok(report);
         }
         Persona::Context { persona, .. } => {
-            let id = if let Some(id) = persona {
-                id
-            } else {
-                let directory = std::env::current_dir()?;
-                let selection = PersonaArgs::default().selection().map_err(Error::usage)?;
-                let status = persona::resolve_with_selection(&paths, &directory, &selection)?;
-                status
-                    .effective()
-                    .ok_or_else(|| {
-                        Error::state("No persona is in use here. Check memnive persona status.")
-                    })?
-                    .to_owned()
-            };
+            let id = active_id(&paths, persona)?;
             let report = request(home, INSPECT, json!({"personaId":id})).await?;
             // The Hook supplies nothing when the whole context does not fit.
             let text = report["personaText"].as_str().ok_or_else(|| {
@@ -770,7 +832,7 @@ async fn learning(
                 .as_str()
                 .unwrap_or("the generation model you select later (none selected)");
             format!(
-                "Send conversations and thoughts from all directories for {id} to {model} for learning? Model calls incur charges."
+                "Send conversations and thoughts from all directories for {id} to {model} for learning? When set, the effective learning direction (learning_direction) is also sent during ordinary consolidation. Model calls incur charges."
             )
         }
         "off" => format!(
@@ -853,7 +915,15 @@ async fn learning_confirmation_shows_the_model_and_binds_the_reviewed_revision()
         .await
         .unwrap();
     let prompt = on["confirmation"].as_str().unwrap();
-    for text in ["conversations", "thoughts", "gpt-6-luna", "charges"] {
+    for text in [
+        "conversations",
+        "thoughts",
+        "gpt-6-luna",
+        "effective learning direction",
+        "learning_direction",
+        "ordinary consolidation",
+        "charges",
+    ] {
         assert!(prompt.contains(text));
     }
     let off = learning(Learning::Off(args(change)), change, preview)
@@ -881,6 +951,49 @@ async fn learning_confirmation_shows_the_model_and_binds_the_reviewed_revision()
             json!({"action":"on","personaId":"mira","dryRun":false,"expectedConfigRevision":7})
         ]
     );
+}
+
+#[tokio::test]
+async fn direction_rollback_checks_receipts_and_seeds_independently() {
+    use crate::cli_update::require_standalone;
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    host_setup::bootstrap(home).unwrap();
+    for id in ["plain", "directed"] {
+        let mut seed = json!({"name":id,"profile":"Local","beliefs":[]});
+        if id == "directed" {
+            seed["learning_direction"] = json!("Learn slowly.");
+        }
+        request(
+            home,
+            CREATE,
+            json!({"personaId":id,"seedJson":seed.to_string(),"dryRun":false}),
+        )
+        .await
+        .unwrap();
+        let path = home.join(format!(".memnive/personas/{id}/creation.v1.json"));
+        let bytes = std::fs::read(&path).unwrap();
+        let blocked = require_standalone(home, Some("0.2.4")).unwrap_err();
+        assert_eq!(blocked.status, 78);
+        assert!(blocked.message.contains("instanceId"));
+        require_standalone(home, Some("0.2.5")).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+
+        // Simulate a legacy receipt with no instance ID.
+        let mut receipt: Value = serde_json::from_slice(&bytes).unwrap();
+        receipt
+            .as_object_mut()
+            .unwrap()
+            .remove("instanceId")
+            .unwrap();
+        std::fs::write(&path, receipt.to_string()).unwrap();
+        let rollback = require_standalone(home, Some("0.2.4"));
+        if id == "plain" {
+            rollback.unwrap();
+        } else {
+            assert!(rollback.unwrap_err().message.contains("learning_direction"));
+        }
+    }
 }
 
 #[tokio::test]

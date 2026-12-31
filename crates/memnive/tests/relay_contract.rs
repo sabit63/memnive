@@ -6,7 +6,7 @@ async fn relay_v3_carries_persona_session_options() {
     // The TCP handshake compares the entire contract, including output schemas.
     assert_eq!(
         version().contract,
-        "c483942fec25ea660a0918671dadf5528ee30e2105a97fe256f2c1090becd66d"
+        "0af5ef73d158c1a2b6b0a62cf38878ca8ae7a1c39cfc3c6704fb567825e8a30e"
     );
     use memnive_protocol::relay::{CaptureReply, CaptureRequest};
     let context = CaptureRequest::PersonaContext {
@@ -34,6 +34,21 @@ async fn relay_v3_carries_persona_session_options() {
         json!({"readScopes":[],"writeScopes":[],"capture":false,"readOnly":true,"diagnostics":[]});
     let wire = forwarded(&mut link, &mut peer, &input, session).await;
     assert_eq!(wire["params"], json!({"workOnly":true}));
+}
+
+#[tokio::test]
+async fn direction_calls_never_cross_a_persona_disabled_link() {
+    let (_home, mut link, _peer) = test_link();
+    let inputs: Value =
+        serde_json::from_str(include_str!("../src/worker/operation_inputs.json")).unwrap();
+    for method in ["persona.direction.show", "persona.direction.update"] {
+        let input = request(method, inputs[method].clone());
+        let reply = timeout(Duration::from_secs(1), link.forward(&input, method))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(reply.value["error"]["data"]["code"], "SCOPE_DENIED");
+    }
 }
 
 #[tokio::test]

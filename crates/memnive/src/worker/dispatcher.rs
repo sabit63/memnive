@@ -432,6 +432,12 @@ impl<'a> CoreDispatcher<'a> {
                 value
             }
             "persona.http-turn" => self.http_turn(input, connection)?,
+            "persona.direction.show" | "persona.direction.update" => {
+                self.scoped_direction(input, connection)?
+            }
+            "admin.persona.direction.show" | "admin.persona.direction.update" => {
+                self.admin_direction(input)?
+            }
             "session.get" => {
                 let persona = if input["workOnly"] == true {
                     Ok(None)

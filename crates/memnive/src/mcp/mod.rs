@@ -320,18 +320,7 @@ impl McpServer {
                     ));
                 }
                 match method {
-                    "tools/list" => match self.list_tools().await {
-                        Ok(list) => list,
-                        Err(error) => {
-                            return Some(rpc_error(
-                                &id,
-                                -32603,
-                                error["error"]["message"]
-                                    .as_str()
-                                    .unwrap_or("Worker unavailable"),
-                            ));
-                        }
-                    },
+                    "tools/list" => self.list_tools(),
                     "tools/call" => {
                         let name = params["name"].as_str().unwrap_or("");
                         if !tools::names(self.admin).contains(&name) {

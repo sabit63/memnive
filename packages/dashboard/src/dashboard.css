@@ -3578,6 +3578,26 @@ fieldset:where(.detail-stack, .form-grid) {
 .persona-belief > .button {
   margin-top: 0.375rem;
 }
+.persona-direction textarea {
+  line-height: 1.5;
+}
+/* As high as two lines, so that a message moves nothing. */
+.persona-direction-feedback {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2.5rem;
+  font-size: var(--text-small);
+  line-height: 1.4;
+}
+.persona-direction-feedback :is(.loading-state, .error-state) {
+  padding: 0;
+}
+.persona-direction-feedback > small {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
 .persona-dependents {
   margin: 0.375rem 0 0;
   padding: 0;

@@ -21,6 +21,7 @@ export const testGroups = Object.freeze({
     "test/dashboard/usage.test.tsx",
     "test/dashboard/settings.test.tsx",
     "test/dashboard/persona.test.tsx",
+    "test/dashboard/persona-direction.test.tsx",
     "test/dashboard/memory-body.test.tsx",
     "test/dashboard/knowledge-graph.test.tsx",
     "test/dashboard/graph-view.test.tsx",

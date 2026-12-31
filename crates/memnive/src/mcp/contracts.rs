@@ -19,6 +19,18 @@ static SCHEMAS: LazyLock<Vec<ToolSchema>> = LazyLock::new(|| {
             include_str!("../../../../contracts/generated/mcp/memory-write.contract.v1.json"),
         ),
         (
+            "memory_read_persona",
+            include_str!(
+                "../../../../contracts/generated/mcp/memory-read-persona.contract.v1.json"
+            ),
+        ),
+        (
+            "memory_write_persona",
+            include_str!(
+                "../../../../contracts/generated/mcp/memory-write-persona.contract.v1.json"
+            ),
+        ),
+        (
             "memory_read_http",
             include_str!("../../../../contracts/generated/mcp/memory-read-http.contract.v1.json"),
         ),
@@ -118,7 +130,7 @@ pub(super) fn argument_error(name: &str, input: &Value) -> String {
         }
         return "Use only action, cursor and optional charBudget for a continuation.".to_owned();
     }
-    let name = if name == "memory_read_http" {
+    let name = if matches!(name, "memory_read_http" | "memory_read_persona") {
         "memory_read"
     } else {
         name

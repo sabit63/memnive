@@ -28,171 +28,223 @@
     "properties": {
       "events": {
         "items": {
-          "additionalProperties": false,
-          "properties": {
-            "changes": {
-              "items": {
-                "oneOf": [
-                  {
-                    "additionalProperties": false,
-                    "properties": {
-                      "beliefId": {
-                        "exclusiveMinimum": 0,
-                        "maximum": 9007199254740991,
-                        "type": "integer"
-                      },
-                      "exceptionOf": {
-                        "exclusiveMinimum": 0,
-                        "maximum": 9007199254740991,
-                        "type": "integer"
-                      },
-                      "kind": {
-                        "enum": [
-                          "created",
-                          "linked",
-                          "archived",
-                          "consolidated",
-                          "recognized",
-                          "deleteBelief",
-                          "removeSupport",
-                          "removeCounter",
-                          "removeReplacement",
-                          "removeException"
-                        ],
-                        "type": "string"
-                      },
-                      "links": {
-                        "maximum": 9007199254740991,
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "replaces": {
-                        "exclusiveMinimum": 0,
-                        "maximum": 9007199254740991,
-                        "type": "integer"
-                      },
-                      "sources": {
-                        "items": {
-                          "exclusiveMinimum": 0,
-                          "maximum": 9007199254740991,
-                          "type": "integer"
-                        },
-                        "type": "array"
-                      }
-                    },
-                    "required": [
-                      "kind",
-                      "beliefId"
-                    ],
-                    "type": "object"
-                  },
-                  {
-                    "additionalProperties": false,
-                    "properties": {
-                      "kind": {
-                        "enum": [
-                          "valueLinked",
-                          "removeValueEvidence",
-                          "resetValue"
-                        ],
-                        "type": "string"
-                      },
-                      "links": {
-                        "maximum": 9007199254740991,
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "valueId": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "kind",
-                      "valueId"
-                    ],
-                    "type": "object"
-                  }
-                ]
-              },
-              "type": "array"
-            },
-            "counts": {
+          "oneOf": [
+            {
               "additionalProperties": false,
               "properties": {
-                "beliefs": {
+                "action": {
+                  "enum": [
+                    "set",
+                    "clear",
+                    "reset"
+                  ],
+                  "type": "string"
+                },
+                "createdAt": {
+                  "allOf": [
+                    {
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+                      "type": "string"
+                    },
+                    {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "kind": {
+                  "const": "direction",
+                  "type": "string"
+                },
+                "revision": {
                   "maximum": 9007199254740991,
                   "minimum": 0,
                   "type": "integer"
                 },
-                "exceptions": {
-                  "maximum": 9007199254740991,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "inputs": {
-                  "maximum": 9007199254740991,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "links": {
-                  "maximum": 9007199254740991,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "replacements": {
-                  "maximum": 9007199254740991,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "reviewed": {
-                  "maximum": 9007199254740991,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "traces": {
+                "version": {
                   "maximum": 9007199254740991,
                   "minimum": 0,
                   "type": "integer"
                 }
               },
+              "required": [
+                "version",
+                "createdAt",
+                "kind",
+                "action",
+                "revision"
+              ],
               "type": "object"
             },
-            "createdAt": {
-              "allOf": [
-                {
-                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+            {
+              "additionalProperties": false,
+              "properties": {
+                "changes": {
+                  "items": {
+                    "oneOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "beliefId": {
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991,
+                            "type": "integer"
+                          },
+                          "exceptionOf": {
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991,
+                            "type": "integer"
+                          },
+                          "kind": {
+                            "enum": [
+                              "created",
+                              "linked",
+                              "archived",
+                              "consolidated",
+                              "recognized",
+                              "deleteBelief",
+                              "removeSupport",
+                              "removeCounter",
+                              "removeReplacement",
+                              "removeException"
+                            ],
+                            "type": "string"
+                          },
+                          "links": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "replaces": {
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991,
+                            "type": "integer"
+                          },
+                          "sources": {
+                            "items": {
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991,
+                              "type": "integer"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "beliefId"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "kind": {
+                            "enum": [
+                              "valueLinked",
+                              "removeValueEvidence",
+                              "resetValue"
+                            ],
+                            "type": "string"
+                          },
+                          "links": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "valueId": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "valueId"
+                        ],
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "type": "array"
+                },
+                "counts": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "beliefs": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "exceptions": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "inputs": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "links": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "replacements": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "reviewed": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "traces": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "createdAt": {
+                  "allOf": [
+                    {
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+                      "type": "string"
+                    },
+                    {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "kind": {
+                  "enum": [
+                    "proposal",
+                    "forget",
+                    "consolidation",
+                    "admin"
+                  ],
                   "type": "string"
                 },
-                {
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
-                  "type": "string"
+                "version": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
                 }
-              ]
-            },
-            "kind": {
-              "enum": [
-                "proposal",
-                "forget",
-                "consolidation",
-                "admin"
+              },
+              "required": [
+                "version",
+                "createdAt",
+                "kind",
+                "changes",
+                "counts"
               ],
-              "type": "string"
-            },
-            "version": {
-              "maximum": 9007199254740991,
-              "minimum": 0,
-              "type": "integer"
+              "type": "object"
             }
-          },
-          "required": [
-            "version",
-            "createdAt",
-            "kind",
-            "changes",
-            "counts"
-          ],
-          "type": "object"
+          ]
         },
         "type": "array"
       },

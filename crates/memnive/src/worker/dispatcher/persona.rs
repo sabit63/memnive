@@ -19,6 +19,7 @@ mod belief;
 mod compat;
 pub(super) mod context;
 mod creation;
+mod direction;
 mod embedding;
 mod forget;
 mod http;
@@ -65,6 +66,9 @@ impl From<Error> for DispatchError {
             Error::Invalid("cursor") => return memnive_core::Error::InvalidCursor.into(),
             Error::Invalid(field) => {
                 return invalid(match field {
+                    "learning_direction" => {
+                        "Learning direction requires 1 to 2,000 characters, nonblank and without NUL"
+                    }
                     "persona_id" => "Invalid persona ID",
                     "name" | "traits" | "values" | "beliefs" | "revisable_beliefs"
                     | "value_shift_steps" => "Invalid persona seed",
@@ -244,9 +248,13 @@ impl CoreDispatcher<'_> {
             self.with_persona(id, false, |persona| {
                 let seed = persona.seed()?;
                 check_seed_name(&seed.name)?;
-                if action == "on" && !context::seed_fits_with_boundary(&seed) {
+                if action != "on" {
+                    return Ok(());
+                }
+                let direction = persona.effective_learning_direction()?;
+                if !context::context_fits(&seed, direction.statement.as_deref(), true) {
                     let mut error = invalid(
-                        "The seed leaves too little space for the technical work boundary.",
+                        "The seed and learning direction leave too little space for the technical work boundary.",
                     );
                     error.values = Some(Box::new(json!({"kind":"SeedContextTooLong"})));
                     return Err(error);

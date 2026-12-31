@@ -453,6 +453,9 @@ mod tests {
         ] {
             assert!(!allowed(&json!({"method":method})));
         }
+        for method in ["persona.direction.show", "persona.direction.update"] {
+            assert!(allowed(&json!({"method":method})));
+        }
         assert!(allowed(&json!({"method":"admin.persona.inventory"})));
         assert!(allowed(
             &json!({"method":"dashboard.admin.execute.v1","params":{"operation":"admin.persona.inventory"}})
@@ -462,6 +465,8 @@ mod tests {
             "admin.remote.devices",
             "admin.remote.revoke",
             "persona.context",
+            "admin.persona.direction.show",
+            "admin.persona.direction.update",
             "admin.persona.create",
             "admin.persona.discard",
             "admin.persona.embedding",

@@ -649,7 +649,104 @@ mod persona {
     }
 
     #[tokio::test]
-    async fn stdio_and_disabled_tool_clients_do_not_expose_persona_actions() {
+    async fn direction_tools_stay_listed_across_post_startup_selection() {
+        let (home, worker, mut config) = setup().await;
+        let home = home.path();
+        let file = home.join(".memnive/config.json");
+        config.persona_id = None;
+        config::save(&file, &config).unwrap();
+        let mut hooked = options(home, None);
+        hooked.has_hooks = true;
+        let mut stdio = with_worker(
+            &worker,
+            McpServer::connect_for_host(home, hooked, Some(crate::hook::Host::Codex)),
+        )
+        .await
+        .unwrap();
+        let list = stdio.list_tools();
+        assert!(list.to_string().contains("persona_direction_set"));
+        let read = json!({"action":"persona_direction"});
+        assert_eq!(
+            stdio.call_tool("memory_read", read.clone()).await["isError"],
+            true
+        );
+        config.persona_id = Some("mira".into());
+        config::save(&file, &config).unwrap();
+        assert_eq!(stdio.list_tools(), list);
+        let reply = stdio.call_tool("memory_read", read).await;
+        assert_eq!(reply["isError"], false, "{reply}");
+        worker.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn direction_is_shared_by_http_tools_and_hooked_stdio() {
+        let (home, worker, _) = setup().await;
+        let home = home.path();
+        let http = connect(home, &worker, None, Some("mira")).await.unwrap();
+        let mut tools = with_worker(
+            &worker,
+            McpServer::connect_for_tools(home, options(home, None), None),
+        )
+        .await
+        .unwrap();
+        let mut hooked = options(home, None);
+        hooked.has_hooks = true;
+        let mut stdio = with_worker(
+            &worker,
+            McpServer::connect_for_host(home, hooked, Some(crate::hook::Host::Codex)),
+        )
+        .await
+        .unwrap();
+        for list in [
+            listed(&http).await,
+            tools.cui_list().await,
+            stdio.list_tools(),
+        ] {
+            let list = list.to_string();
+            assert!(list.contains("persona_direction_set") && list.contains("current turn"));
+        }
+        let read = json!({"action":"persona_direction"});
+        let current = tools.cui_call("memory_read", read.clone()).await;
+        let field = |label: &str| {
+            current["text"]
+                .as_str()
+                .unwrap()
+                .lines()
+                .find_map(|line| line.strip_prefix(label))
+                .unwrap()
+        };
+        let set = json!({"action":"persona_direction_set","statement":"Practice listening.",
+            "expectedStateVersion":field("stateVersion = ").parse::<u64>().unwrap(),
+            "expectedPersonaGeneration":field("personaGeneration = ")});
+        let value = success(&http, "memory_write", set).await;
+        assert_eq!(value["changed"], true);
+        let shown = stdio.call_tool("memory_read", read.clone()).await;
+        assert!(
+            shown["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("Practice listening.")
+        );
+        let clear = tools.cui_call("memory_write",json!({"action":"persona_direction_clear",
+            "expectedStateVersion":value["stateVersion"],"expectedPersonaGeneration":value["personaGeneration"]})).await;
+        assert!(memnive_protocol::contract::cui_tool_call().is_valid(&clear));
+        let value = &clear["structuredContent"];
+        assert_eq!(value["source"], "cleared", "{clear}");
+        let reset = stdio.call_tool("memory_write",json!({"action":"persona_direction_reset",
+            "expectedStateVersion":value["stateVersion"],"expectedPersonaGeneration":value["personaGeneration"]})).await;
+        assert_eq!(reset["structuredContent"]["source"], "seed", "{reset}");
+        let shown = call(&http, "memory_read", read).await;
+        assert!(
+            shown["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("No learning direction")
+        );
+        worker.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn stdio_and_disabled_tool_clients_do_not_expose_turn_actions() {
         let (home, worker, _) = setup().await;
         let home = home.path();
         let options = options(home, None);
@@ -661,7 +758,7 @@ mod persona {
         let disabled_list = off.cui_list().await;
         assert!(memnive_protocol::contract::cui_tools_list().is_valid(&disabled_list));
         assert_eq!(disabled_list["ok"], true);
-        for action in ["persona_context", "persona_turn"] {
+        for action in ["persona_context", "persona_turn", "persona_direction"] {
             assert!(!disabled_list.to_string().contains(action));
         }
         let mut hooked = options;
@@ -673,7 +770,7 @@ mod persona {
         .await
         .unwrap();
         for server in [&mut off, &mut stdio] {
-            let list = server.list_tools().await.unwrap().to_string();
+            let list = server.list_tools().to_string();
             assert!(!list.contains("persona_context") && !list.contains("persona_turn"));
             assert_eq!(
                 server.call_tool("memory_write", turn("blocked")).await["isError"],

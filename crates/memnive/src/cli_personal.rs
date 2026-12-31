@@ -1514,6 +1514,38 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn direction_writes_leave_the_memory_nudge_count_intact() {
+        for host in [Host::ClaudeCode, Host::Agy] {
+            let fixture = nudge_home().await;
+            let home = fixture.path();
+            queue_prompts(home, host, 2).await;
+            for action in [
+                "persona_direction_set",
+                "persona_direction_clear",
+                "persona_direction_reset",
+            ] {
+                let mut input = user_prompt(home, 2);
+                input["hook_event_name"] = json!("PostToolUse");
+                input["tool_name"] = json!("mcp__memnive__memory_write");
+                input["tool_input"] = json!({"action":action});
+                if host == Host::Agy {
+                    input = agy_input(home, "PostToolUse");
+                    input["toolCall"] = json!({"name":"call_mcp_tool","args":{"ServerName":"memnive","ToolName":"memory_write","Arguments":{"action":action}}});
+                }
+                assert_eq!(quiet_hook(home, host, &input).await, json!({}));
+            }
+            assert_eq!(
+                run_capture(home, host, &host_prompt(home, host, 3)).await,
+                if host == Host::Agy {
+                    agy_nudge()
+                } else {
+                    prompt_nudge()
+                }
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn failed_write_leaves_the_nudge_count_intact() {
         let fixture = nudge_home().await;
         let home = fixture.path();

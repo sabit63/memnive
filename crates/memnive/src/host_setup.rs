@@ -415,6 +415,42 @@ pub fn has_work_boundary_setting(paths: &PlatformPaths) -> io::Result<bool> {
         .is_some())
 }
 
+/// Inspect persisted creation data without opening a live persona or migrating
+/// its database. A receipt can predate the database during an interrupted import.
+pub fn has_learning_direction_data(paths: &PlatformPaths) -> io::Result<bool> {
+    let root = paths.root.join("personas");
+    match platform::validate_private_directory(&root) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        result => result?,
+    }
+    for entry in fs::read_dir(root)? {
+        let entry = entry?;
+        if entry.file_type()?.is_file() {
+            continue;
+        }
+        let dir = entry.path();
+        let Some(receipt) = platform::persona::inspect_creation(&dir, false)? else {
+            continue;
+        };
+        if receipt.instance_id.is_some() {
+            return Ok(true);
+        }
+        if !dir.join("persona.db").try_exists()? {
+            continue;
+        }
+        match psynive_core::SharedPersona::inspect_seed(&dir) {
+            Ok(seed) if seed.learning_direction.is_some() => return Ok(true),
+            Ok(_) | Err(psynive_core::Error::SeedMissing) => {}
+            Err(_) => {
+                return Err(io::Error::other(
+                    "Cannot verify persona seed compatibility for rollback.",
+                ));
+            }
+        }
+    }
+    Ok(false)
+}
+
 /// Inspect the stored keys because v0.1.1 rejects even empty or null new fields.
 pub fn downgrade_blocker(paths: &PlatformPaths) -> io::Result<Option<&'static str>> {
     let config = stored_settings(paths, "config.json")?;

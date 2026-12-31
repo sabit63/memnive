@@ -107,7 +107,9 @@ impl Import {
         check_seed_name(&seed.name)?;
         Psynive::seed_fit(&seed)?;
         if !context::seed_fits(&seed) {
-            let mut error = invalid("The fixed persona context is too long. Shorten the seed.");
+            let mut error = invalid(
+                "The fixed persona context is too long. Shorten the seed or learning direction.",
+            );
             error.values = Some(Box::new(json!({"kind":"SeedContextTooLong"})));
             return Err(error);
         }
@@ -130,6 +132,7 @@ impl Import {
         identity.sort_all_objects();
         let hash = crate::encoding::sha256_hex(serde_json::to_vec(&identity)?);
         let mut state = Creation {
+            instance_id: Some(uuid::Uuid::new_v4()),
             input_hash: hash,
             background_count: documents.backgrounds.len(),
             complete: false,
@@ -153,7 +156,7 @@ impl Import {
                         if saved.complete && !db {
                             return Err(super::missing());
                         }
-                        state.complete = saved.complete;
+                        state = saved;
                         false
                     }
                     None if !db => true,

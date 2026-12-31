@@ -12,11 +12,59 @@ import {
   HttpMemoryWriteInputSchema,
   MemoryReadInputSchema,
   MemoryWriteInputSchema,
+  PersonaMemoryReadInputSchema,
+  PersonaMemoryWriteInputSchema,
 } from "../../contracts/dist/mcp-memory.js";
 import { IpcErrorResponseSchema } from "../../contracts/dist/core-operations.js";
 
 const id = "01234567-89ab-4def-8abc-0123456789ab";
 const requestId = "01900000-0000-7000-8000-000000000001";
+
+test("persona direction is versioned, scalar-bounded and bound to the active persona", () => {
+  const version = { expectedPersonaGeneration: id, expectedStateVersion: 0 };
+  const read = { action: "persona_direction" };
+  const set = {
+    ...version,
+    action: "persona_direction_set",
+    statement: "🌌".repeat(2000),
+  };
+  for (const [reads, writes] of [
+    [PersonaMemoryReadInputSchema, PersonaMemoryWriteInputSchema],
+    [HttpMemoryReadInputSchema, HttpMemoryWriteInputSchema],
+  ]) {
+    reads.parse(read);
+    writes.parse(set);
+    for (const extra of [
+      { personaId: "sky" },
+      { directory: "/tmp" },
+      { scope: "work" },
+      { scopes: ["work"] },
+    ]) {
+      assert.equal(reads.safeParse({ ...read, ...extra }).success, false);
+      assert.equal(writes.safeParse({ ...set, ...extra }).success, false);
+    }
+    for (const statement of [
+      "",
+      "   ",
+      "\0",
+      "\ud800",
+      set.statement + "x",
+      undefined,
+    ]) {
+      assert.equal(writes.safeParse({ ...set, statement }).success, false);
+    }
+    for (const action of [
+      "persona_direction_clear",
+      "persona_direction_reset",
+    ]) {
+      writes.parse({ ...version, action });
+      assert.equal(writes.safeParse({ ...set, action }).success, false);
+      assert.equal(writes.safeParse({ action }).success, false);
+    }
+  }
+  assert.equal(MemoryReadInputSchema.safeParse(read).success, false);
+  assert.equal(CaptureMemoryWriteInputSchema.safeParse(set).success, false);
+});
 
 test("HTTP capture requires a conversation ID and accepts a host message ID", () => {
   const message = { action: "capture", speaker: "user", content: "hello" };

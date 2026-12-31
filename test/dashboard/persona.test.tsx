@@ -85,6 +85,16 @@ function show(respond: (call: Call) => unknown = () => undefined) {
     if (call.operation === "admin.persona.inventory") return inventory;
     if (call.operation === "admin.persona.seed")
       return seed(call.input.personaId);
+    if (call.operation === "admin.persona.direction.show")
+      return {
+        personaId: call.input.personaId,
+        stateVersion: 7,
+        personaGeneration: id(90),
+        statement: null,
+        source: "seed",
+        revision: 0,
+        updatedAt: null,
+      };
   });
   window.location.hash = `#/persona?scope=${scopeId}`;
   render(<App dashboardApi={worker.api} />);

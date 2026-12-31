@@ -37,6 +37,14 @@ pub(super) fn text(value: &Value, min: usize, max: usize) -> Result<&str, Reject
         .ok_or(Rejection::InvalidEvent)
 }
 
+// Editing growth guidance does not save a memory or reset the save nudge.
+pub(super) fn direction_write(arguments: &Value) -> bool {
+    matches!(
+        arguments["action"].as_str(),
+        Some("persona_direction_set" | "persona_direction_clear" | "persona_direction_reset")
+    )
+}
+
 pub(super) fn no_tool_error(value: &Value) -> bool {
     match value.get("error") {
         None | Some(Value::Null) => true,
@@ -110,7 +118,9 @@ pub(super) fn normalize<'a>(
         }
         _ => match text(&input["tool_name"], 1, 500)? {
             FORGET_TOOL | PSY_SEARCH | PSY_FORGET => Body::Forget,
-            WRITE_TOOL if event == "PostToolUse" => Body::Write,
+            WRITE_TOOL if event == "PostToolUse" && !direction_write(&input["tool_input"]) => {
+                Body::Write
+            }
             _ => return Ok(None),
         },
     };

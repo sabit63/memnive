@@ -1,0 +1,826 @@
+{
+  "$id": "urn:memnive:contract:mcp:memory-read-persona:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$defs": {
+      "d0": {
+        "const": "search",
+        "description": "Search by topic or reason.",
+        "type": "string"
+      },
+      "d1": {
+        "description": "Review policy changes in event order within top matches. Compare evidence and validity, not just recency.",
+        "type": "boolean"
+      },
+      "d10": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/d5"
+          },
+          {
+            "pattern": "^[^\\x00]{1,64}$",
+            "type": "string"
+          }
+        ]
+      },
+      "d11": {
+        "$ref": "#/$defs/d12",
+        "description": "Recorded-history cutoff in RFC 3339, at or after the Unix epoch."
+      },
+      "d12": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/d13"
+          },
+          {
+            "$ref": "#/$defs/d14"
+          }
+        ]
+      },
+      "d13": {
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+        "type": "string"
+      },
+      "d14": {
+        "format": "date-time",
+        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+        "type": "string"
+      },
+      "d15": {
+        "default": 20,
+        "maximum": 100,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "d16": {
+        "$ref": "#/$defs/d17",
+        "description": "Complete Markdown budget in Unicode scalars. Default 6000."
+      },
+      "d17": {
+        "maximum": 32000,
+        "minimum": 1000,
+        "type": "integer"
+      },
+      "d18": {
+        "$ref": "#/$defs/d12",
+        "allOf": [
+          {
+            "$ref": "#/$defs/d13"
+          },
+          {
+            "$ref": "#/$defs/d14"
+          }
+        ],
+        "description": "Recorded after this RFC 3339 time, through knownAt."
+      },
+      "d19": {
+        "description": "Rank newest first without filtering. observed uses utterance or save time, latest Claim evidence or Topic/Entity publication. recorded uses record time. validFrom/validTo use Claim applicability bounds, with open ends newest for validTo.",
+        "enum": [
+          "observed",
+          "recorded",
+          "validFrom",
+          "validTo"
+        ],
+        "type": "string"
+      },
+      "d2": {
+        "$ref": "#/$defs/d3",
+        "description": "Only Memories in this Memory ref's conversation and Scope. Omit for cross-conversation search."
+      },
+      "d20": {
+        "$ref": "#/$defs/d12",
+        "allOf": [
+          {
+            "$ref": "#/$defs/d13"
+          },
+          {
+            "$ref": "#/$defs/d14"
+          }
+        ],
+        "description": "Prefer records close to this RFC 3339 time without filtering."
+      },
+      "d21": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/d22"
+          },
+          {
+            "$ref": "#/$defs/d23"
+          }
+        ],
+        "description": "Utterance time range with at least one RFC 3339 bound."
+      },
+      "d22": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "$ref": "#/$defs/d12"
+          },
+          "to": {
+            "$ref": "#/$defs/d12"
+          }
+        },
+        "required": [
+          "from"
+        ],
+        "type": "object"
+      },
+      "d23": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "$ref": "#/$defs/d12"
+          },
+          "to": {
+            "$ref": "#/$defs/d12"
+          }
+        },
+        "required": [
+          "to"
+        ],
+        "type": "object"
+      },
+      "d24": {
+        "additionalProperties": false,
+        "description": "When an event occurred. Memories are unverified. See includeUnknown.",
+        "properties": {
+          "from": {
+            "$ref": "#/$defs/d12"
+          },
+          "to": {
+            "$ref": "#/$defs/d12"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "d25": {
+        "$ref": "#/$defs/d26",
+        "description": "Follow the knowledge graph one step from this ref."
+      },
+      "d26": {
+        "description": "Pass the returned ref unchanged, including its timestamp if present.",
+        "maxLength": 128,
+        "pattern": "^(?:m_[0-9a-fA-F]{32}|[cte]_[0-9a-fA-F]{32}_[0-9]+)$",
+        "type": "string"
+      },
+      "d27": {
+        "description": "Restrict by applicability to this Entity. Memories are unverified. See includeUnknown.",
+        "maxLength": 128,
+        "pattern": "^e_[0-9a-fA-F]{32}_[0-9]+$",
+        "type": "string"
+      },
+      "d28": {
+        "description": "Claim position. Memories are unverified. See includeUnknown.",
+        "enum": [
+          "asserted",
+          "proposed",
+          "planned",
+          "approved",
+          "performed",
+          "withdrawn",
+          "unconfirmed"
+        ],
+        "type": "string"
+      },
+      "d29": {
+        "description": "Include unverified matches. Set false to exclude Memories from graph conditions.",
+        "type": "boolean"
+      },
+      "d3": {
+        "description": "Pass the returned ref unchanged, including its timestamp if present.",
+        "maxLength": 128,
+        "pattern": "^m_[0-9a-fA-F]{32}$",
+        "type": "string"
+      },
+      "d30": {
+        "description": "Memory condition. Include Memories already represented by Claims.",
+        "type": "boolean"
+      },
+      "d31": {
+        "enum": [
+          "overlap",
+          "covers"
+        ],
+        "type": "string"
+      },
+      "d32": {
+        "default": 5,
+        "maximum": 50,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "d33": {
+        "$ref": "#/$defs/d17",
+        "description": "Complete Markdown budget in Unicode scalars. Default 12000."
+      },
+      "d34": {
+        "const": "recent",
+        "description": "Newest conversations before connection start. Show first and last excerpts or search their utterances with query, newest preferred.",
+        "type": "string"
+      },
+      "d35": {
+        "default": 10,
+        "description": "How many of the newest conversations to read.",
+        "maximum": 100,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "d36": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/d37"
+          },
+          {
+            "$ref": "#/$defs/d38"
+          }
+        ],
+        "description": "All words or identifiers must match in full. Japanese inflections match dictionary forms."
+      },
+      "d37": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/d5"
+          },
+          {
+            "minLength": 1,
+            "pattern": "^[^\\x00]+$",
+            "type": "string"
+          }
+        ]
+      },
+      "d38": {
+        "items": {
+          "$ref": "#/$defs/d39"
+        },
+        "minItems": 1,
+        "type": "array"
+      },
+      "d39": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/d5"
+          },
+          {
+            "minLength": 1,
+            "pattern": "^[^\\x00]+$",
+            "type": "string"
+          }
+        ]
+      },
+      "d4": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/d5"
+          },
+          {
+            "$ref": "#/$defs/d6"
+          }
+        ],
+        "description": "Natural language query."
+      },
+      "d40": {
+        "const": "find",
+        "description": "Exact words, identifiers or utterance times, newest first.",
+        "type": "string"
+      },
+      "d5": {
+        "pattern": "^[^\\uD800-\\uDFFF]*$",
+        "type": "string"
+      },
+      "d6": {
+        "maxLength": 2000,
+        "minLength": 1,
+        "pattern": "^[^\\x00]+$",
+        "type": "string"
+      },
+      "d7": {
+        "items": {
+          "$ref": "#/$defs/d8"
+        },
+        "maxItems": 4,
+        "minItems": 1,
+        "type": "array"
+      },
+      "d8": {
+        "enum": [
+          "memory",
+          "claim",
+          "topic",
+          "entity"
+        ],
+        "type": "string"
+      },
+      "d9": {
+        "description": "Omit to search session readScopes. Name scopes from readScopes to narrow the search. Include personaConversation by name to search persona turns.",
+        "items": {
+          "$ref": "#/$defs/d10"
+        },
+        "type": "array"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "$ref": "#/$defs/d0"
+          },
+          "appliesTo": {
+            "$ref": "#/$defs/d27"
+          },
+          "charBudget": {
+            "$ref": "#/$defs/d16"
+          },
+          "conversationOf": {
+            "$ref": "#/$defs/d2"
+          },
+          "includeRepresented": {
+            "$ref": "#/$defs/d30"
+          },
+          "includeUnknown": {
+            "$ref": "#/$defs/d29"
+          },
+          "kinds": {
+            "$ref": "#/$defs/d7"
+          },
+          "knownAt": {
+            "$ref": "#/$defs/d11"
+          },
+          "knownSince": {
+            "$ref": "#/$defs/d18"
+          },
+          "limit": {
+            "$ref": "#/$defs/d15"
+          },
+          "nearTime": {
+            "$ref": "#/$defs/d20"
+          },
+          "observedPeriod": {
+            "$ref": "#/$defs/d21"
+          },
+          "occurredPeriod": {
+            "$ref": "#/$defs/d24"
+          },
+          "position": {
+            "$ref": "#/$defs/d28"
+          },
+          "query": {
+            "$ref": "#/$defs/d4"
+          },
+          "recency": {
+            "$ref": "#/$defs/d19"
+          },
+          "relatedTo": {
+            "$ref": "#/$defs/d25"
+          },
+          "scopes": {
+            "$ref": "#/$defs/d9"
+          },
+          "timeline": {
+            "$ref": "#/$defs/d1"
+          },
+          "validAt": {
+            "$ref": "#/$defs/d12",
+            "allOf": [
+              {
+                "$ref": "#/$defs/d13"
+              },
+              {
+                "$ref": "#/$defs/d14"
+              }
+            ],
+            "description": "When a Claim applies. Memories are unverified. See includeUnknown."
+          }
+        },
+        "required": [
+          "action",
+          "query"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "$ref": "#/$defs/d0"
+          },
+          "appliesTo": {
+            "$ref": "#/$defs/d27"
+          },
+          "charBudget": {
+            "$ref": "#/$defs/d16"
+          },
+          "conversationOf": {
+            "$ref": "#/$defs/d2"
+          },
+          "includeRepresented": {
+            "$ref": "#/$defs/d30"
+          },
+          "includeUnknown": {
+            "$ref": "#/$defs/d29"
+          },
+          "kinds": {
+            "$ref": "#/$defs/d7"
+          },
+          "knownAt": {
+            "$ref": "#/$defs/d11"
+          },
+          "knownSince": {
+            "$ref": "#/$defs/d18"
+          },
+          "limit": {
+            "$ref": "#/$defs/d15"
+          },
+          "nearTime": {
+            "$ref": "#/$defs/d20"
+          },
+          "observedPeriod": {
+            "$ref": "#/$defs/d21"
+          },
+          "occurredPeriod": {
+            "$ref": "#/$defs/d24"
+          },
+          "position": {
+            "$ref": "#/$defs/d28"
+          },
+          "query": {
+            "$ref": "#/$defs/d4"
+          },
+          "recency": {
+            "$ref": "#/$defs/d19"
+          },
+          "relatedTo": {
+            "$ref": "#/$defs/d25"
+          },
+          "scopes": {
+            "$ref": "#/$defs/d9"
+          },
+          "timeline": {
+            "$ref": "#/$defs/d1"
+          },
+          "validPeriod": {
+            "additionalProperties": false,
+            "description": "Applicability period. Default mode is overlap. Use either validAt or validPeriod. Memories are unverified. See includeUnknown.",
+            "properties": {
+              "from": {
+                "$ref": "#/$defs/d12"
+              },
+              "mode": {
+                "$ref": "#/$defs/d31"
+              },
+              "to": {
+                "$ref": "#/$defs/d12"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "action",
+          "query",
+          "validPeriod"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "context",
+            "description": "Read the utterances around a Memory in the same conversation.",
+            "type": "string"
+          },
+          "after": {
+            "$ref": "#/$defs/d32"
+          },
+          "before": {
+            "$ref": "#/$defs/d32"
+          },
+          "charBudget": {
+            "$ref": "#/$defs/d33"
+          },
+          "knownAt": {
+            "$ref": "#/$defs/d11"
+          },
+          "ref": {
+            "$ref": "#/$defs/d3"
+          },
+          "scopes": {
+            "$ref": "#/$defs/d9"
+          }
+        },
+        "required": [
+          "action",
+          "ref"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "$ref": "#/$defs/d34"
+          },
+          "charBudget": {
+            "$ref": "#/$defs/d16"
+          },
+          "conversations": {
+            "$ref": "#/$defs/d35"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "$ref": "#/$defs/d34"
+          },
+          "charBudget": {
+            "$ref": "#/$defs/d16"
+          },
+          "conversations": {
+            "$ref": "#/$defs/d35"
+          },
+          "limit": {
+            "$ref": "#/$defs/d15"
+          },
+          "query": {
+            "$ref": "#/$defs/d4"
+          }
+        },
+        "required": [
+          "action",
+          "query"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "remembered",
+            "description": "List explicitly saved Memories newest first.",
+            "type": "string"
+          },
+          "charBudget": {
+            "$ref": "#/$defs/d16"
+          },
+          "knownAt": {
+            "$ref": "#/$defs/d11"
+          },
+          "limit": {
+            "$ref": "#/$defs/d15"
+          },
+          "words": {
+            "$ref": "#/$defs/d36"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "$ref": "#/$defs/d40"
+          },
+          "charBudget": {
+            "$ref": "#/$defs/d16"
+          },
+          "kinds": {
+            "$ref": "#/$defs/d7"
+          },
+          "knownAt": {
+            "$ref": "#/$defs/d11"
+          },
+          "limit": {
+            "$ref": "#/$defs/d15"
+          },
+          "observedPeriod": {
+            "$ref": "#/$defs/d21"
+          },
+          "scopes": {
+            "$ref": "#/$defs/d9"
+          },
+          "words": {
+            "$ref": "#/$defs/d36"
+          }
+        },
+        "required": [
+          "action",
+          "words"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "$ref": "#/$defs/d40"
+          },
+          "charBudget": {
+            "$ref": "#/$defs/d16"
+          },
+          "kinds": {
+            "$ref": "#/$defs/d7"
+          },
+          "knownAt": {
+            "$ref": "#/$defs/d11"
+          },
+          "limit": {
+            "$ref": "#/$defs/d15"
+          },
+          "observedPeriod": {
+            "$ref": "#/$defs/d21"
+          },
+          "scopes": {
+            "$ref": "#/$defs/d9"
+          },
+          "words": {
+            "$ref": "#/$defs/d36"
+          }
+        },
+        "required": [
+          "action",
+          "observedPeriod"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "related",
+            "description": "List records one step from a ref, newest first.",
+            "type": "string"
+          },
+          "charBudget": {
+            "$ref": "#/$defs/d16"
+          },
+          "kinds": {
+            "$ref": "#/$defs/d7"
+          },
+          "knownAt": {
+            "$ref": "#/$defs/d11"
+          },
+          "limit": {
+            "$ref": "#/$defs/d15"
+          },
+          "ref": {
+            "$ref": "#/$defs/d26"
+          },
+          "scopes": {
+            "$ref": "#/$defs/d9"
+          }
+        },
+        "required": [
+          "action",
+          "ref"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "get",
+            "description": "Full record by ref. Follow continuations.",
+            "type": "string"
+          },
+          "charBudget": {
+            "$ref": "#/$defs/d33"
+          },
+          "ref": {
+            "$ref": "#/$defs/d26"
+          },
+          "scopes": {
+            "$ref": "#/$defs/d9"
+          }
+        },
+        "required": [
+          "action",
+          "ref"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "sources",
+            "description": "Evidence for a Claim or Topic only.",
+            "type": "string"
+          },
+          "charBudget": {
+            "$ref": "#/$defs/d33"
+          },
+          "ref": {
+            "description": "Pass the returned ref unchanged, including its timestamp if present.",
+            "maxLength": 128,
+            "pattern": "^[ct]_[0-9a-fA-F]{32}_[0-9]+$",
+            "type": "string"
+          },
+          "scopes": {
+            "$ref": "#/$defs/d9"
+          }
+        },
+        "required": [
+          "action",
+          "ref"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "session",
+            "description": "Show readable and writable Scope names, the default and capture settings. Capture scope can label a work log or a marked persona conversation.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "search",
+              "find",
+              "context",
+              "recent",
+              "remembered",
+              "related",
+              "get",
+              "sources"
+            ],
+            "type": "string"
+          },
+          "charBudget": {
+            "$ref": "#/$defs/d17",
+            "description": "Omit to inherit the previous Markdown budget."
+          },
+          "cursor": {
+            "description": "Use the returned continuation call. Include only action, cursor and optional charBudget.",
+            "maxLength": 16384,
+            "pattern": "^m1\\.[A-Za-z0-9_-]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "cursor"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "persona_direction",
+            "description": "Read the active persona's learning direction and both version fields before changing it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      }
+    ]
+  },
+  "kind": "operation",
+  "operationId": "mcp.memory-read-persona",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "text": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "text"
+    ],
+    "type": "object"
+  }
+}

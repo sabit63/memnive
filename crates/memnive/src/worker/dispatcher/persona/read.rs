@@ -208,6 +208,12 @@ fn history_event(event: HistoryEvent) -> DispatchResult {
                 json!({}),
             )
         }
+        HistoryEvent::LearningDirection(e) => {
+            return Ok(json!({
+                "version":e.state_version,"createdAt":date(e.created_at),"kind":"direction",
+                "action":e.action.as_str(),"revision":e.revision,
+            }));
+        }
         HistoryEvent::Admin(e) => (
             e.state_version,
             e.created_at,

@@ -496,7 +496,15 @@ impl Link {
         if let Err(error) = crate::worker::dispatcher::validate_input(method, input) {
             return Some(error_reply(request, error, false));
         }
-        if !persona_enabled && matches!(method, "persona.http-context" | "persona.http-turn") {
+        if !persona_enabled
+            && matches!(
+                method,
+                "persona.http-context"
+                    | "persona.http-turn"
+                    | "persona.direction.show"
+                    | "persona.direction.update"
+            )
+        {
             return Some(error_reply(
                 request,
                 DispatchError::new(

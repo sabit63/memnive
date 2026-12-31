@@ -63,6 +63,9 @@ pub(crate) const CREATION_FILE: &str = "creation.v1.json";
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Creation {
+    // Older receipts predate instance IDs. A new import always gets a fresh ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) instance_id: Option<uuid::Uuid>,
     pub(crate) input_hash: String,
     pub(crate) background_count: usize,
     pub(crate) complete: bool,

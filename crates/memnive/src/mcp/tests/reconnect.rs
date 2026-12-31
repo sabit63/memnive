@@ -471,7 +471,7 @@ fn agy_launch_grants_require_both_hook_and_session_history_to_be_absent() {
         read_scopes: vec!["work".into()],
         ..Default::default()
     };
-    mcp.launch_hello = json!({"client":{"adapterId":"agy"},"memoryAccess":launch});
+    mcp.launch_hello = json!({"client":{"kind":"mcp","adapterId":"agy"},"memoryAccess":launch});
     let managed = |name: &str| {
         json!({
             "locator":format!("user:.gemini/config/{name}"),"path":home.path().join(name),
@@ -497,6 +497,14 @@ fn agy_launch_grants_require_both_hook_and_session_history_to_be_absent() {
             json!({"antigravity.google/conversation_id":"unknown"}),
         ] {
             mcp.select_conversation(&meta);
+            // Even an unresolved conversation cannot remove tools from
+            // the shared launch schema for subsequent conversations.
+            assert!(
+                mcp.list_tools()
+                    .to_string()
+                    .contains("persona_direction_set")
+            );
+            assert_eq!(mcp.persona_mcp(), !hook);
             assert_eq!(
                 mcp.hello["memoryAccess"],
                 if hook {

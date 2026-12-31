@@ -42,6 +42,13 @@ fn require_target_support(paths: &memnive::platform::PlatformPaths, target: &str
             "Memnive 0.2.4 and earlier cannot read personaWorkBoundary in config.json. Run memnive persona work-boundary off <ID> for each affected persona before updating or rolling back. If the key remains, stop the Worker, back up config.json and remove the key. Backup bundles created with the work boundary enabled cannot be restored on those versions.",
         ));
     }
+    if compare_versions(target, "0.2.4").is_le()
+        && memnive::host_setup::has_learning_direction_data(paths)?
+    {
+        return Err(Error::state(
+            "Memnive 0.2.4 and earlier cannot read instanceId in persona creation receipts or learning_direction in seeds. Clearing the active direction leaves these fields in place. Keep Memnive 0.2.5 or later, or restore a compatible backup before rolling back. Backup bundles containing these fields cannot be restored on older versions.",
+        ));
+    }
     Ok(())
 }
 

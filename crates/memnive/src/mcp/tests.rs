@@ -382,6 +382,26 @@ async fn server(home: &Path, admin: bool) -> McpServer {
     server
 }
 
+#[tokio::test]
+async fn direction_tools_list_offline_without_connecting_to_a_worker() {
+    let home = tempfile::tempdir().unwrap();
+    let mut server = server_without_worker(home.path());
+    server.hello = json!({"client":{"kind":"mcp","adapterId":"codex"}});
+    server.launch_hello = server.hello.clone();
+    initialize(&mut server).await;
+    let reply = server
+        .receive(json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}))
+        .await
+        .unwrap();
+    assert!(
+        reply["result"]["tools"]
+            .to_string()
+            .contains("persona_direction_set"),
+        "{reply}"
+    );
+    assert!(server.client.is_none());
+}
+
 async fn initialize(server: &mut McpServer) {
     let initialized = server.receive(json!({
         "jsonrpc":"2.0","id":1,"method":"initialize",

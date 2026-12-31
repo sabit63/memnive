@@ -65,6 +65,7 @@ pub fn normalize<'a>(
         "AfterTool" => {
             let response = &value["tool_response"];
             if value["tool_name"] != WRITE
+                || super::input::direction_write(&value["tool_input"])
                 || !response.is_object()
                 || !super::input::no_tool_error(response)
             {
@@ -139,6 +140,9 @@ mod tests {
                 CaptureKind::Write
             ));
         }
+        input["tool_input"] = json!({"action":"persona_direction_set"});
+        assert!(normalize(&store, &input).unwrap().is_none());
+        input["tool_input"] = json!({"action":"remember"});
         for response in [
             json!({"error":"failed"}),
             json!({"error":{"message":"failed"}}),

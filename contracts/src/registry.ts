@@ -5,6 +5,11 @@ import {
   DataMemoryRowSchema,
   DataEnvironmentRowSchema,
 } from "./admin-operations.js";
+import {
+  DirectionSchema,
+  DirectionUpdateSchema,
+  DirectionResultSchema,
+} from "./persona-reads.js";
 import * as common from "./common.js";
 import * as cui from "./cui.js";
 import * as dashboard from "./dashboard.js";
@@ -53,6 +58,12 @@ const httpTurn = {
   turn: common.HexSha256Schema,
 };
 const operations = [
+  operation("persona.direction.show", z.strictObject({}), DirectionSchema),
+  operation(
+    "persona.direction.update",
+    DirectionUpdateSchema,
+    DirectionResultSchema,
+  ),
   operation(
     "persona.http-context",
     z.strictObject({
@@ -224,6 +235,16 @@ export const contractRegistry = [
             : mcpMemory.MemoryAdminOutputSchema,
     ),
   })),
+  operation(
+    "mcp.memory-read-persona",
+    mcpMemory.PersonaMemoryReadInputSchema,
+    mcpMemory.MemoryReadOutputSchema,
+  ),
+  operation(
+    "mcp.memory-write-persona",
+    mcpMemory.PersonaMemoryWriteInputSchema,
+    mcpMemory.PersonaMemoryWriteOutputSchema,
+  ),
   operation(
     "mcp.memory-read-http",
     mcpMemory.HttpMemoryReadInputSchema,

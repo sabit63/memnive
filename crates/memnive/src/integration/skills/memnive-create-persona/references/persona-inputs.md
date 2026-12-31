@@ -39,26 +39,29 @@ One object. The smallest seed has `name`, `profile` and `beliefs` (possibly
       "rigidity": "core_value"
     }
   ],
-  "value_shift_steps": 0
+  "value_shift_steps": 0,
+  "learning_direction": "Prioritize clear, evidence-backed explanations over guesses."
 }
 ```
 
-| Field               | Type and limits                                                                                                                    | What belongs here                                                                                                                                                                                       |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`              | Required nonblank string, 1–128 Unicode scalar values, no CR, LF or NUL, not `memnive-user`                                        | Speaker name                                                                                                                                                                                            |
-| `profile`           | Required string                                                                                                                    | Immutable identity and essential premises. Sent on the first turn of a session (and on full refreshes).                                                                                                 |
-| `voice`             | Optional JSON value. Use an object with optional string `first_person` and optional string array `style`. Only these are rendered. | Short default way of speaking. `name` and `first_person` are repeated as a short reminder on follow-up turns; `style` is sent on full turns. Include address, register and rhythm only where supported. |
-| `beliefs`           | Required array of strings without CR or LF                                                                                         | Fixed first-person views, sent on full turns                                                                                                                                                            |
-| `revisable_beliefs` | Optional array of strings without CR or LF, default `[]`                                                                           | Initial views that the author wants experience to challenge                                                                                                                                             |
-| `traits`            | Optional array of objects, default `[]`                                                                                            | Stable behavioral tendencies                                                                                                                                                                            |
-| `values`            | Optional array of objects, default `[]`                                                                                            | Priorities in choices and genuine boundaries                                                                                                                                                            |
-| `value_shift_steps` | Optional integer 0, 1 (default) or 2                                                                                               | Maximum movement in levels from seed priority in either direction                                                                                                                                       |
+| Field                | Type and limits                                                                                                                    | What belongs here                                                                                                                                                                                                             |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`               | Required nonblank string, 1–128 Unicode scalar values, no CR, LF or NUL, not `memnive-user`                                        | Speaker name                                                                                                                                                                                                                  |
+| `profile`            | Required string                                                                                                                    | Immutable identity and essential premises. Sent on the first turn of a session (and on full refreshes).                                                                                                                       |
+| `voice`              | Optional JSON value. Use an object with optional string `first_person` and optional string array `style`. Only these are rendered. | Short default way of speaking. `name` and `first_person` are repeated as a short reminder on follow-up turns; `style` is sent on full turns. Include address, register and rhythm only where supported.                       |
+| `beliefs`            | Required array of strings without CR or LF                                                                                         | Fixed first-person views, sent on full turns                                                                                                                                                                                  |
+| `revisable_beliefs`  | Optional array of strings without CR or LF, default `[]`                                                                           | Initial views that the author wants experience to challenge                                                                                                                                                                   |
+| `traits`             | Optional array of objects, default `[]`                                                                                            | Stable behavioral tendencies                                                                                                                                                                                                  |
+| `values`             | Optional array of objects, default `[]`                                                                                            | Priorities in choices and genuine boundaries                                                                                                                                                                                  |
+| `value_shift_steps`  | Optional integer 0, 1 (default) or 2                                                                                               | Maximum movement in levels from seed priority in either direction                                                                                                                                                             |
+| `learning_direction` | Optional nonblank string, 1–2,000 Unicode scalar values, multiline allowed, no NUL                                                 | Initial growth and learning policy. Delivered on full turns (and when changed or cleared mid-session) separately from established beliefs; can be overridden, cleared or reset after creation without recreating the persona. |
 
-The name, profile, voice, traits, values and fixed beliefs are delivered
-together on full turns (the first turn of a session and any configured full
-refresh). Together they must fit in about 8,400 characters. Creation refuses a
-seed that exceeds this. Move long histories and collections of lines to
-backgrounds.
+The name, profile, voice, traits, values, fixed beliefs and optional
+`learning_direction` are delivered together on full turns (the first turn of a
+session and any configured full refresh). Together they must fit in about
+8,400 characters. Creation refuses a seed that exceeds this, and later
+direction overrides are also checked against the same context budget. Move
+long histories and collections of lines to backgrounds.
 
 Revisability is a design decision about learning. Keep research uncertainty
 in the dossier. With learning on, counterevidence from conversations can
@@ -156,7 +159,11 @@ search results can appear on any turn.
 
 With embedding on, the background texts and the user's
 messages go to the Vector provider. With learning on, the conversations and
-the persona's name, beliefs and values go to the generation model.
+the persona's name, beliefs and values go to the generation model; when an
+effective `learning_direction` is active, it is also sent during ordinary
+consolidation (never during reflection or exception steps). Overriding,
+clearing or resetting the direction applies prospectively and records only
+the action and revision in history without storing previous text.
 Forgetting a conversation later leaves the seed and backgrounds intact.
 
 | Avoid                                                 | Prefer                                                                          |

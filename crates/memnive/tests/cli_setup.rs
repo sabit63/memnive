@@ -7548,3 +7548,61 @@ async fn persona_delete_clears_residual_settings_without_a_persona_directory() {
     assert_eq!(result["configRevision"], 2);
     create_mira(home).await;
 }
+
+#[tokio::test]
+async fn persona_direction_uses_active_or_named_persona_and_checks_version() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    fs::write(
+        home.join("seed.json"),
+        r#"{"name":"sky","profile":"Star","beliefs":[],"learning_direction":"Original"}"#,
+    )
+    .unwrap();
+    cli(
+        home,
+        &[
+            "persona",
+            "create",
+            "sky",
+            "--seed",
+            "seed.json",
+            "--yes",
+            "--json",
+        ],
+    )
+    .await;
+    let run = async |args: &[&str]| {
+        let mut command = vec!["persona", "direction"];
+        command.extend_from_slice(args);
+        command.push("--json");
+        cli(home, &command).await
+    };
+    let first = run(&["show", "--persona", "sky"]).await;
+    assert_eq!(first["statement"], "Original");
+    cli(home, &["persona", "use", "sky", "--yes", "--json"]).await;
+    let version = first["stateVersion"].to_string();
+    let updated = run(&["set", "New", "--version", &version]).await;
+    assert_eq!(updated["statement"], "New");
+    let stale = invoke(
+        home,
+        home,
+        &[
+            "persona",
+            "direction",
+            "clear",
+            "--version",
+            &version,
+            "--json",
+        ],
+    )
+    .await;
+    assert!(!stale.status.success());
+    assert!(String::from_utf8_lossy(&stale.stdout).contains("CONFLICT"));
+    fs::write(home.join("direction.txt"), "A\nB").unwrap();
+    assert_eq!(
+        run(&["set", "--file", "direction.txt"]).await["statement"],
+        "A\nB"
+    );
+    assert_eq!(run(&["clear"]).await["source"], "cleared");
+    assert_eq!(run(&["reset"]).await["statement"], "Original");
+}

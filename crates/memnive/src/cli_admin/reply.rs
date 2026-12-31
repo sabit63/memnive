@@ -93,6 +93,19 @@ fn failure(method: &str, error: &Value, source: ErrorSource) -> Option<AdminRepl
         message.to_owned()
     } else if method == "admin.persona.select" && code == "CONFLICT" {
         "Configuration changed. Review the persona selection again.".to_owned()
+    } else if method == "admin.persona.direction.update" && code == "CONFLICT" {
+        if reason == "PERSONA_BUSY" {
+            "Wait for persona learning to finish, then read the direction again."
+        } else {
+            "The persona or state version changed. Run memnive persona direction show and retry with the current version."
+        }.to_owned()
+    } else if method == "admin.persona.direction.update" && code == "INVALID_ARGUMENT" {
+        if error["values"]["kind"] == "SeedContextTooLong" {
+            "Learning direction exceeds the remaining Hook context budget. Shorten the direction."
+        } else {
+            "Check the direction text and expected state version."
+        }
+        .to_owned()
     } else if method == "admin.persona.belief.delete" && code == "CONFLICT" {
         if reason == "PERSONA_BUSY" {
             "Wait for persona learning to finish, then preview deletion again."
@@ -170,7 +183,7 @@ fn failure(method: &str, error: &Value, source: ErrorSource) -> Option<AdminRepl
         && code == "INVALID_ARGUMENT"
         && error["values"]["kind"] == "SeedContextTooLong"
     {
-        "The seed leaves too little space for the technical work boundary. Create a new persona with a shorter seed."
+        "The seed leaves too little space for the technical work boundary. Shorten or clear the learning direction, or use a shorter seed."
             .to_owned()
     } else if method == "admin.persona.embedding" && code == "CONFLICT" {
         "Configuration changed. Review the embedding settings again.".to_owned()
@@ -189,6 +202,8 @@ fn failure(method: &str, error: &Value, source: ErrorSource) -> Option<AdminRepl
     } else if matches!(
         method,
         "admin.persona.select"
+            | "admin.persona.direction.show"
+            | "admin.persona.direction.update"
             | "admin.persona.learning"
             | "admin.persona.export"
             | "admin.persona.inspect"

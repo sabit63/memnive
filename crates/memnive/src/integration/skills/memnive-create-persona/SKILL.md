@@ -66,8 +66,12 @@ create the persona, inspect it and offer to switch to it.
   the seed and backgrounds in the intended conversation language.
 - Ask only for missing decisions that affect the result. Silence is never
   approval. Omit unconfirmed details.
-- A created persona's seed and backgrounds cannot be changed. For any revision,
-  create again under a fresh persona ID and leave earlier versions intact.
+- A created persona's seed and backgrounds cannot be changed. For any revision
+  to them, create again under a fresh persona ID and leave earlier versions
+  intact. The effective `learning_direction` is the exception: an initial
+  direction can live in the seed, and after creation it can be overridden,
+  cleared or reset via `memnive persona direction`, the Dashboard or an
+  explicit user request during conversation.
 - A Memnive home has one user, who is the only person the persona talks with.
   Do not ask who the partners are. Do not import notes or past conversations:
   the user can ask the persona to remember things once it is in use.
@@ -135,6 +139,7 @@ Choose each destination by the author's intent.
 | ------------------------------------------------- | ------------------------------------------------------ |
 | The core the persona always has                   | Seed `profile`, `voice`, `beliefs`, `traits`, `values` |
 | A view that experience may overturn               | Seed `revisable_beliefs`                               |
+| Initial growth/learning policy (adjustable later) | Seed `learning_direction`                              |
 | Material to read only when a message calls for it | Background                                             |
 
 Distinguish source facts, inferences, adaptations and author choices. Get
@@ -240,10 +245,13 @@ memnive persona learning on aoi --yes --json
 Learning lets the persona's views change with experience. Tell the author
 what it sends to the selected generation model: the text of conversations
 with the persona from every directory, and the persona's name, beliefs and
-values (hard boundaries excepted). The preview names the model if one is
+values (hard boundaries excepted), plus the effective `learning_direction`
+during ordinary consolidation when set. The preview names the model if one is
 selected. The permission also
 covers a model selected later. Learning runs some time after a conversation
-goes quiet.
+goes quiet. The effective `learning_direction` can be viewed or adjusted
+later with `memnive persona direction`, in the Dashboard, or by explicitly
+asking during conversation.
 
 Both can incur model charges.
 

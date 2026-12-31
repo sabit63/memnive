@@ -387,6 +387,9 @@ pub(super) enum Persona {
         #[command(flatten)]
         change: Change,
     },
+    /// Read or change learning guidance for the active persona or a named persona.
+    #[command(subcommand)]
+    Direction(Direction),
     /// List beliefs or delete a learned belief and its dependents.
     #[command(subcommand)]
     Belief(Belief),
@@ -494,6 +497,43 @@ pub(super) enum Persona {
         #[arg(long, num_args = 0..=1, default_missing_value = ".", value_name = "PATH")]
         directory: Option<PathBuf>,
     },
+}
+
+#[derive(Args)]
+pub(super) struct DirectionTarget {
+    /// Defaults to the persona active here.
+    #[arg(long, value_name = "ID")]
+    pub persona: Option<String>,
+    #[command(flatten)]
+    pub output: Output,
+}
+
+#[derive(Args)]
+pub(super) struct DirectionChange {
+    #[command(flatten)]
+    pub target: DirectionTarget,
+    /// Require this state version from direction show. Defaults to the current version.
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u64).range(..=9_007_199_254_740_991))]
+    pub version: Option<u64>,
+}
+
+#[derive(Subcommand)]
+pub(super) enum Direction {
+    /// Show the effective direction and the version for a subsequent update.
+    Show(DirectionTarget),
+    /// Override the direction with up to 2,000 Unicode characters.
+    Set {
+        #[arg(required_unless_present = "file", conflicts_with = "file")]
+        text: Option<String>,
+        #[arg(long, value_name = "PATH")]
+        file: Option<PathBuf>,
+        #[command(flatten)]
+        change: DirectionChange,
+    },
+    /// Suppress the direction even when one is present in the seed.
+    Clear(DirectionChange),
+    /// Follow the original seed direction again.
+    Reset(DirectionChange),
 }
 
 #[derive(Args)]

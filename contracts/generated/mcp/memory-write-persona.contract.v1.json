@@ -1,0 +1,311 @@
+{
+  "$id": "urn:memnive:contract:mcp:memory-write-persona:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$defs": {
+      "d0": {
+        "pattern": "^[^\\uD800-\\uDFFF]*$",
+        "type": "string"
+      },
+      "d1": {
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+        "type": "string"
+      },
+      "d2": {
+        "format": "date-time",
+        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+        "type": "string"
+      },
+      "d3": {
+        "maxLength": 500,
+        "minLength": 1,
+        "pattern": "^[^\\x00]+$",
+        "type": "string"
+      },
+      "d4": {
+        "pattern": "^[^\\x00]{1,64}$",
+        "type": "string"
+      },
+      "d5": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "d6": {
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "remember",
+            "description": "Save an original Memory.",
+            "type": "string"
+          },
+          "content": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/d0"
+              },
+              {
+                "maxLength": 1048576,
+                "minLength": 1,
+                "pattern": "^[^\\x00]+$",
+                "type": "string"
+              }
+            ]
+          },
+          "observedAt": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/d1"
+              },
+              {
+                "$ref": "#/$defs/d2"
+              }
+            ],
+            "description": "When the content was said or observed, in RFC 3339, at or after the Unix epoch. Omit it for content from this conversation: the save time is used."
+          },
+          "scope": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/d0"
+              },
+              {
+                "$ref": "#/$defs/d4"
+              }
+            ],
+            "description": "Choose a name from session writeScopes. Omit to use the default writeScope."
+          },
+          "source": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/d0"
+              },
+              {
+                "$ref": "#/$defs/d3"
+              }
+            ],
+            "description": "The name of the Agent that saves it, written like claude-code, codex, agy or gemini."
+          },
+          "speaker": {
+            "$ref": "#/$defs/d0",
+            "description": "Whose statement the content is: user for what the user said, decided or prefers, assistant for what you found yourself, or a person's name or label for third-party text.",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[^\\uD800-\\uDFFF]*$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "content"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "persona_direction_set",
+            "type": "string"
+          },
+          "expectedPersonaGeneration": {
+            "$ref": "#/$defs/d6"
+          },
+          "expectedStateVersion": {
+            "$ref": "#/$defs/d5"
+          },
+          "statement": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/d0"
+              },
+              {
+                "pattern": "^[^\\x00]{1,2000}$",
+                "type": "string"
+              },
+              {
+                "pattern": "\\S",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "action",
+          "expectedStateVersion",
+          "expectedPersonaGeneration",
+          "statement"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "persona_direction_clear",
+            "description": "Disable guidance, including the seed direction.",
+            "type": "string"
+          },
+          "expectedPersonaGeneration": {
+            "$ref": "#/$defs/d6"
+          },
+          "expectedStateVersion": {
+            "$ref": "#/$defs/d5"
+          }
+        },
+        "required": [
+          "action",
+          "expectedStateVersion",
+          "expectedPersonaGeneration"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "persona_direction_reset",
+            "description": "Resume following the seed direction.",
+            "type": "string"
+          },
+          "expectedPersonaGeneration": {
+            "$ref": "#/$defs/d6"
+          },
+          "expectedStateVersion": {
+            "$ref": "#/$defs/d5"
+          }
+        },
+        "required": [
+          "action",
+          "expectedStateVersion",
+          "expectedPersonaGeneration"
+        ],
+        "type": "object"
+      }
+    ]
+  },
+  "kind": "operation",
+  "operationId": "mcp.memory-write-persona",
+  "outputSchema": {
+    "$defs": {
+      "d0": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "additionalProperties": false,
+        "properties": {
+          "ref": {
+            "description": "Pass the returned ref unchanged, including its timestamp if present.",
+            "maxLength": 128,
+            "pattern": "^m_[0-9a-fA-F]{32}$",
+            "type": "string"
+          },
+          "status": {
+            "const": "stored",
+            "type": "string"
+          },
+          "stored": {
+            "const": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "stored",
+          "ref"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "changed": {
+            "type": "boolean"
+          },
+          "personaGeneration": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "revision": {
+            "$ref": "#/$defs/d0"
+          },
+          "source": {
+            "enum": [
+              "seed",
+              "override",
+              "cleared"
+            ],
+            "type": "string"
+          },
+          "stateVersion": {
+            "$ref": "#/$defs/d0"
+          },
+          "statement": {
+            "anyOf": [
+              {
+                "allOf": [
+                  {
+                    "pattern": "^[^\\uD800-\\uDFFF]*$",
+                    "type": "string"
+                  },
+                  {
+                    "pattern": "^[^\\x00]{1,2000}$",
+                    "type": "string"
+                  },
+                  {
+                    "pattern": "\\S",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "allOf": [
+                  {
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$",
+                    "type": "string"
+                  },
+                  {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "stateVersion",
+          "personaGeneration",
+          "statement",
+          "source",
+          "revision",
+          "updatedAt",
+          "changed"
+        ],
+        "type": "object"
+      }
+    ]
+  }
+}

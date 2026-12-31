@@ -18,6 +18,12 @@ const CHANGED: &str =
 
 impl McpServer {
     pub(super) async fn read(&mut self, input: &Value, request: &str) -> Result<Value, Value> {
+        if input["action"] == "persona_direction" {
+            let direction = self
+                .worker("persona.direction.show", json!({}), request)
+                .await?;
+            return Ok(json!({"text":super::markdown::direction(&direction)}));
+        }
         if input["action"] == "session" {
             let http_persona = self.hookless() && self.persona_mcp();
             let text = super::markdown::session(self.session(request).await?, http_persona);

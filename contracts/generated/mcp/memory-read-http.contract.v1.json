@@ -810,6 +810,20 @@
         "additionalProperties": false,
         "properties": {
           "action": {
+            "const": "persona_direction",
+            "description": "Read the active persona's learning direction and both version fields before changing it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
             "const": "persona_context",
             "description": "Get persona context before composing the reply. Pass its ticket back only if the context was supplied.",
             "type": "string"

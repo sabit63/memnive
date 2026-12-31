@@ -39,6 +39,29 @@
             },
             "type": "array"
           },
+          "learning_direction": {
+            "anyOf": [
+              {
+                "allOf": [
+                  {
+                    "pattern": "^[^\\uD800-\\uDFFF]*$",
+                    "type": "string"
+                  },
+                  {
+                    "pattern": "^[^\\x00]{1,2000}$",
+                    "type": "string"
+                  },
+                  {
+                    "pattern": "\\S",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "name": {
             "type": "string"
           },

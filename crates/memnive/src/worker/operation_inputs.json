@@ -87,6 +87,13 @@
     "seedJson": "{\"name\":\"a\",\"profile\":\"\",\"beliefs\":[]}",
     "dryRun": true
   },
+  "admin.persona.direction.show": { "personaId": "a" },
+  "admin.persona.direction.update": {
+    "personaId": "a",
+    "action": "clear",
+    "expectedStateVersion": 0,
+    "expectedPersonaGeneration": "00000000-0000-4000-8000-000000000000"
+  },
   "admin.persona.discard": {
     "backupId": "01900000-0000-7000-8000-000000000001",
     "dryRun": true
@@ -253,6 +260,12 @@
   },
   "persona.context": {
     "turnKey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "persona.direction.show": {},
+  "persona.direction.update": {
+    "action": "clear",
+    "expectedStateVersion": 0,
+    "expectedPersonaGeneration": "00000000-0000-4000-8000-000000000000"
   },
   "persona.http-context": {
     "session": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

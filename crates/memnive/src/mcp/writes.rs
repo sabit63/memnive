@@ -6,6 +6,49 @@ use crate::{
 use serde_json::{Value, json};
 
 impl McpServer {
+    pub(super) async fn write_direction(
+        &mut self,
+        input: &Value,
+        request: &str,
+    ) -> Result<Value, Value> {
+        let action = input["action"]
+            .as_str()
+            .and_then(|a| a.strip_prefix("persona_direction_"))
+            .expect("validated direction action");
+        let mut params = json!({
+            "action":action,
+            "expectedStateVersion":input["expectedStateVersion"],
+            "expectedPersonaGeneration":input["expectedPersonaGeneration"],
+        });
+        if let Some(statement) = input["statement"].as_str() {
+            let home = self.home.clone();
+            let statement = statement.to_owned();
+            let masked = tokio::task::spawn_blocking(move || {
+                let keys = capture_keys(&MemoryKeyStore::for_home(&home)?)?;
+                Ok::<_, std::io::Error>(keys.mask(&statement))
+            })
+            .await
+            .map_err(|_| super::failure(request, "INTERNAL", "Persona preparation failed.", false))?
+            .map_err(|_| {
+                super::failure(
+                    request,
+                    "FAILED_PRECONDITION",
+                    "Memory protection key is unavailable.",
+                    false,
+                )
+            })?;
+            if masked.chars().count() > 2000 {
+                return Err(ref_error(
+                    request,
+                    "Learning direction exceeds 2,000 characters after redaction.",
+                ));
+            }
+            params["statement"] = masked.into();
+        }
+        self.worker("persona.direction.update", params, request)
+            .await
+    }
+
     pub(super) async fn remember(&mut self, input: &Value, request: &str) -> Result<Value, Value> {
         let mut params = json!({"body":input["content"]});
         for (public, worker) in [

@@ -1793,3 +1793,376 @@ async fn enabled_peer_mcp_uses_server_notes_on_all_hosts() {
         assert!(!after.to_string().contains("Remember the lighthouse"));
     }
 }
+
+#[tokio::test]
+async fn direction_rechecks_persona_masks_statements_and_preserves_versions() {
+    let (_temp, paths) = home();
+    let (mut d, _, _, _) = setup(&paths);
+    let mut admin = cli(&mut d, "global-admin");
+    let mut mcp = claude(&mut d, &json!(MemoryAccess::default()));
+    let show = "admin.persona.direction.show";
+    let target = json!({"personaId":"mira"});
+    let before = d.current_scopes().unwrap().len();
+    let initial = d.call(&mut admin, show, target.clone());
+    assert_eq!(d.current_scopes().unwrap().len(), before);
+    assert!(initial["statement"].is_null() && initial["updatedAt"].is_null());
+    d.expect_error(
+        "SCOPE_DENIED",
+        &mut mcp,
+        "persona.direction.show",
+        json!({}),
+    );
+    bind(&paths, Some("mira"));
+    let read = tool(
+        &mut d,
+        &mut mcp,
+        "memory_read",
+        json!({"action":"persona_direction"}),
+    )
+    .await;
+    let text = read["content"][0]["text"].as_str().unwrap();
+    assert!(
+        text.contains(initial["personaGeneration"].as_str().unwrap()),
+        "{text}"
+    );
+    let set = json!({"action":"persona_direction_set","statement":"token ghp_synthetic12345678901234567890",
+        "expectedStateVersion":initial["stateVersion"],"expectedPersonaGeneration":initial["personaGeneration"]});
+    let write = tool(&mut d, &mut mcp, "memory_write", set.clone()).await;
+    assert_eq!(write["isError"], false, "{write}");
+    let current = &write["structuredContent"];
+    assert_eq!(current["revision"], 1);
+    assert_eq!(current["changed"], true);
+    assert!(current.get("personaId").is_none());
+    assert!(!write.to_string().contains("ghp_synthetic"));
+    assert_eq!(
+        d.call(&mut admin, show, target.clone())["statement"],
+        current["statement"]
+    );
+    let stale = tool(&mut d, &mut mcp, "memory_write", set).await;
+    assert_eq!(stale["isError"], true);
+    assert!(stale.to_string().contains("CONFLICT"), "{stale}");
+
+    let mut dashboard = dashboard_session(&mut d, "global-admin", None);
+    let history = "admin.persona.history";
+    let page = returned(
+        history,
+        &d.send(
+            &mut dashboard,
+            "dashboard.admin.execute.v1",
+            json!({"schemaVersion":1,"operation":history,"input":target}),
+        )["result"],
+    );
+    let event = &page["events"][0];
+    assert_eq!(event["kind"], "direction");
+    assert_eq!(event["action"], "set");
+    assert_eq!(event["revision"], 1);
+    assert!(event.get("statement").is_none());
+    let clear = json!({"action":"clear","expectedStateVersion":current["stateVersion"],"expectedPersonaGeneration":current["personaGeneration"]});
+    bind(&paths, Some("yuki"));
+    d.expect_error(
+        "CONFLICT",
+        &mut mcp,
+        "persona.direction.update",
+        clear.clone(),
+    );
+    bind(&paths, Some("mira"));
+    relay::config::advance_restore_epoch(&paths).unwrap();
+    d.expect_error("CONFLICT", &mut mcp, "persona.direction.update", clear);
+    let after = d.call(&mut mcp, "persona.direction.show", json!({}));
+    assert_ne!(after["personaGeneration"], initial["personaGeneration"]);
+    assert_eq!(after["stateVersion"], current["stateVersion"]);
+}
+
+#[test]
+fn direction_local_ipc_masks_the_persisted_statement_without_mcp() {
+    let (_temp, paths) = home();
+    let (mut d, _, _, _) = setup(&paths);
+    bind(&paths, Some("mira"));
+    let mut client = claude(&mut d, &json!(MemoryAccess::default()));
+    let initial = d.call(&mut client, "persona.direction.show", json!({}));
+    let secret = "token ghp_synthetic12345678901234567890";
+    let result = d.call(
+        &mut client,
+        "persona.direction.update",
+        json!({
+            "action":"set","statement":secret,
+            "expectedStateVersion":initial["stateVersion"],
+            "expectedPersonaGeneration":initial["personaGeneration"]
+        }),
+    );
+    assert!(!result.to_string().contains("ghp_synthetic"));
+    assert!(
+        result["statement"]
+            .as_str()
+            .unwrap()
+            .starts_with("token [REDACTED:")
+    );
+    // The raw input fits exactly. The replacement marker pushes it over
+    // the scalar limit and the previous version must remain intact.
+    let expanded = format!("{}{}", " ".repeat(2000 - secret.len()), secret);
+    d.expect_error(
+        "INVALID_ARGUMENT",
+        &mut client,
+        "persona.direction.update",
+        json!({
+            "action":"set","statement":expanded,
+            "expectedStateVersion":result["stateVersion"],
+            "expectedPersonaGeneration":result["personaGeneration"]
+        }),
+    );
+    let mut admin = cli(&mut d, "global-admin");
+    let saved = d.call(
+        &mut admin,
+        "admin.persona.direction.show",
+        json!({"personaId":"mira"}),
+    );
+    assert_eq!(saved["statement"], result["statement"]);
+    assert_eq!(saved["stateVersion"], result["stateVersion"]);
+}
+
+#[test]
+fn direction_replaces_and_removes_guidance_across_slim_turns_and_refreshes() {
+    let (_temp, paths) = home();
+    let (mut d, store, _, _) = setup(&paths);
+    let mut admin = cli(&mut d, "global-admin");
+    let seed = json!({"name":"sky","profile":"Evening star","beliefs":["Fixed."],"learning_direction":"Grow calmly."});
+    d.call(
+        &mut admin,
+        "admin.persona.create",
+        json!({"personaId":"sky","seedJson":seed.to_string(),"dryRun":false}),
+    );
+    bind(&paths, Some("sky"));
+    d.call(
+        &mut admin,
+        "admin.config.init",
+        json!({"configPatch":{"personaFullContextInterval":4}}),
+    );
+    let ask = |d: &mut CoreDispatcher<'_>, turn| {
+        completed_context(d, &store, turn, "hello", ContextDelivery::Supplied)
+    };
+    let mut update = |d: &mut CoreDispatcher<'_>, action, text: Option<&str>| {
+        let old = d.call(
+            &mut admin,
+            "admin.persona.direction.show",
+            json!({"personaId":"sky"}),
+        );
+        let mut input = json!({"personaId":"sky","action":action,"expectedStateVersion":old["stateVersion"],"expectedPersonaGeneration":old["personaGeneration"]});
+        if let Some(statement) = text {
+            input["statement"] = json!(statement);
+        }
+        d.call(&mut admin, "admin.persona.direction.update", input)
+    };
+    let full = ask(&mut d, "1");
+    assert!(
+        full.contains("Fixed.")
+            && full.contains("## Learning direction")
+            && full.contains("Grow calmly.")
+    );
+    assert_eq!(ask(&mut d, "2"), "Respond as sky.");
+    assert_eq!(
+        update(&mut d, "set", Some("Try ``` more."))["changed"],
+        true
+    );
+    let replacement = ask(&mut d, "3");
+    assert!(
+        replacement.contains("replaces") && replacement.contains("````text\nTry ``` more.\n````"),
+        "{replacement}"
+    );
+    assert_eq!(
+        update(&mut d, "set", Some("Try ``` more."))["changed"],
+        false
+    );
+    assert_eq!(ask(&mut d, "4"), "Respond as sky.");
+    update(&mut d, "clear", None);
+    let refresh = ask(&mut d, "5");
+    assert!(
+        refresh.contains("Evening star")
+            && refresh.contains("Stop following")
+            && !refresh.contains("Grow calmly."),
+        "{refresh}"
+    );
+    assert_eq!(ask(&mut d, "6"), "Respond as sky.");
+    update(&mut d, "reset", None);
+    assert!(ask(&mut d, "7").contains("Grow calmly."));
+    update(&mut d, "clear", None);
+    let removal = ask(&mut d, "8");
+    assert!(
+        removal.contains("Stop following") && !removal.contains("Evening star"),
+        "{removal}"
+    );
+    let revision = d.config().unwrap().revision;
+    d.call(
+        &mut admin,
+        "admin.persona.work-boundary",
+        json!({"personaId":"sky","action":"on","dryRun":false,"expectedConfigRevision":revision}),
+    );
+    let toggled = ask(&mut d, "9");
+    assert!(
+        toggled.contains("In technical work") && toggled.contains("Stop following"),
+        "{toggled}"
+    );
+    assert!(!ask(&mut d, "10").contains("Stop following"));
+
+    drop(d);
+    let mut d = open(&paths);
+    let restarted = ask(&mut d, "11");
+    assert!(
+        restarted.contains("Evening star") && restarted.contains("Stop following"),
+        "{restarted}"
+    );
+    assert!(!ask(&mut d, "12").contains("Stop following"));
+
+    let mut input = persona_hello(&paths);
+    input["memoryAccess"] = json!(MemoryAccess::default());
+    input["personaSelection"] = json!(PersonaSelection::Explicit("sky".into()));
+    let (mut client, _) = hello(&mut d, input);
+    let http = d.call(&mut client, "persona.http-context",
+        json!({"session":"a".repeat(64),"turn":"1".repeat(64),"query":"hello","contextMode":"full"}));
+    assert_eq!(http["contextKind"], "full");
+    assert!(
+        http["context"].as_str().unwrap().contains("Stop following"),
+        "{http}"
+    );
+}
+
+#[test]
+fn direction_change_requires_an_idle_persona_and_a_current_instance() {
+    let (_temp, paths) = home();
+    let (mut d, store, _, _) = setup(&paths);
+    let mut admin = cli(&mut d, "global-admin");
+    let show = "admin.persona.direction.show";
+    let update = "admin.persona.direction.update";
+    let target = json!({"personaId":"mira"});
+    let clear = |state: &Value| {
+        json!({"personaId":"mira","action":"clear",
+        "expectedStateVersion":state["stateVersion"],"expectedPersonaGeneration":state["personaGeneration"]})
+    };
+    let old = d.call(&mut admin, show, target.clone());
+    let delete = "admin.persona.delete";
+    let plan = d.call(
+        &mut admin,
+        delete,
+        json!({"personaId":"mira","dryRun":true}),
+    );
+    d.call(&mut admin,delete,json!({"personaId":"mira","dryRun":false,
+        "expectedConfigRevision":plan["configRevision"],"expectedDeleteDigest":plan["deleteDigest"]}));
+    let seed = json!({"name":"mira","profile":"Evening star","beliefs":[]});
+    d.call(
+        &mut admin,
+        "admin.persona.create",
+        json!({"personaId":"mira","dryRun":false,"seedJson":seed.to_string()}),
+    );
+    let new = d.call(&mut admin, show, target.clone());
+    assert_eq!(new["stateVersion"], old["stateVersion"]);
+    assert_ne!(new["personaGeneration"], old["personaGeneration"]);
+    d.expect_error("CONFLICT", &mut admin, update, clear(&old));
+    bind(&paths, Some("mira"));
+    completed_context(&mut d, &store, "one", "hello", ContextDelivery::Supplied);
+    let state = d.call(&mut admin, show, target.clone());
+    let _lease = d
+        .with_directory_persona(&paths.home, |persona, _| {
+            let psynive_core::AcquireReflection::Acquired(lease) = persona
+                .acquire_reflection_lease(
+                    100_000,
+                    std::time::Duration::from_secs(60),
+                    &Cancel::new(),
+                )?
+            else {
+                panic!("missing lease")
+            };
+            Ok(lease)
+        })
+        .unwrap()
+        .unwrap();
+    let error = d.send(&mut admin, update, clear(&state));
+    assert_error("CONFLICT", &error);
+    assert_eq!(error["error"]["data"]["reason"], "PERSONA_BUSY");
+    assert_eq!(state, d.call(&mut admin, show, target));
+}
+
+#[test]
+fn direction_budget_checks_creation_updates_and_live_work_boundary() {
+    let (_temp, paths) = home();
+    let (mut d, _, _, _) = setup(&paths);
+    let mut admin = cli(&mut d, "global-admin");
+    let oversized = "🌌".repeat(2000);
+    let mut seed = json!({"name":"sky","profile":"x".repeat(crate::hook::persona_context_limit()-1200),
+        "beliefs":[],"learning_direction":oversized});
+    let create =
+        |seed: &Value| json!({"personaId":"sky","seedJson":seed.to_string(),"dryRun":false});
+    d.expect_error(
+        "INVALID_ARGUMENT",
+        &mut admin,
+        "admin.persona.create",
+        create(&seed),
+    );
+    // Find a direction just small enough for the seed with no work boundary.
+    let mut fits = |length| {
+        let mut candidate = seed.clone();
+        candidate["learning_direction"] = json!("x".repeat(length));
+        let mut preview = create(&candidate);
+        preview["dryRun"] = json!(true);
+        d.send(&mut admin, "admin.persona.create", preview)["result"]["ok"] == true
+    };
+    let length = (1..=1200).collect::<Vec<_>>().partition_point(|&n| fits(n));
+    assert!(length > 0 && length < 1200);
+    seed["learning_direction"] = json!("x".repeat(length));
+    d.call(&mut admin, "admin.persona.create", create(&seed));
+    let boundary =
+        |rev| json!({"personaId":"sky","action":"on","dryRun":false,"expectedConfigRevision":rev});
+    let rev = d.config().unwrap().revision;
+    d.expect_error(
+        "INVALID_ARGUMENT",
+        &mut admin,
+        "admin.persona.work-boundary",
+        boundary(rev),
+    );
+    let show = "admin.persona.direction.show";
+    let update = "admin.persona.direction.update";
+    let state = d.call(&mut admin, show, json!({"personaId":"sky"}));
+    let input = |s: &Value, action| {
+        json!({"personaId":"sky","action":action,
+        "expectedStateVersion":s["stateVersion"],"expectedPersonaGeneration":s["personaGeneration"]})
+    };
+    let mut set = input(&state, "set");
+    set["statement"] = json!(oversized);
+    let error = d.send(&mut admin, update, set);
+    assert_error("INVALID_ARGUMENT", &error);
+    assert_eq!(
+        error["error"]["data"]["values"]["kind"],
+        "SeedContextTooLong"
+    );
+    let cleared = d.call(&mut admin, update, input(&state, "clear"));
+    d.call(&mut admin, "admin.persona.work-boundary", boundary(rev));
+    d.expect_error(
+        "INVALID_ARGUMENT",
+        &mut admin,
+        update,
+        input(&cleared, "reset"),
+    );
+    let sdk = SharedPersona::open(
+        &paths.root.join("personas/sky"),
+        d.shared_core().unwrap().clone(),
+    )
+    .unwrap();
+    let applied = sdk
+        .set_learning_direction(
+            &oversized,
+            cleared["stateVersion"].as_u64().unwrap(),
+            &Cancel::new(),
+        )
+        .unwrap();
+    assert!(matches!(
+        applied,
+        psynive_core::LearningDirectionOutcome::Accepted { changed: true, .. }
+    ));
+    drop(sdk);
+    let report = d.call(
+        &mut admin,
+        "admin.persona.inspect",
+        json!({"personaId":"sky"}),
+    );
+    let text = report["personaText"].as_str().unwrap();
+    assert!(text.contains("Respond as sky.") && text.contains("In technical work"));
+    assert!(!text.contains("Learning direction"));
+}
