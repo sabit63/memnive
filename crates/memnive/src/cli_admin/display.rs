@@ -179,7 +179,7 @@ pub(super) fn command_data(command: &str, data: &Value) -> String {
                     let kind = field(item, "kind");
                     let pending = &item["pending"];
                     let suffix = if pending["more"] == true { "+" } else { "" };
-                    let state = if item["blocked"]["code"] == "SCOPE_PERMISSION_REQUIRED" {
+                    let state = if item["blocked"]["code"] == memnive::SCOPE_PERMISSION_REQUIRED {
                         "off".into()
                     } else if let Some(code) = item["blocked"]["code"].as_str() {
                         format!("blocked ({code})")

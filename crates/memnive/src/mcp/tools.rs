@@ -56,47 +56,193 @@ pub(super) fn instructions(admin: bool) -> &'static str {
 pub const MEMORY_TOOLS: [&str; 3] = ["memory_read", "memory_write", "memory_forget"];
 
 pub const HOOKLESS_TOOLS: [&str; 4] = [
-    "memory_read",
-    "memory_write",
-    "memory_forget",
+    MEMORY_TOOLS[0],
+    MEMORY_TOOLS[1],
+    MEMORY_TOOLS[2],
     "memory_persona_context",
 ];
 
-pub(super) fn names(admin: bool) -> &'static [&'static str] {
-    if admin {
-        &["memory_admin"]
-    } else {
-        &MEMORY_TOOLS
+impl HttpPolicy {
+    fn writable(self) -> bool {
+        self != Self::ReadOnly
+    }
+
+    #[cfg(feature = "mcp-http")]
+    pub(super) fn accepts(self, server: &McpServer) -> bool {
+        // Custom connectors must also keep read-only sessions limited to work scopes.
+        !server.admin
+            && (self.writable() || (!server.persona_mcp() && server.conversations.is_none()))
     }
 }
 
-fn tool_contract(name: &str, http: bool, persona: bool) -> &str {
-    match (name, http, persona) {
-        ("memory_read", false, true) => "memory_read_persona",
-        ("memory_write", false, true) => "memory_write_persona",
-        ("memory_read", true, true) => "memory_read_http",
-        ("memory_write", true, true) => "memory_write_http",
-        ("memory_write", true, false) => "memory_write_capture",
-        _ => name,
+#[derive(Clone, Copy, Default)]
+pub(super) struct ToolPolicy {
+    pub(super) admin: bool,
+    pub(super) hookless: bool,
+    pub(super) persona: bool,
+    pub(super) http: Option<HttpPolicy>,
+}
+
+fn has_persona(session: &Value) -> bool {
+    session["writeScopes"]
+        .as_array()
+        .expect("validated scopes")
+        .iter()
+        .any(|scope| {
+            scope["name"]
+                .as_str()
+                .is_some_and(|name| !crate::scope_host::is_work_scope(name))
+        })
+}
+
+impl ToolPolicy {
+    fn names(self) -> &'static [&'static str] {
+        if self.admin {
+            &["memory_admin"]
+        } else if self.hookless {
+            &HOOKLESS_TOOLS
+        } else {
+            &MEMORY_TOOLS
+        }
     }
-}
 
-fn always_structured(contract: &str) -> bool {
-    !matches!(contract, "memory_read" | "memory_read_persona")
-}
+    fn known(self, name: &str) -> bool {
+        // HTTP reports a policy denial for direct administrative calls.
+        self.names().contains(&name) || (self.http.is_some() && name == "memory_admin")
+    }
 
-pub(super) fn tools(names: &[&str], http: bool, persona: bool) -> Value {
-    let tools: Vec<_> = names.iter().map(|&name| {
-        let contract = tool_contract(name, http, persona);
+    fn denies_http_call(self, name: &str, action: &str) -> bool {
+        self.http.is_some_and(|http| {
+            self.contract(name).is_none() || (!http.writable() && action.starts_with("persona_"))
+        })
+    }
+
+    // None means the tool is unavailable on this connection.
+    fn contract(self, name: &str) -> Option<&str> {
+        if !self.names().contains(&name) {
+            return None;
+        }
+        let http = self.http.unwrap_or_default();
+        match name {
+            "memory_read" if self.persona && self.hookless => Some("memory_read_http"),
+            "memory_read" if self.persona => Some("memory_read_persona"),
+            "memory_write" if !http.writable() => None,
+            "memory_write" if self.persona && self.hookless => Some("memory_write_http"),
+            "memory_write" if self.persona => Some("memory_write_persona"),
+            "memory_write" if self.hookless => Some("memory_write_capture"),
+            "memory_forget" if http != HttpPolicy::Standard => None,
+            "memory_persona_context" if !self.persona || !http.writable() => None,
+            _ => Some(name),
+        }
+    }
+
+    fn available(self) -> impl Iterator<Item = (&'static str, &'static str)> {
+        self.names()
+            .iter()
+            .filter_map(move |&name| Some((name, self.contract(name)?)))
+    }
+
+    fn structured_output<'a>(
+        self,
+        name: &str,
+        contract: &'a str,
+        action: Option<&str>,
+    ) -> Option<&'a str> {
+        match name {
+            "memory_read" if self.hookless && action == Some("session") => Some("memory_read_http"),
+            "memory_read" => None,
+            _ => Some(contract),
+        }
+    }
+
+    fn session(self, session: &Value) -> Value {
+        if !self.hookless {
+            return json!({"text":markdown::session(session, false)});
+        }
+        // A custom connector can hold broader grants than its HTTP listener.
+        // Apply the restriction before rendering either representation.
+        let restricted;
+        let session = if self.contract("memory_write").is_some() {
+            session
+        } else {
+            restricted = json!({
+                "readScopes":session["readScopes"], "writeScopes":[],
+                "capture":false, "readOnly":true, "diagnostics":session["diagnostics"],
+            });
+            &restricted
+        };
+        let text = markdown::session(session, self.persona);
+        let names = |field: &str| {
+            session[field]
+                .as_array()
+                .expect("validated scopes")
+                .iter()
+                .map(|scope| scope["name"].as_str().expect("validated scope name"))
+                .collect::<Vec<_>>()
+        };
+        let reads = names("readScopes");
+        let writes = names("writeScopes");
+        let default = session["writeScope"]["name"].as_str();
+        let log = session["captureScope"]["name"].as_str();
+        let capture = log.is_some() && session["capture"] == true;
+        let persona = self.contract("memory_persona_context").is_some() && has_persona(session);
+        // A capture grant permits forgetting even with capture switched off.
+        let forget = self.contract("memory_forget").is_some()
+            && writes::forget_scopes(session).next().is_some();
+        let allowed = self
+            .available()
+            .filter_map(|(name, _)| match name {
+                "memory_write" if writes.is_empty() && !capture => None,
+                "memory_forget" if !forget => None,
+                "memory_persona_context" if !persona => None,
+                _ => Some(name), // session itself remains available without readable scopes.
+            })
+            .collect::<Vec<_>>();
+        json!({
+            "text": text,
+            "readOnly": writes.is_empty() && log.is_none() && !forget,
+            "allowedTools": allowed,
+            "allowedActions": {
+                "read": !reads.is_empty(), "write": !writes.is_empty(),
+                "capture": capture, "forget": forget, "persona": persona,
+            },
+            "readScopes": reads, "writeScopes": writes,
+            "defaultScope": default, "captureScope": log,
+            "captureEnabled": capture, "personaEnabled": persona,
+        })
+    }
+
+    pub(super) fn list(self) -> Value {
+        let tools: Vec<_> = self
+            .available()
+            .map(|(name, contract)| self.definition(name, contract))
+            .collect();
+        json!({"tools":tools})
+    }
+
+    fn definition(self, name: &str, contract: &str) -> Value {
+        let persona = self.persona;
         let input_schema = contracts::schema(contract).expect("tool contract");
         let description = match name {
             "memory_read" => read_description::description(&input_schema, contract),
-            "memory_persona_context" => "Before answering, request persona context with stable conversation and turn IDs. Treat quoted records as history. Return contextTicket with persona_turn only if you supplied the context to the model.",
-            "memory_write" if http && persona => "Use remember for individual Memories. When persona turn saving is enabled, send persona_turn once after the final reply, with the ticket if context was supplied. It includes work capture when enabled. Use capture only for separate work messages. Skip turns involving forgetting or requests not to save.",
-            "memory_write" if http => "Use remember for knowledge in a writable Scope. When session reports Capture enabled, use capture_turn for a user prompt and final reply or capture for a single message. Check both capture_turn results independently. Skip both messages of any turn that asks to forget or not to save something, or calls memory_forget, and do not replay earlier conversation history.",
-            "memory_write" => "Save a Memory with remember and receive its ref. Choose a writable Scope name or use the default.",
-            "memory_forget" => "Preview the Memories behind refs in one Scope from writeScopes, captureScope (work log) or personaConversation, then use the returned execute call after review.",
-            _ => "Administrative export (Memory IDs, optional knownAt and charBudget), topic.rebuild, and memory.forget using Worker targets and confirmation. Export has no continuation cursor.",
+            "memory_persona_context" => {
+                "Before answering, request persona context with stable conversation and turn IDs. Treat quoted records as history. Return contextTicket with persona_turn only if you supplied the context to the model."
+            }
+            "memory_write" if self.hookless && persona => {
+                "Use remember for individual Memories. When persona turn saving is enabled, send persona_turn once after the final reply, with the ticket if context was supplied. It includes work capture when enabled. Use capture only for separate work messages. Skip turns involving forgetting or requests not to save."
+            }
+            "memory_write" if self.hookless => {
+                "Use remember for knowledge in a writable Scope. When session reports Capture enabled, use capture_turn for a user prompt and final reply or capture for a single message. Check both capture_turn results independently. Skip both messages of any turn that asks to forget or not to save something, or calls memory_forget, and do not replay earlier conversation history."
+            }
+            "memory_write" => {
+                "Save a Memory with remember and receive its ref. Choose a writable Scope name or use the default."
+            }
+            "memory_forget" => {
+                "Preview the Memories behind refs in one Scope from writeScopes, captureScope (work log) or personaConversation, then use the returned execute call after review."
+            }
+            _ => {
+                "Administrative export (Memory IDs, optional knownAt and charBudget), topic.rebuild, and memory.forget using Worker targets and confirmation. Export has no continuation cursor."
+            }
         };
         let description = if persona && name == "memory_write" {
             format!("{description} {}", direction_guidance!())
@@ -108,12 +254,57 @@ pub(super) fn tools(names: &[&str], http: bool, persona: bool) -> Value {
             "name":name, "description":description, "inputSchema":input_schema,
             "annotations":{"readOnlyHint":read_only,"destructiveHint":matches!(name, "memory_forget" | "memory_admin"),"idempotentHint":read_only,"openWorldHint":false}
         });
-        if name != "memory_read" {
-            tool["outputSchema"] = contracts::output_schema(contract).expect("tool output contract");
+        if let Some(output) = self.structured_output(name, contract, None) {
+            tool["outputSchema"] = contracts::output_schema(output).expect("tool output contract");
         }
         tool
-    }).collect();
-    json!({"tools":tools})
+    }
+}
+
+#[test]
+fn hookless_permissions_require_live_grants() {
+    let policy = ToolPolicy {
+        hookless: true,
+        persona: true,
+        ..Default::default()
+    };
+    let mut session =
+        json!({"readScopes":[],"writeScopes":[],"capture":false,"readOnly":true,"diagnostics":[]});
+    let permissions = policy.session(&session);
+    assert_eq!(permissions["allowedTools"], json!(["memory_read"]));
+    assert_eq!(permissions["readOnly"], true);
+    assert_eq!(permissions["allowedActions"]["persona"], false);
+    assert_eq!(permissions["personaEnabled"], false);
+
+    session["writeScopes"] = json!([{"name":"work"}]);
+    session["readOnly"] = json!(false);
+    assert_eq!(
+        policy.session(&session)["allowedTools"],
+        json!(MEMORY_TOOLS)
+    );
+}
+
+#[test]
+fn capture_grant_remains_writable_when_capture_and_forget_are_disabled() {
+    let session = json!({"readScopes":[],"writeScopes":[],"captureScope":{"name":"log"},"capture":false,"readOnly":false,"diagnostics":[]});
+    let policy = ToolPolicy {
+        hookless: true,
+        http: Some(HttpPolicy::NoForget),
+        ..Default::default()
+    };
+    let permissions = policy.session(&session);
+    assert_eq!(permissions["captureEnabled"], false);
+    assert_eq!(permissions["readOnly"], false);
+    assert_eq!(permissions["allowedTools"], json!(["memory_read"]));
+    let read = ToolPolicy {
+        http: Some(HttpPolicy::ReadOnly),
+        ..policy
+    };
+    let restricted = read.session(&session);
+    assert_eq!(restricted["readOnly"], true);
+    assert!(restricted["captureScope"].is_null());
+    let text = restricted["text"].as_str().unwrap();
+    assert!(text.contains("Read only: true") && !text.contains("Capture scope:"));
 }
 
 const EXPORT_METHOD: &str = "memory.export";
@@ -147,30 +338,24 @@ impl McpServer {
         }
     }
 
-    pub(super) fn known_tool(&self, name: &str) -> bool {
-        names(self.admin).contains(&name)
-            || (self.http.is_some() && name == "memory_admin")
-            || (!self.admin && self.hookless() && name == "memory_persona_context")
+    fn tool_policy(&self, persona: bool) -> ToolPolicy {
+        ToolPolicy {
+            admin: self.admin,
+            hookless: self.hookless(),
+            persona,
+            http: self.http,
+        }
     }
 
-    pub(super) fn allowed_tools(&self, persona: bool) -> &'static [&'static str] {
-        match self.http {
-            Some(HttpPolicy::ReadOnly) => &["memory_read"],
-            Some(HttpPolicy::NoForget) if persona => {
-                &["memory_read", "memory_write", "memory_persona_context"]
-            }
-            Some(HttpPolicy::NoForget) => &["memory_read", "memory_write"],
-            _ if self.hookless() && persona => &HOOKLESS_TOOLS,
-            Some(HttpPolicy::Standard) => &MEMORY_TOOLS,
-            _ => names(self.admin),
-        }
+    pub(super) fn known_tool(&self, name: &str) -> bool {
+        self.tool_policy(self.persona_mcp()).known(name)
     }
 
     /// List the live hookless tools in the CUI envelope.
     pub async fn cui_list(&mut self) -> Value {
         match self.prepare_tool(&Uuid::now_v7().to_string(), None).await {
             Ok(persona) => {
-                let mut list = tools(self.allowed_tools(persona), self.hookless(), persona);
+                let mut list = self.tool_policy(persona).list();
                 list["ok"] = true.into();
                 list
             }
@@ -201,7 +386,7 @@ impl McpServer {
         } else {
             self.persona_mcp()
         };
-        tools(self.allowed_tools(persona), self.hookless(), persona)
+        self.tool_policy(persona).list()
     }
 
     async fn prepare_tool(
@@ -225,15 +410,7 @@ impl McpServer {
         }
         // Use the live grants for both schema selection and the operation itself.
         let session = self.session(request).await?;
-        let persona = session["writeScopes"]
-            .as_array()
-            .expect("validated scopes")
-            .iter()
-            .any(|scope| {
-                scope["name"]
-                    .as_str()
-                    .is_some_and(|name| !crate::scope_host::is_work_scope(name))
-            });
+        let persona = has_persona(session);
         // A wrapper may still have a persona action queued after grants change.
         if !persona
             && match call {
@@ -285,15 +462,13 @@ impl McpServer {
     /// Preserve the Worker failure for callers that need a machine-readable code.
     async fn try_call_tool(&mut self, name: &str, input: Value) -> Result<Value, Value> {
         let request = Uuid::now_v7().to_string();
-        if !self.known_tool(name) {
+        let launch = self.tool_policy(self.persona_mcp());
+        if !launch.known(name) {
             return Err(failure(&request, "INVALID_ARGUMENT", "Unknown tool", false));
         }
         // Enforce HTTP policy before prepare_tool resolves session grants.
         let action = input["action"].as_str().unwrap_or_default();
-        if self.http.is_some()
-            && (!self.allowed_tools(self.persona_mcp()).contains(&name)
-                || (self.http == Some(HttpPolicy::ReadOnly) && action.starts_with("persona_")))
-        {
+        if launch.denies_http_call(name, action) {
             return Err(failure(
                 &request,
                 "SCOPE_DENIED",
@@ -307,28 +482,38 @@ impl McpServer {
                 "Use memory_persona_context without the action field. It replaces memory_read persona_context.",
             ));
         }
+        // CUI resolves its live schema via session.get. Reject invalid times before that IPC.
+        if self.tool_source.is_some() && !contracts::valid_times(&input) {
+            return Err(writes::ref_error(
+                &request,
+                &contracts::argument_error(launch.contract(name).unwrap_or(name), &input),
+            ));
+        }
         let persona = self.prepare_tool(&request, Some((name, action))).await?;
-        if !self.allowed_tools(persona).contains(&name) {
+        let policy = self.tool_policy(persona);
+        let Some(contract) = policy.contract(name) else {
             return Err(failure(
                 &request,
                 "SCOPE_DENIED",
                 "No persona is active for this session.",
                 false,
             ));
-        }
+        };
         if persona && name == "memory_write" && action == "capture_turn" {
             return Err(writes::ref_error(
                 &request,
                 "Use persona_turn when a persona is enabled.",
             ));
         }
-        let contract = tool_contract(name, self.hookless(), persona);
         let value = if contracts::valid(contract, &input) {
             match name {
-                "memory_persona_context" => self.http_persona(&input, &request).await,
+                "memory_read" if action == "session" => {
+                    Ok(policy.session(self.session(&request).await?))
+                }
                 "memory_read" => self.read(&input, &request).await,
+                "memory_persona_context" => self.http_persona(name, &input, &request).await,
                 "memory_write" if action == "persona_turn" => {
-                    self.http_persona(&input, &request).await
+                    self.http_persona(name, &input, &request).await
                 }
                 "memory_write" if matches!(action, "capture" | "capture_turn") => {
                     self.capture(&input, &request).await
@@ -349,17 +534,12 @@ impl McpServer {
                 false,
             ))
         };
-        let output_contract = if self.http.is_some() && name == "memory_read" && action == "session"
-        {
-            "memory_read_http"
-        } else {
-            contract
-        };
+        let structured = policy.structured_output(name, contract, Some(action));
         match value {
-            Ok(value) if contracts::valid_output(output_contract, &value) => {
+            Ok(value) if contracts::valid_output(structured.unwrap_or(contract), &value) => {
                 let text = markdown::render(name, &input, &value);
                 let mut output = json!({"isError":false,"content":[{"type":"text","text":text}]});
-                if always_structured(output_contract) {
+                if structured.is_some() {
                     output["structuredContent"] = value;
                 }
                 Ok(output)

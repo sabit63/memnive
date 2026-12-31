@@ -318,7 +318,7 @@ fn field_error(name: &str, value: &Value, candidates: &[&DiagnosticBranch<'_>]) 
         .iter()
         .filter_map(|branch| branch.properties.get(name));
     let first = validators.next()?;
-    if let Some(error) = epoch_error(name, value) {
+    if let Some(error) = time_error(name, value) {
         return Some(error);
     }
     let first_error = first.validate(value).err()?;
@@ -332,23 +332,42 @@ fn field_error(name: &str, value: &Value, candidates: &[&DiagnosticBranch<'_>]) 
     ))
 }
 
-fn epoch_error(name: &str, value: &Value) -> Option<String> {
-    let before_epoch = |at: &Value| api::timestamp(at).is_some_and(|millis| millis < 0);
-    if matches!(name, "observedAt" | "knownAt") && before_epoch(value) {
-        return Some(format!("{name}: time must be at or after the Unix epoch"));
+fn time_error(name: &str, value: &Value) -> Option<String> {
+    let check = |at: &Value| {
+        if api::utc_timestamp(at).is_some() {
+            None
+        } else if api::timestamp(at).is_some_and(|ms| ms < 0) {
+            Some("time must be at or after the Unix epoch")
+        } else {
+            Some("value must be an RFC 3339 time within UTC years 1970–9999")
+        }
+    };
+    match name {
+        "observedAt" | "knownAt" | "knownSince" | "nearTime" | "validAt" => {
+            check(value).map(|reason| format!("{name}: {reason}"))
+        }
+        "observedPeriod" | "validPeriod" | "occurredPeriod" if !api::valid_period(value) => {
+            for end in ["from", "to"] {
+                if let Some(reason) = value.get(end).and_then(check) {
+                    return Some(format!("{name}.{end}: {reason}"));
+                }
+            }
+            Some(format!("{name}: from must be earlier than to"))
+        }
+        "confirmation" => value
+            .get("issuedAt")
+            .and_then(check)
+            .map(|reason| format!("confirmation.issuedAt: {reason}")),
+        "targets" => value
+            .as_array()?
+            .iter()
+            .enumerate()
+            .find_map(|(index, target)| {
+                let reason = check(target.pointer("/ref/knownAt")?)?;
+                Some(format!("targets[{index}].ref.knownAt: {reason}"))
+            }),
+        _ => None,
     }
-    if name == "targets"
-        && let Some(index) = value.as_array().and_then(|targets| {
-            targets
-                .iter()
-                .position(|target| target.pointer("/ref/knownAt").is_some_and(before_epoch))
-        })
-    {
-        return Some(format!(
-            "targets[{index}].ref.knownAt: time must be at or after the Unix epoch"
-        ));
-    }
-    None
 }
 
 fn argument_names<'a>(label: &str, mut names: impl Iterator<Item = &'a str>) -> Option<String> {
@@ -383,12 +402,14 @@ fn generic_argument_error() -> String {
         .to_owned()
 }
 
+pub(super) fn valid_times(input: &Value) -> bool {
+    input.as_object().is_some_and(|arguments| {
+        arguments
+            .iter()
+            .all(|(name, value)| time_error(name, value).is_none())
+    })
+}
+
 pub(crate) fn valid(name: &str, input: &Value) -> bool {
-    SCHEMAS.iter().any(|s| s.0 == name && s.2.is_valid(input))
-        && api::invalid_time(input).is_none()
-        && input.as_object().is_some_and(|arguments| {
-            arguments
-                .iter()
-                .all(|(name, value)| epoch_error(name, value).is_none())
-        })
+    SCHEMAS.iter().any(|s| s.0 == name && s.2.is_valid(input)) && valid_times(input)
 }

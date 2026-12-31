@@ -303,7 +303,7 @@ impl CoreDispatcher<'_> {
         // Work::selected(Generation) only returns registered providers with a known model.
         let provider = selected.ok_or("GENERATION_NOT_SELECTED")?;
         if !Capability::Generation.permitted(config, scope) {
-            return Err("SCOPE_PERMISSION_REQUIRED");
+            return Err(crate::SCOPE_PERMISSION_REQUIRED);
         }
         self.work
             .credential(&provider, &Value::Null)?

@@ -9,8 +9,8 @@ if (!files) {
   process.exit(2);
 }
 if (files.length === 0) {
-  console.log(`TAP version 13\n1..0 # ${group} has no tests at this milestone`);
-  process.exit(0);
+  console.error(`test group ${group} resolved to zero test files`);
+  process.exit(1);
 }
 
 const env = testEnvironment(group);

@@ -86,7 +86,7 @@ impl McpServer {
         let keyed = params.get("retryKey").is_some();
         let value = match self.worker("memory.remember", params, request).await {
             Err(error) if keyed && error["error"]["code"] == "INVALID_ARGUMENT" => {
-                return Err(keyed_remember_error(error, request));
+                return Err(keyed_remember_error(error));
             }
             result => result?,
         };
@@ -209,35 +209,13 @@ impl McpServer {
     }
 }
 
-fn keyed_remember_error(mut failure: Value, request: &str) -> Value {
-    let message = &mut failure["error"]["message"];
-    let Some(text) = message.as_str() else {
-        return failure;
-    };
-    let normalized = text.replace(['`', '\'', '"', ':'], "").to_ascii_lowercase();
-    if [
-        "unknown field retrykey",
-        "unsupported field retrykey",
-        "unexpected field retrykey",
-        "unknown property retrykey",
-        "unsupported retrykey",
-        "retrykey is not supported",
-        "retrykey is unsupported",
-    ]
-    .iter()
-    .any(|phrase| normalized.contains(phrase))
-    {
-        return super::failure(
-            request,
-            "FAILED_PRECONDITION",
-            "This Worker does not support idempotencyKey. Update and restart the Worker.",
-            false,
-        );
-    }
+fn keyed_remember_error(mut failure: Value) -> Value {
+    use crate::api::memory::INVALID_MEMORY_PARAMETERS;
+
     // Older strict schemas return the same error as other invalid inputs.
-    if text == "Invalid Worker memory parameters" {
-        *message =
-            format!("{text}. If the Worker predates idempotencyKey, update and restart it.").into();
+    let message = &mut failure["error"]["message"];
+    if *message == INVALID_MEMORY_PARAMETERS {
+        *message = format!("{INVALID_MEMORY_PARAMETERS}. If the Worker predates idempotencyKey, update and restart it.").into();
     }
     failure
 }
@@ -371,11 +349,12 @@ impl McpServer {
     // of the original pair distinguishes edits even when masking hides them.
     pub(super) async fn http_persona(
         &mut self,
+        tool: &str,
         input: &Value,
         request: &str,
     ) -> Result<Value, Value> {
         let home = self.home.clone();
-        let context = input.get("query").is_some();
+        let context = tool == "memory_persona_context";
         let input = input.clone();
         let mut params = tokio::task::spawn_blocking(move || {
             let keys = capture_keys(&MemoryKeyStore::for_home(&home)?)?;

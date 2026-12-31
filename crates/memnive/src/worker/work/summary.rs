@@ -76,7 +76,7 @@ impl Work {
                         status
                     } else {
                         WorkStatus {
-                            blocked: Some("SCOPE_PERMISSION_REQUIRED"),
+                            blocked: Some(crate::SCOPE_PERMISSION_REQUIRED),
                             ..WorkStatus::default()
                         }
                     };

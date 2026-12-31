@@ -16,87 +16,13 @@ const RESTART: &str = "Start again with the original arguments and omit cursor."
 const CHANGED: &str =
     "Search results changed. Start again with the original arguments and omit cursor.";
 
-fn http_session(session: &Value, text: &str, tools: &[&str]) -> Value {
-    let names = |field: &str| {
-        session[field]
-            .as_array()
-            .expect("validated scopes")
-            .iter()
-            .map(|scope| scope["name"].as_str().expect("validated scope name"))
-            .collect::<Vec<_>>()
-    };
-    let reads = names("readScopes");
-    let writable = tools.contains(&"memory_write");
-    let writes = if writable {
-        names("writeScopes")
-    } else {
-        Vec::new()
-    };
-    let default = session["writeScope"]["name"].as_str().filter(|_| writable);
-    let log = session["captureScope"]["name"]
-        .as_str()
-        .filter(|_| writable);
-    let capture = log.is_some() && session["capture"] == true;
-    let persona = tools.contains(&"memory_persona_context")
-        && writes
-            .iter()
-            .any(|name| !crate::scope_host::is_work_scope(name));
-    // A capture grant permits forgetting even when capture is switched off.
-    let forget =
-        tools.contains(&"memory_forget") && writes::forget_scopes(session).next().is_some();
-    json!({
-        "text": text,
-        "readOnly": writes.is_empty() && log.is_none() && !forget,
-        "allowedTools": tools.iter().filter(|&&name| name != "memory_persona_context" || persona).collect::<Vec<_>>(),
-        "allowedActions": {
-            "read": !reads.is_empty(), "write": !writes.is_empty(),
-            "capture": capture, "forget": forget, "persona": persona,
-        },
-        "readScopes": reads, "writeScopes": writes,
-        "defaultScope": default, "captureScope": log,
-        "captureEnabled": capture, "personaEnabled": persona,
-    })
-}
-
-#[test]
-fn http_session_withholds_persona_tools_without_live_notes() {
-    let session = json!({"readScopes":[],"writeScopes":[{"name":"work"}]});
-    let permissions = http_session(&session, "", &super::HOOKLESS_TOOLS);
-    assert_eq!(permissions["allowedTools"], json!(super::MEMORY_TOOLS));
-    assert_eq!(permissions["allowedActions"]["persona"], false);
-    assert_eq!(permissions["personaEnabled"], false);
-}
-
-#[test]
-fn capture_grant_remains_writable_when_capture_and_forget_are_disabled() {
-    let session =
-        json!({"readScopes":[],"writeScopes":[],"captureScope":{"name":"log"},"capture":false});
-    let permissions = http_session(&session, "", &["memory_read", "memory_write"]);
-    assert_eq!(permissions["captureEnabled"], false);
-    assert_eq!(permissions["readOnly"], false);
-    assert_eq!(
-        http_session(&session, "", &["memory_read"])["readOnly"],
-        true
-    );
-}
-
 impl McpServer {
     pub(super) async fn read(&mut self, input: &Value, request: &str) -> Result<Value, Value> {
         if input["action"] == "persona_direction" {
             let direction = self
-                .worker("persona.direction.show", json!({}), request)
+                .read_worker("persona.direction.show", json!({}), request, None)
                 .await?;
             return Ok(json!({"text":super::markdown::direction(&direction)}));
-        }
-        if input["action"] == "session" {
-            let http_persona = self.hookless() && self.persona_mcp();
-            let tools = self.http.map(|_| self.allowed_tools(http_persona));
-            let session = self.session(request).await?;
-            let text = super::markdown::session(session, http_persona);
-            if let Some(tools) = tools {
-                return Ok(http_session(session, &text, tools));
-            }
-            return Ok(json!({"text":text}));
         }
         let action = input["action"].as_str().expect("validated read action");
         let method = match action {

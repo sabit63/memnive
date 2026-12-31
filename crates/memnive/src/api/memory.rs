@@ -59,12 +59,10 @@ fn valid_timestamp(value: Option<&Value>) -> bool {
     value.is_none_or(|value| super::utc_timestamp(value).is_some())
 }
 
+pub(crate) const INVALID_MEMORY_PARAMETERS: &str = "Invalid Worker memory parameters";
+
 fn invalid() -> DispatchError {
-    DispatchError::new(
-        "INVALID_ARGUMENT",
-        -32602,
-        "Invalid Worker memory parameters",
-    )
+    DispatchError::new("INVALID_ARGUMENT", -32602, INVALID_MEMORY_PARAMETERS)
 }
 
 #[cfg(test)]

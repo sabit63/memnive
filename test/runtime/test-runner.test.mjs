@@ -56,24 +56,33 @@ test("Windows CI runs asset, release and native runtime tests once", () => {
   );
   const override = { MEMNIVE_RUST_TEST_BINARY: "custom" };
   assert.deepEqual(testEnvironment("windows-ci", override), override);
+  assert.equal(
+    testEnvironment("non-dashboard", { MEMNIVE_RUST_TEST_BINARY: "" })
+      .MEMNIVE_RUST_TEST_BINARY,
+    join(
+      repositoryRoot,
+      "target/debug",
+      process.platform === "win32" ? "memnive.exe" : "memnive",
+    ),
+  );
 });
 
 test("CI workflow covers every release:gate step", async () => {
+  const pkg = JSON.parse(
+    await readFile(join(repositoryRoot, "package.json"), "utf8"),
+  );
   const workflow = await readFile(
     join(repositoryRoot, ".github/workflows/ci.yml"),
     "utf8",
   );
-  for (const step of [
-    "pnpm run check:history-guest",
-    "pnpm run format:check",
-    "pnpm run lint",
-    "pnpm run lint:rust",
-    "node scripts/contracts.mjs check",
-    "pnpm run test:rust:built",
-    "node scripts/run-test-group.mjs non-dashboard",
-    "pnpm run coverage:gate",
-  ]) {
-    assert.ok(workflow.includes(step), `ci.yml is missing: ${step}`);
+  const runs = new Set(
+    Array.from(
+      workflow.matchAll(/^\s+(?:-\s+)?run:\s+(.+?)\s*$/gmu),
+      (m) => m[1],
+    ),
+  );
+  for (const step of pkg.scripts["release:gate"].split(" && ")) {
+    assert.ok(runs.has(step), `ci.yml is missing exact step: run: ${step}`);
   }
 });
 
@@ -146,7 +155,14 @@ test("all Node test files are registered or imported by a registered test", asyn
   const roots = resolveTestFiles("all");
   const sources = await sourcesUnder(
     repositoryRoot,
-    ["test/**/*.test.*", "test/**/*.{js,mjs,cjs,ts,tsx,jsx,mts,cts}"],
+    [
+      "test/**/*.test.*",
+      "test/**/*.{js,mjs,cjs,ts,tsx,jsx,mts,cts}",
+      "contracts/test/**/*.test.*",
+      "contracts/test/**/*.{js,mjs,cjs,ts,tsx,jsx,mts,cts}",
+      "benchmarks/**/*.test.*",
+      "benchmarks/**/*.{js,mjs,cjs,ts,tsx,jsx,mts,cts}",
+    ],
     roots,
   );
   assert.deepEqual(orphans(sources, roots, imports, isNodeTest), []);
@@ -205,7 +221,14 @@ test("all Rust test sources are reachable from Cargo targets", async () => {
       yield path;
   }
   assert.deepEqual(
-    orphans(sources, roots, references, (file) => file.startsWith("tests/")),
+    orphans(
+      sources,
+      roots,
+      references,
+      (file) =>
+        file.startsWith("tests/") ||
+        /(?:^|\/)(?:.*_tests|tests)\.rs$/u.test(file),
+    ),
     [],
   );
 });

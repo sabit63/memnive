@@ -13,6 +13,8 @@ Memnive 本体の**知識グラフ生成（Claim / Topic / Entity）**と **`mem
 | [run.mjs](run.mjs)                     | `lexical`・`vector`・`luna`・`haiku` の各プロファイルで索引構築・知識ダンプ・152 クエリ・4 不変条件を実行 |
 | [report.mjs](report.mjs)               | 保存済み結果の検証と定量比較表の出力                                                                      |
 | [report.test.mjs](report.test.mjs)     | コーパス・採点・検証ロジックの単体テスト（外部通信なし）                                                  |
+| [mcp-recall/](mcp-recall/README.md)    | Codex 探索による `memory_read` 運用方針ベンチマークと `report.test.mjs`                                   |
+| `persona-review/`                      | 人格の応答レビュー用スクリプト群                                                                          |
 | `results/{lexical,vector,luna,haiku}/` | 保存済みの実測結果（`meta.json`・`knowledge.json`・`queries.json`）                                       |
 
 ## 測定条件（保存済みベースライン）

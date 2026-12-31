@@ -25,7 +25,7 @@
     "format:check": "prettier --check .",
     "lint": "pnpm run lint:js && pnpm run lint:ts",
     "lint:js": "eslint eslint.config.js scripts packages/dashboard/build.mjs test benchmarks",
-    "lint:rust": "cargo fmt --all -- --check && cargo clippy --locked --workspace --all-targets --all-features -- -D warnings && cargo clippy --locked -p memnive-history-guest --target wasm32-unknown-unknown -- -D warnings && cargo clippy --locked -p memnive-desktop --all-targets -- -D warnings && cargo clippy --locked -p memnive --features cli --bin memnive -- -D warnings",
+    "lint:rust": "cargo fmt --all -- --check && cargo clippy --locked --workspace --all-targets --all-features -- -D warnings && cargo clippy --locked -p memnive-history-guest --target wasm32-unknown-unknown -- -D warnings && cargo clippy --locked -p memnive-desktop --all-targets -- -D warnings && cargo clippy --locked -p memnive --features cli --bin memnive -- -D warnings && cargo clippy --locked -p memnive --lib --features mcp-http -- -D warnings && cargo clippy --locked -p memnive --lib -- -D warnings",
     "lint:ts": "oxlint --type-aware --disable-unicorn-plugin --deny-warnings contracts packages test --ignore-pattern=test/**/*.mjs",
     "typecheck": "pnpm run contracts:build && pnpm --filter @memnive/dashboard run typecheck",
     "typecheck:dashboard": "pnpm --filter @memnive/dashboard run typecheck",

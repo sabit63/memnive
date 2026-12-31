@@ -78,7 +78,12 @@ fn memory_read_explains_when_to_filter_or_prefer_nearby_records() {
         (false, true, "memory_read_persona"),
         (true, true, "memory_read_http"),
     ] {
-        let listed = super::tools::tools(&["memory_read"], http, persona);
+        let listed = super::tools::ToolPolicy {
+            hookless: http,
+            persona,
+            ..Default::default()
+        }
+        .list();
         let description = listed["tools"][0]["description"].as_str().unwrap();
         let (intro, _) = description.split_once("\n\n").unwrap();
         assert!(!intro.contains("use persona_context"));
@@ -111,7 +116,7 @@ fn memory_read_explains_when_to_filter_or_prefer_nearby_records() {
 
 #[test]
 fn memory_read_description_lists_arguments_by_action() {
-    let listed = super::tools::tools(super::tools::names(false), false, false);
+    let listed = super::tools::ToolPolicy::default().list();
     let description = listed["tools"][0]["description"].as_str().unwrap();
     assert!(description.contains("skip this tool including session"));
     assert!(description.contains("check session first"));
@@ -191,7 +196,12 @@ async fn initialize_negotiates_string_versions_and_rejects_invalid_types() {
 #[test]
 fn tool_annotations_describe_read_write_forget_and_admin() {
     for (admin, persona) in [(false, false), (false, true), (true, false)] {
-        let listed = super::tools::tools(super::tools::names(admin), false, persona);
+        let listed = super::tools::ToolPolicy {
+            admin,
+            persona,
+            ..Default::default()
+        }
+        .list();
         for tool in listed["tools"].as_array().unwrap() {
             let (read_only, destructive, idempotent) = match tool["name"].as_str().unwrap() {
                 "memory_read" => (true, false, true),
@@ -2020,7 +2030,11 @@ async fn cui_live_list_read_write_forget_and_structured_errors() {
     };
     let session = call("memory_read", json!({"action":"session"})).await;
     assert_eq!(session["ok"], true, "{session}");
-    assert!(session.get("structuredContent").is_none());
+    assert_eq!(
+        session["structuredContent"]["allowedTools"],
+        json!(super::MEMORY_TOOLS)
+    );
+    assert_eq!(session["structuredContent"]["writeScopes"], json!(["work"]));
     let denied = call(
         "memory_persona_context",
         json!({"conversationId":"chat","turnId":"1","query":"Orion"}),
@@ -2199,12 +2213,10 @@ async fn keyed_remember_sends_only_the_write_and_preserves_validation_errors() {
         .unwrap()
         .ensure_base_keys()
         .unwrap();
-    for (message, code) in [
-        ("Unknown field `retryKey`", "FAILED_PRECONDITION"),
-        ("Invalid Worker memory parameters", "INVALID_ARGUMENT"),
-        ("Invalid body", "INVALID_ARGUMENT"),
-        ("Unknown scope retryKey", "INVALID_ARGUMENT"),
-        ("Persona notes do not support retryKey", "INVALID_ARGUMENT"),
+    use crate::api::memory::INVALID_MEMORY_PARAMETERS;
+    for message in [
+        INVALID_MEMORY_PARAMETERS,
+        "Persona notes do not support retryKey",
     ] {
         let (mut tools, mut peer) = reconnect::connected(home.path());
         tools.http = Some(super::HttpPolicy::Standard);
@@ -2223,9 +2235,9 @@ async fn keyed_remember_sends_only_the_write_and_preserves_validation_errors() {
             reconnect::reply(&mut peer, &write, &error).await;
         };
         let (result, ()) = tokio::join!(tools.cui_call("memory_write", input), worker);
-        assert_eq!(result["error"]["code"], code, "{result}");
+        assert_eq!(result["error"]["code"], "INVALID_ARGUMENT", "{result}");
         let detail = result["error"]["message"].as_str().unwrap();
-        if code == "FAILED_PRECONDITION" || message == "Invalid Worker memory parameters" {
+        if message == INVALID_MEMORY_PARAMETERS {
             assert!(detail.contains("idempotencyKey") && detail.contains("restart"));
         } else {
             assert_eq!(detail, message);

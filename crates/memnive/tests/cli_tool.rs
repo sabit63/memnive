@@ -197,7 +197,13 @@ async fn directory_and_explicit_tools_use_json_or_stdin() {
     )
     .await;
     assert!(session["text"].as_str().unwrap().contains("Capture: true"));
-    assert!(session.get("structuredContent").is_none());
+    let permissions = &session["structuredContent"];
+    assert_eq!(permissions["text"], session["text"]);
+    assert_eq!(permissions["captureEnabled"], true);
+    assert_eq!(
+        permissions["allowedTools"],
+        json!(memnive::mcp::MEMORY_TOOLS)
+    );
     let rejected = tool(
         home,
         &["tool", "call", "memory_persona_context", "--dir", "project"],

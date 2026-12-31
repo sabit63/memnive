@@ -69,11 +69,36 @@ await test("tool listings carry MCP definitions and reject malformed tools", () 
 
 await test("tool calls distinguish text, structured results and Core errors", () => {
   const success = { ok: true, text: "Respond as Mira." };
+  const session = {
+    text: "Memory session",
+    readOnly: true,
+    allowedTools: ["memory_read"],
+    allowedActions: {
+      read: true,
+      write: false,
+      capture: false,
+      forget: false,
+      persona: false,
+    },
+    readScopes: ["work"],
+    writeScopes: [],
+    defaultScope: null,
+    captureScope: null,
+    captureEnabled: false,
+    personaEnabled: false,
+  };
+  const result = (structuredContent) => ({
+    ok: true,
+    text: session.text,
+    structuredContent,
+  });
   const requestId = "01900000-0000-7000-8000-000000000001";
   check(
     "tool-call",
     [
       success,
+      result(session),
+      result({ text: session.text }),
       {
         ...success,
         structuredContent: {
@@ -106,6 +131,8 @@ await test("tool calls distinguish text, structured results and Core errors", ()
     ],
     [
       { ok: true },
+      result({ ...session, allowedTools: ["memory_admin"] }),
+      result({ ...session, allowedActions: {} }),
       {
         ...success,
         structuredContent: { context: success.text, contextTicket: requestId },

@@ -683,7 +683,7 @@ impl CoreDispatcher<'_> {
                         "pending":items.iter().any(|item| item["pending"]["count"].as_u64().is_some_and(|n| n > 0)),
                         "running":items.iter().any(|item| item["running"] == true),
                         "blocked":items.iter().any(|item| item.get("blocked").is_some()
-                            && item["blocked"]["code"] != "SCOPE_PERMISSION_REQUIRED"),
+                            && item["blocked"]["code"] != crate::SCOPE_PERMISSION_REQUIRED),
                     },
                     "ingestion":ingestion,
                 });

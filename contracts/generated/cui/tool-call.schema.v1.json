@@ -12,16 +12,158 @@
         "structuredContent": {
           "anyOf": [
             {
-              "additionalProperties": false,
-              "properties": {
-                "text": {
-                  "type": "string"
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "text"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "allowedActions": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "capture": {
+                          "type": "boolean"
+                        },
+                        "forget": {
+                          "type": "boolean"
+                        },
+                        "persona": {
+                          "type": "boolean"
+                        },
+                        "read": {
+                          "type": "boolean"
+                        },
+                        "write": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "read",
+                        "write",
+                        "capture",
+                        "forget",
+                        "persona"
+                      ],
+                      "type": "object"
+                    },
+                    "allowedTools": {
+                      "items": {
+                        "enum": [
+                          "memory_read",
+                          "memory_write",
+                          "memory_forget",
+                          "memory_persona_context"
+                        ],
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "captureEnabled": {
+                      "type": "boolean"
+                    },
+                    "captureScope": {
+                      "anyOf": [
+                        {
+                          "allOf": [
+                            {
+                              "pattern": "^[^\\uD800-\\uDFFF]*$",
+                              "type": "string"
+                            },
+                            {
+                              "pattern": "^[^\\x00]{1,64}$",
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "defaultScope": {
+                      "anyOf": [
+                        {
+                          "allOf": [
+                            {
+                              "pattern": "^[^\\uD800-\\uDFFF]*$",
+                              "type": "string"
+                            },
+                            {
+                              "pattern": "^[^\\x00]{1,64}$",
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "personaEnabled": {
+                      "type": "boolean"
+                    },
+                    "readOnly": {
+                      "type": "boolean"
+                    },
+                    "readScopes": {
+                      "items": {
+                        "allOf": [
+                          {
+                            "pattern": "^[^\\uD800-\\uDFFF]*$",
+                            "type": "string"
+                          },
+                          {
+                            "pattern": "^[^\\x00]{1,64}$",
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "writeScopes": {
+                      "items": {
+                        "allOf": [
+                          {
+                            "pattern": "^[^\\uD800-\\uDFFF]*$",
+                            "type": "string"
+                          },
+                          {
+                            "pattern": "^[^\\x00]{1,64}$",
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "text",
+                    "readOnly",
+                    "allowedTools",
+                    "allowedActions",
+                    "readScopes",
+                    "writeScopes",
+                    "defaultScope",
+                    "captureScope",
+                    "captureEnabled",
+                    "personaEnabled"
+                  ],
+                  "type": "object"
                 }
-              },
-              "required": [
-                "text"
-              ],
-              "type": "object"
+              ]
             },
             {
               "additionalProperties": false,

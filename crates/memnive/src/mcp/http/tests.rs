@@ -182,12 +182,40 @@ fn token_file_is_private_stable_and_never_replaces_invalid_input() {
     platform::read_private_file(&path).unwrap();
     for value in ["custom+/==", "custom+/==\n", "custom+/==\r\n"] {
         std::fs::write(&path, value).unwrap();
-        assert!(load().unwrap() == digest("custom+/=="));
+        assert!(load().unwrap() == (digest("custom+/=="), true));
     }
     for value in ["", "\n", "two lines\nsecret", "not valid", "日本語"] {
         std::fs::write(&path, value).unwrap();
         assert!(load().is_err());
         assert!(std::fs::read_to_string(&path).unwrap() == value);
+    }
+}
+
+#[test]
+fn resolved_default_and_short_tokens_warn_independently() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join(".memnive");
+    platform::ensure_private_directory(&root).unwrap();
+    let default = root.join("mcp.token");
+    for path in [None, Some(default.as_path())] {
+        let loaded = listener_token(home.path(), path).unwrap();
+        for policy in [HttpPolicy::ReadOnly, HttpPolicy::NoForget] {
+            let notices = loaded.notices(policy).collect::<Vec<_>>();
+            assert_eq!(notices.len(), 1);
+            assert!(notices[0].starts_with("Warning: The default mcp.token is shared"));
+        }
+    }
+    let custom = root.join("custom.token");
+    let loaded = listener_token(home.path(), Some(&custom)).unwrap();
+    assert!(loaded.notices(HttpPolicy::ReadOnly).next().is_none());
+    for path in [&default, &custom] {
+        std::fs::write(path, "short-token==========\n").unwrap();
+        let loaded = listener_token(home.path(), Some(path)).unwrap();
+        assert!(loaded.digest == digest("short-token=========="));
+        let notices = loaded.notices(HttpPolicy::NoForget).collect::<Vec<_>>();
+        assert_eq!(notices.len(), if path == &default { 2 } else { 1 });
+        assert!(notices.last().unwrap().contains("fewer than 16"));
+        assert!(!notices.join(" ").contains("short-token"));
     }
 }
 
@@ -199,15 +227,19 @@ async fn custom_listener_tokens_are_private_stable_and_isolated() {
     for dir in [&root, &private] {
         platform::ensure_private_directory(dir).unwrap();
     }
-    let (default, _) = listener_token(home.path(), None).unwrap();
+    let default = listener_token(home.path(), None).unwrap().path;
     assert_eq!(default, root.join("mcp.token"));
     let original = std::fs::read(&default).unwrap();
     let listener = |name: &str| {
         let path = private.join(name);
-        let (resolved, token) = listener_token(home.path(), Some(&path)).unwrap();
+        let ListenerToken {
+            path: resolved,
+            digest: token,
+            ..
+        } = listener_token(home.path(), Some(&path)).unwrap();
         assert_eq!(resolved, path);
         platform::read_private_file(&path).unwrap();
-        assert!(listener_token(home.path(), Some(&path)).unwrap().1 == token);
+        assert!(listener_token(home.path(), Some(&path)).unwrap().digest == token);
         let secret = std::fs::read_to_string(path).unwrap();
         (
             state_with_token(Arc::default(), token),
@@ -753,9 +785,14 @@ mod persona {
     }
 
     async fn success(client: &Client, tool: &str, args: Value) -> Value {
+        let ordinary_read = tool == "memory_read" && args["action"] != "session";
         let context = tool == "memory_persona_context";
         let result = call(client, tool, args).await;
         assert_eq!(result["isError"], false, "{result}");
+        if ordinary_read {
+            assert!(result.get("structuredContent").is_none(), "{result}");
+            return result["content"][0].clone();
+        }
         if context {
             assert_eq!(
                 serde_json::from_str::<Value>(result["content"][0]["text"].as_str().unwrap())
@@ -926,6 +963,61 @@ mod persona {
     }
 
     #[tokio::test]
+    async fn http_and_cui_report_the_same_live_permissions_and_text_only_search() {
+        let (home, worker, _) = setup().await;
+        for persona in [
+            PersonaSelection::Disabled,
+            PersonaSelection::Explicit("mira".into()),
+        ] {
+            let mut options = options(home.path(), None);
+            let enabled = matches!(persona, PersonaSelection::Explicit(_));
+            options.persona = persona;
+            let server = with_worker(&worker, McpServer::connect(home.path(), options.clone()))
+                .await
+                .unwrap();
+            let http = http_session(server).await;
+            let mut cui = with_worker(
+                &worker,
+                McpServer::connect_for_tools(home.path(), options, None),
+            )
+            .await
+            .unwrap();
+            let args = json!({"action":"session"});
+            let session = cui.cui_call("memory_read", args.clone()).await;
+            assert!(
+                memnive_protocol::contract::cui_tool_call().is_valid(&session),
+                "{session}"
+            );
+            let grants = &session["structuredContent"];
+            assert_eq!(*grants, success(&http, "memory_read", args).await);
+            assert_eq!(grants["personaEnabled"], enabled);
+            assert_eq!(grants["readOnly"], !enabled);
+            assert_eq!(
+                grants["allowedTools"],
+                if enabled {
+                    json!(crate::mcp::HOOKLESS_TOOLS)
+                } else {
+                    json!(["memory_read"])
+                }
+            );
+            assert_eq!(
+                grants["allowedActions"],
+                json!({
+                    "read":true,"write":enabled,"forget":enabled,"persona":enabled,"capture":false
+                })
+            );
+            let args = json!({"action":"search","query":"Orion"});
+            let found = cui.cui_call("memory_read", args.clone()).await;
+            assert!(
+                found["text"].is_string() && found.get("structuredContent").is_none(),
+                "{found}"
+            );
+            assert!(success(&http, "memory_read", args).await["text"].is_string());
+        }
+        worker.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
     async fn hookless_tools_inherit_persona_and_tag_both_kinds_of_work_capture() {
         let (home, worker, config) = setup().await;
         let home = home.path();
@@ -1062,6 +1154,7 @@ mod persona {
         }
         let read = json!({"action":"persona_direction"});
         let current = tools.cui_call("memory_read", read.clone()).await;
+        assert!(current.get("structuredContent").is_none(), "{current}");
         let field = |label: &str| {
             current["text"]
                 .as_str()
@@ -1091,6 +1184,7 @@ mod persona {
             "expectedStateVersion":value["stateVersion"],"expectedPersonaGeneration":value["personaGeneration"]})).await;
         assert_eq!(reset["structuredContent"]["source"], "seed", "{reset}");
         let shown = call(&http, "memory_read", read).await;
+        assert!(shown.get("structuredContent").is_none(), "{shown}");
         assert!(
             shown["content"][0]["text"]
                 .as_str()
@@ -1158,7 +1252,7 @@ mod persona {
             assert_eq!(rejected["isError"], true, "{rejected}");
             let error = rejected.to_string();
             assert!(
-                error.contains("CONFLICT") && error.contains("persona_context"),
+                error.contains("CONFLICT") && error.contains("expired after restore"),
                 "{error}"
             );
         };
