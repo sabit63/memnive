@@ -35,6 +35,12 @@ static SCHEMAS: LazyLock<Vec<ToolSchema>> = LazyLock::new(|| {
             include_str!("../../../../contracts/generated/mcp/memory-read-http.contract.v1.json"),
         ),
         (
+            "memory_persona_context",
+            include_str!(
+                "../../../../contracts/generated/mcp/memory-persona-context.contract.v1.json"
+            ),
+        ),
+        (
             "memory_write_capture",
             include_str!(
                 "../../../../contracts/generated/mcp/memory-write-capture.contract.v1.json"
@@ -86,7 +92,7 @@ pub(super) fn argument_error(name: &str, input: &Value) -> String {
     let (Some(tool), Some(arguments)) = (DIAGNOSTICS.get(name), input.as_object()) else {
         return generic_argument_error();
     };
-    if !arguments.contains_key("action") {
+    if name != "memory_persona_context" && !arguments.contains_key("action") {
         return "Choose an action from the tool's input schema.".to_owned();
     }
     let mut candidates: Vec<_> = tool

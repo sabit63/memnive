@@ -1,0 +1,111 @@
+{
+  "$id": "urn:memnive:contract:mcp:memory-persona-context:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$defs": {
+      "d0": {
+        "pattern": "^[^\\uD800-\\uDFFF]*$",
+        "type": "string"
+      },
+      "d1": {
+        "pattern": "^[^\\x00]{1,512}$",
+        "type": "string"
+      },
+      "d2": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/d0"
+          },
+          {
+            "$ref": "#/$defs/d1"
+          }
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "contextMode": {
+        "default": "full",
+        "description": "Use full to replace the system prompt each turn (default). Use incremental to append updates to retained conversation history.",
+        "enum": [
+          "full",
+          "incremental"
+        ],
+        "type": "string"
+      },
+      "conversationId": {
+        "$ref": "#/$defs/d2",
+        "allOf": [
+          {
+            "$ref": "#/$defs/d0"
+          },
+          {
+            "$ref": "#/$defs/d1"
+          }
+        ],
+        "description": "Stable conversation ID across reconnects."
+      },
+      "query": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/d0"
+          },
+          {
+            "maxLength": 1048576,
+            "minLength": 1,
+            "pattern": "^[^\\x00]+$",
+            "type": "string"
+          }
+        ]
+      },
+      "turnId": {
+        "$ref": "#/$defs/d2",
+        "allOf": [
+          {
+            "$ref": "#/$defs/d0"
+          },
+          {
+            "$ref": "#/$defs/d1"
+          }
+        ],
+        "description": "Unique within the conversation. Reuse on retry."
+      }
+    },
+    "required": [
+      "conversationId",
+      "turnId",
+      "query"
+    ],
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "mcp.memory-persona-context",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "context": {
+        "type": "string"
+      },
+      "contextKind": {
+        "enum": [
+          "full",
+          "incremental"
+        ],
+        "type": "string"
+      },
+      "contextTicket": {
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "context",
+      "contextTicket",
+      "contextKind"
+    ],
+    "type": "object"
+  }
+}

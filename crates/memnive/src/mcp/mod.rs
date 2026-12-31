@@ -16,7 +16,7 @@ mod tests;
 mod tools;
 mod writes;
 pub use stdio::serve;
-pub use tools::MEMORY_TOOLS;
+pub use tools::{HOOKLESS_TOOLS, MEMORY_TOOLS};
 
 use crate::ipc::{WorkerEndpoint, WorkerIpcClient};
 use memnive_protocol::{
@@ -75,8 +75,18 @@ pub struct ConnectionOptions {
     pub access: MemoryAccess,
     pub admin: bool,
 }
+
+/// Listener restrictions applied on top of the Worker's live grants.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum HttpPolicy {
+    #[default]
+    Standard,
+    NoForget,
+    ReadOnly,
+}
+
 pub struct McpServer {
-    http: bool,
+    http: Option<HttpPolicy>,
     tool_source: Option<String>,
     /// MCP launch time, shared by all Worker connections.
     launched_at: chrono::DateTime<chrono::Utc>,
@@ -164,7 +174,7 @@ impl McpServer {
         contract::core_result();
         contract::core_error();
         Ok(Self {
-            http: false,
+            http: None,
             tool_source: tool_source.map(str::to_owned),
             launched_at,
             connected_at: launched_at,
@@ -185,7 +195,7 @@ impl McpServer {
     }
 
     fn hookless(&self) -> bool {
-        self.http || self.tool_source.is_some()
+        self.http.is_some() || self.tool_source.is_some()
     }
 
     fn select_conversation(&mut self, meta: &Value) {
@@ -299,7 +309,7 @@ impl McpServer {
                     }
                 };
                 self.accepted = true;
-                let instructions = tools::instructions(self.admin);
+                let instructions = self.instructions();
                 #[cfg(feature = "cli")]
                 let instructions = crate::release::update_check::notice(&self.home)
                     .map_or(std::borrow::Cow::Borrowed(instructions), |notice| {
@@ -323,7 +333,7 @@ impl McpServer {
                     "tools/list" => self.list_tools(),
                     "tools/call" => {
                         let name = params["name"].as_str().unwrap_or("");
-                        if !tools::names(self.admin).contains(&name) {
+                        if !self.known_tool(name) {
                             return Some(rpc_error(&id, -32602, "Unknown tool"));
                         }
                         let arguments = params

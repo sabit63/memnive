@@ -71,7 +71,11 @@ impl Work {
                             ..WorkStatus::default()
                         }
                     };
-                    items.push(self.summary_item(key, status, provider, config.revision));
+                    let mut item = self.summary_item(key, status, provider, config.revision);
+                    if let (Kind::Vector(_), Some(target)) = (kind, target) {
+                        item["targetId"] = json!(crate::encoding::hex(target.id.as_bytes()));
+                    }
+                    items.push(item);
                 }
             }
         }

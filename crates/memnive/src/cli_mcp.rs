@@ -4,9 +4,7 @@ use memnive::{
     host_setup::mcp_config,
     mcp::{ConnectionOptions, ConversationSource},
 };
-use memnive_protocol::access::MemoryAccess;
-#[cfg(any(feature = "mcp-http", test))]
-use memnive_protocol::access::PersonaSelection;
+use memnive_protocol::access::{MemoryAccess, PersonaSelection};
 use serde_json::json;
 use std::{
     collections::HashMap,
@@ -136,6 +134,18 @@ fn stdio_host(args: &Serve, environment: &HashMap<String, OsString>) -> Option<H
 
 pub(super) async fn run(home: &Path, args: Serve) -> Result<(), Box<dyn std::error::Error>> {
     let port = args.port;
+    #[cfg(feature = "mcp-http")]
+    let (token_file, policy) = {
+        use memnive::mcp::HttpPolicy;
+        let policy = if args.read_only {
+            HttpPolicy::ReadOnly
+        } else if args.no_forget {
+            HttpPolicy::NoForget
+        } else {
+            HttpPolicy::Standard
+        };
+        (args.token_file.clone(), policy)
+    };
     let environment = environment();
     let host = stdio_host(&args, &environment);
     let options = options(home, args, &environment, std::env::current_dir()?)?;
@@ -156,10 +166,24 @@ pub(super) async fn run(home: &Path, args: Serve) -> Result<(), Box<dyn std::err
                     .await
                     .map_err(|error| format!("Cannot start HTTP with persona {id}: {error}"))?;
             }
-            let server = memnive::mcp::HttpServer::bind(home, port).await?;
+            let server = memnive::mcp::HttpServer::bind_with_options(
+                home,
+                port,
+                token_file.as_deref(),
+                policy,
+            )
+            .await?;
             eprintln!("MCP listening on http://{}/mcp", server.address()?);
             eprintln!("Bearer token file: {}", server.token_path().display());
-            eprintln!("All HTTP listeners in this Memnive home share mcp.token.");
+            if token_file.is_none() && policy != memnive::mcp::HttpPolicy::Standard {
+                eprintln!(
+                    "Warning: The default mcp.token is shared across listeners. This listener's restrictions do not isolate permissions if another listener uses the same token. Use a separate --token-file."
+                );
+            } else if token_file.is_none() {
+                eprintln!(
+                    "HTTP listeners using the default token in this Memnive home share mcp.token."
+                );
+            }
             check_for_updates(home);
             let home = home.to_owned();
             let connect = move || {
@@ -196,7 +220,9 @@ fn options(
     environment: &HashMap<String, OsString>,
     directory: PathBuf,
 ) -> Result<ConnectionOptions, String> {
-    let persona = if args.admin {
+    let persona = if args.read_only {
+        PersonaSelection::Disabled
+    } else if args.admin {
         // Clap rejects an explicit --persona on this connection.
         args.selection.resolve(None)?
     } else {
@@ -254,7 +280,14 @@ fn options(
             admin: false,
         });
     }
-    let access = explicit_access(args.scopes, environment)?.unwrap_or_default();
+    let mut scopes = args.scopes;
+    if args.read_only {
+        // Explicit empty overrides suppress inherited grants before validation.
+        scopes.write_scopes = Some(String::new());
+        scopes.default_scope = Some(String::new());
+        scopes.capture_scope = Some(String::new());
+    }
+    let access = explicit_access(scopes, environment)?.unwrap_or_default();
     Ok(ConnectionOptions {
         conversations: None,
         persona,
@@ -520,6 +553,60 @@ mod tests {
         assert!(!options.has_hooks);
         assert_eq!(options.access.capture_scope.as_deref(), Some("log"));
         assert_eq!(options.access.write_scope.as_deref(), Some("work"));
+    }
+
+    #[test]
+    fn listener_flags_require_http_and_read_only_overrides_inherited_permissions() {
+        let home = tempfile::tempdir().unwrap();
+        let env = HashMap::from([
+            (READ_SCOPES.into(), "work,log".into()),
+            (WRITE_SCOPES.into(), "work".into()),
+            (DEFAULT_SCOPE.into(), "work".into()),
+            (CAPTURE_SCOPE.into(), "log".into()),
+            ("MEMNIVE_PERSONA".into(), "mira".into()),
+        ]);
+        let parse = |flags: &[&str]| {
+            let mut args = vec![OsString::from("--home"), home.path().into()];
+            args.extend(flags.iter().map(OsString::from));
+            parse_options(&args, &env, home.path().into())
+        };
+        for flag in ["--read-only", "--no-forget", "--token-file=listener.token"] {
+            assert!(parse(&[flag]).is_err(), "{flag}");
+        }
+        for flag in [
+            "--persona=mira",
+            "--write-scopes=work",
+            "--default-scope=work",
+            "--capture-scope=log",
+        ] {
+            assert!(
+                parse(&["--http", "--port=0", "--read-only", flag]).is_err(),
+                "{flag}"
+            );
+        }
+        let read = parse(&[
+            "--http",
+            "--port=0",
+            "--read-only",
+            "--token-file=listener.token",
+        ])
+        .unwrap();
+        assert_eq!(read.persona, PersonaSelection::Disabled);
+        assert_eq!(
+            read.access,
+            MemoryAccess {
+                read_scopes: vec!["work".into(), "log".into()],
+                ..Default::default()
+            }
+        );
+        let narrow = parse(&["--http", "--port=0", "--read-only", "--read-scopes=log"]).unwrap();
+        assert_eq!(narrow.access.read_scopes, ["log"]);
+        let normal = parse(&["--http", "--port=0"]).unwrap();
+        let limited = parse(&["--http", "--port=0", "--no-forget"]).unwrap();
+        assert_eq!(limited.persona, PersonaSelection::Explicit("mira".into()));
+        assert_eq!(limited.access, normal.access);
+        assert_eq!(limited.access.capture_scope.as_deref(), Some("log"));
+        assert_eq!(limited.access.write_scope.as_deref(), Some("work"));
     }
 
     #[test]

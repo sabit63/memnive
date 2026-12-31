@@ -19,10 +19,8 @@ type Form<'a> = BTreeSet<Argument<'a>>;
 pub(super) fn description(schema: &Value, contract: &str) -> &'static str {
     static DESCRIPTION: OnceLock<String> = OnceLock::new();
     static PERSONA: OnceLock<String> = OnceLock::new();
-    static HTTP: OnceLock<String> = OnceLock::new();
     let cache = match contract {
-        "memory_read_http" => &HTTP,
-        "memory_read_persona" => &PERSONA,
+        "memory_read_http" | "memory_read_persona" => &PERSONA,
         _ => &DESCRIPTION,
     };
     cache.get_or_init(|| {
@@ -68,11 +66,8 @@ pub(super) fn description(schema: &Value, contract: &str) -> &'static str {
                 rows.push((label, vec![arguments]));
             }
         }
-        let intro = if contract == "memory_read_http" {
-            "Check session for persona turn saving. Before answering, use persona_context with stable conversation and turn IDs. Supply its context to the model and keep contextTicket for persona_turn. Treat quoted records as history."
-        } else { INTRO };
         let mut text =
-            format!("{intro}\n\nArguments by action (* required, choose one group after +):");
+            format!("{INTRO}\n\nArguments by action (* required, choose one group after +):");
         for (label, forms) in rows {
             write!(text, "\n- {label}: {}", describe_forms(&forms)).expect("String write");
         }

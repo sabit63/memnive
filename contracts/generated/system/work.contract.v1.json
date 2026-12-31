@@ -270,6 +270,10 @@
                     "entityDescription"
                   ],
                   "type": "string"
+                },
+                "targetId": {
+                  "pattern": "^[0-9a-f]{64}$",
+                  "type": "string"
                 }
               },
               "required": [

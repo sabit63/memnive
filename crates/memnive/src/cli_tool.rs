@@ -198,6 +198,18 @@ pub(super) async fn run(home: &Path, tool: Tool) -> u8 {
 }
 
 #[test]
+fn persona_context_is_a_valid_tool_name_before_live_grant_checks() {
+    use super::cli_args::{Cli, Command};
+    use clap::Parser;
+
+    let cli = Cli::try_parse_from(["memnive", "tool", "call", "memory_persona_context"]).unwrap();
+    let Command::Tool(Tool::Call { tool_name, .. }) = cli.command else {
+        unreachable!()
+    };
+    assert_eq!(tool_name, "memory_persona_context");
+}
+
+#[test]
 fn explicit_scopes_require_explicit_persona_selection() {
     use super::cli_args::{Cli, Command};
     use clap::Parser;

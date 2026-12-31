@@ -474,6 +474,7 @@ pub(crate) fn admin(home: &Path, action: Admin) -> Prepared {
             scope,
             stage,
             target_id,
+            selected,
             confirm,
         }) => {
             let prompt = if confirm
@@ -488,16 +489,19 @@ pub(crate) fn admin(home: &Path, action: Admin) -> Prepared {
                 "Clear generation failures for this Scope and stage?"
             };
             confirmed_input(home, "admin.work.retry", confirm, prompt, || {
-                Ok(match (kind, scope, stage, target_id) {
-                    (Some(WorkKind::Llm), Some(scope), Some(stage), None) => {
+                Ok(match (kind, scope, stage, target_id, selected) {
+                    (Some(WorkKind::Llm), Some(scope), Some(stage), None, false) => {
                         json!({"kind":"llm","scopeId":scope,"stage":enum_json(&stage)})
                     }
-                    (Some(WorkKind::Vector), None, None, Some(id)) => {
+                    (Some(WorkKind::Vector), None, None, None, true) => {
+                        json!({"kind":"vector","confirmAllScopes":true})
+                    }
+                    (Some(WorkKind::Vector), None, None, Some(id), false) => {
                         json!({"kind":"vector","targetId":id,"confirmAllScopes":true})
                     }
                     _ => {
                         return Err(
-                            "Choose --kind llm with --scope and --stage, or --kind vector with --target-id.",
+                            "Choose --kind llm with --scope and --stage, or --kind vector with --target-id or --selected.",
                         );
                     }
                 })

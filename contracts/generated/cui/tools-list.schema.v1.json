@@ -52,7 +52,8 @@
                 "enum": [
                   "memory_read",
                   "memory_write",
-                  "memory_forget"
+                  "memory_forget",
+                  "memory_persona_context"
                 ],
                 "type": "string"
               },

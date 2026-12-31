@@ -251,6 +251,11 @@ export const contractRegistry = [
     mcpMemory.HttpMemoryReadOutputSchema,
   ),
   operation(
+    "mcp.memory-persona-context",
+    mcpMemory.MemoryPersonaContextInputSchema,
+    mcpMemory.PersonaContextOutputSchema,
+  ),
+  operation(
     "mcp.memory-write-capture",
     mcpMemory.CaptureMemoryWriteInputSchema,
     mcpMemory.CaptureMemoryWriteOutputSchema,

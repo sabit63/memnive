@@ -892,6 +892,8 @@ Scope で生成を許可すると、その Scope に保存した Memory から *
 
 使用中の Vector の URL・モデル ID・入力文字数上限を変えると、保存済みの Vector を削除し、新しい設定で作り直します。**Apply** の確認にその旨が出ます。
 
+選択中の Vector Provider の失敗を全 Scope で再試行するには、`memnive admin work retry --kind vector --selected` を実行します。対象を ID で指定する場合は `--selected` の代わりに `--target-id ID` を使います。
+
 **Persona** 画面は、見出しの横で **Personas** と **Use** を切り替えます。**Use** の表では、**Default** の行で既定の人格を、その下の行で[ディレクトリごとの人格](#ディレクトリごとに人格を固定する)を選びます。行の人格か **Off** を選ぶとその場で保存します。新しいディレクトリは、パスと人格を入れて追加のボタンを押すと保存します。開けない人格は ID と **Unavailable** で表示します。人格の作成は CLI で行います。
 
 **Personas** では、左の一覧から別の人格を開いても、使う人格は変わりません。既定の人格には **Default** の印が付きます。サイドバーの Scope の選択はこの画面には効きません。
@@ -1089,7 +1091,7 @@ memnive completion fish
 
 ### 記憶の保存・検索・取得（`memnive tool`）
 
-`memnive tool list` でその接続の tool と入出力のスキーマを確認し、`memnive tool call <tool_name> [--json <JSON>]` で 1 回実行します。`--json` には `action` を含む引数を渡します。省略すると標準入力から JSON を 1 つ読みます（上限 8 MiB）。本文はプロセス一覧への露出と OS の引数長制限を避けるため、標準入力で渡してください。Worker に送る JSON-RPC も 8 MiB が上限です。使えるのは `memory_read`・`memory_write`・`memory_forget` です。
+`memnive tool list` でその接続の tool と入出力のスキーマを確認し、`memnive tool call <tool_name> [--json <JSON>]` で 1 回実行します。`--json` には tool の引数を渡します。省略すると標準入力から JSON を 1 つ読みます（上限 8 MiB）。本文はプロセス一覧への露出と OS の引数長制限を避けるため、標準入力で渡してください。Worker に送る JSON-RPC も 8 MiB が上限です。使えるのは `memory_read`・`memory_write`・`memory_forget` と、人格が有効な場合の `memory_persona_context` です。文脈取得だけは `action` を省きます。
 
 ```sh
 memnive tool list
@@ -1104,6 +1106,8 @@ memnive tool call memory_read --json '{"action":"get","ref":"m_0123456789abcdef0
 
 `search`・`find` で知識の種類だけを指定して結果が 0 件のとき、選択した読取り Scope にその種類の知識が 1 件もなければ、`text` に対象の種類と知識生成についての診断が出ます。
 
+`search` の `preset: "current"` は `recency: "observed"`、`kinds: ["memory", "claim"]`、`includeRepresented: true` を既定にします。個別に指定した条件を優先します。時系列表示を使わない `search` では、最初の Claim より下位にある同じ Scope の Memory のうち、その Claim の最新根拠より新しいものを順位順に最大 3 件、先頭ページに抜粋します。補足と先頭の検索結果全体が `charBudget` に収まらない場合は補足を省きます。
+
 #### 接続と権限
 
 一覧・実行ともセットアップ済みのホームが必要です。手元の Worker が停止中なら自動で起動します。ホームは共通オプション `--home PATH` に絶対パスで指定できます（既定は `HOME`、Windows は `USERPROFILE`）。`memnive remote` で接続中は端末の Worker を経由してサーバーを使います。通信できないときに書込みを Hook のオフラインキューへ預ける機能はありません。
@@ -1114,19 +1118,19 @@ memnive tool call memory_read --json '{"action":"get","ref":"m_0123456789abcdef0
 
 次のオプションは `list` と `call` で共通です。呼出しごとに接続するので、一覧と実行で同じ設定を指定してください。
 
-| オプション                      | 環境変数                | 用途                                                                     |
-| ------------------------------- | ----------------------- | ------------------------------------------------------------------------ |
-| `--dir PATH`                    | —                       | 作業権限と人格を解決するディレクトリ。省略時は現在のディレクトリ         |
-| `--persona ID` / `--no-persona` | `MEMNIVE_PERSONA`       | 人格を指定または無効化。両方のフラグは併用不可。環境変数の空文字も無効化 |
-| `--read-scopes NAMES`           | `MEMNIVE_READ_SCOPES`   | 読取り先をカンマ区切りで指定                                             |
-| `--write-scopes NAMES`          | `MEMNIVE_WRITE_SCOPES`  | 読取り先に含まれる書込み先をカンマ区切りで指定                           |
-| `--default-scope NAME`          | `MEMNIVE_DEFAULT_SCOPE` | 書込み先のうち既定の 1 件。書込み先が 1 件なら省略可、複数なら必須       |
-| `--capture-scope NAME`          | `MEMNIVE_CAPTURE_SCOPE` | 作業ログの原文用 Scope。読取り先に含め、書込み先からは除外               |
-| `--source NAME`                 | —                       | `capture` と `persona_turn` で作業ログに記録する出どころ。既定は `cli`   |
+| オプション                      | 環境変数                | 用途                                                                                 |
+| ------------------------------- | ----------------------- | ------------------------------------------------------------------------------------ |
+| `--dir PATH`                    | —                       | 作業権限と人格を解決するディレクトリ。省略時は現在のディレクトリ                     |
+| `--persona ID` / `--no-persona` | `MEMNIVE_PERSONA`       | 人格を指定または無効化。両方のフラグは併用不可。環境変数の空文字も無効化             |
+| `--read-scopes NAMES`           | `MEMNIVE_READ_SCOPES`   | 読取り先をカンマ区切りで指定                                                         |
+| `--write-scopes NAMES`          | `MEMNIVE_WRITE_SCOPES`  | 読取り先に含まれる書込み先をカンマ区切りで指定                                       |
+| `--default-scope NAME`          | `MEMNIVE_DEFAULT_SCOPE` | 書込み先のうち既定の 1 件。書込み先が 1 件なら省略可、複数なら必須                   |
+| `--capture-scope NAME`          | `MEMNIVE_CAPTURE_SCOPE` | 作業ログの原文用 Scope。読取り先に含め、書込み先からは除外                           |
+| `--source NAME`                 | —                       | `capture`・`capture_turn`・`persona_turn` で作業ログに記録する出どころ。既定は `cli` |
 
 各項目はフラグを環境変数より優先します。作業用 Scope の 4 項目は、どれか 1 つでも指定すると（空の環境変数も含む）、ディレクトリ設定から残りを補いません。読取り・書込みはそれぞれ重複なしで最大 32 件です。すべて未指定ならディレクトリの権限を使います。Codex で初期化した範囲では Codex の有効な設定（明示的な Off を含む）を優先し、設定がなければ Memnive 側の設定を使います。Codex の設定取得に失敗した場合はエラーになります。
 
-人格と作業用 Scope の指定を両方とも省くと、ディレクトリの指定、ホームの既定の順に人格を継承します。フラグまたは環境変数で Scope を 1 項目でも指定すると、`--persona ID` または `MEMNIVE_PERSONA=ID` で明示した人格だけを使います。たとえば `--read-scopes work` だけなら、ホームに既定の人格があっても無効です。`memnive uninit` で停止中の場所では人格を明示しても使えません。人格が有効なら [HTTP と同じ手順](#http-で人格と話す)で `persona_context` と `persona_turn` を呼べます。
+人格と作業用 Scope の指定を両方とも省くと、ディレクトリの指定、ホームの既定の順に人格を継承します。フラグまたは環境変数で Scope を 1 項目でも指定すると、`--persona ID` または `MEMNIVE_PERSONA=ID` で明示した人格だけを使います。たとえば `--read-scopes work` だけなら、ホームに既定の人格があっても無効です。`memnive uninit` で停止中の場所では人格を明示しても使えません。人格が有効なら [HTTP と同じ手順](#http-で人格と話す)で `memory_persona_context` と `persona_turn` を呼べます。
 
 `--source` は ASCII の小文字・数字で始まる 1〜64 文字で、2 文字目以降には `.`・`_`・`-` も使えます。`codex`・`claude-code`・`gemini`・`agy`・`mcp-http` は予約名です。CUI はこの値を Worker に `sourceTag` として渡します。HTTP MCP の作業ログでは `mcp-http` が既定です。`remember` の出どころは JSON の `source` で別に指定します。
 
@@ -1443,21 +1447,21 @@ tailscale serve --https=443 off
 
 クライアントには、次の 2 つを設定します。
 
-| 項目         | 値                                                                               |
-| ------------ | -------------------------------------------------------------------------------- |
-| URL          | `https://<マシン名>.<tailnet 名>.ts.net/mcp`                                     |
-| 認証ヘッダー | `Authorization: Bearer <トークン>`。トークンは `~/.memnive/mcp.token` の中身です |
+| 項目         | 値                                                                                     |
+| ------------ | -------------------------------------------------------------------------------------- |
+| URL          | `https://<マシン名>.<tailnet 名>.ts.net/mcp`                                           |
+| 認証ヘッダー | `Authorization: Bearer <トークン>`。既定のトークンは `~/.memnive/mcp.token` の中身です |
 
 > [!CAUTION]
-> **同じデータフォルダを使うすべての `memnive serve --http` が、1 つの Bearer トークンを共有します。** ホームは 1 人で使う前提です。ポートごとに異なる Scope を指定しても、同じトークンで各ポートに接続し、それぞれの権限で記憶を読み、保存し、忘却できます。信頼できないアプリやクライアントにトークンを渡さず、許可する Scope は必要なものだけにしてください。
+> **既定の `mcp.token` は同じホームの待受け間で共通です。** `--read-only` は `memory_read` だけを公開し、人格・書込み・自動保存・忘却を無効にします。`--no-forget` は `memory_forget` を無効にします。同じトークンで別のポートにも接続できるため、権限を分けるには待受けごとに異なる `--token-file PATH` を指定してください。所有者だけがアクセスできるディレクトリを使います。ファイルがなければ起動時に生成します。
 
 - `memnive serve --http` はフォアグラウンドで動き続けます。常駐させるときは、systemd などで管理してください。
-- トークンを替えるには、同じデータフォルダを使う `memnive serve --http` をすべて止め、`~/.memnive/mcp.token` を消してから起動し直します。最初の起動時に新しいトークンが作られます。
+- トークンを替えるには、同じトークンファイルを使う `memnive serve --http` をすべて止め、そのファイル を消してから起動し直します。最初の起動時に新しいトークンが作られます。
 - 許可する Scope は起動時に名前で指定し、Worker への接続ごとにその名前の Scope を探します。許可した Scope を改名・削除するときは、先に止めて、指定した名前を確かめてから起動し直してください。
 - Memnive を更新したときも、起動し直してください。
 - Tailscale Serve の公開は、Memnive を止めても残ります。使わなくなったら公開もやめてください。
-- `remember` の応答が届かなかったときも、保存は済んでいることがあります。つなぎ直して送り直すと二重に保存されるので、先に `memory_read`（`action: "remembered"`）で確かめてください。
-- 専用の場所にデータを置くときは、先に `memnive install --data-home /srv/memnive` を実行します。トークンは `/srv/memnive/.memnive/mcp.token` にあります。`~/.memnive` をシンボリックリンクにすると、起動時の検査で失敗します。
+- HTTP・CUI の `remember` では、作業用 Scope 内の Memory 1 件ごとに任意の `idempotencyKey`（1〜512 文字）を指定できます。再接続後も同じキー、本文、メタデータで再送すると同じ `ref` が返ります。別の記憶には新しいキーを使います。人格の覚え書きではキーを省いてください。キーなしで応答を受け取れなかった場合は、再送前に `memory_read` の `remembered` で保存済みか確認してください。
+- 専用の場所にデータを置くときは、先に `memnive install --data-home /srv/memnive` を実行します。既定のトークンは `/srv/memnive/.memnive/mcp.token` にあります。`~/.memnive` をシンボリックリンクにすると、起動時の検査で失敗します。
 - 起動時の更新の確認を止めるには、環境変数 `MEMNIVE_NO_UPDATE_CHECK=1` を設定します。
 
 #### HTTP で人格と話す
@@ -1470,13 +1474,13 @@ memnive serve --http --port 47400 --persona mira
 
 `MEMNIVE_PERSONA=mira` でも指定できます。指定を省くか `--no-persona` を付けると、ホームに既定の人格があっても人格の Scope や専用の操作は公開しません。存在しない ID や作成途中の ID を指定すると、待受けを始める前にエラーで終了します。
 
-**トークンを持つ全クライアントが、同じ人格の記憶を参照・保存・忘却できます。** ほかのエージェントと共有している覚え書きや過去の会話も対象です。
+**既定の権限では、トークンを持つ全クライアントが同じ人格の記憶を参照・保存・忘却できます。** ほかのエージェントと共有している覚え書きや過去の会話も対象です。
 
 1. `memory_read` の `session` で `Persona enabled` と `Persona turn saving` を確認します。作業ログの `Capture` とは別の設定です。
-2. 応答を作る前に `memory_read` の `persona_context` を呼び、返された `context` を AI に渡します。クライアントで `contextTicket` を保持します。
+2. 応答を作る前に `memory_persona_context`（`action` なし）を呼び、返された `context` を AI に渡します。クライアントで `contextTicket` を保持します。人格を使う HTTP でも `memory_read` は `readOnlyHint: true`、`idempotentHint: true` で、一覧に `outputSchema` はありません。HTTP の `session` では `structuredContent` で権限を確認できます。
 3. 最終応答が決まったら `memory_write` の `persona_turn` に発言と応答をまとめて送ります。文脈を渡した場合だけチケットを添えます。忘却を頼まれたターン、保存しないよう頼まれたターン、`memory_forget` を呼んだターンは送信から外します。
 
-HTTP MCP と `memnive tool` のどちらでも、`persona_context` の `contextMode` を選べます。
+HTTP MCP と `memnive tool` のどちらでも、`memory_persona_context` の `contextMode` を選べます。
 
 - `"full"`（既定）はシステムプロンプトを毎回置き換える場合に使います。毎回予算内で人物像、覚え書き、考えを組み直し、前の会話の発言は差分で渡します。
 - `"incremental"` は履歴を保持して追記する場合に使います。初回は全体、以降は変更された覚え書きや新しい検索結果などを渡します。`personaFullContextInterval` で全体を定期的に送り直せます。Worker の `Sessions` は Hook と共通で、同じ人格・世代・会話なら HTTP と CUI の間でも状態を引き継ぎます。最大 256 会話、引用履歴は 1 会話 4,096 件です。Worker の再起動や保持件数の上限超過で状態を失うと、次回は自動で全体を渡します。
@@ -1491,7 +1495,7 @@ HTTP MCP と `memnive tool` のどちらでも、`persona_context` の `contextM
 
 #### HTTP で会話を自動保存する
 
-作業ログだけに保存する場合は、利用者の発言とエージェントの最終応答を 1 件ずつ `memory_write` の `capture` で送るように設定します。HTTP 接続だけではサーバーに会話の本文は届きません。
+人格を使わない HTTP・CUI では、`memory_write` の `capture_turn` で利用者の発言（`prompt`）と最終応答（`reply`）をまとめて送れます。会話ごとの `conversationId` とターンごとの `turnId` が必須です。再送時は同じ ID と本文を使い、結果の `user` と `assistant` を両方確認してください。単独の発言には `capture` を使います。HTTP 接続だけではサーバーに会話の本文は届きません。
 
 原文用 Scope は、知識用の `muse` と組で作ります。名前は自動で付くので、出力か `memnive admin scope ls` で確かめます。作った直後は自動保存が Off なので、On にしてから起動します。次の例の `muse-log-a1b2c3` は実際の名前に置き換えてください。
 
@@ -1501,7 +1505,7 @@ memnive admin scope update muse-log-a1b2c3 --allow-capture true
 memnive serve --http --port 47400 --read-scopes muse,muse-log-a1b2c3 --write-scopes muse --capture-scope muse-log-a1b2c3
 ```
 
-- 保存先は `--capture-scope` または `MEMNIVE_CAPTURE_SCOPE` で指定し、読取対象に含めて書込対象から外します。トークンを持つ全クライアントがこの原文用 Scope の読取りと忘却もできるようになります。Hook で使っている原文用 Scope を指定すると、その過去の原文も読めて忘却できるので、HTTP 用に作った原文用 Scope を使ってください。
+- 保存先は `--capture-scope` または `MEMNIVE_CAPTURE_SCOPE` で指定し、読取対象に含めて書込対象から外します。既定の権限では、トークンを持つ全クライアントがこの原文用 Scope の読取りと忘却もできるようになります。Hook で使っている原文用 Scope を指定すると、その過去の原文も読めて忘却できるので、HTTP 用に作った原文用 Scope を使ってください。
 - `memory_read` の `{"action":"session"}` で 人格会話の注記がない `Capture scope`（作業ログ）と `Capture` を確認します。保存先が未設定か自動保存が Off の場合、`capture` は保存をスキップします。指定した原文用 Scope が見つからないときは、スキップではなくエラーになります。自動保存は `memnive admin scope update muse-log-a1b2c3 --allow-capture false` で Off に戻せます。
 - [`capture` の呼出し](mcp-interface-and-search.md#http-での会話の保存capture)には、会話ごとに固定の `conversationId` が必要です。ホストが発言の ID を持っていれば `messageId` にも渡すと、再接続後も同じ発言を二重に保存せずに再送でき、同じ本文の繰り返しも別の発言として残せます。Hook の待機領域や忘却ターンの自動除外は使いません。保存しない発言はクライアント側で送信対象から外してください。
 

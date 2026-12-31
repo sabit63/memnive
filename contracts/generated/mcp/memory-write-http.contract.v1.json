@@ -87,6 +87,18 @@
           "content": {
             "$ref": "#/$defs/d0"
           },
+          "idempotencyKey": {
+            "$ref": "#/$defs/d8",
+            "allOf": [
+              {
+                "$ref": "#/$defs/d1"
+              },
+              {
+                "$ref": "#/$defs/d7"
+              }
+            ],
+            "description": "Optional stable ID for one work Memory per Scope. Reuse it with identical content and metadata on retries. Unsupported for persona notes."
+          },
           "observedAt": {
             "$ref": "#/$defs/d2"
           },

@@ -1,6 +1,8 @@
 use super::{McpServer, reference};
 use crate::{
-    capture::capture_keys, history::chunks, keys::MemoryKeyStore,
+    capture::capture_keys,
+    history::chunks,
+    keys::{self, MemoryKeyStore},
     presentation::mcp::values::memory_ref,
 };
 use serde_json::{Value, json};
@@ -29,14 +31,7 @@ impl McpServer {
             })
             .await
             .map_err(|_| super::failure(request, "INTERNAL", "Persona preparation failed.", false))?
-            .map_err(|_| {
-                super::failure(
-                    request,
-                    "FAILED_PRECONDITION",
-                    "Memory protection key is unavailable.",
-                    false,
-                )
-            })?;
+            .map_err(|_| key_unavailable(request))?;
             if masked.chars().count() > 2000 {
                 return Err(ref_error(
                     request,
@@ -63,69 +58,85 @@ impl McpServer {
         if let Some(scope) = self.write_scope(input, request).await? {
             params["scope"] = scope;
         }
+        if let Some(id) = input["idempotencyKey"].as_str() {
+            if input["scope"]
+                .as_str()
+                .is_some_and(|name| !crate::scope_host::is_work_scope(name))
+            {
+                return Err(ref_error(
+                    request,
+                    "Persona notes do not support idempotencyKey. Omit idempotencyKey to save a note.",
+                ));
+            }
+            let home = self.home.clone();
+            let id = id.to_owned();
+            let uuid = tokio::task::spawn_blocking(move || {
+                let store = MemoryKeyStore::for_home(home)?;
+                let digest = store.digest(
+                    keys::FINGERPRINT_KEY,
+                    format!("hookless-remember-v1\0{id}").as_bytes(),
+                )?;
+                let mut bytes: [u8; 16] = digest[..16].try_into().expect("16 digest bytes");
+                bytes[..keys::REMEMBER_RETRY_PREFIX.len()]
+                    .copy_from_slice(keys::REMEMBER_RETRY_PREFIX);
+                Ok::<_, std::io::Error>(uuid::Builder::from_custom_bytes(bytes).into_uuid())
+            })
+            .await
+            .map_err(|_| {
+                super::failure(request, "INTERNAL", "Remember preparation failed.", false)
+            })?
+            .map_err(|_| key_unavailable(request))?;
+            params["conversationId"] = json!(uuid);
+        }
         let value = self.worker("memory.remember", params, request).await?;
         Ok(json!({"status":"stored","stored":true,"ref":memory_ref(&value["id"])}))
     }
 
     pub(super) async fn capture(&mut self, input: &Value, request: &str) -> Result<Value, Value> {
+        let paired = input["action"] == "capture_turn";
         // Do not forward a message to a remote Worker while capture is disabled.
         let session = self.session(request).await?;
         if session["capture"] != true {
-            if session.get("captureScope").is_none() {
-                return self.capture_scope_unset(request);
-            }
-            return Ok(json!({"status":"skipped","stored":false,"reason":"captureOff"}));
+            let skipped = if session.get("captureScope").is_none() {
+                self.capture_scope_unset(request)?
+            } else {
+                json!({"status":"skipped","stored":false,"reason":"captureOff"})
+            };
+            return Ok(if paired {
+                json!({"user":skipped,"assistant":skipped})
+            } else {
+                skipped
+            });
         }
         let home = self.home.clone();
-        let conversation = input["conversationId"]
-            .as_str()
-            .expect("validated conversation ID")
-            .to_owned();
-        let message = input["messageId"].as_str().unwrap_or_default().to_owned();
-        let speaker = input["speaker"]
-            .as_str()
-            .expect("validated speaker")
-            .to_owned();
-        let content = input["content"]
-            .as_str()
-            .expect("validated content")
-            .to_owned();
         let source = self.tool_source.clone();
-        let chunks = tokio::task::spawn_blocking(move || {
+        let input = input.clone();
+        let prepared = tokio::task::spawn_blocking(move || {
             let keys = capture_keys(&MemoryKeyStore::for_home(&home)?)?;
-            // The host's message ID distinguishes identical messages in the event digest.
-            Ok::<_, std::io::Error>(chunks::prepare(
-                &keys,
-                source.as_deref().unwrap_or(crate::capture::HTTP_SOURCE),
-                &conversation,
-                &message,
-                &speaker,
-                &content,
-            ))
+            Ok::<_, std::io::Error>(prepare_capture(&keys, source.as_deref(), &input))
         })
         .await
         .map_err(|_| super::failure(request, "INTERNAL", "Capture preparation failed.", false))?
-        .map_err(|_| {
-            super::failure(
-                request,
-                "FAILED_PRECONDITION",
-                "Memory protection key is unavailable.",
-                false,
-            )
-        })?;
-        let [chunk] = chunks.as_slice() else {
-            return Err(ref_error(
+        .map_err(|_| key_unavailable(request))?;
+        let (first, second) = prepared.ok_or_else(|| {
+            ref_error(
                 request,
                 "Capture content exceeds 1,048,576 UTF-16 code units after redaction.",
-            ));
+            )
+        })?;
+        let Some(second) = second else {
+            return self.send_capture(first, request).await;
         };
-        let mut params = json!({"session":chunk.session, "event":chunk.event, "speaker":chunk.speaker, "body":chunk.content});
-        if let Some(source) = &self.tool_source {
-            params["sourceTag"] = json!(source);
-        }
-        if let Some(at) = input.get("observedAt") {
-            params["occurredAt"] = at.clone();
-        }
+        let failed = |failure: Value| json!({"status":"failed","error":failure["error"]});
+        let user = self.send_capture(first, request).await?;
+        let assistant = self
+            .send_capture(second, request)
+            .await
+            .unwrap_or_else(failed);
+        Ok(json!({"user":user,"assistant":assistant}))
+    }
+
+    async fn send_capture(&mut self, params: Value, request: &str) -> Result<Value, Value> {
         let value = self.worker("memory.capture", params, request).await?;
         if value["reason"] == "captureScopeUnset" {
             return self.capture_scope_unset(request);
@@ -194,6 +205,54 @@ impl McpServer {
     }
 }
 
+// Build all masked Worker parameters before sending either half of a turn.
+// A second chunk means the redacted text no longer fits in one capture.
+fn prepare_capture(
+    keys: &chunks::Keys,
+    source: Option<&str>,
+    input: &Value,
+) -> Option<(Value, Option<Value>)> {
+    let conversation = input["conversationId"].as_str()?;
+    let prepare = |speaker: &str, message: &str, field: &str| {
+        let chunks = chunks::prepare(
+            keys,
+            source.unwrap_or(crate::capture::HTTP_SOURCE),
+            conversation,
+            message,
+            speaker,
+            input[field].as_str()?,
+        );
+        let [chunk] = chunks.as_slice() else {
+            return None;
+        };
+        let mut params = json!({
+            "session":chunk.session, "event":chunk.event,
+            "speaker":chunk.speaker, "body":chunk.content,
+        });
+        if let Some(source) = source {
+            params["sourceTag"] = json!(source);
+        }
+        if let Some(at) = input.get("observedAt") {
+            params["occurredAt"] = at.clone();
+        }
+        Some(params)
+    };
+    if input["action"] == "capture_turn" {
+        // The event digest includes speaker, so a turn ID is also the
+        // matching single-message ID for each role.
+        let turn = input["turnId"].as_str()?;
+        let user = prepare("user", turn, "prompt")?;
+        let assistant = prepare("assistant", turn, "reply")?;
+        Some((user, Some(assistant)))
+    } else {
+        let message = input["messageId"].as_str().unwrap_or_default();
+        Some((
+            prepare(input["speaker"].as_str()?, message, "content")?,
+            None,
+        ))
+    }
+}
+
 pub(super) fn forget_scopes(session: &Value) -> impl Iterator<Item = &Value> + Clone {
     session["writeScopes"]
         .as_array()
@@ -224,6 +283,15 @@ pub(super) fn resolve_scope<'a>(
     ))
 }
 
+fn key_unavailable(request: &str) -> Value {
+    super::failure(
+        request,
+        "FAILED_PRECONDITION",
+        "Memory protection key is unavailable.",
+        false,
+    )
+}
+
 pub(super) fn ref_error(request: &str, message: &str) -> Value {
     super::failure(request, "INVALID_ARGUMENT", message, false)
 }
@@ -243,7 +311,7 @@ impl McpServer {
         request: &str,
     ) -> Result<Value, Value> {
         let home = self.home.clone();
-        let context = input["action"] == "persona_context";
+        let context = input.get("query").is_some();
         let input = input.clone();
         let mut params = tokio::task::spawn_blocking(move || {
             let keys = capture_keys(&MemoryKeyStore::for_home(&home)?)?;
@@ -282,14 +350,7 @@ impl McpServer {
         })
         .await
         .map_err(|_| super::failure(request, "INTERNAL", "Persona preparation failed.", false))?
-        .map_err(|_| {
-            super::failure(
-                request,
-                "FAILED_PRECONDITION",
-                "Memory protection key is unavailable.",
-                false,
-            )
-        })?;
+        .map_err(|_| key_unavailable(request))?;
         if context {
             self.worker("persona.http-context", params, request).await
         } else {

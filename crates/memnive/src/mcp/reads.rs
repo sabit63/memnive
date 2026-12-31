@@ -16,6 +16,60 @@ const RESTART: &str = "Start again with the original arguments and omit cursor."
 const CHANGED: &str =
     "Search results changed. Start again with the original arguments and omit cursor.";
 
+fn http_session(session: &Value, text: &str, tools: &[&str]) -> Value {
+    let names = |field: &str| {
+        session[field]
+            .as_array()
+            .expect("validated scopes")
+            .iter()
+            .map(|scope| scope["name"].as_str().expect("validated scope name"))
+            .collect::<Vec<_>>()
+    };
+    let reads = names("readScopes");
+    let writable = tools.contains(&"memory_write");
+    let writes = if writable {
+        names("writeScopes")
+    } else {
+        Vec::new()
+    };
+    let default = session["writeScope"]["name"].as_str().filter(|_| writable);
+    let log = session["captureScope"]["name"]
+        .as_str()
+        .filter(|_| writable);
+    let capture = log.is_some() && session["capture"] == true;
+    let persona = writes
+        .iter()
+        .any(|name| !crate::scope_host::is_work_scope(name));
+    // A capture grant permits forgetting even when capture is switched off.
+    let forget =
+        tools.contains(&"memory_forget") && writes::forget_scopes(session).next().is_some();
+    json!({
+        "text": text,
+        "readOnly": writes.is_empty() && log.is_none() && !forget,
+        "allowedTools": tools,
+        "allowedActions": {
+            "read": !reads.is_empty(), "write": !writes.is_empty(),
+            "capture": capture, "forget": forget, "persona": persona,
+        },
+        "readScopes": reads, "writeScopes": writes,
+        "defaultScope": default, "captureScope": log,
+        "captureEnabled": capture, "personaEnabled": persona,
+    })
+}
+
+#[test]
+fn capture_grant_remains_writable_when_capture_and_forget_are_disabled() {
+    let session =
+        json!({"readScopes":[],"writeScopes":[],"captureScope":{"name":"log"},"capture":false});
+    let permissions = http_session(&session, "", &["memory_read", "memory_write"]);
+    assert_eq!(permissions["captureEnabled"], false);
+    assert_eq!(permissions["readOnly"], false);
+    assert_eq!(
+        http_session(&session, "", &["memory_read"])["readOnly"],
+        true
+    );
+}
+
 impl McpServer {
     pub(super) async fn read(&mut self, input: &Value, request: &str) -> Result<Value, Value> {
         if input["action"] == "persona_direction" {
@@ -26,7 +80,12 @@ impl McpServer {
         }
         if input["action"] == "session" {
             let http_persona = self.hookless() && self.persona_mcp();
-            let text = super::markdown::session(self.session(request).await?, http_persona);
+            let tools = self.http.map(|_| self.allowed_tools(http_persona));
+            let session = self.session(request).await?;
+            let text = super::markdown::session(session, http_persona);
+            if let Some(tools) = tools {
+                return Ok(http_session(session, &text, tools));
+            }
             return Ok(json!({"text":text}));
         }
         let action = input["action"].as_str().expect("validated read action");
@@ -393,8 +452,9 @@ impl McpServer {
                 if let Some(since) = input.get("knownSince") {
                     params["knownSince"] = since.clone();
                 }
+                let current = input["preset"] == "current";
                 let mut ranking = fields(input, &["nearTime"]);
-                if let Some(axis) = input["recency"].as_str() {
+                if let Some(axis) = input["recency"].as_str().or(current.then_some("observed")) {
                     ranking["recency"] = json!(match axis {
                         "observed" => "at",
                         "recorded" => "recorded",
@@ -407,7 +467,7 @@ impl McpServer {
                     params["ranking"] = ranking;
                 }
                 let mut scope = fields(input, &["kinds", "includeRepresented"]);
-                if input["timeline"] == true {
+                if current || input["timeline"] == true {
                     if input.get("kinds").is_none() {
                         scope["kinds"] = json!(["memory", "claim"]);
                     }
@@ -634,6 +694,57 @@ mod tests {
             assert!(!can_show_neighbours(&params));
             params.as_object_mut().unwrap().remove(field);
         }
+    }
+
+    #[tokio::test]
+    async fn current_preset_replays_expanded_defaults_and_preserves_overrides() {
+        let home = tempfile::tempdir().unwrap();
+        let mut server = super::super::tests::server_without_worker(home.path());
+        let at = "2026-01-03T00:00:00Z";
+        let mut input = json!({"action":"search","query":"chart","preset":"current","knownAt":at});
+        let params = server.read_params(&input, "test").await.unwrap();
+        assert_eq!(
+            params,
+            json!({
+                "query":"chart","knownAt":at,"ranking":{"recency":"at"},
+                "scope":{"kinds":["memory","claim"],"includeRepresented":true}
+            })
+        );
+        let cursor = Cursor {
+            action: "search".into(),
+            timeline: false,
+            input: params.clone(),
+            worker: None,
+            worker_times: None,
+            position: Position {
+                item: 1,
+                number: 2,
+                offset: 0,
+            },
+            budget: 2000,
+            hash: "0".repeat(32),
+            route: Some(json!({"lexical":true,"semantic":"disabled"})),
+            generation: Some("1".repeat(32)),
+        };
+        let resumed = Cursor::decode(&cursor.encode(), "search").unwrap();
+        assert_eq!(resumed.position, cursor.position);
+        let replay = worker_params(&resumed, None, None);
+        assert_eq!(replay, params);
+        assert!(validate("memory.search", &replay).is_ok());
+
+        input["recency"] = json!("recorded");
+        input["nearTime"] = json!(at);
+        input["validAt"] = json!(at);
+        input["kinds"] = json!(["claim"]);
+        input["includeRepresented"] = json!(false);
+        assert_eq!(
+            server.read_params(&input, "test").await.unwrap(),
+            json!({
+                "query":"chart","knownAt":at,"ranking":{"recency":"recorded","nearTime":at},
+                "scope":{"kinds":["claim"],"includeRepresented":false},
+                "conditions":{"validity":{"kind":"at","at":at}}
+            })
+        );
     }
 
     #[tokio::test]

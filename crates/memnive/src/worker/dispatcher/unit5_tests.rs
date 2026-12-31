@@ -2514,6 +2514,23 @@ fn generation_starts_when_the_login_shell_reports_the_key_late() {
 }
 
 #[test]
+fn selected_vector_retry_requires_a_provider() {
+    let (_home, paths) = home();
+    let (mut dispatcher, mut admin) = admin_worker(&paths, None, None);
+    let response = send(
+        &mut dispatcher,
+        &mut admin,
+        "admin.work.retry",
+        json!({"kind":"vector","confirmAllScopes":true}),
+    );
+    assert_error("INVALID_ARGUMENT", &response);
+    assert_eq!(
+        response["error"]["message"],
+        "No Vector provider is selected"
+    );
+}
+
+#[test]
 fn providers_validate_persist_select_and_remove_and_vector_retry_clears_all_scopes() {
     let (_home, paths) = home();
     let (mut dispatcher, mut admin) = admin_worker(&paths, None, None);
@@ -2606,6 +2623,18 @@ fn providers_validate_persist_select_and_remove_and_vector_retry_clears_all_scop
         );
     }
     let target_id = crate::encoding::hex(target.id.as_bytes());
+    permit(&mut dispatcher, &mut admin, &first, false, true);
+    let mut system = cli(&mut dispatcher, "system-read");
+    let work = scope_work(&mut dispatcher, &mut system, &first);
+    assert_eq!(
+        work_item(&work, "vector", "subject", "memory")["targetId"],
+        target_id
+    );
+    assert!(
+        work_item(&work, "llm", "stage", "plan")
+            .get("targetId")
+            .is_none()
+    );
     assert_error(
         "INVALID_ARGUMENT",
         &send(
@@ -2622,11 +2651,18 @@ fn providers_validate_persist_select_and_remove_and_vector_retry_clears_all_scop
             &mut dispatcher,
             &mut admin,
             "admin.work.retry",
-            json!({
-                "kind":"vector","targetId":target_id,"confirmAllScopes":true,
-            })
+            json!({"kind":"vector","confirmAllScopes":true})
         )["cleared"],
         2
+    );
+    assert_eq!(
+        call(
+            &mut dispatcher,
+            &mut admin,
+            "admin.work.retry",
+            json!({"kind":"vector","targetId":target_id,"confirmAllScopes":true})
+        )["cleared"],
+        0
     );
     let next = dispatcher.work.target(
         &crate::providers::registry::Registry::new(&catalog)

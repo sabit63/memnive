@@ -517,9 +517,9 @@ pub(crate) enum Work {
     /// Clear failures so the Worker can retry background work.
     ///
     /// Use --kind llm with --scope and --stage to retry generation.
-    /// Use --kind vector with --target-id to retry Vector work across all Scopes.
+    /// Use --kind vector with --target-id or --selected to retry Vector work across all Scopes.
     #[command(
-        after_long_help = "Fields for --input JSON: kind (required), scopeId (required for llm), stage (required for llm), targetId (required for vector), confirmAllScopes (required for vector)"
+        after_long_help = "Fields for --input JSON: kind (required), scopeId (required for llm), stage (required for llm), targetId (optional for vector, defaults to selected provider), confirmAllScopes (required for vector)"
     )]
     Retry {
         /// Kind of background work to retry.
@@ -534,6 +534,9 @@ pub(crate) enum Work {
         /// Vector target ID to retry across all Scopes.
         #[arg(long, value_name = "ID")]
         target_id: Option<String>,
+        /// Retry the currently selected Vector provider's target across all Scopes.
+        #[arg(long, conflicts_with_all = ["target_id", "scope", "stage", "input"])]
+        selected: bool,
         #[command(flatten)]
         confirm: InputConfirm,
     },

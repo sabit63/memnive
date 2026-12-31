@@ -950,13 +950,21 @@ pub(super) enum ConfigKey {
 pub(super) struct Serve {
     #[command(flatten)]
     pub selection: PersonaArgs,
-    /// Serve /mcp on 127.0.0.1 with a Bearer token from mcp.token in the data directory.
-    /// All sessions share permissions, including the optional capture Scope.
+    /// Serve /mcp on 127.0.0.1. All sessions on this listener share permissions.
     #[arg(long, requires = "port", conflicts_with_all = ["admin", "host", "session"])]
     pub http: bool,
     /// HTTP port. 0 chooses an available port.
     #[arg(long, requires = "http", value_name = "NUMBER", value_parser = unsigned::<u16>)]
     pub port: Option<u16>,
+    /// Bearer token file in an existing private directory. Defaults to mcp.token in the data directory.
+    #[arg(long, requires = "http", value_name = "PATH")]
+    pub token_file: Option<PathBuf>,
+    /// Expose only memory_read. Disable writes, capture, forgetting and persona access.
+    #[arg(long, requires = "http", conflicts_with_all = ["persona", "write_scopes", "default_scope", "capture_scope"])]
+    pub read_only: bool,
+    /// Disable memory_forget preview and execution on this listener.
+    #[arg(long, requires = "http")]
+    pub no_forget: bool,
     /// Resolve access via Memnive's directory settings for the specified host.
     #[arg(long, value_enum)]
     pub host: Option<ServeHost>,
@@ -1011,7 +1019,7 @@ pub(super) enum Tool {
     /// Run a memory tool and print its JSON result
     Call {
         /// Tool name from memnive tool list.
-        #[arg(value_parser = memnive::mcp::MEMORY_TOOLS)]
+        #[arg(value_parser = memnive::mcp::HOOKLESS_TOOLS)]
         tool_name: String,
         /// Tool arguments as JSON. Omit to read JSON from stdin.
         #[arg(long, value_name = "JSON")]
@@ -1602,7 +1610,7 @@ mod tests {
                 assert!(help.contains(flag), "{help}");
             }
             if name == "call" {
-                for tool in memnive::mcp::MEMORY_TOOLS {
+                for tool in memnive::mcp::HOOKLESS_TOOLS {
                     assert!(help.contains(tool), "{help}");
                 }
                 assert!(help.contains("--json") && help.contains("stdin"));

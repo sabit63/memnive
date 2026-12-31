@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import {
   CoreIdSchema,
+  HexSha256Schema,
   MemoryAccessSchema,
   CoreErrorCodeSchema,
   CoreReasonCodeSchema,
@@ -138,6 +139,7 @@ const workItem = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("vector"),
     subject: VectorSubjectSchema,
+    targetId: HexSha256Schema.optional(),
     ...workState,
   }),
 ]);

@@ -56,12 +56,12 @@ pub(crate) fn page(action: &str, value: &Value, words: Option<&str>) -> Page {
             text(&value["searchRoute"]["semantic"])
         )
         .expect("String write");
-        if value["timeline"] != true
-            && has_newer_memory(value["hits"].as_array().expect("validated hits"))
-        {
-            heading.push_str("Note: A Memory here is newer than the top Claim's latest evidence. Check timestamps or use timeline=true or recency=\"observed\".\n\n");
-        }
     }
+    let supplement = if action == "search" && value["timeline"] != true {
+        newer_memories(value["hits"].as_array().expect("validated hits"))
+    } else {
+        String::new()
+    };
     diagnostics(&mut heading, &value["diagnostics"]);
     let shared = shared_metadata(result_shape, value, &mut heading);
     let mut times = Vec::new();
@@ -118,6 +118,7 @@ pub(crate) fn page(action: &str, value: &Value, words: Option<&str>) -> Page {
         });
     }
     Page {
+        supplement,
         heading,
         segments,
         closing: closing(result_shape, value),
@@ -202,19 +203,50 @@ fn shared_metadata(shape: &str, page: &Value, heading: &mut String) -> Shared {
     shared
 }
 
-fn has_newer_memory(hits: &[Value]) -> bool {
-    let Some((index, latest_evidence)) = hits
-        .iter()
-        .enumerate()
-        .find(|(_, hit)| hit["record"]["kind"] == "claim")
-        .and_then(|(index, hit)| Some((index, crate::api::timestamp(&hit["at"])?)))
-    else {
-        return false;
+fn newer_memories(hits: &[Value]) -> String {
+    let mut rest = hits.iter();
+    let Some(claim) = rest.find(|hit| hit["record"]["kind"] == "claim") else {
+        return String::new();
     };
-    hits[index + 1..].iter().any(|hit| {
-        hit["record"]["kind"] == "memory"
-            && crate::api::timestamp(&hit["at"]).is_some_and(|at| at > latest_evidence)
-    })
+    if !claim["scopeId"].is_string() {
+        return String::new();
+    }
+    let Some(latest) = crate::api::timestamp(&claim["at"]) else {
+        return String::new();
+    };
+    let mut output = String::new();
+    for hit in rest
+        .filter(|hit| {
+            hit["record"]["kind"] == "memory"
+                && hit["scopeId"] == claim["scopeId"]
+                && crate::api::timestamp(&hit["at"]).is_some_and(|at| at > latest)
+        })
+        .take(3)
+    {
+        if output.is_empty() {
+            output.push_str(
+                "Matching Memories newer than the top Claim's latest evidence in this Scope:\n",
+            );
+        }
+        let excerpt = hit.get("excerpt").unwrap_or(&hit["record"]["excerpt"]);
+        let mut chars = text(&excerpt["text"]).chars();
+        let mut preview: String = chars.by_ref().take(96).collect();
+        if chars.next().is_some() || excerpt["omittedAfter"] == true {
+            preview.push('…');
+        }
+        writeln!(
+            output,
+            "- {} {} {}",
+            code(&memory_ref(&hit["ref"]["id"])),
+            code(text(&hit["at"])),
+            code(&preview)
+        )
+        .expect("String write");
+    }
+    if !output.is_empty() {
+        output.push('\n');
+    }
+    output
 }
 
 // Entries keep the search rank, so a page that cannot hold them all leaves the
@@ -609,6 +641,27 @@ const COMPLETE: &str = "Complete. No further content.\n";
 impl Page {
     pub(crate) fn render(
         &self,
+        position: Position,
+        budget: usize,
+        worker_next: bool,
+        mut continuation: impl FnMut(Next) -> String,
+    ) -> Result<(String, Option<Next>), RenderError> {
+        // Prioritize a complete first hit over the optional supplement.
+        if position == Position::start(1)
+            && !self.supplement.is_empty()
+            && let Some(remaining) = budget.checked_sub(self.supplement.chars().count())
+            && let Ok((mut output, next)) =
+                self.render_sections(position, remaining, worker_next, &mut continuation)
+            && !matches!(next, Some(Next::Here(Position { item: 0, .. })))
+        {
+            output.insert_str(self.heading.len(), &self.supplement);
+            return Ok((output, next));
+        }
+        self.render_sections(position, budget, worker_next, continuation)
+    }
+
+    fn render_sections(
+        &self,
         mut position: Position,
         budget: usize,
         worker_next: bool,
@@ -764,12 +817,54 @@ mod tests {
     use super::*;
 
     #[test]
+    fn newer_memories_keep_rank_and_fit_only_on_the_first_page() {
+        use serde_json::json;
+        let mut hits = vec![json!({"scopeId":"work","at":"2026-01-01T00:00:00Z",
+            "ref":{"id":"c","knownAt":"2026-01-04T00:00:00Z"},
+            "record":{"kind":"claim","claim":{"text":"Earlier policy"}}})];
+        for day in [3, 2, 5, 4] {
+            hits.push(
+                json!({"scopeId":"work","at":format!("2026-01-0{day}T00:00:00Z"),
+                "ref":{"id":day.to_string()},"record":{"kind":"memory",
+                "excerpt":{"text":format!("Update {day} {}", "星".repeat(150))}}}),
+            );
+        }
+        let page = page("search", &json!({"hits":hits}), None);
+        let summary = &page.supplement;
+        assert_eq!(summary.matches("Update").count(), 3);
+        assert!(summary.contains("`m_3` `2026-01-03T00:00:00Z` `Update 3"));
+        assert!(summary.find("Update 3").unwrap() < summary.find("Update 2").unwrap());
+        assert!(summary.contains("Update 5") && !summary.contains("Update 4"));
+        assert_eq!(summary.matches('…').count(), 3);
+        let render = |position, budget| page.render(position, budget, false, |_| "Continue".into());
+        let start = Position::start(1);
+        let Err(RenderError::Budget { required }) = render(start, 1) else {
+            panic!()
+        };
+        let (small, _) = render(start, required).unwrap();
+        assert!(small.chars().count() <= required && !small.contains(summary));
+        let budget = required + summary.chars().count();
+        let (tight, _) = render(start, budget).unwrap();
+        assert!(!tight.contains(summary));
+        assert!(tight.contains("Earlier policy"));
+        let budget = budget + 100;
+        let (first, next) = render(start, budget).unwrap();
+        assert!(first.chars().count() <= budget && first.contains(summary));
+        let Some(Next::Here(position)) = next else {
+            panic!()
+        };
+        let (rest, _) = render(position, 4000).unwrap();
+        assert!(!rest.contains(summary));
+        assert!(rest.contains("Update 4"));
+    }
+
+    #[test]
     fn search_distinguishes_latest_evidence_from_publication() {
         use serde_json::json;
         let at = "2026-01-02T00:00:00Z";
-        let claim = json!({"at":at, "ref":{"id":"c","knownAt":"2026-01-04T00:00:00Z"}, "record":{"kind":"claim",
+        let claim = json!({"scopeId":"work","at":at, "ref":{"id":"c","knownAt":"2026-01-04T00:00:00Z"}, "record":{"kind":"claim",
             "claim":{"text":"Earlier policy","knownFrom":"2026-01-03T00:00:00Z"}}});
-        let memory = json!({"at":"2026-01-02T00:00:01Z", "ref":{"id":"m"},
+        let memory = json!({"scopeId":"work","at":"2026-01-02T00:00:01Z", "ref":{"id":"m"},
             "record":{"kind":"memory"}, "excerpt":{"text":"Correction"}});
         let render = |hits: Value, timeline: bool| {
             page("search", &json!({"hits":hits, "timeline":timeline}), None)
@@ -786,22 +881,30 @@ mod tests {
         }
         assert!(!normal.contains("Published:"));
         assert_eq!(timeline.matches("Published:").count(), 1);
-        assert_eq!(normal.matches("Note:").count(), 1);
-        assert!(!timeline.contains("Note:"));
+        assert_eq!(normal.matches("Matching Memories newer").count(), 1);
+        assert!(!timeline.contains("Matching Memories newer"));
 
+        let topic = json!({"scopeId":"work","ref":{"id":"t","knownAt":at},"record":{"kind":"topic","title":"Policy"}});
+        assert!(render(json!([topic, claim, memory]), false).contains("Matching Memories newer"));
         let mut newer_claim = claim.clone();
         newer_claim["at"] = json!("2026-01-02T00:00:02Z");
-        assert!(render(json!([claim, newer_claim, memory]), false).contains("Note:"));
+        assert!(
+            render(json!([claim, newer_claim, memory]), false).contains("Matching Memories newer")
+        );
         let mut equal = memory.clone();
         equal["at"] = json!("2026-01-02T09:00:00+09:00");
+        let mut other = memory.clone();
+        other["scopeId"] = json!("other");
         for hits in [
+            json!([claim, other]),
+            json!([memory, claim]),
             json!([memory, claim, newer_claim]),
             json!([newer_claim, memory, claim]),
             json!([claim, equal]),
             json!([claim]),
             json!([memory]),
         ] {
-            assert!(!render(hits, false).contains("Note:"));
+            assert!(!render(hits, false).contains("Matching Memories newer"));
         }
     }
 
@@ -1145,6 +1248,7 @@ mod tests {
         let line = "🙂🗺星".repeat(420);
         let body = format!("{line}\r\n{line}");
         let page = Page {
+            supplement: String::new(),
             heading: "# Record\n\n".into(),
             segments: vec![Segment {
                 heading: "Memory".into(),

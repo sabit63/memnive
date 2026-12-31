@@ -203,21 +203,29 @@ impl CoreDispatcher<'_> {
             conversation_id: input.get("conversationId").map(id),
             dedupe_key: None,
         };
-        // Every stated field is in the key: a retry returns the same Memory, and the
-        // same body from another conversation or source is a separate Memory.
-        let fields = json!([
-            save.body,
-            save.source_tag,
-            save.speaker,
-            save.occurred_at,
-            save.conversation_id.map(|id| id.to_string()),
-        ]);
+        // Only explicit hookless retry IDs bind a single payload. Core compares
+        // its content_hash under the same per-Scope key, including across relays.
         save.dedupe_key = Some(
-            format!(
-                "memnive-remember:{scope}:{}",
-                sha256_hex(fields.to_string())
-            )
-            .into_bytes(),
+            if let Some(id) = save.conversation_id.filter(|id| {
+                let bytes = id.as_bytes();
+                bytes.starts_with(keys::REMEMBER_RETRY_PREFIX) && bytes[6] >> 4 == 8
+            }) {
+                format!("memnive-remember-retry:{scope}:{id}").into_bytes()
+            } else {
+                // Ordinary conversations can contain many distinct Memories.
+                let fields = json!([
+                    save.body,
+                    save.source_tag,
+                    save.speaker,
+                    save.occurred_at,
+                    save.conversation_id.map(|id| id.to_string()),
+                ]);
+                format!(
+                    "memnive-remember:{scope}:{}",
+                    sha256_hex(fields.to_string())
+                )
+                .into_bytes()
+            },
         );
         // A Memory saved without an observation time was observed now.
         let saved = core.save_observed_now(&save, &self.cancel)?;

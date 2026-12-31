@@ -27,6 +27,23 @@ const topic = `t_${id}_1700000000000`;
 const from = "2026-01-01T00:00:00Z";
 const to = "2026-02-01T00:00:00Z";
 
+test("current preset is available only on initial searches across transports", () => {
+  for (const validate of [
+    check,
+    checkSchema("read-persona"),
+    checkSchema("read-http"),
+  ]) {
+    const search = { action: "search", query: "chart", preset: "current" };
+    validate(search, true);
+    validate(
+      { ...search, validPeriod: { from, to }, includeRepresented: false },
+      true,
+    );
+    validate({ ...search, preset: "latest" }, false);
+    validate({ action: "recent", query: "chart", preset: "current" }, false);
+  }
+});
+
 test("search requires text and accepts current filters", () => {
   check({ action: "search", query: "chart", conversationOf: memory }, true);
   check(
@@ -172,6 +189,7 @@ test("only the read action, cursor and optional budget can continue a page", () 
     check({ action, cursor: null }, false);
     check({ action, cursor: "m1.bad=" }, false);
   }
+  check({ action: "search", cursor, preset: "current" }, false);
   check({ action: "search", cursor, knownSince: from }, false);
   check({ action: "search", cursor, recency: "observed" }, false);
   check({ action: "search", cursor, nearTime: to }, false);

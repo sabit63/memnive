@@ -306,24 +306,33 @@ async fn apply_installer(
                     .or(target)
             );
         }
-        if env::var_os("MEMNIVE_NO_INSTALL_REFRESH").is_none_or(|value| value != "1") {
-            match paths.load() {
-                // In text mode the installer's stdout goes directly to the terminal.
-                // A new current slot for the requested version signals activation.
-                Ok(Some(after))
-                    if after.repository == before.repository
-                        && target.is_none_or(|version| after.current.version == version)
-                        && after.current.release_id != current.release_id
-                        && applied_id.is_none_or(|id| id == after.current.release_id) =>
-                {
+        let refresh_enabled =
+            env::var_os("MEMNIVE_NO_INSTALL_REFRESH").is_none_or(|value| value != "1");
+        match paths.load() {
+            // In text mode the installer's stdout goes directly to the terminal.
+            // A new current slot for the requested version signals activation.
+            Ok(Some(after))
+                if after.repository == before.repository
+                    && target.is_none_or(|version| after.current.version == version)
+                    && after.current.release_id != current.release_id
+                    && applied_id.is_none_or(|id| id == after.current.release_id) =>
+            {
+                report.issues.push(json!({
+                    "severity": "warning",
+                    "code": "MCP_HTTP_RESTART_REQUIRED",
+                    "category": "FAILED_PRECONDITION",
+                    "message": "If `serve --http` is running, restart it to use the updated binary and Worker."
+                }));
+                if refresh_enabled {
                     refresh(paths, &after.current, json_mode, &mut report).await;
                 }
-                Ok(_) if outcome.is_none() => {}
-                Ok(_) => report
-                    .issues
-                    .push(refresh_issue("The active runtime changed.")),
-                Err(error) => report.issues.push(refresh_issue(&error.to_string())),
             }
+            _ if !refresh_enabled => {}
+            Ok(_) if outcome.is_none() => {}
+            Ok(_) => report
+                .issues
+                .push(refresh_issue("The active runtime changed.")),
+            Err(error) => report.issues.push(refresh_issue(&error.to_string())),
         }
     }
     report.data["installer"] = installer;

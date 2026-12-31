@@ -172,33 +172,46 @@ pub(super) fn command_data(command: &str, data: &Value) -> String {
             }
             output
         }
-        "admin work status" => table(
-            ["SCOPE", "KIND", "STAGE", "PENDING", "STATE"],
-            items.iter().map(|item| {
-                let kind = field(item, "kind");
-                let pending = &item["pending"];
-                let suffix = if pending["more"] == true { "+" } else { "" };
-                let state = if let Some(code) = item["blocked"]["code"].as_str() {
-                    format!("blocked ({code})")
-                } else if item["running"] == true {
-                    "running".into()
-                } else {
-                    "idle".into()
-                };
-                [
-                    item["scopeName"]
-                        .as_str()
-                        .unwrap_or_else(|| field(item, "scopeId"))
-                        .into(),
-                    kind.into(),
-                    field(item, if kind == "llm" { "stage" } else { "subject" }).into(),
-                    format!("{}{suffix}", pending["count"]),
-                    state,
-                ]
-            }),
-            Some("No work items."),
-            None,
-        ),
+        "admin work status" => {
+            let mut output = table(
+                ["SCOPE", "KIND", "STAGE", "PENDING", "STATE"],
+                items.iter().map(|item| {
+                    let kind = field(item, "kind");
+                    let pending = &item["pending"];
+                    let suffix = if pending["more"] == true { "+" } else { "" };
+                    let state = if item["blocked"]["code"] == "SCOPE_PERMISSION_REQUIRED" {
+                        "off".into()
+                    } else if let Some(code) = item["blocked"]["code"].as_str() {
+                        format!("blocked ({code})")
+                    } else if item["running"] == true {
+                        "running".into()
+                    } else {
+                        "idle".into()
+                    };
+                    [
+                        item["scopeName"]
+                            .as_str()
+                            .unwrap_or_else(|| field(item, "scopeId"))
+                            .into(),
+                        kind.into(),
+                        field(item, if kind == "llm" { "stage" } else { "subject" }).into(),
+                        format!("{}{suffix}", pending["count"]),
+                        state,
+                    ]
+                }),
+                Some("No work items."),
+                None,
+            );
+            let targets: std::collections::BTreeSet<_> = items
+                .iter()
+                .filter_map(|item| item["targetId"].as_str())
+                .collect();
+            for target in targets {
+                output.push_str("\nVector target ID: ");
+                output.push_str(&text(target));
+            }
+            output
+        }
         "history scan" => history_scan(data),
         "admin scope ls" => table(
             ["NAME", "LOG OF", "CAPTURE", "GENERATION", "EMBEDDING", "ID"],
