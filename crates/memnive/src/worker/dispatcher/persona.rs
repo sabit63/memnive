@@ -1128,21 +1128,33 @@ impl CoreDispatcher<'_> {
         }
         let retry = self.persona_retry_at.get().is_some();
         if retry || !delivered {
-            let delay = (self.persona_backoff.get() * 2)
-                .clamp(PERSONA_RETRY_INTERVAL, Duration::from_secs(300));
-            self.persona_backoff.set(delay);
+            let delay = if full {
+                let next = (self.persona_backoff.get() * 2)
+                    .clamp(PERSONA_RETRY_INTERVAL, Duration::from_secs(300));
+                self.persona_backoff.set(next);
+                next
+            } else {
+                self.persona_backoff
+                    .get()
+                    .clamp(PERSONA_RETRY_INTERVAL, Duration::from_secs(300))
+            };
             let at = finished + delay;
             self.persona_delivery_retry_at = (!delivered).then_some(at);
-            self.persona_retry_at.set(retry.then_some(at));
+            let next = retry.then_some(at);
+            self.persona_retry_at.set(if full {
+                next
+            } else {
+                previous.into_iter().chain(next).min()
+            });
         } else {
             self.persona_delivery_retry_at = None;
             if full || previous.is_none() {
                 self.persona_backoff.set(Duration::ZERO);
                 self.failed_releases.get_mut().clear();
             }
-        }
-        if !full && !retry {
-            self.persona_retry_at.set(previous);
+            if !full {
+                self.persona_retry_at.set(previous);
+            }
         }
     }
 
