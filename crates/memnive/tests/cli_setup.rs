@@ -7454,8 +7454,10 @@ async fn data_home_worker_mismatch_blocks_only_integration_changes_in_both_direc
         cli(client, &remove).await;
         stop_worker(data).await;
     }
-    let alias = home.join("alias");
-    std::os::unix::fs::symlink(home, &alias).unwrap();
+    let alias_parent = tempfile::tempdir().unwrap();
+    let alias_root = alias_parent.path().join("parent");
+    std::os::unix::fs::symlink(home.parent().unwrap(), &alias_root).unwrap();
+    let alias = alias_root.join(home.file_name().unwrap());
     cli(home, &["admin", "scope", "ls", "--json"]).await;
     install_agent(&alias, "codex", "mcp,skills").await;
     assert!(home.join(".agents/skills/memnive-save/SKILL.md").is_file());

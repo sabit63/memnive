@@ -197,6 +197,7 @@ before(async () => {
       "mkdir",
       "cp",
       "chmod",
+      "wc",
     ]) {
       const path = execFileSync("/usr/bin/which", [name], {
         encoding: "utf8",

@@ -95,6 +95,7 @@ trap 'rm -rf "$STAGE"' EXIT HUP INT TERM
 MAX_ASSET_BYTES=268435456
 fetch() {
   if [ -n "$RELEASE_DIRECTORY" ]; then
+    command -v wc >/dev/null 2>&1 || fail 'wc is required for --release-directory'
     [ "$(wc -c < "$RELEASE_DIRECTORY/$1")" -le "$MAX_ASSET_BYTES" ] || fail "release asset exceeds the size limit: $1"
     cp "$RELEASE_DIRECTORY/$1" "$STAGE/$1" || fail "could not copy release asset: $1"
   else

@@ -1117,7 +1117,7 @@ async fn upload_passes_choices_on_stdin_and_keeps_rejections_until_dismissed() {
     fs::write(&child,r#"#!/bin/sh
 [ "$4" = memories ] || exit 1
 if [ "$5" != --expected ]; then
-    echo '{"expected":"plan","plan":{"pending":{"captures":0,"forgets":0},"kept":{"captures":0,"forgets":0},"databaseAllowed":true,"memories":{"resend":true,"scopes":[{"scopeId":"0194c000-0000-4000-8000-000000000001","name":"work","count":1}],"targets":[],"created":[{"scopeId":"0194c000-0000-4000-8000-000000000001","name":"work","allowCapture":false,"allowGeneration":true,"allowEmbedding":true}]}}}'
+    echo '{"expected":"plan","plan":{"pending":{"captures":0,"forgets":0},"kept":{"captures":0,"forgets":0},"databaseAllowed":true,"memories":{"resend":true,"scopes":[{"scopeId":"0194c000-0000-4000-8000-000000000001","name":"work","count":1}],"targets":[],"created":[{"scopeId":"0194c000-0000-4000-8000-000000000001","name":"work","allowCapture":false,"allowGeneration":true,"allowEmbedding":true}],"existing":[]}}}'
 else
     read -r choices
     [ "$choices" = '{"0194c000-0000-4000-8000-000000000001":"new"}' ] || exit 1
