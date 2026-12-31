@@ -34,7 +34,7 @@
     "test:contracts": "node scripts/run-test-group.mjs contracts",
     "test:dashboard": "node scripts/run-test-group.mjs dashboard",
     "test:rust": "pnpm run build:desktop && pnpm run test:rust:built",
-    "test:rust:built": "cargo test --locked --workspace --all-features --lib -- --test-threads=4 && cargo test --locked --workspace --all-features --bins --test \"*\" --examples -- --test-threads=1 && cargo test --locked --workspace --all-features --doc -- --test-threads=1",
+    "test:rust:built": "node scripts/run-rust-tests.mjs",
     "test:release": "node scripts/run-test-group.mjs release",
     "test:dashboard:browser": "pnpm run build && cargo build --locked -p memnive --features cli,dashboard-http,mcp-http --bin memnive && node scripts/rust-product-browser.mjs",
     "dashboard:browser:install": "playwright install chromium",

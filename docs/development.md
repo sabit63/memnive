@@ -265,17 +265,17 @@ Nodeのテストグループは`scripts/test-groups.mjs`に定義しています
 
 全体テスト、CI相当の検証、coverageは、明示的に求められたときだけ実行します。合否基準は変えません。`pnpm run ci`（`pnpm run release:gate`の別名）は次を順に実行します。
 
-| 手順                                            | 内容                                                                                                                    |
-| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `pnpm run check:history-guest`                  | 履歴parserのguestをビルドし直し、埋め込み済みの`history-parser.wasm`と一致するかを検査                                  |
-| `pnpm run build:desktop`                        | 共有契約のビルド、Dashboardの型検査、HTTP用とDesktop用の資産生成                                                        |
-| `pnpm run format:check`                         | Prettierの整形検査                                                                                                      |
-| `pnpm run lint`                                 | ESLint と Oxlint                                                                                                        |
-| `pnpm run lint:rust`                            | `cargo fmt --all -- --check` と workspace 全体の Clippy（`--all-targets --all-features`）。個別の構成も下記のとおり検査 |
-| `node scripts/contracts.mjs check`              | 生成済み契約の一致（`build:desktop` 後のため再ビルドなし）                                                              |
-| `pnpm run test:rust:built`                      | `build:desktop` 後に `--workspace --all-features` でテスト。`--lib` のみ4スレッド、他はすべて1スレッド                  |
-| `node scripts/run-test-group.mjs non-dashboard` | `dashboard` を除く Node のテストグループ（`contracts`・`runtime`・`release`）                                           |
-| `pnpm run coverage:gate`                        | Dashboard のテスト（18ファイル・`release:gate` 内で唯一の実行箇所）と coverage。行85%・分岐80%を下回ると失敗            |
+| 手順                                            | 内容                                                                                                                                                  |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm run check:history-guest`                  | 履歴parserのguestをビルドし直し、埋め込み済みの`history-parser.wasm`と一致するかを検査                                                                |
+| `pnpm run build:desktop`                        | 共有契約のビルド、Dashboardの型検査、HTTP用とDesktop用の資産生成                                                                                      |
+| `pnpm run format:check`                         | Prettierの整形検査                                                                                                                                    |
+| `pnpm run lint`                                 | ESLint と Oxlint                                                                                                                                      |
+| `pnpm run lint:rust`                            | `cargo fmt --all -- --check` と workspace 全体の Clippy（`--all-targets --all-features`）。個別の構成も下記のとおり検査                               |
+| `node scripts/contracts.mjs check`              | 生成済み契約の一致（`build:desktop` 後のため再ビルドなし）                                                                                            |
+| `pnpm run test:rust:built`                      | `build:desktop` 後に `--workspace --all-features` でテスト（`scripts/run-rust-tests.mjs`）。`--lib` は Unix 4・Windows 2スレッド、他はすべて1スレッド |
+| `node scripts/run-test-group.mjs non-dashboard` | `dashboard` を除く Node のテストグループ（`contracts`・`runtime`・`release`）                                                                         |
+| `pnpm run coverage:gate`                        | Dashboard のテスト（18ファイル・`release:gate` 内で唯一の実行箇所）と coverage。行85%・分岐80%を下回ると失敗                                          |
 
 `lint:rust` の Clippy はすべて `--locked`・`-D warnings` で実行します。全機能を合わせた検査に続き、履歴 parser（`-p memnive-history-guest --target wasm32-unknown-unknown`）、Desktop（`-p memnive-desktop --all-targets`、依存する `memnive` は `dashboard-client` のみ）、CLI（`-p memnive --features cli --bin memnive`）を個別に検査します。
 

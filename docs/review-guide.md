@@ -311,7 +311,7 @@ cargo test --locked -p memnive --all-features <引数>
 | Rust | `-- --exact <モジュールを含む完全なテスト名> --test-threads=1`。`--exact` に `worker::` のような途中までの名前を渡すと、0 件になります |
 | Node | `--test-name-pattern=<テスト名の一部>` と `--test-concurrency=1`。`node scripts/run-test-group.mjs <グループ>` の後ろにも書けます      |
 
-`integration` と `release` の統合テストと bin / example / doc テストは、`-- --test-threads=1` を付けて走らせます。全体の検証（`pnpm run test:rust:built`）は `--workspace --all-features --lib` を 4 スレッドで走らせるため、並列で落ちたら単独・直列で確かめ直します。`pnpm run test:runtime` も Rust の試験を並列で走らせるので、落ちたら直列で確かめ直します。
+`integration` と `release` の統合テストと bin / example / doc テストは、`-- --test-threads=1` を付けて走らせます。全体の検証（`pnpm run test:rust:built`）は `--workspace --all-features --lib` を Unix 4・Windows 2 スレッドで走らせるため、並列で落ちたら単独・直列で確かめ直します。`pnpm run test:runtime` も Rust の試験を並列で走らせるので、落ちたら直列で確かめ直します。
 
 Worker・LLM・Vector・Hook の待ち時間に触れる変更で、その周りの試験が落ちたときは、比較元でも落ちるというだけで揺れと決めずに、変更で落ちやすくなっていないかを回数で比べます。
 
