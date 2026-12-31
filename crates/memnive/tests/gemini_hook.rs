@@ -196,7 +196,7 @@ async fn repeated_prompts_nudge_and_save_both_sides_except_before_tool_forgets()
     drop(reader);
     worker.shutdown().await.unwrap();
     assert_eq!(traces(home, "mira"), 4);
-    let saved = originals(home);
+    let saved = originals(home, "mira");
     assert_eq!(saved.len(), 8);
     for text in [prompt, answer] {
         assert_eq!(saved.iter().filter(|m| m.body == text).count(), 4);

@@ -3022,11 +3022,15 @@ fn committed_persona_turn_never_enters_work_and_releases_core() {
     dispatcher.drain_personas();
     let core = dispatcher.core().unwrap();
     let cancel = Cancel::new();
+    let dir = paths.root.join("personas/mira");
+    let conversation = psynive_core::ScopePurpose::Conversation(persona::PARTNER_ID.into());
+    let (id, _) = psynive_core::SharedPersona::inspect_scope_bindings(&dir)
+        .unwrap()
+        .into_iter()
+        .find(|(_, purpose)| *purpose == conversation)
+        .expect("missing conversation scope");
     let scopes = core.list_scopes(&cancel).unwrap();
-    let scope = scopes
-        .iter()
-        .find(|s| psynive_core::is_shared_scope_name(&s.name))
-        .unwrap();
+    let scope = scopes.iter().find(|s| s.id == id).unwrap();
     assert_eq!(
         core.export_memories(scope.id, 10, None, &cancel)
             .unwrap()
