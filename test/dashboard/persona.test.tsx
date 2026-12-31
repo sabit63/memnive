@@ -1199,29 +1199,23 @@ void test("Only learned beliefs can be deleted, and the preview names every beli
   await act(async () => pending.resolve(beliefDeletion));
   assert.equal(confirm.disabled, false);
   assert.ok(within(dialog).getByText("Open late"));
-  assert.ok(within(dialog).getByText("Active · Global · #2"));
   const dependents = within(dialog).getByRole("list", {
-    name: "Dependent beliefs also deleted",
+    name: "Also deleted (2)",
   });
   assert.deepEqual(
     within(dependents)
       .getAllByRole("listitem")
       .map((item) => item.textContent),
-    [
-      "Keep the lamp onHypothesis · Partner · #3",
-      "Close early on SundaysActive · Global · #4",
-    ],
+    ["Keep the lamp on", "Close early on Sundays"],
   );
-  assert.deepEqual(
-    [
-      "Evidence links removed",
-      "Replacements removed",
-      "Exceptions removed",
-    ].map((label) => shown(dialog, label)),
-    ["11", "12", "13"],
+  assert.ok(
+    within(dialog).getByText("11 links · 12 replacements · 13 exceptions"),
   );
-  assert.ok(within(dialog).getByText(/The original conversations are kept\./));
-  assert.ok(within(dialog).getByText(/^Older beliefs .* may take effect/));
+  assert.ok(
+    within(dialog).getByText(
+      "Conversations are kept. Replaced beliefs may return.",
+    ),
+  );
   assert.deepEqual(
     sent("belief.delete").map((call) => call.input),
     [{ personaId: "sky", beliefId: 2, dryRun: true }],
@@ -1231,23 +1225,41 @@ void test("Only learned beliefs can be deleted, and the preview names every beli
   assert.equal(sent("evidence").length, 0);
 });
 
-void test("A belief without dependents is previewed alone", async () => {
-  forgetful(({ operation }) =>
-    operation === "admin.persona.belief.delete"
-      ? {
-          ...beliefDeletion,
-          deletedBeliefs: [summary(learned)],
-          replacements: 0,
-        }
-      : undefined,
-  );
-  await openBeliefs();
-  fireEvent.click(await beliefButton());
-  const dialog = await beliefDialog();
-  await within(dialog).findByText(/^This belief is permanently removed\./);
-  assert.ok(!within(dialog).queryByRole("list"));
-  assert.ok(!within(dialog).queryByText(/may take effect/));
-});
+for (const { name, counts, line } of [
+  {
+    name: "no counts when nothing else is removed",
+    counts: { links: 0, replacements: 0, exceptions: 0 },
+    line: null,
+  },
+  {
+    name: "only the counts that are not zero",
+    counts: { links: 6, replacements: 0, exceptions: 1 },
+    line: "6 links · 1 exception",
+  },
+])
+  void test(`A belief without dependents is previewed alone, with ${name}`, async () => {
+    forgetful(({ operation }) =>
+      operation === "admin.persona.belief.delete"
+        ? {
+            ...beliefDeletion,
+            deletedBeliefs: [summary(learned)],
+            ...counts,
+          }
+        : undefined,
+    );
+    await openBeliefs();
+    fireEvent.click(await beliefButton());
+    const dialog = await beliefDialog();
+    // Without replacements, no replaced belief can return.
+    await within(dialog).findByText("Conversations are kept.");
+    assert.ok(within(dialog).getByText("Open late"));
+    assert.ok(!within(dialog).queryByRole("list"));
+    assert.equal(
+      within(dialog).queryByText(/\b(link|replacement|exception)s?\b/)
+        ?.textContent ?? null,
+      line,
+    );
+  });
 
 void test("Confirming a belief's deletion sends the reviewed state once and reads the beliefs and the history again", async () => {
   const saved = Promise.withResolvers<unknown>();

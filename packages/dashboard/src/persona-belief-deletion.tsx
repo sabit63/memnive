@@ -8,11 +8,9 @@ import { IconButton } from "./icon-button.js";
 import { ModelDialog } from "./model-dialog.js";
 import { PanelHeading } from "./panel-heading.js";
 import { readPersona, usePersonaRequest, type Target } from "./persona-read.js";
-import { capitalize, InfoItem } from "./view-shared.js";
 
 const method = "admin.persona.belief.delete";
 type Deletion = AdminOperationOutput<typeof method>;
-type Summary = Deletion["deletedBeliefs"][number];
 
 /** Previews the deletion of a learned belief, and deletes it once confirmed. */
 export function BeliefDeletion({
@@ -162,56 +160,40 @@ function target({ beliefId, deletedBeliefs }: Deletion) {
 function DeletionPreview({ plan }: { plan: Deletion }) {
   const belief = target(plan);
   const dependents = plan.deletedBeliefs.filter((item) => item !== belief);
+  const heading = `Also deleted (${dependents.length})`;
+  const counts = [
+    counted(plan.links, "link"),
+    counted(plan.replacements, "replacement"),
+    counted(plan.exceptions, "exception"),
+  ].filter(Boolean);
   return (
     <>
-      <p>
-        {dependents.length
-          ? "This belief and the beliefs that depend on it are permanently removed."
-          : "This belief is permanently removed."}{" "}
-        The original conversations are kept.
+      <p className="persona-text">
+        <strong>{belief?.statement}</strong>
       </p>
-      {belief && (
-        <div className="persona-entry">
-          <BeliefSummary belief={belief} />
-        </div>
-      )}
       {dependents.length > 0 && (
         <section>
-          <h3>Dependent beliefs also deleted · {dependents.length}</h3>
-          <ul
-            className="persona-dependents"
-            aria-label="Dependent beliefs also deleted"
-          >
+          <h3>{heading}</h3>
+          <ul className="persona-dependents" aria-label={heading}>
             {dependents.map((item) => (
-              <li className="persona-entry" key={item.beliefId}>
-                <BeliefSummary belief={item} />
+              <li className="persona-entry persona-text" key={item.beliefId}>
+                {item.statement}
               </li>
             ))}
           </ul>
         </section>
       )}
-      <div className="info-grid">
-        <InfoItem label="Evidence links removed" value={plan.links} />
-        <InfoItem label="Replacements removed" value={plan.replacements} />
-        <InfoItem label="Exceptions removed" value={plan.exceptions} />
-      </div>
-      {plan.replacements > 0 && (
-        <p className="summary-note">
-          Older beliefs that were replaced may take effect again.
-        </p>
+      {counts.length > 0 && (
+        <p className="summary-note">{counts.join(" · ")}</p>
       )}
+      <p className="summary-note">
+        Conversations are kept.
+        {plan.replacements > 0 && " Replaced beliefs may return."}
+      </p>
     </>
   );
 }
 
-function BeliefSummary({ belief }: { belief: Summary }) {
-  return (
-    <>
-      <strong>{belief.statement}</strong>
-      <span className="persona-meta">
-        {capitalize(belief.status)} · {capitalize(belief.scope)} · #
-        {belief.beliefId}
-      </span>
-    </>
-  );
+function counted(count: number, noun: string) {
+  return count > 0 && `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
