@@ -542,7 +542,7 @@ impl<'a> CoreDispatcher<'a> {
                 "activeRequestCount": self.active_request_count,
             }),
             "admin.knowledge.delete" => {
-                self.delete_knowledge(connection.knowledge_scope(input)?)?
+                self.delete_knowledge(connection.knowledge_scope(input)?, input)?
             }
             "admin.knowledge.outdated" => self.outdated_knowledge(input, connection)?,
             "admin.knowledge.rebuild" => {

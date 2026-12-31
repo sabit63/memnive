@@ -45,7 +45,7 @@ export async function writeKnowledge(
   revision: number,
   input: Input<Method>,
 ) {
-  const { result } = await api.invokeWriteWithRevision(method, input, {
+  const result = await api.invokeWrite(method, input, {
     scopeId: input.scopeId,
     scopeScoped: true,
     expectedConfigRevision: revision,

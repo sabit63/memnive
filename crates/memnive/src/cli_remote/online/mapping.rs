@@ -23,7 +23,12 @@ impl Plan<'_> {
     pub fn description(&self) -> String {
         let local = self.local;
         let destination = match self.target {
-            Some(scope) => label(scope),
+            Some(scope) => format!(
+                "{} [allowGeneration={}, allowEmbedding={}]",
+                label(scope),
+                scope.allow_generation,
+                scope.allow_embedding
+            ),
             None => format!(
                 "new {} [allowCapture={}, allowGeneration={}, allowEmbedding={}]",
                 text(&self.name),
@@ -118,6 +123,18 @@ fn pairs(local: &[Scope]) -> impl Iterator<Item = (&Scope, Option<&Scope>)> {
         .map(|main| (main, local.iter().find(|s| s.log_of == Some(main.scope_id))))
 }
 
+pub(super) fn target_permissions(upstream: &[Scope]) -> BTreeMap<Uuid, serde_json::Value> {
+    upstream
+        .iter()
+        .map(|s| {
+            (
+                s.scope_id,
+                serde_json::json!([s.name, s.log_of, s.allow_generation, s.allow_embedding]),
+            )
+        })
+        .collect()
+}
+
 pub(in crate::cli_remote) fn preview(
     local: &[Scope],
     upstream: &[Scope],
@@ -179,12 +196,10 @@ pub(in crate::cli_remote) fn preview(
         .filter(|s| s.log_of.is_none())
         .map(|s| json!({"scopeId":s.scope_id,"name":s.name,"hasLog":has_log(s.scope_id)}))
         .collect::<Vec<_>>();
-    let pairs = upstream
-        .iter()
-        .map(|s| (s.scope_id, (&s.name, s.log_of)))
-        .collect::<BTreeMap<_, _>>();
+    let existing = upstream.iter().map(permission).collect::<Vec<_>>();
+    let pairs = target_permissions(upstream);
     Ok((
-        json!({"resend":resend,"scopes":scopes,"targets":targets,"created":created}),
+        json!({"resend":resend,"scopes":scopes,"targets":targets,"created":created,"existing":existing}),
         json!([resend, routes, pairs, created]),
     ))
 }
@@ -498,6 +513,25 @@ mod tests {
         local[0].allow_generation = !local[0].allow_generation;
         local[1].allow_embedding = !local[1].allow_embedding;
         assert_eq!(preview(&local, &upstream, false).unwrap().1, complete_key);
+    }
+
+    #[test]
+    fn existing_target_and_log_permissions_are_shown_and_reconfirmed() {
+        let main = scope("main", None);
+        let log = scope("log", Some(main.scope_id));
+        let mut upstream = [main, log];
+        let local = [scope("local", None)];
+        let (details, key) = preview(&local, &upstream, false).unwrap();
+        for i in 0..2 {
+            assert_eq!(details["existing"][i]["allowGeneration"], true);
+            assert_eq!(details["existing"][i]["allowEmbedding"], false);
+            upstream[i].allow_generation = false;
+            assert_ne!(preview(&local, &upstream, false).unwrap().1, key);
+            upstream[i].allow_generation = true;
+            upstream[i].allow_embedding = true;
+            assert_ne!(preview(&local, &upstream, false).unwrap().1, key);
+            upstream[i].allow_embedding = false;
+        }
     }
 
     #[test]

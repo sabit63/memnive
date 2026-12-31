@@ -16,7 +16,7 @@ const stage = {
 };
 
 function client(body: unknown): DashboardApi {
-  return new DashboardApi(async (path) => {
+  return new DashboardApi(async (path, init) => {
     if (path === "/api/session")
       return Response.json({
         schemaVersion: 1,
@@ -25,6 +25,18 @@ function client(body: unknown): DashboardApi {
         applicationVersion: "0.1.0",
       });
     if (path === "/api/heartbeat") return new Response(null, { status: 204 });
+    if (
+      typeof init?.body === "string" &&
+      init.body.includes("admin.config.get")
+    )
+      return Response.json({
+        schemaVersion: 1,
+        result: {
+          schemaVersion: 1,
+          operation: "admin.config.get",
+          result: { ok: true, value: { key: "revision", value: 0 } },
+        },
+      });
     return Response.json(body);
   });
 }
@@ -62,7 +74,6 @@ void test("transfer responses reject malformed descriptors instead of dropping t
           {},
           "01900000-0000-7000-8000-000000000001",
           { kind: "export" },
-          0,
         ),
       (error) =>
         error instanceof DashboardApiError && error.kind === "transfer",

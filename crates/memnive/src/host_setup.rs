@@ -223,30 +223,37 @@ fn regular(path: &Path) -> io::Result<Option<String>> {
     }
 }
 
-fn stage_memory_settings(path: &Path, content: &str) -> io::Result<tempfile::NamedTempFile> {
+fn create_memory_settings_temp(
+    path: &Path,
+) -> io::Result<(tempfile::NamedTempFile, Option<fs::Permissions>)> {
     let builder = tempfile::Builder::new();
     #[cfg(unix)]
-    let builder = {
+    let (builder, permissions) = {
         use std::os::unix::fs::PermissionsExt;
-        let mut builder = builder;
-        builder.permissions(fs::Permissions::from_mode(0o666));
-        builder
-    };
-    let mut temporary = builder.tempfile_in(platform::long_path(path.parent().unwrap())?)?;
-    #[cfg(windows)]
-    platform::open_private_file(temporary.path(), false)?;
-    temporary.write_all(content.as_bytes())?;
-    #[cfg(unix)]
-    {
         let permissions = match fs::symlink_metadata(path) {
             Ok(metadata) if metadata.is_file() => Some(metadata.permissions()),
             Ok(_) => return Err(invalid("Expected a regular settings file.")),
             Err(error) if error.kind() == io::ErrorKind::NotFound => None,
             Err(error) => return Err(error),
         };
-        if let Some(permissions) = permissions {
-            temporary.as_file().set_permissions(permissions)?;
-        }
+        let mut builder = builder;
+        let mode = if permissions.is_some() { 0o600 } else { 0o666 };
+        builder.permissions(fs::Permissions::from_mode(mode));
+        (builder, permissions)
+    };
+    #[cfg(windows)]
+    let permissions = None;
+    let temporary = builder.tempfile_in(platform::long_path(path.parent().unwrap())?)?;
+    #[cfg(windows)]
+    platform::open_private_file(temporary.path(), false)?;
+    Ok((temporary, permissions))
+}
+
+fn stage_memory_settings(path: &Path, content: &str) -> io::Result<tempfile::NamedTempFile> {
+    let (mut temporary, permissions) = create_memory_settings_temp(path)?;
+    temporary.write_all(content.as_bytes())?;
+    if let Some(permissions) = permissions {
+        temporary.as_file().set_permissions(permissions)?;
     }
     temporary.as_file().sync_all()?;
     Ok(temporary)
@@ -824,6 +831,9 @@ impl LockedUninstall<'_> {
     /// The caller holds the stopped Worker's lease through deletion.
     pub fn stage(&mut self, executable: &Path, purge: bool) -> io::Result<()> {
         self.plan.check_removal(executable)?;
+        if self.plan.owned.contains(&self.plan.runtime.versions) {
+            self.plan.runtime.check_data_root(&self.plan.root)?;
+        }
         let mut targets = self.plan.owned.clone();
         if purge {
             let root = &self.plan.root;
@@ -928,6 +938,11 @@ impl LockedUninstall<'_> {
                         io::Error::new(error.kind(), format!("{error} {restore_error}"))
                     }
                 });
+            }
+        }
+        for (source, destination) in &self.moved {
+            if source == &self.plan.runtime.versions {
+                crate::release::check_runtime_removal(destination, &self.plan.root)?;
             }
         }
         let mut first_error = None;
@@ -1118,6 +1133,24 @@ mod tests {
                 .to_string()
                 .contains(&missing_destination.display().to_string())
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn private_codex_settings_are_private_before_writing_and_after_replacement() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("config.toml");
+        fs::write(&path, "secret = true").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        let (empty, _) = create_memory_settings_temp(&path).unwrap();
+        assert_eq!(mode(empty.path()), 0o600);
+        let staged = stage_memory_settings(&path, "secret = false").unwrap();
+        assert_eq!(mode(staged.path()), 0o600);
+        staged.persist(&path).unwrap();
+        assert_eq!(mode(&path), 0o600);
     }
 
     #[cfg(unix)]

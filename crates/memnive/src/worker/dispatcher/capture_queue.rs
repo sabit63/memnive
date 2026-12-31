@@ -555,6 +555,10 @@ pub(super) fn deliver(
     let Some(candidate) = destination(paths, stop, cancel, entry, read_codex)? else {
         return Ok(());
     };
+    // External settings are resolved above. Fence the live destination and
+    // permission checks through save against admin.scope.update.
+    let _delivery = work.lock_capture_delivery();
+    let _snapshot = work.config_snapshot();
     let admitted_scope = candidate.scope;
     let name = &admitted_scope.name;
     let scopes = core.list_scopes(cancel).map_err(io::Error::other)?;
@@ -562,7 +566,7 @@ pub(super) fn deliver(
         .into_iter()
         .find(|scope| scope.id.as_bytes() == admitted_scope.id.as_bytes() && scope.name == *name)
     else {
-        return stop("CAPTURE_DESTINATION_CHANGED");
+        return stop_locked("CAPTURE_DESTINATION_CHANGED");
     };
     let config = capture_config(paths)?;
     let permission = config.scope_permission(scope.id);
@@ -571,17 +575,16 @@ pub(super) fn deliver(
             .capture_epoch
             .is_some_and(|epoch| epoch.to_string() != admitted_scope.epoch)
     {
-        return stop("CAPTURE_PERMISSION_REVOKED");
+        return stop_locked("CAPTURE_PERMISSION_REVOKED");
     }
-    if !store
-        .policy()?
-        .scopes
-        .iter()
-        .any(|s| s.scope.id == admitted_scope.id && s.scope.epoch == admitted_scope.epoch)
-    {
-        return stop("CAPTURE_PERMISSION_REVOKED");
+    if !store.policy()?.scopes.iter().any(|s| {
+        s.allow_capture
+            && s.scope.name == *name
+            && s.scope.id == admitted_scope.id
+            && s.scope.epoch == admitted_scope.epoch
+    }) {
+        return stop_locked("CAPTURE_PERMISSION_REVOKED");
     }
-    let _delivery = work.lock_capture_delivery();
     if !store.still_pending(entry)? {
         return Ok(());
     }
@@ -902,7 +905,7 @@ mod tests {
         initialize_keys(home.path());
         let core = Core::open(home.path().join("core.db")).unwrap();
         let cancel = Cancel::new();
-        let work = Work::new(&paths, Default::default());
+        let mut work = Work::new(&paths, Default::default());
         let environment_id = crate::worker::environment::register_test_device(&core, home.path());
         let id = core.create_scope("log", &[], &[], &cancel).unwrap();
         let mut config = config::Config::default();
@@ -932,6 +935,7 @@ mod tests {
             ("off", false, original),
             ("replaced", true, uuid::Uuid::now_v7()),
             ("accepted", true, original),
+            ("revoked", true, original),
             ("stale", true, original),
         ] {
             store
@@ -981,6 +985,22 @@ mod tests {
             )
             .unwrap_err();
             assert_eq!(timeout.kind(), io::ErrorKind::TimedOut);
+            // Publish Off exactly where the old delivery path had already
+            // checked permissions but had not yet acquired the delivery lock.
+            work.before_capture_lock = if turn == "revoked" {
+                Some(|work, paths| {
+                    let _publish = work.publish_config();
+                    let mut off = capture_config(paths).unwrap();
+                    off.scope_permissions
+                        .values_mut()
+                        .next()
+                        .unwrap()
+                        .allow_capture = false;
+                    config::save(&paths.root.join("config.json"), &off).unwrap();
+                })
+            } else {
+                None
+            };
             let retry = |connection: &str| {
                 deliver(
                     &work,

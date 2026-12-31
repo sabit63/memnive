@@ -106,7 +106,9 @@ export function dayStarts(now: Date, days: number): Date[] {
 }
 
 /** The rows of every day added up by source, stage, model and result. */
-export function usageTotals(days: readonly UsageDay[]): UsageRow[] {
+export function usageTotals(
+  days: readonly Pick<UsageDay, "rows">[],
+): UsageRow[] {
   const totals = new Map<string, UsageRow>();
   for (const row of days.flatMap((day) => day.rows)) {
     const key = JSON.stringify([

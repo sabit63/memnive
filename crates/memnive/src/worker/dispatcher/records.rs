@@ -117,6 +117,24 @@ pub(super) fn period(value: &Value) -> DispatchResult<Option<Period>> {
         .transpose()
 }
 
+pub(super) fn purge_period(value: &Value) -> DispatchResult<Option<Period>> {
+    if value.is_null() {
+        return Ok(None);
+    }
+    let bound = |key: &str| {
+        value
+            .get(key)
+            .map(|v| crate::api::exact_millis(v).ok_or_else(|| invalid("Invalid purge timestamp")))
+            .transpose()
+    };
+    let from = bound("from")?;
+    let to = bound("to")?;
+    if !value.is_object() || from.zip(to).is_some_and(|(from, to)| from >= to) {
+        return Err(invalid("Invalid purge period"));
+    }
+    Ok(Some(Period { from, to }))
+}
+
 pub(super) fn time_range(value: &Value) -> DispatchResult<SearchTimeRange> {
     Ok(SearchTimeRange {
         from: time(&value["from"])?.expect("validated from"),

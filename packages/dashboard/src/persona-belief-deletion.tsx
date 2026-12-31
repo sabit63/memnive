@@ -71,7 +71,7 @@ export function BeliefDeletion({
         throw new Error("Invalid persona response.");
       // The state version and the generation guard what was reviewed, so the
       // envelope takes the current configuration revision.
-      const result = await api.invokeWrite(method, {
+      const { result } = await api.invokeWriteAtLatestRevision(method, {
         personaId,
         beliefId,
         dryRun: false,

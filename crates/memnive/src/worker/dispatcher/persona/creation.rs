@@ -267,6 +267,7 @@ impl CoreDispatcher<'_> {
     ) -> DispatchResult<()> {
         // A Hook may have staged a turn since the read-only preview.
         let store = Store::local(self.paths).map_err(DispatchError::internal_with_cause)?;
+        let _delivery = self.work.lock_capture_delivery();
         let queue = store.lock().map_err(DispatchError::internal_with_cause)?;
         if !import.new {
             self.cancel.check()?;
@@ -328,7 +329,7 @@ fn creation_rechecks_turns_published_after_planning() {
         .unwrap()
         .ensure_base_keys()
         .unwrap();
-    let d = CoreDispatcher::new(&paths, Storage::open(&paths));
+    let mut d = CoreDispatcher::new(&paths, Storage::open(&paths));
     let store = Store::local(&paths).unwrap();
     config::select_persona(&paths, Some("mira"));
     let prompt = json!({"cwd":paths.home,"session_id":"session","turn_id":"turn",
@@ -350,7 +351,19 @@ fn creation_rechecks_turns_published_after_planning() {
     let input = json!({"personaId":"mira","seedJson":seed.to_string(),"dryRun":false});
     let import = Import::plan(&paths, &input).unwrap();
     assert!(import.destination.new);
-    fs::rename(staged, &pending).unwrap();
+    // A Hook can still take queue.lock just before creation takes delivery.
+    let work = std::sync::Arc::get_mut(&mut d.work).unwrap();
+    work.before_capture_lock = Some(|_, paths| {
+        let store = Store::local(paths).unwrap();
+        let _queue = store.lock().unwrap();
+        let staged = fs::read_dir(paths.root.join("capture/persona/pending"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        fs::rename(&staged, staged.with_extension("json")).unwrap();
+    });
     let error = d
         .begin_persona_creation("mira", &import.destination)
         .unwrap_err();

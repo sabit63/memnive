@@ -259,6 +259,14 @@ pub fn contracts() -> Value {
         crate::contract::wire_schema("system.hello"),
         schemas,
         serde_json::from_str::<Value>(include_str!(
+            "../../../contracts/generated/dashboard/admin-request.schema.v1.json"
+        ))
+        .expect("bundled Dashboard admin request"),
+        serde_json::from_str::<Value>(include_str!(
+            "../../../contracts/generated/dashboard/admin-response.schema.v1.json"
+        ))
+        .expect("bundled Dashboard admin response"),
+        serde_json::from_str::<Value>(include_str!(
             "../../../contracts/generated/admin-data/environment-row.schema.v1.json"
         ))
         .expect("bundled environment row"),

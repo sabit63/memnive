@@ -31,6 +31,14 @@ export function scopeName(item: JsonRecord): string {
   return stringValue(item.name, "").trim();
 }
 
+/** What confirms a deletion when typed: the Scope's exact name, or its ID when
+ *  the name is blank or has a character that a one-line field cannot take. */
+export function deletionPhrase(name: string, scopeId: string) {
+  return !name.trim() || /[\p{Cc}\u2028\u2029]/u.test(name)
+    ? { text: scopeId, prompt: `the Scope ID ${scopeId}` }
+    : { text: name, prompt: name };
+}
+
 export interface ScopePath {
   readonly path: string;
   /** The device the path is on, unless it is this one. */
@@ -73,7 +81,9 @@ export type DataWrite = (
   method: string,
   input: JsonRecord,
   message: string,
-  expectedConfigRevision?: number,
+  /** The revision the write is based on. "latest" takes whatever is current,
+   *  for a write that does not depend on the configuration on screen. */
+  expectedConfigRevision: number | "latest",
 ) => Promise<DataActionResult | undefined>;
 
 export function LoadingState({

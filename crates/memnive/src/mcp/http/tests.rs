@@ -1104,6 +1104,107 @@ mod persona {
         worker.shutdown().await.unwrap();
     }
 
+    enum PurgeCase {
+        Full,
+        Period,
+        Retired,
+    }
+
+    async fn purge_interrupted_pair(case: PurgeCase) {
+        let by_period = matches!(case, PurgeCase::Period);
+        let (home, worker, config) = setup().await;
+        let home = home.path();
+        let scope = config.scope_permissions.keys().next().unwrap().clone();
+        drop(interrupt_link(home, &worker, config).await);
+        let mut admin = worker.connect().await.unwrap();
+        let hello =
+            json!({"protocolVersion":1,"connectionKind":"global-admin","client":{"kind":"cli"}});
+        admin
+            .request(json!({"jsonrpc":"2.0","id":1,"requestId":Uuid::now_v7(),
+            "method":"system.hello","params":hello}))
+            .await
+            .unwrap();
+        let mut params = json!({"scopeId":scope,"confirmedScopeId":scope});
+        if by_period {
+            params["period"] = json!({"from":"1970-01-01T00:00:00.000Z"});
+        }
+        let purge = || {
+            json!({"jsonrpc":"2.0","id":2,"requestId":Uuid::now_v7(),
+            "method":"admin.data.purge","params":params})
+        };
+        // Failure to publish the links must leave both originals in place.
+        let blocked = home.join(".memnive/capture/persona-linking");
+        std::fs::write(&blocked, b"").unwrap();
+        let paths = platform::PlatformPaths::for_home(home).unwrap();
+        if matches!(case, PurgeCase::Retired) {
+            // Simulate a crash after writing a target_gone receipt but before unlink.
+            let store = crate::capture::Store::local(&paths).unwrap();
+            let key = store.persona_keys().unwrap().next().unwrap().unwrap();
+            let pending = paths
+                .root
+                .join(format!("capture/persona/pending/{key}.json"));
+            let backup = pending.with_extension("tmp");
+            std::fs::copy(&pending, &backup).unwrap();
+            store.retire_remote_pair(&key).unwrap();
+            std::fs::rename(backup, &pending).unwrap();
+            let result = admin.request(purge()).await.unwrap().value;
+            assert_eq!(result["result"]["value"]["recordCount"], 2, "{result}");
+            assert!(!pending.exists());
+            drop(admin);
+            worker.shutdown().await.unwrap();
+            return;
+        }
+        if by_period {
+            let mut unrelated = purge();
+            unrelated["params"]["period"] = json!({"to":"1970-01-01T00:00:00.000Z"});
+            let result = admin.request(unrelated).await.unwrap().value;
+            assert_eq!(result["result"]["value"]["recordCount"], 0, "{result}");
+        } else {
+            let stage = paths.discard_stage();
+            platform::ensure_private_directory(stage.parent().unwrap()).unwrap();
+            platform::ensure_private_directory(&stage).unwrap();
+            let failed = admin.request(purge()).await.unwrap().value;
+            assert!(failed.to_string().contains("CONFLICT"), "{failed}");
+            std::fs::remove_dir(stage).unwrap();
+        }
+        let failed = admin.request(purge()).await.unwrap().value;
+        assert!(failed.to_string().contains("Purge aborted"), "{failed}");
+        std::fs::remove_file(blocked).unwrap();
+        let result = admin.request(purge()).await.unwrap().value;
+        assert_eq!(result["result"]["value"]["recordCount"], 2, "{result}");
+        drop(admin);
+        worker.shutdown().await.unwrap();
+
+        let worker = Worker::start_initialized(home, None).await.unwrap();
+        let client = connect(home, &worker, Some("log"), Some("mira"))
+            .await
+            .unwrap();
+        let saved = success(&client, "memory_write", turn("interrupted")).await;
+        assert_eq!(saved["captured"], true);
+        let status = session(&client).await;
+        let persona = scope_before(&status, "` (persona conversation");
+        for word in ["questioninterrupted", "answerinterrupted"] {
+            assert_eq!(refs(&client, persona, word).await.len(), 1);
+            assert!(refs(&client, "log", word).await.is_empty());
+        }
+        worker.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn persona_http_full_purge_survives_restart() {
+        purge_interrupted_pair(PurgeCase::Full).await;
+    }
+
+    #[tokio::test]
+    async fn persona_http_period_purge_survives_restart() {
+        purge_interrupted_pair(PurgeCase::Period).await;
+    }
+
+    #[tokio::test]
+    async fn persona_http_purge_accepts_pair_retired_during_delivery() {
+        purge_interrupted_pair(PurgeCase::Retired).await;
+    }
+
     #[tokio::test]
     async fn persona_http_interrupted_link_is_repaired_before_work_only_forget() {
         let (home, worker, config) = setup().await;

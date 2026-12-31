@@ -1082,6 +1082,9 @@ impl Paths {
         });
         lease
     }
+    pub fn check_data_root(&self, root: &Path) -> io::Result<()> {
+        check_runtime_removal(&self.versions, root)
+    }
     pub fn uninstall_files(&self) -> io::Result<Option<NativeUninstall>> {
         let Some(r) = self.load()? else {
             return Ok(None);
@@ -1109,6 +1112,21 @@ impl Paths {
         Ok(Some(NativeUninstall { files, command }))
     }
 }
+
+pub(crate) fn check_runtime_removal(runtime: &Path, root: &Path) -> io::Result<()> {
+    use crate::platform::directories::directory_key;
+
+    if root.starts_with(runtime)
+        || Path::new(&directory_key(root)?).starts_with(directory_key(runtime)?)
+    {
+        return Err(invalid(&format!(
+            "Choose a --data-home outside {}. Uninstall deletes that directory.",
+            runtime.display()
+        )));
+    }
+    Ok(())
+}
+
 pub struct NativeUninstall {
     pub files: Vec<PathBuf>,
     pub command: CommandFile,

@@ -39,6 +39,7 @@ function fixture(t: test.TestContext) {
   const calls: Array<{ command: string; args?: Record<string, unknown> }> = [];
   let unavailable = false;
   let failedSave = false;
+  let saving: Promise<void> | undefined;
   let malformed: string | undefined;
   window.__TAURI__ = {
     core: {
@@ -46,6 +47,7 @@ function fixture(t: test.TestContext) {
         calls.push({ command, args });
         if (unavailable) throw new Error("sensitive Worker path");
         if (command === "dashboard_save_export") {
+          await saving;
           if (failedSave) throw new Error("sensitive export path");
           return null;
         }
@@ -153,8 +155,12 @@ function fixture(t: test.TestContext) {
     garble: (path?: string) => {
       malformed = path;
     },
-    failExport: () => {
-      failedSave = true;
+    failExport: (fails = true) => {
+      failedSave = fails;
+    },
+    /** Keeps the save dialog open until the promise settles. */
+    holdExport: (until: Promise<void>) => {
+      saving = until;
     },
   };
 }
@@ -239,7 +245,7 @@ void test("Native navigation opens all seven Dashboard screens", async (t) => {
   assert.ok(worker.calls.every((call) => call.command === "dashboard_request"));
 });
 
-void test("Native exports use a verified stage and save dialog, preserve Scope and clean up after save failure", async (t) => {
+void test("Native exports use a verified stage and save dialog, preserve Scope and keep a failed one for a retry", async (t) => {
   const worker = fixture(t);
   const view = render(<DesktopDashboard />);
   screen.getByRole("button", { name: "Scope", exact: true }).click();
@@ -275,14 +281,104 @@ void test("Native exports use a verified stage and save dialog, preserve Scope a
   );
   exportButton.click();
   await screen.findByText(
-    "Export could not be saved. Prepare the export again and retry.",
+    "Sample: Export could not be saved. Retry, or choose another location.",
   );
   assert.doesNotMatch(
     view.container.textContent ?? "",
     /sensitive export path/,
   );
-  assert.equal(
-    worker.calls.filter((call) => call.args?.method === "DELETE").length,
-    2,
+  const exports = () =>
+    worker.calls.filter(
+      (call) =>
+        (call.args?.body as { operation?: string })?.operation ===
+        "admin.data.export",
+    ).length;
+  const deletions = () =>
+    worker.calls.filter((call) => call.args?.method === "DELETE").length;
+  const saves = () =>
+    worker.calls.filter((call) => call.command === "dashboard_save_export");
+  // The export that is ready stays, and a retry saves it without another one.
+  await waitFor(() =>
+    assert.equal((exportButton as HTMLButtonElement).disabled, false),
   );
+  assert.deepEqual([exports(), saves().length, deletions()], [2, 2, 1]);
+  screen.getByRole("button", { name: "Retry" }).click();
+  await waitFor(() => assert.equal(saves().length, 3));
+  await screen.findByRole("button", { name: "Retry" });
+  worker.failExport(false);
+  screen.getByRole("button", { name: "Retry" }).click();
+  await waitFor(() => assert.equal(deletions(), 2));
+  assert.equal(exports(), 2);
+  assert.equal(saves().length, 4);
+  assert.deepEqual(saves()[3]?.args, saves()[1]?.args);
+  assert.ok(!screen.queryByRole("button", { name: "Retry" }));
+  // Another export replaces one that was never saved.
+  worker.failExport();
+  exportButton.click();
+  await screen.findByRole("button", { name: "Retry" });
+  worker.failExport(false);
+  exportButton.click();
+  await waitFor(() => assert.equal(deletions(), 4));
+  assert.equal(exports(), 4);
+});
+
+void test("An export that could not be saved is released with its Scope or view", async (t) => {
+  const worker = fixture(t);
+  render(<DesktopDashboard />);
+  const go = (label: string) =>
+    screen.getByRole("button", { name: label, exact: true }).click();
+  const choose = async (id: string) => {
+    const scope = await screen.findByRole<HTMLSelectElement>("combobox", {
+      name: "Scope",
+      exact: true,
+    });
+    await waitFor(() => assert.match(scope.textContent ?? "", /Sample/));
+    scope.value = id;
+    scope.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+  };
+  const startExport = async () => {
+    const button = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Download export",
+    });
+    await waitFor(() => assert.ok(!button.disabled));
+    button.click();
+  };
+  const released = () =>
+    worker.calls.filter((call) => call.args?.method === "DELETE").length;
+  const saves = () =>
+    worker.calls.filter((call) => call.command === "dashboard_save_export")
+      .length;
+  const message =
+    "Sample: Export could not be saved. Retry, or choose another location.";
+  worker.failExport();
+  go("Scope");
+  await choose(scopeId);
+  await startExport();
+  await screen.findByText(message);
+  assert.equal(released(), 0);
+
+  await choose("");
+  await waitFor(() => assert.equal(released(), 1));
+  assert.ok(!screen.queryByRole("button", { name: "Retry" }));
+  assert.ok(!screen.queryByText(message));
+
+  await choose(scopeId);
+  await startExport();
+  await screen.findByRole("button", { name: "Retry" });
+  go("Backups");
+  await waitFor(() => assert.equal(released(), 2));
+  assert.ok(!screen.queryByRole("button", { name: "Retry" }));
+
+  // A save that fails after its Scope was left offers no retry either.
+  go("Scope");
+  const dialog = Promise.withResolvers<void>();
+  worker.holdExport(dialog.promise);
+  await startExport();
+  await waitFor(() => assert.equal(saves(), 3));
+  await choose("");
+  assert.equal(released(), 2);
+  dialog.resolve();
+  await screen.findByText(message);
+  await waitFor(() => assert.equal(released(), 3));
+  assert.ok(!screen.queryByRole("button", { name: "Retry" }));
 });

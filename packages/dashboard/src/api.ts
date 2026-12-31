@@ -35,14 +35,20 @@ export interface DashboardInvokeOptions {
    * - `/admin` with a deadline: Desktop gives it up only before it is sent.
    *   After that it waits for the outcome, up to the deadline, and the
    *   operation can still complete.
-   * - `/admin` without a deadline, such as a history scan or import: Desktop
-   *   closes its connection and the Worker is asked to stop. What it saved
-   *   until then stays, so an import can remain partly applied.
+   * - `/admin` without a deadline: Desktop gives up a read, a preview, and a
+   *   history scan or import. It closes its connection and the Worker is asked
+   *   to stop. What was saved until then stays, so an import can remain partly
+   *   applied. Any other write, once sent, runs to its end.
    * After aborting a write, read the state again instead of assuming that
    * nothing changed.
    */
   readonly signal?: AbortSignal;
 }
+
+/** A write names the revision the user saw, so that a stale page is refused. */
+export type DashboardWriteOptions = DashboardInvokeOptions & {
+  readonly expectedConfigRevision: number;
+};
 
 export type DashboardApiErrorKind =
   "session" | "network" | "operation" | "conflict" | "transfer";
@@ -97,6 +103,27 @@ export type WorkerConnection = "ready" | "error";
 
 type WithoutVersion<T> = T extends unknown ? Omit<T, "schemaVersion"> : never;
 
+/** Writes that delete or replace data and cannot be taken back. */
+const destructiveWrites: ReadonlySet<string> = new Set([
+  "admin.backup.delete",
+  "admin.backup.restore",
+  "admin.data.purge",
+  "admin.knowledge.delete",
+  "admin.knowledge.rebuild",
+  "admin.knowledge.rejudge",
+  "admin.persona.belief.delete",
+  "admin.persona.delete",
+  "admin.scope.delete",
+]);
+
+function isDestructive(method: string, params: JsonRecord): boolean {
+  return (
+    destructiveWrites.has(method) &&
+    params.dryRun !== true &&
+    params.mode !== "preview"
+  );
+}
+
 /** What the user can do where the Dashboard runs, after a failure that asking
  *  again does not resolve. */
 export interface DashboardRecovery {
@@ -116,6 +143,8 @@ export class DashboardApi {
   #destination?: string;
   #session?: Promise<void>;
   readonly #switchListeners = new Set<() => void>();
+  #destructive = 0;
+  readonly #destructiveListeners = new Set<(running: boolean) => void>();
 
   #csrfToken = "";
   #applicationVersion: string | undefined;
@@ -171,6 +200,22 @@ export class DashboardApi {
     };
   }
 
+  /** Told when the first destructive write starts and when the last one ends. */
+  onDestructiveWrite(listener: (running: boolean) => void): () => void {
+    this.#destructiveListeners.add(listener);
+    return () => {
+      this.#destructiveListeners.delete(listener);
+    };
+  }
+
+  #countDestructive(change: 1 | -1): void {
+    const before = this.#destructive > 0;
+    this.#destructive += change;
+    const running = this.#destructive > 0;
+    if (running === before) return;
+    for (const listener of this.#destructiveListeners) listener(running);
+  }
+
   #checkDestination(destination?: string): void {
     if (destination !== this.#destination || destination === undefined) {
       for (const listener of this.#switchListeners) listener();
@@ -200,16 +245,9 @@ export class DashboardApi {
       if (token === this.#csrfToken) await this.#readSession();
       response = await send();
     }
-    const parsed = DashboardRemoteStateV1Schema.safeParse(
-      await readResponseBody(response),
-    );
-    if (!response.ok) {
-      throw new DashboardApiError(
-        response.status === 409 ? "conflict" : "operation",
-        "Dashboard request failed",
-        response.status,
-      );
-    }
+    const body = await readResponseBody(response);
+    if (!response.ok) throw responseError(response.status, body);
+    const parsed = DashboardRemoteStateV1Schema.safeParse(body);
     if (!parsed.success) {
       throw new DashboardApiError("operation", this.#recovery.invalidResponse);
     }
@@ -310,7 +348,6 @@ export class DashboardApi {
     params: JsonRecord,
     options: DashboardInvokeOptions = {},
   ): Promise<unknown> {
-    if (!this.#csrfToken) await this.heartbeat();
     const systemOperation = method.startsWith("system.");
     if (options.scopeScoped === true && !options.scopeId) {
       throw new DashboardApiError(
@@ -330,45 +367,18 @@ export class DashboardApi {
       requestBody.expectedConfigRevision = options.expectedConfigRevision;
     }
     if (options.transfer !== undefined) requestBody.transfer = options.transfer;
-    const response = await this.#workerFetch(
-      systemOperation ? "/api/dashboard/system" : "/api/dashboard/admin",
-      {
-        method: "POST",
-        headers: this.#workerHeaders(),
-        body: JSON.stringify(requestBody),
-        signal: options.signal,
-      },
-      "network",
-    );
-    const body = await readResponseBody(response);
-    if (!response.ok) {
-      const metadata = failureMetadata(body);
-      throw new DashboardApiError(
-        response.status === 409
-          ? "conflict"
-          : response.status === 503
-            ? "network"
-            : "operation",
-        errorMessage(body),
-        response.status,
-        metadata,
+    const destructive = isDestructive(method, params);
+    if (destructive) this.#countDestructive(1);
+    try {
+      const workerResult = await this.#workerResult(
+        systemOperation ? "/api/dashboard/system" : "/api/dashboard/admin",
+        requestBody,
+        options.signal,
       );
+      return systemOperation ? asRecord(workerResult)?.value : workerResult;
+    } finally {
+      if (destructive) this.#countDestructive(-1);
     }
-    const parsed = DashboardResponseV1Schema.safeParse(body);
-    if (!parsed.success) {
-      throw new DashboardApiError("operation", this.#recovery.invalidResponse);
-    }
-    const failure = coreFailure(parsed.data);
-    if (failure !== undefined) {
-      throw new DashboardApiError(
-        failure.code === "CONFLICT" ? "conflict" : "operation",
-        failure.message,
-        undefined,
-        failure,
-      );
-    }
-    const workerResult = parsed.data.result;
-    return systemOperation ? asRecord(workerResult)?.value : workerResult;
   }
 
   /** Read using the Worker's contracts and unwrap its successful result. */
@@ -378,7 +388,7 @@ export class DashboardApi {
     scopeId?: string,
     signal?: AbortSignal,
   ): Promise<DashboardReads[K]["output"]> {
-    const value = await this.#readValue(
+    const result = await this.#workerResult(
       "/api/dashboard/read",
       {
         schemaVersion: 1,
@@ -388,15 +398,18 @@ export class DashboardApi {
       } satisfies DashboardReadRequestV1,
       signal,
     );
-    const parsed = dashboardReadSchemas[operation].output.safeParse(value);
+    const parsed = dashboardReadSchemas[operation].output.safeParse(
+      isRecord(result) && result.ok === true ? result.value : undefined,
+    );
     if (!parsed.success)
       throw new DashboardApiError("operation", this.#recovery.invalidResponse);
     return parsed.data;
   }
 
-  async #readValue(
+  /** Send a request to the Worker and unwrap the envelope of its result. */
+  async #workerResult(
     path: string,
-    requestBody: JsonRecord,
+    requestBody: object,
     signal?: AbortSignal,
   ): Promise<unknown> {
     if (!this.#csrfToken) await this.heartbeat();
@@ -411,15 +424,7 @@ export class DashboardApi {
       "network",
     );
     const body = await readResponseBody(response);
-    if (!response.ok) {
-      const metadata = failureMetadata(body);
-      throw new DashboardApiError(
-        response.status === 409 ? "conflict" : "operation",
-        errorMessage(body),
-        response.status,
-        metadata,
-      );
-    }
+    if (!response.ok) throw responseError(response.status, body);
     const parsed = DashboardResponseV1Schema.safeParse(body);
     if (!parsed.success) {
       throw new DashboardApiError("operation", this.#recovery.invalidResponse);
@@ -433,38 +438,37 @@ export class DashboardApi {
         failure,
       );
     }
-    const coreResult = parsed.data.result;
-    return isRecord(coreResult) && coreResult.ok === true
-      ? coreResult.value
-      : undefined;
+    return parsed.data.result;
   }
 
   /**
-   * Invoke a Dashboard write with the current global configuration revision.
+   * Invoke a Dashboard write with the configuration revision it is based on.
    * The revision is carried in the Dashboard envelope, while operation-specific
    * revisions (usage/model-setting revisions and plan hashes) remain in params.
    */
   async invokeWrite(
     method: string,
     params: JsonRecord,
-    options: DashboardInvokeOptions = {},
+    options: DashboardWriteOptions,
   ): Promise<unknown> {
-    return (await this.invokeWriteWithRevision(method, params, options)).result;
+    return this.invoke(method, params, options);
   }
 
   /**
-   * Invoke a Dashboard write and retain the exact configuration revision sent
-   * with its envelope. A preview can carry this value into its later apply.
+   * Invoke a Dashboard write with whatever configuration revision is current,
+   * so that a change since the page was read is not refused. Only for a write
+   * that does not depend on the configuration on screen, or that another
+   * version in its params guards. Answers with the revision that was sent: a
+   * preview can carry it into its later apply.
    */
-  async invokeWriteWithRevision(
+  async invokeWriteAtLatestRevision(
     method: string,
     params: JsonRecord,
-    options: DashboardInvokeOptions = {},
+    options: Omit<DashboardInvokeOptions, "expectedConfigRevision"> = {},
   ): Promise<{ readonly result: unknown; readonly configRevision: number }> {
-    const revision =
-      options.expectedConfigRevision ??
-      asRecord(await invokeValue(this, "admin.config.get", { key: "revision" }))
-        ?.value;
+    const revision = asRecord(
+      await invokeValue(this, "admin.config.get", { key: "revision" }),
+    )?.value;
     if (typeof revision !== "number" || !Number.isSafeInteger(revision)) {
       throw new DashboardApiError(
         "operation",
@@ -472,7 +476,7 @@ export class DashboardApi {
       );
     }
     return {
-      result: await this.invoke(method, params, {
+      result: await this.invokeWrite(method, params, {
         ...options,
         expectedConfigRevision: revision,
       }),
@@ -480,19 +484,16 @@ export class DashboardApi {
     };
   }
 
+  /** A transfer reads the Scope as it is now, at the latest revision. */
   async invokeTransferAction(
     method: string,
     params: JsonRecord,
     scopeId: string,
     transfer: DashboardTransferInputV1,
-    expectedConfigRevision?: number,
   ): Promise<DashboardTransferResultV1> {
-    const result = await this.invokeWrite(method, params, {
+    const { result } = await this.invokeWriteAtLatestRevision(method, params, {
       scopeId,
       scopeScoped: true,
-      ...(expectedConfigRevision === undefined
-        ? {}
-        : { expectedConfigRevision }),
       transfer,
     });
     const parsed = DashboardAdminResponseV1Schema.safeParse(result);
@@ -667,6 +668,17 @@ export function isRecord(value: unknown): value is JsonRecord {
 /** The Dashboard admin envelope contains the named operation's Core result. */
 export function adminResultValue(envelope: unknown): unknown {
   return asRecord(asRecord(envelope)?.result)?.value;
+}
+
+/** The error of a refused request. The server answers 503 only when it cannot
+ *  reach the Worker, or when the Worker is unavailable. */
+function responseError(status: number, body: unknown): DashboardApiError {
+  return new DashboardApiError(
+    status === 409 ? "conflict" : status === 503 ? "network" : "operation",
+    errorMessage(body),
+    status,
+    failureMetadata(body),
+  );
 }
 
 function errorMessage(body: unknown): string {

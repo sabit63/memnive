@@ -41,10 +41,11 @@ export function AddDevice({
     if (registration && !registration.error) return;
     setRegistration({});
     try {
-      const code = adminResultValue(
-        await api.invokeWrite("admin.remote.code", {}),
+      const { result } = await api.invokeWriteAtLatestRevision(
+        "admin.remote.code",
+        {},
       );
-      setRegistration({ code: asRecord(code) });
+      setRegistration({ code: asRecord(adminResultValue(result)) });
     } catch (failure: unknown) {
       setRegistration({ error: dashboardErrorMessage(failure) });
     }
@@ -214,7 +215,7 @@ export function Devices({
   const remove = async (device: JsonRecord) => {
     setBusy(true);
     try {
-      await api.invokeWrite("admin.remote.revoke", {
+      await api.invokeWriteAtLatestRevision("admin.remote.revoke", {
         registrationId: device.registrationId,
       });
       setRemoval(undefined);

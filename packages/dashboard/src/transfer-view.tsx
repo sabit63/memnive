@@ -247,6 +247,21 @@ export function createdScopes(
   });
 }
 
+/** Include the paired server log for both fixed and selected destinations. */
+export function existingScopes(
+  { scopes, existing }: Memories,
+  destinations: Destinations,
+): readonly Permission[] {
+  const selected = new Set(
+    scopes.map(
+      ({ scopeId, target }) => target?.scopeId ?? destinations[scopeId],
+    ),
+  );
+  return databaseScopes(
+    existing.filter(({ scopeId, logOf }) => selected.has(logOf ?? scopeId)),
+  );
+}
+
 /** The permissions that replace the server's. */
 export function databaseScopes(
   scopes: readonly Permission[],

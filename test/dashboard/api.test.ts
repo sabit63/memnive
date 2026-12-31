@@ -274,7 +274,7 @@ void test("DashboardApi write helper attaches config revision and safe failure d
 
   await assert.rejects(
     () =>
-      api.invokeWrite(
+      api.invokeWriteAtLatestRevision(
         "admin.provider.add",
         { providerId: "example-provider" },
         { scopeScoped: false },
@@ -993,7 +993,11 @@ void test("DashboardApi read and write helpers reject stale or malformed results
       }),
     ]);
     await assert.rejects(
-      () => new DashboardApi().invokeWrite("admin.backup.create", {}),
+      () =>
+        new DashboardApi().invokeWriteAtLatestRevision(
+          "admin.backup.create",
+          {},
+        ),
       (error) =>
         error instanceof DashboardApiError &&
         error.message === "Current configuration revision is unavailable",
@@ -1240,7 +1244,7 @@ void test("read operations preserve Worker codes for shared UI guidance", async 
       () => api.read("profile.history", {}),
       (error) => {
         assert.ok(error instanceof DashboardApiError);
-        assert.equal(error.kind, status === 409 ? "conflict" : "operation");
+        assert.equal(error.kind, status === 409 ? "conflict" : "network");
         assert.equal(error.status, status);
         assert.equal(error.code, code);
         assert.equal(error.message, "dashboard request failed");
@@ -1393,6 +1397,21 @@ void test("A malformed Remote response uses the recovery instructions, a refused
     ["not JSON", undefined, new Response("not json"), browser],
     ["own", own, json({ schemaVersion: 1 }), own.invalidResponse],
     ["refused", own, json({}, 409), "Dashboard request failed", "conflict"],
+    [
+      "refused with a reason",
+      own,
+      json(
+        { schemaVersion: 1, error: { code: 400, message: "Invalid port" } },
+        400,
+      ),
+      "Invalid port",
+    ],
+    [
+      "refused in plain text",
+      own,
+      new Response("Dashboard is busy", { status: 429 }),
+      "Dashboard is busy",
+    ],
   ] as const;
   for (const [name, recovery, reply, message, kind = "operation"] of cases) {
     await t.test(name, async () => {
@@ -1461,4 +1480,42 @@ void test("Remote status and CSRF renewal report a switch without rebinding Work
   });
   assert.equal(changes, 3);
   assert.deepEqual(sent, [first, first, first]);
+});
+
+void test("Destructive writes are reported from the first start to the last end, without previews", async () => {
+  const replies: Array<(response: Response) => void> = [];
+  const api = apiWithSession(
+    () => new Promise<Response>((resolve) => replies.push(resolve)),
+  );
+  const seen: boolean[] = [];
+  const unsubscribe = api.onDestructiveWrite((running) => seen.push(running));
+  const write = async (method: string, params: Record<string, unknown>) => {
+    const before = replies.length;
+    const done = api.invokeWrite(method, params, { expectedConfigRevision: 1 });
+    while (replies.length === before)
+      await new Promise((resolve) => setImmediate(resolve));
+    return { done, reply: replies[before]! };
+  };
+  const ok = () => json({ schemaVersion: 1, result: { ok: true } });
+  for (const [method, params] of [
+    ["admin.data.purge", { dryRun: true }],
+    ["admin.knowledge.rebuild", { mode: "preview" }],
+    ["admin.scope.create", {}],
+  ] as const) {
+    const { done, reply } = await write(method, params);
+    reply(ok());
+    await done;
+  }
+  assert.deepEqual(seen, []);
+  const purge = await write("admin.data.purge", {});
+  const restore = await write("admin.backup.restore", {});
+  assert.deepEqual(seen, [true]);
+  purge.reply(ok());
+  await purge.done;
+  assert.deepEqual(seen, [true]);
+  // One that failed has ended as well.
+  restore.reply(json({}, 500));
+  await assert.rejects(restore.done);
+  assert.deepEqual(seen, [true, false]);
+  unsubscribe();
 });

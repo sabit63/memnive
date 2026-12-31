@@ -136,6 +136,14 @@ static PUBLIC_IDENTIFIER: LazyLock<Regex> = LazyLock::new(|| {
 /// # Panics
 /// Panics only if a built-in pattern breaks its capture invariants, which is a bug.
 pub fn redact_text(value: &str, hmac: impl Fn(&[u8]) -> [u8; 32]) -> RedactionResult {
+    apply(value, secret_matches(value).into_values().collect(), hmac)
+}
+
+pub(crate) fn contains_secret(value: &str) -> bool {
+    !secret_matches(value).is_empty()
+}
+
+fn secret_matches(value: &str) -> BTreeMap<usize, Match<'_>> {
     let mut matches = BTreeMap::new();
     let protected = MARKER
         .find_iter(value)
@@ -192,7 +200,7 @@ pub fn redact_text(value: &str, hmac: impl Fn(&[u8]) -> [u8; 32]) -> RedactionRe
         start = start.max(range.end);
     }
     add_entropy_matches(&mut matches, value, start..value.len(), &protected);
-    apply(value, matches.into_values().collect(), hmac)
+    matches
 }
 
 fn is_identifier_byte(byte: &u8) -> bool {

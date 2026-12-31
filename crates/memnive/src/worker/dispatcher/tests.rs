@@ -1888,6 +1888,18 @@ fn log_scopes_remain_readable_and_reject_live_knowledge_writes() {
 }
 
 #[test]
+fn admin_purge_period_requires_exact_milliseconds() {
+    for key in ["from", "to"] {
+        for fraction in ["000", "123", "123000"] {
+            let period = json!({(key):format!("2026-01-01T00:00:00.{fraction}Z")});
+            assert!(records::purge_period(&period).unwrap().is_some());
+        }
+        let period = json!({(key):"2026-01-01T00:00:00.0005Z"});
+        assert!(records::purge_period(&period).is_err());
+    }
+}
+
+#[test]
 fn admin_purge_period_previews_and_deletes_all_pages_within_the_bounds() {
     let (_home, paths) = home();
     let mut dispatcher = open(&paths);
@@ -1985,6 +1997,34 @@ fn admin_purge_period_rejects_knowledge_scopes_and_unordered_bounds() {
         json!({"target":{"kind":"memory","id":memory["id"]}}),
     );
     assert_eq!(kept["record"]["body"], "keep");
+}
+
+#[test]
+fn rename_invalidates_purge_and_knowledge_name_confirmation() {
+    let (_home, paths) = home();
+    let mut dispatcher = open_with_global(&paths);
+    let mut admin = cli(&mut dispatcher, "global-admin");
+    let id = project(&mut dispatcher, &mut admin, "work");
+    let preview = dispatcher.call(&mut admin, "admin.scope.show", json!({"scopeId":id}));
+    dispatcher.call(
+        &mut admin,
+        "admin.scope.update",
+        json!({"scopeId":id,"name":"renamed"}),
+    );
+    let mut input = json!({"scopeId":id,"confirmedName":preview["name"]});
+    dispatcher.expect_error(
+        "CONFLICT",
+        &mut admin,
+        "admin.knowledge.delete",
+        input.clone(),
+    );
+    input["confirmedScopeId"] = json!(id);
+    dispatcher.expect_error("CONFLICT", &mut admin, "admin.data.purge", input);
+    dispatcher.call(
+        &mut admin,
+        "admin.data.purge",
+        json!({"scopeId":id,"confirmedScopeId":id}),
+    );
 }
 
 #[test]

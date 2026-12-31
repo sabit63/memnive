@@ -10,6 +10,7 @@ import { PanelHeading } from "./panel-heading.js";
 import { dashboardErrorMessage } from "./read-messages.js";
 import { useScopeName } from "./scope-names.js";
 import { UsageChart } from "./usage-chart.js";
+import { Counts, UsageHead, UsageRows, UsageTotal } from "./usage-table.js";
 import {
   dayStarts,
   filterDays,
@@ -21,7 +22,6 @@ import {
   usageTotals,
   type GroupBy,
   type SourceFilter,
-  type UsageCounts,
   type UsageDay,
   type UsageSource,
 } from "./usage-data.js";
@@ -46,15 +46,6 @@ const filters: readonly (readonly [SourceFilter, string])[] = [
   ["persona", "Personas"],
 ];
 const kinds = { scope: "Scope", persona: "Persona" } as const;
-/** The counts of a row in the order of their columns. */
-const columns = [
-  ["calls", "Calls"],
-  ["durationMs", "Duration"],
-  ["inputTokens", "Input"],
-  ["outputTokens", "Output"],
-  ["cachedInputTokens", "Cached"],
-  ["reasoningOutputTokens", "Reasoning"],
-] as const;
 /** The most Personas a notice names; it counts the rest. */
 const namedLimit = 3;
 
@@ -231,31 +222,6 @@ function Choice<T extends string | number>({
       ))}
     </div>
   );
-}
-
-function duration(ms: number) {
-  if (ms < 1000) return `${(ms / 1000).toFixed(1)}s`;
-  const seconds = Math.round(ms / 1000);
-  if (seconds < 60) return `${seconds}s`;
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ${seconds % 60}s`;
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
-}
-
-/** The six numbers of a row, each under its column. A narrow window lists
- *  them after their column's name instead. */
-function Counts({ of }: { readonly of: UsageCounts }) {
-  return columns.map(([count, label]) => (
-    <td
-      key={count}
-      className={of[count] === 0 ? "numeric zero" : "numeric"}
-      data-label={label}
-    >
-      {count === "durationMs"
-        ? duration(of[count])
-        : of[count].toLocaleString()}
-    </td>
-  ));
 }
 
 export function UsageView({
@@ -461,36 +427,7 @@ export function UsageView({
                     Usage in the last {range} days by{" "}
                     {scopeId ? "stage and model" : "source, stage and model"}
                   </caption>
-                  <thead>
-                    <tr>
-                      <th rowSpan={2} scope="col">
-                        Stage
-                      </th>
-                      <th rowSpan={2} scope="col">
-                        Model
-                      </th>
-                      {columns.slice(0, 2).map(([count, label]) => (
-                        <th
-                          key={count}
-                          rowSpan={2}
-                          scope="col"
-                          className="numeric"
-                        >
-                          {label}
-                        </th>
-                      ))}
-                      <th colSpan={4} scope="colgroup">
-                        <span>Tokens</span>
-                      </th>
-                    </tr>
-                    <tr>
-                      {columns.slice(2).map(([count, label]) => (
-                        <th key={count} scope="col" className="numeric">
-                          {label}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
+                  <UsageHead />
                   {usageGroups(totals, sourceName).map(
                     ({ source, rows, total }) => (
                       <tbody key={JSON.stringify(source)}>
@@ -510,44 +447,11 @@ export function UsageView({
                             <Counts of={total} />
                           </tr>
                         )}
-                        {rows.map((row) => (
-                          <tr
-                            key={JSON.stringify([
-                              row.stage,
-                              row.modelId,
-                              row.completed,
-                            ])}
-                          >
-                            <th scope="row">
-                              {row.stage}
-                              {!row.completed && (
-                                <>
-                                  {" "}
-                                  <small className="incomplete">
-                                    Incomplete
-                                  </small>
-                                </>
-                              )}
-                            </th>
-                            <td className="nowrap">
-                              <code>{row.modelId}</code>
-                            </td>
-                            <Counts of={row} />
-                          </tr>
-                        ))}
+                        <UsageRows rows={rows} />
                       </tbody>
                     ),
                   )}
-                  {totals.length > 1 && (
-                    <tfoot>
-                      <tr>
-                        <th colSpan={2} scope="row">
-                          Total
-                        </th>
-                        <Counts of={sum} />
-                      </tr>
-                    </tfoot>
-                  )}
+                  {totals.length > 1 && <UsageTotal of={sum} />}
                 </table>
               </div>
             )}

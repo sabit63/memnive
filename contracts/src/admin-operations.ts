@@ -12,6 +12,7 @@ import { z } from "zod";
 import {
   EmptyInputSchema,
   HexSha256Schema,
+  MillisecondBoundSchema,
   PageInputV1Schema,
   PersonaIdSchema,
   PersonaGenerationSchema,
@@ -313,9 +314,11 @@ const DataImportInputSchema = z.strictObject({
   scopeMappings: z.record(CoreIdSchema, CoreIdSchema),
   dryRun: z.boolean().meta({ default: false }).optional(),
 });
+const purgeBound = Rfc3339Schema.and(MillisecondBoundSchema).optional();
 const DataPurgeInputSchema = ScopeIdInputSchema.extend({
   confirmedScopeId: CoreIdSchema,
-  period: PeriodSchema.optional(),
+  confirmedName: ScopeNameSchema.optional(),
+  period: z.strictObject({ from: purgeBound, to: purgeBound }).optional(),
   dryRun: z.boolean().meta({ default: false }).optional(),
 });
 const DataExportOutputSchema = ScopeIdInputSchema.extend({

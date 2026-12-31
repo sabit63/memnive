@@ -72,7 +72,7 @@ async function saveExport(transfer: DashboardTransferV1) {
     await window.__TAURI__.core.invoke("dashboard_save_export", { transfer });
   } catch {
     throw new Error(
-      "Export could not be saved. Prepare the export again and retry.",
+      "Export could not be saved. Retry, or choose another location.",
     );
   }
 }

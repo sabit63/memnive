@@ -46,15 +46,11 @@ async fn prepare_install(
     environment: &BTreeMap<String, String>,
 ) -> Result<(PlatformPaths, bool, Vec<Value>)> {
     let (paths, publish) = PlatformPaths::for_install(home, options.data_home.as_deref())?;
-    if publish {
+    if publish || paths.separate_data() {
         let environment = memnive::release::installer_environment()?;
-        let runtime = memnive::release::Paths::new(home, &environment)?.versions;
-        if paths.root.starts_with(&runtime) {
-            return Err(Error::usage(format!(
-                "Choose a --data-home outside {}. Uninstall deletes that directory.",
-                runtime.display()
-            )));
-        }
+        memnive::release::Paths::new(home, &environment)?
+            .check_data_root(&paths.root)
+            .map_err(|error| Error::usage(error.to_string()))?;
     }
     let source = if publish { paths.data_home() } else { home };
     // A first adoption must be checked before even repairing directory permissions.

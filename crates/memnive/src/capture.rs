@@ -48,6 +48,9 @@ pub fn validate_tool_source(source: &str) -> Result<(), &'static str> {
             "Expected 1–64 lowercase ASCII letters, digits, dots, underscores or hyphens, starting with a letter or digit",
         );
     }
+    if crate::redaction::contains_secret(source) {
+        return Err("Capture source contains sensitive information");
+    }
     if Host::is_source(source) || source == HTTP_SOURCE {
         return Err("This capture source is reserved for an official host");
     }

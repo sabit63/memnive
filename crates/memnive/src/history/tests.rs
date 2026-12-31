@@ -616,7 +616,102 @@ fn forget_turn_messages_are_skipped_in_import() {
 }
 
 #[test]
-fn reader_skips_a_guest_failure_between_valid_records() {
+fn codex_forget_without_thread_or_turn_excludes_only_the_matching_turn() {
+    for missing in ["thread_id", "turn_id", "both"] {
+        let root = tempfile::tempdir().unwrap();
+        let mut call = completed_call("session", "forgotten", "memnive", "memory_forget");
+        let payload = call["payload"].as_object_mut().unwrap();
+        for key in ["thread_id", "turn_id"] {
+            if missing == key || missing == "both" {
+                payload.remove(key);
+            }
+        }
+        append(
+            root.path(),
+            [
+                session("/project"),
+                started("forgotten"),
+                user("private"),
+                call,
+                user("also private"),
+                complete("forgotten", COMPLETED),
+                started("safe"),
+                user("safe"),
+                complete("safe", COMPLETED),
+            ],
+        );
+        let output = turn_output(root.path());
+        let chunks: Vec<_> = output
+            .iter()
+            .filter_map(|m| m["chunk"]["content"].as_str())
+            .collect();
+        assert_eq!(chunks, ["safe"], "{missing}");
+    }
+}
+
+#[test]
+fn codex_unattributed_forget_outside_a_turn_holds_the_file() {
+    let root = tempfile::tempdir().unwrap();
+    let mut call = completed_call("session", "unknown", "memnive", "memory_forget");
+    call["payload"].as_object_mut().unwrap().remove("turn_id");
+    append(
+        root.path(),
+        [
+            session("/project"),
+            started("a"),
+            user("private"),
+            complete("a", COMPLETED),
+            call,
+        ],
+    );
+    let output = turn_output(root.path());
+    assert_eq!(output.len(), 1);
+    assert_eq!(output[0]["reason"], "FILE_INVALID");
+}
+
+#[test]
+fn unreadable_lines_exclude_only_the_open_codex_and_claude_turns() {
+    for line in [
+        "{invalid".to_owned(),
+        "x".repeat(parser::MAX_RECORD_BYTES + 1),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let mut text = jsonl([session("/project"), started("a"), user("private")]);
+        writeln!(text, "{line}").unwrap();
+        text.push_str(&jsonl([
+            user("after"),
+            complete("a", COMPLETED),
+            started("b"),
+            user("safe"),
+            complete("b", COMPLETED),
+        ]));
+        fs::write(temp.path().join("session.jsonl"), text).unwrap();
+        let codex = turn_output(temp.path());
+
+        let temp = tempfile::tempdir().unwrap();
+        let (cwd, project) = claude_project(temp.path());
+        let mut text = jsonl([json!({"cwd":cwd}), claude_user("a", "private")]);
+        writeln!(text, "{line}").unwrap();
+        text.push_str(&jsonl([
+            claude_assistant("a", json!([{"type":"text","text":"private reply"}])),
+            claude_user("b", "safe"),
+            json!({"type":"system","subtype":"turn_duration","timestamp":COMPLETED}),
+        ]));
+        fs::write(project.join("session.jsonl"), text).unwrap();
+        let claude = claude_output(temp.path(), Default::default());
+        for output in [codex, claude] {
+            let chunks: Vec<_> = output
+                .iter()
+                .filter_map(|m| m["chunk"]["content"].as_str())
+                .collect();
+            assert_eq!(chunks, ["safe"], "{output:?}");
+            assert!(output.iter().any(|m| m["reason"] == "RECORD_INVALID"));
+        }
+    }
+}
+
+#[test]
+fn reader_skips_the_turn_containing_a_guest_failure() {
     let root = tempfile::tempdir().unwrap();
     let observed = "2000-01-01T00:00:00Z";
     let start = [
@@ -652,7 +747,7 @@ fn reader_skips_a_guest_failure_between_valid_records() {
         },
     )
     .unwrap();
-    assert_eq!(output, ["RECORD_INVALID", "before", "after", "done"]);
+    assert_eq!(output, ["RECORD_INVALID", "done"]);
     assert_eq!(records, 6);
 }
 

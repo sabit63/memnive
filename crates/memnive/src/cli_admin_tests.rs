@@ -1179,6 +1179,48 @@ fn scope_delete_preserves_an_explicit_preview_even_when_a_log_appears() {
 }
 
 #[tokio::test]
+async fn destructive_scope_commands_bind_the_confirmed_name() {
+    let home = tempfile::tempdir().unwrap();
+    let id = Uuid::new_v4();
+    for (group, action) in [("data", "purge"), ("knowledge", "delete")] {
+        let mut inv = parse(&args(
+            home.path(),
+            &[
+                "admin",
+                group,
+                action,
+                "--scope",
+                "project",
+                "--confirm",
+                "project",
+            ],
+        ))
+        .await
+        .unwrap();
+        apply_scope(
+            &mut inv,
+            &[json!({"scopeId":id,"name":"project"})],
+            "request",
+        )
+        .unwrap();
+        assert!(confirm_invocation(&inv).unwrap());
+        complete_exact_confirmation(&inv.confirmation, &mut inv.input);
+        assert_eq!(inv.input["confirmedName"], "project");
+        assert!(contract::operation_input(&inv.method, &inv.input));
+    }
+    let input = json!({"scopeId":id,"confirmedScopeId":id});
+    let mut inv = parse(&args(
+        home.path(),
+        &["admin", "data", "purge", "--input", &input.to_string()],
+    ))
+    .await
+    .unwrap();
+    assert!(confirm_invocation(&inv).unwrap());
+    complete_exact_confirmation(&inv.confirmation, &mut inv.input);
+    assert_eq!(inv.input, input);
+}
+
+#[tokio::test]
 async fn scope_delete_checks_a_preview_name_even_in_scripts() {
     let home = tempfile::tempdir().unwrap();
     let id = "01900000-0000-4000-8000-000000000001";

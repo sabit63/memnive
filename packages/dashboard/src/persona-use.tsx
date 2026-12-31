@@ -6,7 +6,7 @@ import { useId, useState } from "react";
 import { adminResultValue, type DashboardApi, type JsonRecord } from "./api.js";
 import { IconButton } from "./icon-button.js";
 import { dashboardErrorMessage } from "./read-messages.js";
-import { ErrorState, scopePaths } from "./view-shared.js";
+import { scopePaths } from "./view-shared.js";
 
 /** Where each persona is used: the default, then each selected directory.
  *  A row is saved as it changes. */
@@ -17,6 +17,7 @@ export function PersonaUse({
   fixedDefault,
   busy,
   onSaving,
+  onError,
   reload,
 }: {
   readonly api: DashboardApi;
@@ -29,12 +30,13 @@ export function PersonaUse({
   readonly busy: boolean;
   /** Told while a row is being saved, until the inventory is read again. */
   readonly onSaving: (saving: boolean) => void;
+  /** Told why a row was not saved. */
+  readonly onError: (message: string) => void;
   /** Reads the inventory again and keeps the table on screen meanwhile. */
   readonly reload: () => Promise<void>;
 }) {
   const [directory, setDirectory] = useState("");
   const [persona, setPersona] = useState<string | null>();
-  const [error, setError] = useState<string>();
   const form = useId();
   const list = useId();
   const directories = Object.entries(inventory.personaDirectories);
@@ -79,7 +81,6 @@ export function PersonaUse({
   ): Promise<boolean> {
     const revision = inventory.configRevision;
     onSaving(true);
-    setError(undefined);
     try {
       const result = await api.invokeWrite(
         "admin.persona.select",
@@ -99,7 +100,7 @@ export function PersonaUse({
         throw new Error("Invalid persona response.");
       return true;
     } catch (failure) {
-      setError(dashboardErrorMessage(failure));
+      onError(dashboardErrorMessage(failure));
       return false;
     } finally {
       await reload();
@@ -132,101 +133,98 @@ export function PersonaUse({
     );
   };
   return (
-    <>
-      {error && <ErrorState message={error} />}
-      <div className="table-wrap">
-        <table className="list data-table stack-table use-table">
-          <thead>
-            <tr>
-              <th>Directory</th>
-              <th>Persona</th>
-              <th className="fit" />
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>Default</td>
-              <td>
-                {choice(
-                  "Default persona",
-                  inventory.personaId,
-                  undefined,
-                  fixedDefault,
-                )}
+    <div className="table-wrap">
+      <table className="list data-table stack-table use-table">
+        <thead>
+          <tr>
+            <th>Directory</th>
+            <th>Persona</th>
+            <th className="fit" />
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Default</td>
+            <td>
+              {choice(
+                "Default persona",
+                inventory.personaId,
+                undefined,
+                fixedDefault,
+              )}
+            </td>
+            <td className="row-action fit" />
+          </tr>
+          {directories.map(([path, id]) => (
+            <tr key={path}>
+              <td className="break">
+                <code>{path}</code>
               </td>
-              <td className="row-action fit" />
-            </tr>
-            {directories.map(([path, id]) => (
-              <tr key={path}>
-                <td className="break">
-                  <code>{path}</code>
-                </td>
-                <td>{choice(`Persona in ${path}`, id, path)}</td>
-                <td className="row-action fit">
-                  <IconButton
-                    className="button ghost"
-                    icon="close"
-                    label={`Remove ${path}`}
-                    disabled={busy}
-                    onClick={() => void select(undefined, path)}
-                  />
-                </td>
-              </tr>
-            ))}
-            <tr>
-              <td>
-                <input
-                  type="text"
-                  form={form}
-                  list={list}
-                  aria-label="Directory"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={directory}
-                  disabled={busy}
-                  onChange={(event) => setDirectory(event.target.value)}
-                />
-                <datalist id={list}>
-                  {paths.map((path) => (
-                    <option key={path} value={path} />
-                  ))}
-                </datalist>
-              </td>
-              <td>
-                <select
-                  aria-label="Persona in the directory"
-                  value={added ?? ""}
-                  disabled={busy}
-                  onChange={(event) => setPersona(event.target.value || null)}
-                >
-                  {options}
-                </select>
-              </td>
+              <td>{choice(`Persona in ${path}`, id, path)}</td>
               <td className="row-action fit">
-                <form
-                  id={form}
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    // Sent as typed: a space may end a directory's name.
-                    if (directory.trim())
-                      void select(added, directory).then(
-                        (saved) => saved && setDirectory(""),
-                      );
-                  }}
-                >
-                  <IconButton
-                    type="submit"
-                    className="button ghost"
-                    icon="plus"
-                    label="Add directory"
-                    disabled={busy || !directory.trim()}
-                  />
-                </form>
+                <IconButton
+                  className="button ghost"
+                  icon="close"
+                  label={`Remove ${path}`}
+                  disabled={busy}
+                  onClick={() => void select(undefined, path)}
+                />
               </td>
             </tr>
-          </tbody>
-        </table>
-      </div>
-    </>
+          ))}
+          <tr>
+            <td>
+              <input
+                type="text"
+                form={form}
+                list={list}
+                aria-label="Directory"
+                autoComplete="off"
+                spellCheck={false}
+                value={directory}
+                disabled={busy}
+                onChange={(event) => setDirectory(event.target.value)}
+              />
+              <datalist id={list}>
+                {paths.map((path) => (
+                  <option key={path} value={path} />
+                ))}
+              </datalist>
+            </td>
+            <td>
+              <select
+                aria-label="Persona in the directory"
+                value={added ?? ""}
+                disabled={busy}
+                onChange={(event) => setPersona(event.target.value || null)}
+              >
+                {options}
+              </select>
+            </td>
+            <td className="row-action fit">
+              <form
+                id={form}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  // Sent as typed: a space may end a directory's name.
+                  if (directory.trim())
+                    void select(added, directory).then(
+                      (saved) => saved && setDirectory(""),
+                    );
+                }}
+              >
+                <IconButton
+                  type="submit"
+                  className="button ghost"
+                  icon="plus"
+                  label="Add directory"
+                  disabled={busy || !directory.trim()}
+                />
+              </form>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   );
 }

@@ -1271,12 +1271,13 @@ void test("A timed-out purge refreshes Scope permissions and the next write clea
   const message =
     "Request timed out. Refresh and verify the result before retrying.";
   let writes = 0;
-  const worker = stub(({ operation }) => {
+  const worker = stub(({ operation, input }) => {
     if (operation === "admin.scope.list")
       return {
         items: [{ ...firstScope, allowGeneration: writes === 0 }, globalScope],
       };
     if (operation === "admin.data.purge") {
+      if (input.dryRun) return { status: "planned", scopeId };
       writes += 1;
       if (writes === 1)
         return Response.json(
@@ -1301,6 +1302,10 @@ void test("A timed-out purge refreshes Scope permissions and the next write clea
     fireEvent.click(button);
     const dialog = within(screen.getByRole("dialog"));
     fireEvent.click(dialog.getByRole("radio", { name: "All records" }));
+    fireEvent.change(
+      await dialog.findByLabelText("Type Sample to confirm deletion"),
+      { target: { value: "Sample" } },
+    );
     fireEvent.click(dialog.getByRole("button", { name: "Delete" }));
   };
   await purge();
@@ -1388,14 +1393,27 @@ void test("Scope deletion and purge use distinct scopes and confirmations", asyn
         input,
         expectedConfigRevision,
       }));
-  assert.deepEqual(deletions(), []);
+  // The preview runs first. The Worker does not count a main Scope's records.
+  const typed = await dialog.findByLabelText("Type Sample to confirm deletion");
+  dialog.getByText("Not counted");
+  const planned = {
+    operation: "admin.data.purge",
+    scope: scopeId,
+    input: { scopeId, confirmedScopeId: scopeId, dryRun: true },
+    expectedConfigRevision: 2,
+  };
+  assert.deepEqual(deletions(), [planned]);
+  fireEvent.change(typed, { target: { value: "sample" } });
+  assert.equal(confirm.disabled, true);
+  fireEvent.change(typed, { target: { value: "Sample" } });
   fireEvent.click(confirm);
   await screen.findByText("Data in Sample (/sample) deleted.");
   assert.deepEqual(deletions(), [
+    planned,
     {
       operation: "admin.data.purge",
       scope: scopeId,
-      input: { scopeId, confirmedScopeId: scopeId },
+      input: { scopeId, confirmedScopeId: scopeId, confirmedName: "Sample" },
       expectedConfigRevision: 2,
     },
   ]);
@@ -1440,6 +1458,159 @@ void test("Scope deletion and purge use distinct scopes and confirmations", asyn
   assert.equal(deletion?.scopeId, undefined);
   screen.getByRole("button", { name: "global" });
 });
+
+void test("Deleting every record of a log shows their number and warns before the page closes", async () => {
+  const purged = Promise.withResolvers<unknown>();
+  let previews = 0;
+  const worker = stub(({ operation, input }) => {
+    if (operation === "admin.scope.list") return { items: pairedScopes };
+    if (operation !== "admin.data.purge") return undefined;
+    if (!input.dryRun) return purged.promise;
+    return ++previews === 1
+      ? failure("DB_BUSY", 503)
+      : { scopeId: input.scopeId, status: "planned", recordCount: 150 };
+  });
+  /** Whether closing the page now asks first. */
+  const warns = () => {
+    const event = new dom.window.Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  launch(`scope?scope=${scopeId}`, worker);
+  fireEvent.click(await screen.findByText("Delete", { selector: "summary" }));
+  const open = screen.getAllByRole<HTMLButtonElement>("button", {
+    name: "Delete selected Scope data",
+  })[1]!;
+  await waitFor(() => assert.ok(!open.disabled));
+  fireEvent.click(open);
+  const dialog = within(screen.getByRole("dialog"));
+  const confirm = dialog.getByRole<HTMLButtonElement>("button", {
+    name: "Delete",
+  });
+  fireEvent.click(dialog.getByRole("radio", { name: "All records" }));
+  await dialog.findByRole("alert");
+  assert.ok(confirm.disabled);
+  fireEvent.click(dialog.getByRole("button", { name: "Retry" }));
+  await dialog.findByText("150");
+  const calls = () =>
+    worker.calls.filter(({ operation }) => operation === "admin.data.purge");
+  assert.deepEqual(calls()[1]?.input, {
+    scopeId: logId,
+    confirmedScopeId: logId,
+    dryRun: true,
+    period: {},
+  });
+  // The other column's name does not confirm this one.
+  const typed = dialog.getByLabelText(
+    "Type Sample-log-7k2f9q to confirm deletion",
+  );
+  fireEvent.change(typed, { target: { value: "Sample" } });
+  assert.ok(confirm.disabled);
+  fireEvent.change(typed, { target: { value: "Sample-log-7k2f9q" } });
+  assert.equal(warns(), false);
+  fireEvent.click(confirm);
+  await waitFor(() => assert.equal(calls().length, 3));
+  assert.deepEqual(calls()[2]?.input, {
+    scopeId: logId,
+    confirmedScopeId: logId,
+    confirmedName: "Sample-log-7k2f9q",
+  });
+  assert.equal(warns(), true);
+  await act(async () =>
+    purged.resolve({ scopeId: logId, status: "purged", recordCount: 150 }),
+  );
+  await screen.findByText("Data in Sample · Log deleted.");
+  assert.equal(warns(), false);
+});
+
+/** Opens the purge of a Scope whose name the caller may change. */
+async function openPurge(name: () => string) {
+  const worker = stub(({ operation, input }) => {
+    if (operation === "admin.scope.list")
+      return { items: [{ ...firstScope, name: name() }, globalScope] };
+    if (operation === "admin.data.purge")
+      return { status: input.dryRun ? "planned" : "purged", scopeId };
+    return undefined;
+  });
+  launch(`scope?scope=${scopeId}`, worker);
+  fireEvent.click(await screen.findByText("Delete", { selector: "summary" }));
+  const open = async () => {
+    const button = () =>
+      screen.getByRole<HTMLButtonElement>("button", {
+        name: "Delete selected Scope data",
+      });
+    await waitFor(() => assert.ok(!button().disabled));
+    fireEvent.click(button());
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.click(dialog.getByRole("radio", { name: "All records" }));
+    const typed =
+      await dialog.findByLabelText<HTMLInputElement>(/to confirm deletion$/u);
+    return {
+      typed,
+      prompt: typed.labels![0]!.textContent,
+      confirm: dialog.getByRole<HTMLButtonElement>("button", {
+        name: "Delete",
+      }),
+    };
+  };
+  const purges = () =>
+    worker.calls
+      .filter(
+        ({ operation, input }) =>
+          operation === "admin.data.purge" && !input.dryRun,
+      )
+      .map(({ input }) => input);
+  return { open, purges };
+}
+
+void test("A renamed Scope discards the purge preview and what was typed", async () => {
+  let name = "Sample";
+  const { open, purges } = await openPurge(() => name);
+  const before = await open();
+  fireEvent.change(before.typed, { target: { value: "Sample" } });
+  assert.ok(!before.confirm.disabled);
+  name = "Renamed";
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  await waitFor(() => assert.ok(!screen.queryByRole("dialog")));
+  const after = await open();
+  assert.equal(after.prompt, "Type Renamed to confirm deletion");
+  assert.equal(after.typed.value, "");
+  assert.ok(after.confirm.disabled);
+  fireEvent.change(after.typed, { target: { value: "Renamed" } });
+  fireEvent.click(after.confirm);
+  await screen.findByText(/^Data in Renamed .*deleted\.$/u);
+  assert.deepEqual(purges(), [
+    { scopeId, confirmedScopeId: scopeId, confirmedName: "Renamed" },
+  ]);
+});
+
+for (const [name, phrase, refused] of [
+  [" Sample ", " Sample ", ["", "Sample"]],
+  ["   ", scopeId, ["", "   "]],
+  ["Sam\nple", scopeId, ["", "Sample", "Sam ple"]],
+] as const)
+  void test(`Purging the Scope named ${JSON.stringify(name)} asks for ${phrase === name ? "that exact name" : "its ID"}, once`, async () => {
+    const { open, purges } = await openPurge(() => name);
+    const { typed, prompt, confirm } = await open();
+    assert.equal(
+      prompt,
+      `Type ${phrase === name ? name : `the Scope ID ${scopeId}`} to confirm deletion`,
+    );
+    for (const value of refused) {
+      fireEvent.change(typed, { target: { value } });
+      assert.ok(confirm.disabled, JSON.stringify(value));
+    }
+    fireEvent.change(typed, { target: { value: phrase } });
+    // Both clicks arrive before the page is drawn again.
+    act(() => {
+      confirm.click();
+      confirm.click();
+    });
+    await screen.findByText(/^Data in .*deleted\.$/u);
+    assert.deepEqual(purges(), [
+      { scopeId, confirmedScopeId: scopeId, confirmedName: name },
+    ]);
+  });
 
 void test("Deleting knowledge asks for the column and comes back with AI off", async () => {
   let deleted = false;
@@ -1493,8 +1664,10 @@ void test("Deleting knowledge asks for the column and comes back with AI off", a
   fireEvent.click(dialog.getByRole("radio", { name: "Knowledge only" }));
   const sent = () =>
     worker.calls
-      .filter(({ operation }) =>
-        ["admin.data.purge", "admin.knowledge.delete"].includes(operation),
+      .filter(
+        ({ operation, input }) =>
+          operation === "admin.knowledge.delete" ||
+          (operation === "admin.data.purge" && !input.dryRun),
       )
       .map(({ operation, scopeId: scope, input, expectedConfigRevision }) => ({
         operation,

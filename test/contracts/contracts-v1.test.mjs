@@ -694,6 +694,23 @@ test("outdated knowledge reports capped conversation counts and the Entities per
   );
 });
 
+test("purge bounds must be exact milliseconds", () => {
+  const purge = (period) => ({ scopeId: id, confirmedScopeId: id, period });
+  const fractional = "2026-01-01T00:00:00.0005Z";
+  check(
+    "admin.data.purge",
+    "input",
+    [
+      purge({
+        from: "2026-01-01T00:00:00.000Z",
+        to: "2026-01-01T00:00:00.123Z",
+      }),
+      purge({ to: "2026-01-01T00:00:00.123000+01:00" }),
+    ],
+    [purge({ from: fractional }), purge({ to: fractional })],
+  );
+});
+
 test("interval usage requires bounds and identifies each aggregation group", () => {
   const operation = "admin.usage.intervals";
   const bounds = Array.from({ length: 367 }, (_, i) =>

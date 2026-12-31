@@ -39,6 +39,15 @@ export const Rfc3339Schema = z
     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/u,
   );
 
+// Extra fractional digits are exact milliseconds only when they are zero.
+export const MillisecondBoundSchema = z.iso
+  .datetime({ offset: true })
+  .and(
+    z
+      .string()
+      .regex(/T\d{2}:\d{2}:\d{2}(?:\.\d{1,3}0*)?(?:Z|[+-]\d{2}:\d{2})$/u),
+  );
+
 export const HexSha256Schema = z.string().regex(/^[0-9a-f]{64}$/u);
 
 /** A string without unpaired UTF-16 surrogate code units. */

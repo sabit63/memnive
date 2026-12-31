@@ -7100,6 +7100,63 @@ async fn data_home_refuses_the_runtime_directory_that_uninstall_deletes() {
     assert!(!runtime.versions.exists() && !home.join(".memnive").exists());
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn data_home_rejects_runtime_alias_on_install_and_before_uninstall() {
+    use std::os::unix::fs::symlink;
+
+    let temp = tempfile::tempdir_in("/tmp").unwrap();
+    let home = temp.path();
+    native_uninstall_fixture(home);
+    let runtime = memnive::release::Paths::new(home, &BTreeMap::new()).unwrap();
+    let alias = home.join("alias");
+    symlink(&runtime.versions, &alias).unwrap();
+    let data = alias.join("nested");
+    let args = ["install", "--data-home", data.to_str().unwrap(), "--json"];
+    let error = document(&invoke(home, home, &args).await, 64);
+    assert!(error.to_string().contains("runtime-rust"), "{error}");
+    assert!(!data.exists());
+
+    fs::remove_file(&alias).unwrap();
+    fs::create_dir_all(&data).unwrap();
+    cli(home, &args).await;
+    let plan = host_setup::UninstallFiles::plan(home, &BTreeMap::new(), false).unwrap();
+    let mut locked = plan.lock().unwrap();
+    // The alias can change after the uninstall plan was reviewed.
+    fs::rename(&data, runtime.versions.join("nested")).unwrap();
+    fs::remove_dir(&alias).unwrap();
+    symlink(&runtime.versions, &alias).unwrap();
+    let error = locked
+        .stage(&std::env::current_exe().unwrap(), false)
+        .unwrap_err();
+    assert!(error.to_string().contains("runtime-rust"), "{error}");
+    assert!(data.join(".memnive/data/memory.sqlite3").is_file());
+    assert!(runtime.receipt.is_file());
+
+    // Also guard the renamed directory if the alias changes after staging.
+    fs::remove_file(&alias).unwrap();
+    fs::create_dir(&alias).unwrap();
+    fs::rename(runtime.versions.join("nested"), &data).unwrap();
+    locked
+        .stage(&std::env::current_exe().unwrap(), false)
+        .unwrap();
+    let staged = fs::read_dir(&runtime.data)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| {
+            path.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("runtime-rust.remove-")
+        })
+        .unwrap();
+    fs::rename(&data, staged.join("nested")).unwrap();
+    fs::remove_dir(&alias).unwrap();
+    symlink(staged, &alias).unwrap();
+    assert!(locked.delete().is_err());
+    assert!(data.join(".memnive/data/memory.sqlite3").is_file());
+}
+
 #[tokio::test]
 async fn work_boundary_blocks_equal_release_switch_and_rollback_before_download() {
     let home = tempfile::tempdir().unwrap();

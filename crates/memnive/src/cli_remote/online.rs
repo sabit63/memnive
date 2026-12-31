@@ -133,6 +133,12 @@ async fn upload(
         args.confirm,
         &format!("Upload {count} memories and switch online? The local database will be kept."),
     )?;
+    let current = session.upstream().await?;
+    if mapping::target_permissions(&current) != mapping::target_permissions(&upstream) {
+        return Err(Error::state(
+            "Server Scopes changed. Review the upload again.",
+        ));
+    }
     let mut report = Report::default();
     let mut ledger = map_scopes(paths, &mut session, previous, plan).await?;
     let result = session.send(&mut ledger, &local, &mut report).await;

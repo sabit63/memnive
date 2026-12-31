@@ -227,7 +227,7 @@ async fn knowledge_delete_checks_the_name_and_sends_only_the_id() {
             accepted
         );
         complete_exact_confirmation(&inv.confirmation, &mut inv.input);
-        assert_eq!(inv.input, json!({"scopeId":id}));
+        assert_eq!(inv.input, json!({"scopeId":id,"confirmedName":"project"}));
         assert!(contract::operation_input(&inv.method, &inv.input));
     }
     // Without --confirm the name has to be typed.

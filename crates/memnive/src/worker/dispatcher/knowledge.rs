@@ -229,10 +229,13 @@ impl CoreDispatcher<'_> {
     /// Deletes the Scope's knowledge and keeps its Memories. Generation is
     /// switched off first, so the knowledge is made again only after someone
     /// allows generation for the Scope.
-    pub(super) fn delete_knowledge(&mut self, scope: ScopeId) -> DispatchResult {
-        if !self.current_scopes()?.iter().any(|known| known.id == scope) {
-            return Err(not_found());
-        }
+    pub(super) fn delete_knowledge(&mut self, scope: ScopeId, input: &Value) -> DispatchResult {
+        let current = self
+            .current_scopes()?
+            .into_iter()
+            .find(|known| known.id == scope)
+            .ok_or_else(not_found)?;
+        super::admin::check_confirmed_name(input, &current)?;
         // Count it first: a deletion that fails midway still makes copies stale.
         self.knowledge_deletions += 1;
         let core = self.core()?;

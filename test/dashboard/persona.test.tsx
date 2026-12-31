@@ -527,6 +527,12 @@ const embedding = {
   failedEmbeddings: 0,
 };
 
+const workBoundary = {
+  personaId: "sky",
+  configRevision: inventory.configRevision,
+  enabled: false,
+};
+
 for (const { name, method, flag, plan } of [
   {
     name: learningLabel,
@@ -539,6 +545,12 @@ for (const { name, method, flag, plan } of [
     method: "embedding",
     flag: "embeddingEnabled",
     plan: embedding,
+  },
+  {
+    name: "Work boundary",
+    method: "work-boundary",
+    flag: "workBoundary",
+    plan: workBoundary,
   },
 ] as const) {
   void test(`Unavailable personas allow only switching ${name} off and stay selected`, async () => {
@@ -560,13 +572,15 @@ for (const { name, method, flag, plan } of [
           personaId: "lost",
           enabled,
           configRevision: enabled ? 3 : 4,
-          ...(method === "learning"
-            ? { state: enabled ? "unknown" : "off", pendingTraces: null }
-            : {
-                backgroundCount: null,
-                pendingEmbeddings: null,
-                failedEmbeddings: null,
-              }),
+          ...(method === "learning" && {
+            state: enabled ? "unknown" : "off",
+            pendingTraces: null,
+          }),
+          ...(method === "embedding" && {
+            backgroundCount: null,
+            pendingEmbeddings: null,
+            failedEmbeddings: null,
+          }),
         };
       }
     });
@@ -645,8 +659,13 @@ for (const { name, method, flag, plan } of [
       await screen.findByText("Old message");
       fireEvent.click(toggle);
       const dialog = within(await screen.findByRole("dialog", { name }));
-      assert.ok(dialog.getByText("sample-model"));
-      assert.ok(dialog.getByText(method === "learning" ? "23" : "17"));
+      if (method === "work-boundary") {
+        assert.ok(dialog.getByText("Turn work boundary on?"));
+        assert.ok(!dialog.queryByText("Model"));
+      } else {
+        assert.ok(dialog.getByText("sample-model"));
+        assert.ok(dialog.getByText(method === "learning" ? "23" : "17"));
+      }
       assert.deepEqual(
         sent(method).map((call) => call.input),
         [{ personaId: "sky", action: "on", dryRun: true }],
@@ -675,6 +694,156 @@ for (const { name, method, flag, plan } of [
     });
   }
 }
+
+for (const at of ["preview", "confirmation"] as const) {
+  void test(`A Seed without room for the work boundary says so at the ${at} and keeps it off`, async () => {
+    const sent = show(({ operation, input }) =>
+      operation !== "admin.persona.work-boundary"
+        ? undefined
+        : at === "confirmation" && input.dryRun
+          ? workBoundary
+          : failure("INVALID_ARGUMENT", 400),
+    );
+    fireEvent.click(
+      await screen.findByRole("switch", { name: "Work boundary" }),
+    );
+    if (at === "confirmation")
+      fireEvent.click(await screen.findByRole("button", { name: "Turn on" }));
+    assert.match(
+      (await screen.findByRole("alert")).textContent ?? "",
+      /too little space for the work boundary/,
+    );
+    assert.ok(!screen.queryByRole("dialog"));
+    assert.equal(sent("work-boundary").length, at === "preview" ? 1 : 2);
+    const toggle = await screen.findByRole<HTMLInputElement>("switch", {
+      name: "Work boundary",
+      checked: false,
+    });
+    await waitFor(() => assert.ok(!toggle.disabled));
+  });
+}
+
+const personaTab = (name: string) =>
+  fireEvent.click(
+    within(screen.getByRole("group", { name: "Persona details" })).getByRole(
+      "button",
+      { name },
+    ),
+  );
+
+void test("Usage lists what the persona's own work used by stage and model", async () => {
+  const row = {
+    stage: "consolidation",
+    modelId: "model-b",
+    completed: true,
+    calls: 2,
+    durationMs: 61_000,
+    inputTokens: 300,
+    outputTokens: 40,
+    cachedInputTokens: 0,
+    reasoningOutputTokens: 5,
+  };
+  let items: unknown[] = [
+    row,
+    {
+      ...row,
+      stage: "reflection",
+      modelId: "model-a",
+      completed: false,
+      calls: 1,
+      durationMs: 500,
+      inputTokens: 7,
+    },
+    // The same work sent in a batch is listed apart.
+    { ...row, calls: 1, durationMs: 1000, inputTokens: 100 },
+  ];
+  const sent = show(({ operation }) =>
+    operation === "admin.persona.usage.show" ? { items } : undefined,
+  );
+  await screen.findByText("Profile of sky");
+  personaTab("Usage");
+  const table = within(await screen.findByRole("table"));
+  assert.deepEqual(
+    table
+      .getAllByRole("row")
+      .map((line) => [...line.children].map((cell) => cell.textContent)),
+    [
+      ["Stage", "Model", "Calls", "Duration", "Tokens"],
+      ["Input", "Output", "Cached", "Reasoning"],
+      ["reflection Incomplete", "model-a", "1", "0.5s", "7", "40", "0", "5"],
+      ["consolidation", "model-b", "3", "1m 2s", "400", "80", "0", "10"],
+      ["Total", "4", "1m 3s", "407", "120", "0", "15"],
+    ],
+  );
+  assert.deepEqual(
+    sent("usage.show").map((call) => [call.input, call.scopeId]),
+    [[{ personaId: "sky" }, undefined]],
+  );
+  items = [];
+  click("Refresh");
+  await screen.findByText("No usage recorded");
+});
+
+void test("Refresh reads the persona again and keeps the tab and the text that is not saved", async () => {
+  let name = "Sky";
+  let configRevision = inventory.configRevision;
+  const sent = show(({ operation }) =>
+    operation === "admin.persona.inventory"
+      ? {
+          ...inventory,
+          configRevision,
+          personas: [person("mira", "Mira"), person("sky", name)],
+        }
+      : undefined,
+  );
+  await screen.findByText("Profile of sky");
+  click("Inspector");
+  const query = () =>
+    screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Query" });
+  fireEvent.change(query(), { target: { value: "What time?" } });
+  for (const next of ["Same revision", "Later revision"]) {
+    name = next;
+    if (next === "Later revision") configRevision += 1;
+    click("Refresh");
+    await screen.findByRole("heading", { name: new RegExp(next) });
+    assert.equal(query().value, "What time?");
+  }
+  assert.equal(sent("inventory").length, 3);
+  click("Seed");
+  await screen.findByText("Profile of sky");
+  const seeds = sent("seed").length;
+  click("Refresh");
+  await waitFor(() => assert.equal(sent("seed").length, seeds + 1));
+});
+
+void test("Refresh during a save waits for it and does not free the controls", async () => {
+  const selected = Promise.withResolvers<unknown>();
+  let reads = 0;
+  const sent = show(({ operation }) => {
+    if (operation === "admin.persona.inventory") {
+      reads += 1;
+      return undefined;
+    }
+    if (operation === "admin.persona.select") return selected.promise;
+  });
+  await screen.findByText("Profile of sky");
+  click("Use");
+  fireEvent.change(choice("Default persona"), { target: { value: "mira" } });
+  await waitFor(() => assert.equal(sent("select").length, 1));
+  click("Refresh");
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  assert.equal(reads, 1);
+  assert.ok(choice("Default persona").disabled);
+  await act(async () => selected.resolve(failure("CONFLICT", 409)));
+  await settled();
+  // The save reads the list again, and then the refresh that waited for it.
+  await waitFor(() => assert.equal(reads, 3));
+  await settled();
+  assert.ok(screen.getByRole("alert"));
+  // The next refresh puts the message away.
+  click("Refresh");
+  await waitFor(() => assert.ok(!screen.queryByRole("alert")));
+});
 
 void test("A changed revision alone refreshes the list and details without confirmation", async () => {
   let previewed = false;
@@ -1777,7 +1946,7 @@ void test("A save in Use holds back the persona's changes until the list is read
       ...screen.getAllByRole<HTMLButtonElement>("switch"),
       screen.getByRole<HTMLButtonElement>("button", { name: "Delete persona" }),
     ];
-    assert.equal(controls.length, 3);
+    assert.equal(controls.length, 4);
     for (const control of controls) {
       assert.ok(control.disabled);
       // Unlike a dispatched event, this does nothing to a disabled control.

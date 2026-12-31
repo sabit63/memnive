@@ -1203,7 +1203,7 @@ struct CodexFile {
     thread: String,
     cwd: String,
     session: String,
-    forget_turns: HashSet<String>,
+    forget_turns: HashSet<Arc<str>>,
     records: Vec<CodexRecord>,
 }
 
@@ -1252,7 +1252,8 @@ fn codex_metadata(
     check: &impl Fn() -> Result<()>,
 ) -> Result<(CodexFile, FilePrefix)> {
     let mut meta = None;
-    let mut forget_turns_by_thread = HashMap::<String, HashSet<String>>::new();
+    let mut forget_calls = Vec::new();
+    let mut open_turn: Option<Arc<str>> = None;
     let mut records = Vec::new();
     let prefix = hashed_lines(input, file, FilePart::Body, check, |line, _| {
         let record = match project_line(parser, line)? {
@@ -1266,12 +1267,8 @@ fn codex_metadata(
                 CodexRecord::CountOnly
             }
             Some(Projection::Forget { turn, thread }) => {
-                if let (Some(turn), Some(thread)) = (turn, thread) {
-                    forget_turns_by_thread
-                        .entry(thread)
-                        .or_default()
-                        .insert(turn);
-                }
+                // Explicit IDs can refer to an earlier turn, even after completion.
+                forget_calls.push((thread, turn.map(Arc::from).or_else(|| open_turn.clone())));
                 CodexRecord::CountOnly
             }
             Some(Projection::Issue { reason }) => {
@@ -1281,13 +1278,30 @@ fn codex_metadata(
                 CodexRecord::Issue(reason)
             }
             None => CodexRecord::Issue("RECORD_INVALID".into()),
-            Some(projection) => CodexRecord::Projected(Box::new(projection)),
+            Some(projection) => {
+                match &projection {
+                    Projection::Started { turn } => open_turn = turn.as_deref().map(Arc::from),
+                    Projection::Complete { turn, .. }
+                        if turn.as_deref() == open_turn.as_deref() =>
+                    {
+                        open_turn = None
+                    }
+                    _ => {}
+                }
+                CodexRecord::Projected(Box::new(projection))
+            }
         };
         records.push(record);
         Ok(Continue(()))
     })?;
     let (thread, cwd, session) = meta.ok_or_else(|| fail("FILE_INVALID"))?;
-    let forget_turns = forget_turns_by_thread.remove(&thread).unwrap_or_default();
+    let mut forget_turns = HashSet::new();
+    for (owner, turn) in forget_calls {
+        if owner.as_ref().is_none_or(|id| id == &thread) {
+            // With neither a turn ID nor an open turn, no safe attribution is possible.
+            forget_turns.insert(turn.ok_or_else(|| fail("FILE_INVALID"))?);
+        }
+    }
     Ok((
         CodexFile {
             thread,
@@ -1308,6 +1322,7 @@ fn read_codex(
 ) -> Result<()> {
     let mut turn = None;
     let mut output = FileOutput::new(input);
+    let mut invalid_record = false;
     for record in meta.records {
         check()?;
         send(json!({"type":"count","name":"records","amount":1}))?;
@@ -1324,6 +1339,7 @@ fn read_codex(
                 if let Some(previous) = turn.take() {
                     output.finish_turn(previous, Err("TURN_INCOMPLETE"), send)?;
                 }
+                invalid_record = false;
                 turn = new.map(PendingTurn::new);
             }
             Projection::Complete {
@@ -1333,6 +1349,9 @@ fn read_codex(
                 if current.as_ref() != turn.as_ref().map(|turn| &turn.id) {
                     send(json!({"type":"issue","reason":"TURN_INVALID"}))?;
                 } else if let Some(completed) = turn.take() {
+                    if invalid_record {
+                        continue;
+                    }
                     let completed_at = completed_at
                         .as_deref()
                         .and_then(|value| {
@@ -1343,6 +1362,8 @@ fn read_codex(
                 }
             }
             Projection::Issue { reason } => {
+                // An unreadable record could hide a forget call.
+                invalid_record |= reason == "RECORD_INVALID";
                 send(json!({"type":"issue","reason":reason}))?;
             }
             Projection::Message {
@@ -1361,7 +1382,7 @@ fn read_codex(
                     send(json!({"type":"issue","reason":"TURN_INVALID"}))?;
                     continue;
                 };
-                if meta.forget_turns.contains(&turn.id) {
+                if meta.forget_turns.contains(turn.id.as_str()) {
                     send(json!({"type":"issue","reason":"FORGET_TURN"}))?;
                     continue;
                 }

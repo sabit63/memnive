@@ -44,6 +44,28 @@ struct DesktopState {
     requests: Semaphore,
     page_generation: watch::Sender<u64>,
     cancels: Mutex<Cancellations>,
+    /// How many writes that must not be left half done are running.
+    protected_writes: watch::Sender<usize>,
+    /// Whether an exit already waits for those writes.
+    exiting: AtomicBool,
+}
+
+/// Counts one protected write until its request ends.
+struct ProtectedWrite<'a>(&'a watch::Sender<usize>);
+impl Drop for ProtectedWrite<'_> {
+    fn drop(&mut self) {
+        self.0.send_modify(|count| *count -= 1);
+    }
+}
+
+/// Whether an operation without a deadline is given up when the page goes away.
+/// Reads and previews lose nothing, and a history import can be sent again. Any
+/// other write runs to its end once sent, so it is not left half done.
+fn abandonable(operation: &str, input: &Value) -> bool {
+    can_replay(operation)
+        || operation == "admin.history.import"
+        || input["dryRun"] == true
+        || input["mode"] == "preview"
 }
 
 fn error(status: u16, message: &'static str) -> Value {
@@ -62,7 +84,21 @@ impl DesktopState {
             requests: Semaphore::new(REQUEST_LIMIT),
             page_generation: watch::Sender::new(0),
             cancels: Mutex::default(),
+            protected_writes: watch::Sender::new(0),
+            exiting: AtomicBool::new(false),
         }
+    }
+    fn protect_write(&self) -> ProtectedWrite<'_> {
+        self.protected_writes.send_modify(|count| *count += 1);
+        ProtectedWrite(&self.protected_writes)
+    }
+    /// Before an exit, gives up what the Worker has not been sent and waits
+    /// for the protected writes that it has.
+    async fn finish_protected_writes(&self) {
+        self.page_generation
+            .send_modify(|generation| *generation += 1);
+        let mut writes = self.protected_writes.subscribe();
+        let _ = writes.wait_for(|count| *count == 0).await;
     }
     fn cancel(&self, id: &str) {
         let mut cancels = self.cancels.lock().unwrap();
@@ -226,41 +262,33 @@ impl DesktopState {
                 result
             }
             Route::Admin(operation) => {
-                if let Some(duration) = admin_timeout(operation, REQUEST_TIMEOUT) {
-                    if can_replay(operation) {
-                        let Some(result) = self
-                            .cancellable_read(cancel, client.admin(destination, body))
-                            .await
-                        else {
-                            return error(499, "Request cancelled");
-                        };
-                        result
-                    } else {
-                        let sent = AtomicBool::new(false);
-                        let request = async {
-                            let _guard = client.wait_for_switch().await;
-                            timeout(
-                                duration,
-                                client.admin_tracked(destination, body, Some(&sent)),
-                            )
-                            .await
-                        };
-                        let Some(result) = self.cancellable_write(cancel, &sent, request).await
-                        else {
-                            return error(499, "Request cancelled");
-                        };
-                        result
-                    }
+                let deadline = admin_timeout(operation, REQUEST_TIMEOUT);
+                let result = if deadline.is_some() && can_replay(operation) {
+                    self.cancellable_read(cancel, client.admin(destination, body))
+                        .await
                 } else {
+                    let abandonable = deadline.is_none() && abandonable(operation, &body["input"]);
+                    let _protected =
+                        (deadline.is_none() && !abandonable).then(|| self.protect_write());
+                    let sent = AtomicBool::new(false);
                     let request = async {
                         let _guard = client.wait_for_switch().await;
-                        client.admin(destination, body).await
+                        let request = client.admin_tracked(destination, body, Some(&sent));
+                        match deadline {
+                            Some(duration) => timeout(duration, request).await,
+                            None => Ok(request.await),
+                        }
                     };
-                    let Some(result) = self.cancellable(cancel, request).await else {
-                        return error(499, "Request cancelled");
-                    };
-                    Ok(result)
-                }
+                    if abandonable {
+                        self.cancellable(cancel, request).await
+                    } else {
+                        self.cancellable_write(cancel, &sent, request).await
+                    }
+                };
+                let Some(result) = result else {
+                    return error(499, "Request cancelled");
+                };
+                result
             }
             Route::Read {
                 operation,
@@ -333,32 +361,47 @@ fn save_export(path: &Path, mut source: impl Read) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// Saves the verified stage. Only a saved export removes it, so that a failed
+/// one can be saved elsewhere.
+async fn save_stage(
+    client: &SystemConnection,
+    transfer: &Value,
+    path: PathBuf,
+) -> Result<(), &'static str> {
+    let file = client
+        .export_file(transfer)
+        .await
+        .map_err(|_| "Export integrity verification failed")?;
+    tauri::async_runtime::spawn_blocking(move || save_export(&path, file))
+        .await
+        .map_err(|_| "Export could not be saved")??;
+    if let Some(id) = transfer["stageId"].as_str() {
+        // The export is saved. What stays behind is removed on exit.
+        let _ = client.remove_stage(id);
+    }
+    Ok(())
+}
+
 #[tauri::command]
 async fn dashboard_save_export(
     app: tauri::AppHandle,
     state: tauri::State<'_, DesktopState>,
     transfer: Value,
 ) -> Result<(), &'static str> {
-    let file = state
-        .client
-        .export_file(&transfer)
-        .await
-        .map_err(|_| "Export integrity verification failed")?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let Some(path) = app
-            .dialog()
+    let chosen = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
             .file()
             .add_filter("JSON Lines", &["jsonl"])
             .set_file_name("memnive-export.jsonl")
             .blocking_save_file()
-        else {
-            return Ok(());
-        };
-        let path = path.into_path().map_err(|_| "Invalid export destination")?;
-        save_export(&path, file)
     })
     .await
-    .map_err(|_| "Export could not be saved")?
+    .map_err(|_| "Export could not be saved")?;
+    let Some(path) = chosen else {
+        return Ok(());
+    };
+    let path = path.into_path().map_err(|_| "Invalid export destination")?;
+    save_stage(&state.client, &transfer, path).await
 }
 
 fn paths(args: impl Iterator<Item = OsString>) -> Result<PlatformPaths, String> {
@@ -437,9 +480,37 @@ fn main() {
         .expect("Unable to build Memnive Desktop")
         .run(|app, event| match event {
             tauri::RunEvent::Ready => show_dock_icon(),
-            tauri::RunEvent::Exit => app.state::<DesktopState>().client.close_stages(),
+            tauri::RunEvent::ExitRequested { code, api, .. } => {
+                defer_exit(app, code.unwrap_or(0), &api);
+            }
+            tauri::RunEvent::Exit => {
+                let state = app.state::<DesktopState>();
+                // Quit in the macOS menu comes here without an exit request.
+                tauri::async_runtime::block_on(state.finish_protected_writes());
+                state.client.close_stages();
+            }
             _ => {}
         });
+}
+
+/// Leaves the app running until its protected writes end, then exits.
+fn defer_exit(app: &tauri::AppHandle, code: i32, api: &tauri::ExitRequestApi) {
+    let state = app.state::<DesktopState>();
+    if *state.protected_writes.borrow() == 0 {
+        return;
+    }
+    api.prevent_exit();
+    if state.exiting.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<DesktopState>();
+        state.finish_protected_writes().await;
+        // A write that starts before this exit is handled defers it again.
+        state.exiting.store(false, Ordering::Release);
+        app.exit(code);
+    });
 }
 
 /// Outside an app bundle, macOS shows the generic executable icon in the Dock.
@@ -538,6 +609,152 @@ mod tests {
         timeout(Duration::from_secs(5), exercise)
             .await
             .expect("native history cancellation timed out");
+    }
+
+    #[tokio::test]
+    async fn a_sent_write_without_a_deadline_outlives_the_page_but_its_preview_does_not() {
+        let home = tempfile::tempdir().unwrap();
+        let paths = PlatformPaths::for_home(home.path()).unwrap();
+        let mut listener = LocalListener::bind(Arc::new(WorkerLease::acquire(&paths).unwrap()))
+            .await
+            .unwrap();
+        let state = DesktopState::new(paths, home.path().join("unused-executable"));
+        let exercise = async {
+            for (operation, input, finishes) in [
+                ("admin.backup.restore", json!({}), true),
+                ("admin.scope.delete", json!({}), true),
+                ("admin.persona.delete", json!({"dryRun":false}), true),
+                ("admin.persona.belief.delete", json!({"dryRun":false}), true),
+                ("admin.knowledge.rebuild", json!({"mode":"execute"}), true),
+                ("admin.backup.restore", json!({"dryRun":true}), false),
+                ("admin.knowledge.rebuild", json!({"mode":"preview"}), false),
+                ("admin.scope.delete.preview", json!({}), false),
+            ] {
+                let mut body = json!({
+                    "schemaVersion":1, "operation":operation, "input":input,
+                    "expectedConfigRevision":0
+                });
+                if operation.starts_with("admin.knowledge.") {
+                    body["scopeId"] = json!("018f47a2-1234-4123-8123-123456789abc");
+                }
+                let request = state.request("/api/dashboard/admin", "POST", body, Some("write"));
+                let worker = async {
+                    let mut socket = listener.accept().await.unwrap();
+                    let hello = read_frame(&mut *socket).await;
+                    let mut result = json!({
+                        "protocolVersion":1, "connectionKind":hello["params"]["connectionKind"],
+                        "connectionId":"018f47a2-1234-7123-8123-123456789abc"
+                    });
+                    if let Some(scope) = hello["params"].get("scopeId") {
+                        result["scopeId"] = scope.clone();
+                    }
+                    let response = json!({"jsonrpc":"2.0","id":hello["id"],"result":result});
+                    socket
+                        .write_all(&encode_frame(&response).unwrap())
+                        .await
+                        .unwrap();
+                    let call = read_frame(&mut *socket).await;
+                    assert_eq!(call["params"]["operation"], operation);
+                    state
+                        .page_generation
+                        .send_modify(|generation| *generation += 1);
+                    if finishes {
+                        tokio::task::yield_now().await;
+                        let response =
+                            json!({"jsonrpc":"2.0","id":call["id"],"result":{"saved":true}});
+                        socket
+                            .write_all(&encode_frame(&response).unwrap())
+                            .await
+                            .unwrap();
+                    } else {
+                        assert_eq!(socket.read(&mut [0]).await.unwrap(), 0);
+                    }
+                };
+                let (response, ()) = tokio::join!(request, worker);
+                let status = if finishes { 200 } else { 499 };
+                assert_eq!(response["status"], status, "{operation} {input}");
+                assert!(state.cancels.lock().unwrap().running.is_empty());
+            }
+        };
+        timeout(Duration::from_secs(5), exercise)
+            .await
+            .expect("native write timed out");
+    }
+
+    #[tokio::test]
+    async fn an_exit_waits_for_a_sent_protected_write_and_gives_up_the_rest() {
+        let home = tempfile::tempdir().unwrap();
+        let paths = PlatformPaths::for_home(home.path()).unwrap();
+        let mut listener = LocalListener::bind(Arc::new(WorkerLease::acquire(&paths).unwrap()))
+            .await
+            .unwrap();
+        let state = DesktopState::new(paths, home.path().join("unused-executable"));
+        let count = || *state.protected_writes.borrow();
+        let request = |operation, input: Value| {
+            let body = json!({
+                "schemaVersion":1, "operation":operation, "input":input,
+                "expectedConfigRevision":0
+            });
+            state.request("/api/dashboard/admin", "POST", body, None)
+        };
+        let exercise = async {
+            // Without a protected write, an exit has nothing to wait for.
+            state.finish_protected_writes().await;
+            for (operation, input, protected) in [
+                ("admin.backup.restore", json!({}), true),
+                ("admin.backup.restore", json!({"dryRun":true}), false),
+                ("admin.scope.create", json!({}), false),
+            ] {
+                let worker = async {
+                    let mut socket = listener.accept().await.unwrap();
+                    let hello = read_frame(&mut *socket).await;
+                    assert_eq!(count(), usize::from(protected), "{operation} {input}");
+                    let result = json!({
+                        "protocolVersion":1, "connectionKind":hello["params"]["connectionKind"],
+                        "connectionId":"018f47a2-1234-7123-8123-123456789abc"
+                    });
+                    let response = json!({"jsonrpc":"2.0","id":hello["id"],"result":result});
+                    socket
+                        .write_all(&encode_frame(&response).unwrap())
+                        .await
+                        .unwrap();
+                    let call = read_frame(&mut *socket).await;
+                    let exit = state.finish_protected_writes();
+                    tokio::pin!(exit);
+                    let waits = timeout(Duration::from_millis(50), exit.as_mut())
+                        .await
+                        .is_err();
+                    assert_eq!(waits, protected, "{operation} {input}");
+                    if operation == "admin.backup.restore" && !protected {
+                        assert_eq!(socket.read(&mut [0]).await.unwrap(), 0);
+                        return;
+                    }
+                    let response = json!({"jsonrpc":"2.0","id":call["id"],"result":{"saved":true}});
+                    socket
+                        .write_all(&encode_frame(&response).unwrap())
+                        .await
+                        .unwrap();
+                    if waits {
+                        exit.await;
+                    }
+                };
+                let (response, ()) = tokio::join!(request(operation, input.clone()), worker);
+                let status = if input["dryRun"] == true { 499 } else { 200 };
+                assert_eq!(response["status"], status, "{operation} {input}");
+                assert_eq!(count(), 0);
+            }
+            // One the Worker was not sent does not hold the exit.
+            let (response, ()) = tokio::join!(request("admin.backup.restore", json!({})), async {
+                let mut socket = listener.accept().await.unwrap();
+                read_frame(&mut *socket).await;
+                state.finish_protected_writes().await;
+                assert_eq!(socket.read(&mut [0]).await.unwrap(), 0);
+            });
+            assert_eq!(response["status"], 499);
+        };
+        timeout(Duration::from_secs(5), exercise)
+            .await
+            .expect("waiting for the write timed out");
     }
 
     #[tokio::test]
@@ -913,6 +1130,63 @@ mod tests {
         worker.shutdown().await.unwrap();
     }
 
+    /// The Scope page shows this count before it empties a log.
+    #[tokio::test]
+    async fn purge_previews_count_a_log_with_an_unbounded_period() {
+        let home = tempfile::tempdir().unwrap();
+        memnive::keys::MemoryKeyStore::for_home(home.path())
+            .unwrap()
+            .ensure_base_keys()
+            .unwrap();
+        let mut worker = memnive::Worker::start_initialized(home.path(), None)
+            .await
+            .unwrap();
+        worker.listen().await.unwrap();
+        let state = DesktopState::new(
+            PlatformPaths::for_home(home.path()).unwrap(),
+            home.path().join("memnive-test"),
+        );
+        let admin = async |operation: &str, input: Value, scope: Option<&Value>| {
+            let revision = state
+                .request(
+                    "/api/dashboard/admin",
+                    "POST",
+                    json!({"schemaVersion":1,"operation":"admin.config.get","input":{"key":"revision"}}),
+                    None,
+                )
+                .await["body"]["result"]["result"]["value"]["value"]
+                .clone();
+            let mut body = json!({
+                "schemaVersion":1,"operation":operation,"input":input,
+                "expectedConfigRevision":revision
+            });
+            if let Some(scope) = scope {
+                body["scopeId"] = scope.clone();
+            }
+            let response = state
+                .request("/api/dashboard/admin", "POST", body, None)
+                .await;
+            assert_eq!(response["status"], 200, "{operation}: {response}");
+            response["body"]["result"]["result"]["value"].clone()
+        };
+        let main =
+            admin("admin.scope.create", json!({"name":"main"}), None).await["scopeId"].take();
+        let log = admin("admin.scope.create", json!({"logOf":main}), None).await["scopeId"].take();
+        for (scope, period, count) in [
+            (&main, None, Value::Null),
+            (&log, Some(json!({})), json!(0)),
+        ] {
+            let mut input = json!({"scopeId":scope,"confirmedScopeId":scope,"dryRun":true});
+            if let Some(period) = period {
+                input["period"] = period;
+            }
+            let plan = admin("admin.data.purge", input, Some(scope)).await;
+            assert_eq!(plan["status"], "planned", "{plan}");
+            assert_eq!(plan["recordCount"], count, "{plan}");
+        }
+        worker.shutdown().await.unwrap();
+    }
+
     #[tokio::test]
     async fn stages_verify_integrity_and_save_atomically() {
         let home = tempfile::tempdir().unwrap();
@@ -942,9 +1216,17 @@ mod tests {
             .await;
         assert_eq!(response["status"], 200, "{response}");
         let transfer = &response["body"]["result"]["transfer"];
-        let file = state.client.export_file(transfer).await.unwrap();
+        // A place that cannot be written keeps the export for another one.
+        let missing = home.path().join("missing").join("saved.jsonl");
+        assert!(save_stage(&state.client, transfer, missing).await.is_err());
         let destination = home.path().join("saved.jsonl");
-        save_export(&destination, file).unwrap();
+        save_stage(&state.client, transfer, destination.clone())
+            .await
+            .unwrap();
+        assert_eq!(
+            state.client.export_file(transfer).await.unwrap_err().status,
+            404
+        );
         assert_eq!(
             destination.metadata().unwrap().len(),
             transfer["sizeBytes"].as_u64().unwrap()

@@ -23,6 +23,7 @@ import {
   caution,
   createdScopes,
   databaseScopes,
+  existingScopes,
   placed,
 } from "./transfer-view.js";
 import {
@@ -198,6 +199,10 @@ export function RemoteDialog({
                     destinations={destinations}
                     disabled={planning}
                     onChange={setDestinations}
+                  />
+                  <ScopePermissions
+                    heading="Existing server Scope"
+                    scopes={existingScopes(switching.memories, destinations)}
                   />
                   <ScopePermissions
                     heading="New Scope"

@@ -1276,9 +1276,11 @@ fn failed_diagnosis_warns_only_after_an_attempt() {
 }
 
 #[test]
-fn relay_hash_covers_shared_responses() {
+fn relay_hash_covers_shared_responses_and_dashboard_envelopes() {
     let contracts = relay::contracts();
     for source in [
+        include_str!("../../../../../contracts/generated/dashboard/admin-request.schema.v1.json"),
+        include_str!("../../../../../contracts/generated/dashboard/admin-response.schema.v1.json"),
         include_str!("../../../../../contracts/generated/common/core-result.schema.v1.json"),
         include_str!("../../../../../contracts/generated/ipc/error-response.schema.v1.json"),
     ] {

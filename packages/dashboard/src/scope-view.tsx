@@ -1,5 +1,10 @@
+import {
+  adminOperationSchemas,
+  type AdminOperationOutput,
+} from "@memnive/contracts";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import {
+  adminResultValue,
   asRecord,
   invokeAllPages,
   invokeValue,
@@ -18,7 +23,9 @@ import { ScopeDeletionPanel } from "./scope-deletion-panel.js";
 import {
   EmptyState,
   ErrorState,
+  InfoItem,
   LoadingState,
+  deletionPhrase,
   itemsValue,
   numberValue,
   scopeName,
@@ -359,7 +366,12 @@ export function ScopeView({
               <tbody>
                 {row("Delete data", (scope) => (
                   <DeleteData
+                    // A new name discards what was previewed and typed.
+                    key={stringValue(scope.name, "")}
+                    api={api}
                     id={stringValue(scope.scopeId)}
+                    scopeName={stringValue(scope.name, "")}
+                    log={scope === pair.log}
                     name={deletionName(pair, scope)}
                     revision={revision}
                     busy={busy}
@@ -546,13 +558,21 @@ function deletionName(pair: Pair, scope: JsonRecord) {
  *  The Worker then turns AI off for the Scope, so nothing is made again until
  *  it is allowed. */
 function DeleteData({
+  api,
   id,
+  scopeName,
+  log,
   name,
   revision,
   busy,
   onWrite,
 }: {
+  api: DashboardApi;
   id: string;
+  /** The Scope's own name as stored, which confirms that its records go. */
+  scopeName: string;
+  log: boolean;
+  /** How the messages name what is deleted. */
   name: string;
   revision?: number;
   busy: boolean;
@@ -561,22 +581,82 @@ function DeleteData({
   const [asked, setAsked] = useState<number>();
   // Nothing is chosen at first: neither can be taken back.
   const [target, setTarget] = useState<"knowledge" | "records">();
-  async function remove() {
-    if (target === "records")
-      await onWrite(
-        "admin.data.purge",
-        { scopeId: id, confirmedScopeId: id },
-        `Data in ${name} deleted.`,
-        asked,
-      );
-    else
-      await onWrite(
-        "admin.knowledge.delete",
-        { scopeId: id },
-        `Knowledge in ${name} deleted. AI is off.`,
-        asked,
-      );
+  const [preview, setPreview] =
+    useState<AdminOperationOutput<"admin.data.purge">>();
+  const [error, setError] = useState<string>();
+  const [confirmation, setConfirmation] = useState("");
+  const reading = useRef<AbortController>(undefined);
+  // `busy` stops a second click only after the next render.
+  const removing = useRef(false);
+  useEffect(() => () => reading.current?.abort(), []);
+  const phrase = deletionPhrase(scopeName, id);
+  const ready =
+    target === "knowledge" ||
+    (target === "records" && !!preview && confirmation === phrase.text);
+  function reset() {
+    reading.current?.abort();
+    setPreview(undefined);
+    setError(undefined);
+    setConfirmation("");
+  }
+  function close() {
+    reset();
     setAsked(undefined);
+  }
+  async function showPreview(expectedConfigRevision: number) {
+    reset();
+    const method = "admin.data.purge";
+    const controller = new AbortController();
+    const { signal } = controller;
+    reading.current = controller;
+    try {
+      const result = await api.invokeWrite(
+        method,
+        {
+          scopeId: id,
+          confirmedScopeId: id,
+          dryRun: true,
+          // The Worker counts the records of a period only, and takes a
+          // period only for a log. One without bounds covers every record.
+          ...(log && { period: {} }),
+        },
+        { scopeId: id, scopeScoped: true, expectedConfigRevision, signal },
+      );
+      if (signal.aborted) return;
+      const { data } = adminOperationSchemas[method].output.safeParse(
+        adminResultValue(result),
+      );
+      if (data?.scopeId !== id || data.status !== "planned")
+        throw new Error(
+          "The deletion preview is invalid. Nothing was deleted. Try again.",
+        );
+      setPreview(data);
+    } catch (failure: unknown) {
+      if (!signal.aborted) setError(dashboardErrorMessage(failure));
+    }
+  }
+  async function remove() {
+    if (asked === undefined || !ready || removing.current) return;
+    removing.current = true;
+    try {
+      if (target === "records")
+        await onWrite(
+          "admin.data.purge",
+          { scopeId: id, confirmedScopeId: id, confirmedName: scopeName },
+          `Data in ${name} deleted.`,
+          asked,
+        );
+      else
+        await onWrite(
+          "admin.knowledge.delete",
+          { scopeId: id },
+          `Knowledge in ${name} deleted. AI is off.`,
+          asked,
+        );
+      close();
+    } finally {
+      removing.current = false;
+    }
   }
   return (
     <>
@@ -594,7 +674,7 @@ function DeleteData({
         <ModelDialog
           label="Delete selected Scope data?"
           busy={busy}
-          onClose={() => setAsked(undefined)}
+          onClose={close}
         >
           <PanelHeading title="Delete selected Scope data?" />
           <p>Deletes from {name}. The Scope and its backups are kept.</p>
@@ -612,19 +692,60 @@ function DeleteData({
                   name="delete-target"
                   checked={target === value}
                   disabled={busy}
-                  onChange={() => setTarget(value)}
+                  onChange={() => {
+                    setTarget(value);
+                    if (value === "records") void showPreview(asked);
+                    else reset();
+                  }}
                 />
                 {label}
               </label>
             ))}
           </div>
+          {target === "records" &&
+            (error ? (
+              <ErrorState
+                message={error}
+                onRetry={() => void showPreview(asked)}
+              />
+            ) : !preview ? (
+              <LoadingState message="Counting records…" />
+            ) : (
+              <div className="detail-stack" aria-label="Deletion preview">
+                <div className="info-grid compact">
+                  <InfoItem
+                    label="Records"
+                    value={
+                      preview.recordCount?.toLocaleString() ?? "Not counted"
+                    }
+                  />
+                </div>
+                {preview.recordCount === undefined && (
+                  <p className="summary-note">
+                    The Worker does not count the records of this Scope before
+                    it deletes them all.
+                  </p>
+                )}
+                <label className="field">
+                  <span className="persona-text">
+                    Type {phrase.prompt} to confirm deletion
+                  </span>
+                  <input
+                    value={confirmation}
+                    autoComplete="off"
+                    disabled={busy}
+                    onChange={(event) => setConfirmation(event.target.value)}
+                  />
+                </label>
+              </div>
+            ))}
           <div className="button-row dialog-actions">
             <IconButton
               className="button danger"
               withLabel
               icon="trash"
               label="Delete"
-              disabled={busy || !target}
+              disabled={busy || !ready}
               onClick={() => void remove()}
             />
           </div>

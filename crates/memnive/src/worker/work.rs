@@ -19,7 +19,7 @@ use std::{
     collections::{HashMap, HashSet},
     io,
     sync::{
-        Arc, Condvar, Mutex, MutexGuard, RwLock, RwLockWriteGuard,
+        Arc, Condvar, Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
     thread,
@@ -232,6 +232,8 @@ impl Providers {
 
 pub(super) struct Work {
     #[cfg(test)]
+    pub(super) before_capture_lock: Option<fn(&Work, &PlatformPaths)>,
+    #[cfg(test)]
     pub(super) generation_probe: Option<Result<(), &'static str>>,
     paths: PlatformPaths,
     providers: Providers,
@@ -312,6 +314,8 @@ impl Work {
     pub(super) fn new(paths: &PlatformPaths, providers: Providers) -> Self {
         Self {
             #[cfg(test)]
+            before_capture_lock: None,
+            #[cfg(test)]
             generation_probe: None,
             paths: paths.clone(),
             providers,
@@ -355,9 +359,15 @@ impl Work {
     }
 
     // Serialize local saves through completion with recovery through deletion.
-    // Order: capture delivery, persona links, capture file. Hold neither gate
-    // while running external settings commands or waiting for background jobs to stop.
+    // Take capture delivery first, then persona links before the capture file.
+    // Delivery reads publication before locking the file. Creation and deletion
+    // publish under the file lock, so both paths must hold capture delivery.
+    // Release the gates before external settings commands or waiting for jobs to stop.
     pub(super) fn lock_capture_delivery(&self) -> MutexGuard<'_, ()> {
+        #[cfg(test)]
+        if let Some(before) = self.before_capture_lock {
+            before(self, &self.paths);
+        }
         self.capture_delivery
             .lock()
             .expect("Worker capture delivery lock")
@@ -377,6 +387,10 @@ impl Work {
     // files under a shared guard, then takes State only for its final checks.
     pub(super) fn publish_config(&self) -> RwLockWriteGuard<'_, ()> {
         self.publication.write().expect("configuration publication")
+    }
+
+    pub(super) fn config_snapshot(&self) -> RwLockReadGuard<'_, ()> {
+        self.publication.read().expect("configuration snapshot")
     }
 
     pub(super) fn set_update_pending(&self, pending: bool) {
@@ -718,7 +732,7 @@ impl Work {
         if cancel.is_cancelled() {
             return None;
         }
-        let _snapshot = self.publication.read().expect("configuration snapshot");
+        let _snapshot = self.config_snapshot();
         let config = self.read_config().ok()?;
         if !lane.active(&config)
             || self.selected(lane.capability(), &config).as_ref() != Some(provider)

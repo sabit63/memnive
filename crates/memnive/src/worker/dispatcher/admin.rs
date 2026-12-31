@@ -22,6 +22,19 @@ use serde_json::{Value, json};
 use std::{collections::BTreeSet, fs, io, path::Path};
 use uuid::Uuid;
 
+pub(super) fn check_confirmed_name(input: &Value, scope: &Scope) -> DispatchResult<()> {
+    if input
+        .get("confirmedName")
+        .is_some_and(|name| *name != scope.name)
+    {
+        return Err(reason(
+            conflict("Scope name no longer matches"),
+            "CONFIRMATION_REQUIRED",
+        ));
+    }
+    Ok(())
+}
+
 pub(super) const PENDING_SCOPE_DELETE: &str = "pending-scope-delete.v1.json";
 
 impl CoreDispatcher<'_> {
@@ -509,7 +522,7 @@ impl CoreDispatcher<'_> {
                 Ok(json!({"status":"completed"}))
             }
             "admin.data.purge" => {
-                lookup_scope()?;
+                check_confirmed_name(input, lookup_scope()?)?;
                 if !connection.global_admin && connection.dashboard_scope != Some(id) {
                     return Err(denied());
                 }
@@ -519,10 +532,7 @@ impl CoreDispatcher<'_> {
                         "CONFIRMATION_REQUIRED",
                     ));
                 }
-                if let Some(period) = records::period(&input["period"])? {
-                    if !crate::api::valid_period(&input["period"]) {
-                        return Err(invalid("Invalid purge period"));
-                    }
+                if let Some(period) = records::purge_period(&input["period"])? {
                     if !self.config()?.scope_permission(id).is_log() {
                         return Err(reason(
                             invalid("Only log Scopes can be purged by period"),
@@ -534,6 +544,7 @@ impl CoreDispatcher<'_> {
                 if input["dryRun"] == true {
                     return Ok(json!({"scopeId":id.to_string(),"status":"planned"}));
                 }
+                self.finish_http_before_purge(id, None)?;
                 let _deletion = self.work.record_deletion();
                 let count = core.clear_scope(id, &self.cancel)?;
                 Ok(json!({"scopeId":id.to_string(),"status":"purged","recordCount":count}))
@@ -576,6 +587,7 @@ impl CoreDispatcher<'_> {
             records::optional(&mut result, "newestAt", newest.map(records::date));
             return Ok(result);
         }
+        self.finish_http_before_purge(id, Some(period))?;
         // A cancelled purge may already have deleted a page.
         let _deletion = self.work.record_deletion();
         loop {

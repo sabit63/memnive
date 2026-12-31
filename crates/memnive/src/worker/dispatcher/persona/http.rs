@@ -12,7 +12,7 @@ use crate::{
     },
     encoding::sha256_hex,
 };
-use memnive_core::{Cancel, EnvironmentId, SaveInput, SaveManyOutcome, ScopeId};
+use memnive_core::{Cancel, EnvironmentId, Period, SaveInput, SaveManyOutcome, ScopeId};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -319,22 +319,78 @@ impl CoreDispatcher<'_> {
         &self,
         scope: ScopeId,
     ) -> DispatchResult<()> {
+        self.for_started_http_pairs(scope, |store, turn, log| {
+            self.capture_http_pair(store, turn, log, false)?;
+            Ok(())
+        })
+    }
+
+    // Purge removes Core's dedupe keys. Finish the durable replay check
+    // before deleting even the first page of originals.
+    pub(in crate::worker::dispatcher) fn finish_http_before_purge(
+        &self,
+        scope: ScopeId,
+        period: Option<Period>,
+    ) -> DispatchResult<()> {
+        if self
+            .paths
+            .archival_pending()
+            .map_err(DispatchError::internal_with_cause)?
+        {
+            return Err(conflict(
+                "Purge aborted because persona archival is pending",
+            ));
+        }
+        self.for_started_http_pairs(scope, |store, turn, log| {
+            if let Some(period) = period
+                && !period.contains(turn.prompt.occurred_at)
+                && !turn
+                    .reply
+                    .as_ref()
+                    .is_some_and(|reply| period.contains(reply.occurred_at))
+            {
+                return Ok(());
+            }
+            // Delivery can retire a stale pair without committing it.
+            if !self.deliver_persona(store, &turn.key, Some(&turn.binding))?
+                && store
+                    .started_http_pair(&turn.key, log.scope)
+                    .map_err(DispatchError::internal_with_cause)?
+                    .is_some()
+            {
+                return Err(conflict("Persona delivery is pending"));
+            }
+            Ok(())
+        })
+        .map_err(|mut error| {
+            error.message =
+                "Purge aborted because a pending HTTP persona turn could not be completed".into();
+            error
+        })
+    }
+
+    fn for_started_http_pairs(
+        &self,
+        scope: ScopeId,
+        visit: impl Fn(&Store, &Turn, &HttpLog) -> DispatchResult<()>,
+    ) -> DispatchResult<()> {
         let Some(store) =
             Store::persona_queue(self.paths).map_err(DispatchError::internal_with_cause)?
         else {
             return Ok(());
         };
-        for key in store
+        // Completion removes pending files. Finish reading the directory first.
+        let keys = store
             .persona_keys()
-            .map_err(DispatchError::internal_with_cause)?
-        {
-            let key = key.map_err(DispatchError::internal_with_cause)?;
+            .and_then(|keys| keys.collect::<std::io::Result<Vec<_>>>())
+            .map_err(DispatchError::internal_with_cause)?;
+        for key in keys {
             if let Some(turn) = store
                 .started_http_pair(&key, Uuid::from_bytes(*scope.as_bytes()))
                 .map_err(DispatchError::internal_with_cause)?
                 && let Some(log) = turn.http.as_ref().and_then(|pair| pair.log.as_ref())
             {
-                self.capture_http_pair(&store, &turn, log, false)?;
+                visit(&store, &turn, log)?;
             }
         }
         Ok(())

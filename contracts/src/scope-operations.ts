@@ -4,6 +4,7 @@ import {
   ConversationIdSchema,
   CoreIdSchema,
   HexSha256Schema,
+  MillisecondBoundSchema,
   PAGE_LIMIT_DEFAULT,
   PageInputV1Schema,
   Rfc3339Schema,
@@ -88,17 +89,8 @@ export const UsageRowSchema = z.strictObject({
   reasoningOutputTokens: CountSchema,
 });
 
-// Extra fractional digits are exact milliseconds only when they are zero.
-const usageBound = z.iso
-  .datetime({ offset: true })
-  .and(
-    z
-      .string()
-      .regex(/T\d{2}:\d{2}:\d{2}(?:\.\d{1,3}0*)?(?:Z|[+-]\d{2}:\d{2})$/u),
-  );
-
 export const UsageBoundsSchema = z
-  .array(usageBound)
+  .array(MillisecondBoundSchema)
   .min(2)
   .max(367)
   .describe("Strictly increasing interval edges in whole milliseconds.");
@@ -157,7 +149,9 @@ export const scopeOperations = {
     output: AckOutputSchema,
   },
   "admin.knowledge.delete": {
-    input: ScopeIdInputSchema,
+    input: ScopeIdInputSchema.extend({
+      confirmedName: ScopeNameSchema.optional(),
+    }),
     output: ScopeIdInputSchema.extend({
       topics: CountSchema.describe("Published Topics deleted."),
     }),

@@ -2,7 +2,7 @@ import {
   adminOperationSchemas,
   type AdminOperationOutput,
 } from "@memnive/contracts";
-import { useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   adminResultValue,
   DashboardApiError,
@@ -24,6 +24,8 @@ import {
 } from "./persona-read.js";
 import { Mark } from "./provider-dialog.js";
 import { dashboardErrorMessage } from "./read-messages.js";
+import { usageGroups, usageTotals } from "./usage-data.js";
+import { UsageHead, UsageRows, UsageTotal } from "./usage-table.js";
 import {
   capitalize,
   EmptyState,
@@ -62,33 +64,8 @@ export function PersonaView({
    *  used in this device's directories is chosen here. */
   terminal: boolean;
 }) {
-  // The view outlives a refresh, which reads everything in it again.
-  const [view, setView] = useState<(typeof views)[number]>("Personas");
-  return (
-    <PersonaPage
-      key={refresh}
-      api={api}
-      scopes={scopes}
-      view={terminal ? "Use" : view}
-      setView={setView}
-      terminal={terminal}
-    />
-  );
-}
-
-function PersonaPage({
-  api,
-  scopes,
-  view,
-  setView,
-  terminal,
-}: {
-  api: DashboardApi;
-  scopes: readonly JsonRecord[];
-  terminal: boolean;
-  view: (typeof views)[number];
-  setView: (view: (typeof views)[number]) => void;
-}) {
+  const [chosen, setView] = useState<(typeof views)[number]>("Personas");
+  const view = terminal ? "Use" : chosen;
   const { data, run, status, busy } = usePersonaRequest((signal) =>
     inventory(api, signal),
   );
@@ -100,6 +77,34 @@ function PersonaPage({
   // What went wrong with a change, kept while the list is read again and when
   // that fails as well.
   const [notice, setNotice] = useState<string>();
+  // Held here, so that text that is not saved outlives a refresh.
+  const [drafts, setDrafts] = useState<Drafts>({});
+  // Counts the refreshes that have read the inventory: the details of the
+  // persona are then read again as well.
+  const [epoch, setEpoch] = useState(0);
+  const refreshed = useRef(refresh);
+  const deferred = useRef(false);
+  const readAgain = useEffectEvent(() => {
+    // What went wrong with the save that was waited for stays on screen.
+    if (!deferred.current) setNotice(undefined);
+    deferred.current = false;
+    void run(async (signal) => {
+      const next = await inventory(api, signal);
+      setEpoch((count) => count + 1);
+      return next;
+    }, true);
+  });
+  // A read during a save could answer with what was there before it, so a
+  // refresh waits until the save has ended.
+  useEffect(() => {
+    if (refreshed.current === refresh) return;
+    if (saving) {
+      deferred.current = true;
+      return;
+    }
+    refreshed.current = refresh;
+    readAgain();
+  }, [refresh, saving]);
   function onSaving(next: boolean) {
     if (next) setNotice(undefined);
     setSaving(next);
@@ -132,6 +137,7 @@ function PersonaPage({
           fixedDefault={terminal}
           busy={busy || saving}
           onSaving={onSaving}
+          onError={setNotice}
           reload={() =>
             run(
               (signal) =>
@@ -152,11 +158,23 @@ function PersonaPage({
           opened={opened}
           setOpened={setOpened}
           setNotice={setNotice}
+          drafts={drafts}
+          setDrafts={setDrafts}
+          epoch={epoch}
         />
       )}
     </>
   );
 }
+
+/** Text that is not saved, of one persona. */
+interface Draft {
+  /** The learning direction. */
+  direction?: string;
+  /** The query of the Inspector. */
+  query?: string;
+}
+type Drafts = Readonly<Record<string, Draft>>;
 
 function Personas({
   api,
@@ -169,6 +187,9 @@ function Personas({
   opened,
   setOpened,
   setNotice,
+  drafts,
+  setDrafts,
+  epoch,
 }: {
   api: DashboardApi;
   data: AdminOperationOutput<"admin.persona.inventory">;
@@ -185,6 +206,10 @@ function Personas({
   opened: string | undefined;
   setOpened: (id: string | undefined) => void;
   setNotice: (message: string | undefined) => void;
+  drafts: Drafts;
+  setDrafts: React.Dispatch<React.SetStateAction<Drafts>>;
+  /** Another value reads the details again. */
+  epoch: number;
 }) {
   if (!data.personas.length) return <EmptyState title="No personas" />;
   const selected =
@@ -205,18 +230,31 @@ function Personas({
       current={data.personaId}
       onSelect={(id) => {
         setNotice(undefined);
-        if (id !== selected.personaId) setTab(undefined);
+        if (id !== selected.personaId) {
+          setTab(undefined);
+          setDrafts({});
+        }
         setOpened(id);
       }}
     >
       <Details
-        key={JSON.stringify([selected.personaId, data.configRevision])}
+        key={JSON.stringify([selected.personaId, data.configRevision, epoch])}
         configRevision={data.configRevision}
         busy={busy}
         onSaving={onSaving}
         onPreview={() => setNotice(undefined)}
         tab={tab?.personaId === selected.personaId ? tab.name : "Seed"}
         setTab={(name) => setTab({ personaId: selected.personaId, name })}
+        draft={drafts[selected.personaId] ?? {}}
+        setDraft={(change) =>
+          setDrafts((current) => ({
+            ...current,
+            [selected.personaId]: {
+              ...current[selected.personaId],
+              ...change,
+            },
+          }))
+        }
         api={api}
         item={selected}
         inUse={data.personaId === selected.personaId}
@@ -227,6 +265,7 @@ function Personas({
         onDeleted={() => {
           setOpened(undefined);
           setTab(undefined);
+          setDrafts({});
           reload();
         }}
       />
@@ -292,7 +331,7 @@ function PersonaPanes({
   );
 }
 
-const tabs = ["Seed", "Memories", "Beliefs", "Inspector"] as const;
+const tabs = ["Seed", "Memories", "Beliefs", "Inspector", "Usage"] as const;
 type Tab = (typeof tabs)[number];
 /** A tab belongs to the persona it was opened for: when the list no longer has
  *  that persona, the one shown instead starts at its Seed. */
@@ -322,11 +361,15 @@ function Details({
   tab,
   setTab,
   inUse,
+  draft,
+  setDraft,
   ...actions
 }: ActionProps & {
   tab: Tab;
   setTab: (tab: Tab) => void;
   inUse: boolean;
+  draft: Draft;
+  setDraft: (change: Draft) => void;
 }) {
   const { api, item } = actions;
   const target = { api, personaId: item.personaId };
@@ -335,8 +378,6 @@ function Details({
   // decides between two clicks that come before a render.
   const ownerRef = useRef<Owner>(undefined);
   const [owner, setOwner] = useState<Owner>();
-  // Held here, so that the text outlives a look at another tab.
-  const [draft, setDraft] = useState<string>();
   function claim(next: Owner) {
     if (ownerRef.current !== undefined) return false;
     ownerRef.current = next;
@@ -385,11 +426,18 @@ function Details({
               claim={() => claim("beliefs")}
               release={() => release("beliefs")}
               onSaving={actions.onSaving}
-              draft={draft}
-              setDraft={setDraft}
+              draft={draft.direction}
+              setDraft={(direction) => setDraft({ direction })}
             />
           )}
-          {tab === "Inspector" && <Inspector {...target} />}
+          {tab === "Inspector" && (
+            <Inspector
+              {...target}
+              query={draft.query ?? ""}
+              setQuery={(query) => setDraft({ query })}
+            />
+          )}
+          {tab === "Usage" && <Usage {...target} />}
         </>
       ) : (
         <EmptyState title="Unavailable" />
@@ -399,6 +447,31 @@ function Details({
 }
 
 type Deletion = AdminOperationOutput<"admin.persona.delete">;
+
+const boundary = "admin.persona.work-boundary";
+/** Why a switch was refused. The Dashboard does not pass on the Worker's
+ *  reason. Turning the work boundary on sends nothing else that can be wrong,
+ *  which leaves the room in the persona's context. */
+function refused(error: unknown, { method, enabled }: Setting) {
+  return method === boundary &&
+    !enabled &&
+    error instanceof DashboardApiError &&
+    error.code === "INVALID_ARGUMENT"
+    ? new Error(
+        "The Seed and the learning direction leave too little space for the work boundary. Shorten or clear the learning direction, or use a shorter Seed.",
+        { cause: error },
+      )
+    : error;
+}
+
+interface Setting {
+  method:
+    "admin.persona.embedding" | "admin.persona.learning" | typeof boundary;
+  label: string;
+  /** How the confirmation names it. */
+  name: string;
+  enabled: boolean;
+}
 
 /** The switches and the deletion of a persona. They share one request, so
  *  that only one of them is previewed or saved at a time. */
@@ -422,19 +495,26 @@ function PersonaActions({
   release: () => void;
 }) {
   const { personaId } = item;
-  const settings = [
+  const settings: Setting[] = [
     {
       method: "admin.persona.embedding",
       label: "Vector",
+      name: "Vector",
       enabled: item.embeddingEnabled,
     },
     {
       method: "admin.persona.learning",
       label: "Learning (use AI)",
+      name: "learning",
       enabled: item.learningEnabled,
     },
-  ] as const;
-  type Setting = (typeof settings)[number];
+    {
+      method: boundary,
+      label: "Work boundary",
+      name: "work boundary",
+      enabled: item.workBoundary,
+    },
+  ];
   const { data, run, status, busy } = usePersonaRequest<
     | { setting: Setting; plan: AdminOperationOutput<Setting["method"]> }
     | { setting: null; plan: Deletion }
@@ -452,7 +532,7 @@ function PersonaActions({
         signal,
       ).catch((error: unknown) => {
         release();
-        throw error;
+        throw refused(error, setting);
       });
       if (
         plan.enabled !== setting.enabled ||
@@ -507,18 +587,23 @@ function PersonaActions({
     }
   }
   const action = data?.setting?.enabled ? "off" : "on";
-  const switchTo = ({ method, enabled }: Setting, revision: number) =>
+  const switchTo = (setting: Setting, revision: number) =>
     save(async () => {
-      const result = await api.invokeWrite(
-        method,
-        {
-          personaId,
-          action,
-          dryRun: false,
-          expectedConfigRevision: revision,
-        },
-        { expectedConfigRevision: revision },
-      );
+      const { method, enabled } = setting;
+      const result = await api
+        .invokeWrite(
+          method,
+          {
+            personaId,
+            action,
+            dryRun: false,
+            expectedConfigRevision: revision,
+          },
+          { expectedConfigRevision: revision },
+        )
+        .catch((error: unknown) => {
+          throw refused(error, setting);
+        });
       const saved = adminOperationSchemas[method].output.safeParse(
         adminResultValue(result),
       );
@@ -585,12 +670,17 @@ function PersonaActions({
       {!busy && status}
       {open && data?.setting && (
         <ModelDialog label={data.setting.label} busy={held} onClose={release}>
-          <PanelHeading
-            title={`Turn ${"backgroundCount" in data.plan ? "Vector" : "learning"} ${action}?`}
-          />
+          <PanelHeading title={`Turn ${data.setting.name} ${action}?`} />
+          {data.setting.method === boundary && action === "on" && (
+            <p className="summary-note">
+              In technical work, the persona then shapes the wording only.
+            </p>
+          )}
           <div className="info-grid">
             <InfoItem label="Persona" value={item.seedName ?? personaId} />
-            <InfoItem label="Model" value={data.plan.model} />
+            {"model" in data.plan && (
+              <InfoItem label="Model" value={data.plan.model} />
+            )}
             {"backgroundCount" in data.plan ? (
               <>
                 <InfoItem label="Endpoint" value={data.plan.endpoint} />
@@ -600,7 +690,9 @@ function PersonaActions({
                 />
               </>
             ) : (
-              <InfoItem label="Pending" value={data.plan.pendingTraces} />
+              "pendingTraces" in data.plan && (
+                <InfoItem label="Pending" value={data.plan.pendingTraces} />
+              )
             )}
           </div>
           <div className="button-row dialog-actions">
@@ -777,8 +869,42 @@ function Seed({ api, item }: { api: DashboardApi; item: Persona }) {
   );
 }
 
-function Inspector({ api, personaId }: Target) {
-  const [query, setQuery] = useState("");
+/** What the persona's own work used, over all the time it is recorded for. */
+function Usage({ api, personaId }: Target) {
+  const { data, status } = usePersonaRequest((signal) =>
+    readPersona(api, "admin.persona.usage.show", { personaId }, signal),
+  );
+  if (!data) return status;
+  const source = { kind: "persona", personaId } as const;
+  const [usage] = usageGroups(
+    usageTotals([{ rows: data.items.map((item) => ({ ...item, source })) }]),
+    () => personaId,
+  );
+  if (!usage) return <EmptyState title="No usage recorded" />;
+  return (
+    <section className="usage-breakdown" aria-label="Usage">
+      <div className="table-wrap">
+        <table className="list data-table usage-table">
+          <caption className="visually-hidden">
+            All recorded usage by stage and model
+          </caption>
+          <UsageHead />
+          <tbody>
+            <UsageRows rows={usage.rows} />
+          </tbody>
+          {usage.rows.length > 1 && <UsageTotal of={usage.total} />}
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function Inspector({
+  api,
+  personaId,
+  query,
+  setQuery,
+}: Target & { query: string; setQuery: (query: string) => void }) {
   const { data, run, busy, status } =
     usePersonaRequest<AdminOperationOutput<"admin.persona.inspect">>();
   return (

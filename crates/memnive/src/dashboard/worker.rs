@@ -316,6 +316,7 @@ impl SystemConnection {
         Ok(())
     }
     /// Takes the stage for one download. Of concurrent downloads, only one takes it.
+    #[cfg(feature = "dashboard-http")]
     pub(crate) fn consume_stage(&self, id: &str) -> Result<(), Failure> {
         self.staging()
             .unlink(id)
@@ -324,6 +325,7 @@ impl SystemConnection {
         Ok(())
     }
     /// Opens the verified stage at byte zero for streaming into the native save dialog's file.
+    /// The stage stays until [`Self::remove_stage`], so that a failed save can be repeated.
     pub async fn export_file(&self, transfer: &Value) -> Result<File, Failure> {
         let invalid = || Failure::new(400, "Export integrity verification failed");
         if transfer["kind"] != "download" {
@@ -344,7 +346,6 @@ impl SystemConnection {
         if transfer["sizeBytes"].as_u64() != Some(size) || transfer["sha256"] != hash {
             return Err(invalid());
         }
-        self.consume_stage(id)?;
         Ok(file)
     }
     async fn request_on(
@@ -569,20 +570,16 @@ mod tests {
         invalid["sha256"] = json!("0".repeat(64));
         assert_eq!(client.export_file(&invalid).await.unwrap_err().status, 400);
         assert!(path.is_file());
-        let (first, second) = tokio::join!(
-            client.export_file(&descriptor),
-            client.export_file(&descriptor)
+        // The stage outlives a read, so that a save that failed can be repeated.
+        for _ in 0..2 {
+            let mut download = client.export_file(&descriptor).await.unwrap();
+            assert_eq!(io::copy(&mut download, &mut io::sink()).unwrap(), bytes);
+        }
+        client.remove_stage(&id).unwrap();
+        assert_eq!(
+            client.export_file(&descriptor).await.unwrap_err().status,
+            404
         );
-        let (Ok(mut download), Err(other)) = (if first.is_ok() {
-            (first, second)
-        } else {
-            (second, first)
-        }) else {
-            panic!("one verified reader must consume the stage");
-        };
-        assert_eq!(other.status, 404);
-        assert_eq!(io::copy(&mut download, &mut io::sink()).unwrap(), bytes);
-        assert!(!path.exists());
     }
 
     #[tokio::test]
@@ -626,7 +623,24 @@ mod tests {
     }
 
     #[test]
-    fn stage_removal_is_idempotent_and_consumption_reports_missing_and_failed_files() {
+    fn stage_removal_is_idempotent_and_reports_failed_files() {
+        let home = tempfile::tempdir().unwrap();
+        let paths = PlatformPaths::for_home(home.path()).unwrap();
+        paths.prepare_run_directory().unwrap();
+        let client = SystemConnection::new(paths, PathBuf::new());
+        let (id, path) = client.staging().reserve().unwrap();
+        client.remove_stage(&id).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        assert_eq!(client.remove_stage(&id).unwrap_err().status, 500);
+        assert_eq!(
+            Failure::stage_io(&io::ErrorKind::PermissionDenied.into()).status,
+            500
+        );
+    }
+
+    #[cfg(feature = "dashboard-http")]
+    #[test]
+    fn stage_consumption_reports_missing_and_failed_files() {
         let home = tempfile::tempdir().unwrap();
         let paths = PlatformPaths::for_home(home.path()).unwrap();
         paths.prepare_run_directory().unwrap();
@@ -636,12 +650,7 @@ mod tests {
         assert_eq!(client.consume_stage(&id).unwrap_err().status, 404);
         assert_eq!(client.consume_stage("invalid").unwrap_err().status, 404);
         std::fs::create_dir(&path).unwrap();
-        assert_eq!(client.remove_stage(&id).unwrap_err().status, 500);
         assert_eq!(client.consume_stage(&id).unwrap_err().status, 500);
-        assert_eq!(
-            Failure::stage_io(&io::ErrorKind::PermissionDenied.into()).status,
-            500
-        );
     }
 
     #[test]

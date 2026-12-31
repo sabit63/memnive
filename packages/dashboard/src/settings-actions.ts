@@ -50,19 +50,22 @@ async function write(
   api: DashboardApi,
   operation: string,
   input: JsonRecord,
-  expectedConfigRevision?: number,
+  expectedConfigRevision: number | undefined,
 ) {
   return asRecord(
     adminResultValue(
-      await api.invokeWrite(
-        operation,
-        input,
-        expectedConfigRevision === undefined
-          ? undefined
-          : { expectedConfigRevision },
-      ),
+      await api.invokeWrite(operation, input, {
+        expectedConfigRevision: known(expectedConfigRevision),
+      }),
     ),
   );
+}
+
+/** The revision the page was read at. Without it, nothing is written. */
+function known(revision: number | undefined): number {
+  if (revision === undefined)
+    throw new Error("Current configuration revision is unavailable.");
+  return revision;
 }
 
 function testMessage(result?: JsonRecord): string {
@@ -77,7 +80,7 @@ function testMessage(result?: JsonRecord): string {
 export async function testProvider(
   api: DashboardApi,
   input: JsonRecord,
-  revision?: number,
+  revision: number | undefined,
 ): Promise<string> {
   return testMessage(await write(api, "admin.provider.test", input, revision));
 }
@@ -85,7 +88,7 @@ export async function testProvider(
 export async function removeProvider(
   api: DashboardApi,
   providerId: unknown,
-  revision?: number,
+  revision: number | undefined,
 ): Promise<void> {
   await write(api, "admin.provider.remove", { providerId }, revision);
 }
@@ -196,9 +199,7 @@ export async function applySettings(
   progress: SettingsProgress,
 ): Promise<void> {
   const { current, entries, vector, model } = request;
-  if (request.revision === undefined)
-    throw new Error("Current configuration revision is unavailable.");
-  let held = request.revision;
+  let held = known(request.revision);
   /** The IDs of what this registers, by the entry's key. */
   const ids = new Map<string, string>();
   const send = async (entry: Entry, settings: JsonRecord) => {

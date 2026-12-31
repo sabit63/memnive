@@ -115,6 +115,13 @@ function reloadPage() {
   window.location.reload();
 }
 
+/** An export that is ready and could not be saved, kept for a retry. */
+interface UnsavedExport {
+  readonly scopeId: string;
+  readonly scopeLabel: string;
+  readonly transfer: DashboardTransferV1;
+}
+
 type ViewProps = { resetKey: string; children: ReactNode };
 
 class ViewErrorBoundary extends Component<ViewProps, { failed: boolean }> {
@@ -186,13 +193,20 @@ export function App({
   const [refresh, setRefresh] = useState(0);
   const [overviewReads] = useState(() => new Set<AbortSignal>());
   const [busyAction, setBusyAction] = useState<string>();
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<{
+    readonly message: string;
+    readonly onRetry?: () => void;
+  }>();
+  const unsavedExport = useRef<UnsavedExport>(undefined);
   const [toast, setToast] = useState<string>();
   const [searches] = useState(() => new Map<string, SavedProfileSearch>());
   const [records] = useState(() => new Map<string, SavedRecords>());
   const main = useRef<HTMLElement>(null);
   const previous = useRef(view);
   const selectedId = selected || undefined;
+  const place = JSON.stringify([view, selected]);
+  const currentPlace = useRef(place);
+  currentPlace.current = place;
   useEffect(() => {
     saveScope(selected);
   }, [selected]);
@@ -229,6 +243,18 @@ export function App({
       window.removeEventListener("focus", reload);
     };
   }, [overviewReads, records, searches, switching, view]);
+
+  // Another Scope or view must not offer to save this one's export.
+  useEffect(
+    () => () => {
+      const unsaved = unsavedExport.current;
+      if (!unsaved) return;
+      unsavedExport.current = undefined;
+      setError(undefined);
+      void api.deleteStage(unsaved.transfer.stageId).catch(() => undefined);
+    },
+    [api, place],
+  );
 
   useEffect(() => {
     if (!toast) return;
@@ -280,6 +306,20 @@ export function App({
       }),
     [api, onReload],
   );
+
+  // Closing the page asks the Worker to stop, which can leave a deletion or a
+  // restore half done.
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    const unsubscribe = api.onDestructiveWrite((running) => {
+      if (running) window.addEventListener("beforeunload", warn);
+      else window.removeEventListener("beforeunload", warn);
+    });
+    return () => {
+      unsubscribe();
+      window.removeEventListener("beforeunload", warn);
+    };
+  }, [api]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -345,18 +385,27 @@ export function App({
       method: string,
       input: JsonRecord,
       message: string,
-      expectedConfigRevision?: number,
+      expectedConfigRevision: number | "latest",
     ) => {
       setBusyAction(method);
       setError(undefined);
       try {
-        const response = await api.invokeWriteWithRevision(method, input, {
+        const options = {
           scopeId:
             method === "admin.data.purge" || method === "admin.knowledge.delete"
               ? stringValue(input.scopeId)
               : undefined,
-          expectedConfigRevision,
-        });
+        };
+        const response =
+          expectedConfigRevision === "latest"
+            ? await api.invokeWriteAtLatestRevision(method, input, options)
+            : {
+                result: await api.invokeWrite(method, input, {
+                  ...options,
+                  expectedConfigRevision,
+                }),
+                configRevision: expectedConfigRevision,
+              };
         if (method === "admin.scope.delete") {
           const deleted = new Set([input.scopeId]);
           const logId = input.expectedLogScopeId;
@@ -408,24 +457,47 @@ export function App({
   );
 
   function reportDataFailure(failure: unknown) {
-    setError(dashboardErrorMessage(failure));
+    setError({ message: dashboardErrorMessage(failure) });
     return undefined;
   }
 
-  async function exportData(targetId: string) {
+  /** `ready` is an export that was made before and could not be saved. */
+  async function exportData(targetId: string, ready?: UnsavedExport) {
+    const scopeLabel = ready?.scopeLabel ?? nameScope(targetId) ?? targetId;
     setBusyAction("admin.data.export");
     setError(undefined);
-    let transfer: DashboardTransferV1 | undefined;
+    let transfer = ready?.transfer;
+    let onRetry: (() => void) | undefined;
+    const unsaved = unsavedExport.current;
+    unsavedExport.current = undefined;
     try {
-      ({ transfer } = await api.invokeTransferAction(
-        "admin.data.export",
-        { scopeId: targetId },
-        targetId,
-        { kind: "export" },
-      ));
+      if (unsaved && unsaved !== ready)
+        await api.deleteStage(unsaved.transfer.stageId).catch(() => undefined);
+      transfer ??= (
+        await api.invokeTransferAction(
+          "admin.data.export",
+          { scopeId: targetId },
+          targetId,
+          { kind: "export" },
+        )
+      ).transfer;
       if (!transfer) throw new Error("Export transfer response is invalid.");
-      if (onExportDownload) await onExportDownload(transfer);
-      else {
+      if (onExportDownload) {
+        try {
+          await onExportDownload(transfer);
+        } catch (failure: unknown) {
+          // Whoever has moved on is told, but the export is not kept.
+          if (currentPlace.current === place) {
+            const unsaved = { scopeId: targetId, scopeLabel, transfer };
+            unsavedExport.current = unsaved;
+            onRetry = () => void exportData(unsaved.scopeId, unsaved);
+            transfer = undefined;
+          }
+          throw new Error(`${scopeLabel}: ${dashboardErrorMessage(failure)}`, {
+            cause: failure,
+          });
+        }
+      } else {
         const anchor = document.createElement("a");
         anchor.href = await api.downloadStage(transfer);
         anchor.download = `memnive-${targetId}.jsonl`;
@@ -434,7 +506,7 @@ export function App({
         transfer = undefined;
       }
     } catch (failure: unknown) {
-      setError(dashboardErrorMessage(failure));
+      setError({ message: dashboardErrorMessage(failure), onRetry });
     } finally {
       if (transfer)
         await api.deleteStage(transfer.stageId).catch(() => undefined);
@@ -536,6 +608,7 @@ export function App({
                       "admin.backup.create",
                       { kind: "manual" },
                       "Manual backup created.",
+                      "latest",
                     ).catch(reportDataFailure)
                   }
                 />
@@ -548,7 +621,7 @@ export function App({
             </div>
           )}
           <section id="view">
-            {error && <ErrorState message={error} />}
+            {error && <ErrorState {...error} />}
             {view !== "scope" && scopeError && (
               <ErrorState message={scopeError} onRetry={reload} />
             )}
@@ -653,7 +726,7 @@ export function App({
                   onRetry={reload}
                   onMutation={onMutation}
                   busyAction={busyAction}
-                  onExport={exportData}
+                  onExport={(id) => exportData(id)}
                   onWrite={dataWrite}
                   onRead={dataRead}
                 />

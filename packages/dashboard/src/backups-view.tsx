@@ -76,6 +76,7 @@ export function BackupsView({
       "admin.backup.delete",
       { backupId: removal.backupId },
       "Backup deleted.",
+      "latest",
     );
     setRemoval(undefined);
   }
@@ -86,6 +87,7 @@ export function BackupsView({
       "admin.backup.restore",
       { backupId, dryRun: true },
       "Restore ready to confirm.",
+      "latest",
     );
     if (!result) return;
     const plan = restoreSchema.safeParse(result.value).data;

@@ -54,7 +54,7 @@ impl Store {
         let path = self.path(&id)?;
         Ok((id, path))
     }
-    #[cfg(feature = "dashboard-client")]
+    #[cfg(feature = "dashboard-http")]
     pub fn unlink(&self, id: &str) -> io::Result<()> {
         fs::remove_file(self.validated_path(id)?)
     }

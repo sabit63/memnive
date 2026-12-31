@@ -130,7 +130,10 @@ export function LearningDirection({
       try {
         // The state version and the generation guard what was reviewed, so the
         // envelope takes the current configuration revision.
-        const result = await api.invokeWrite(method, input(action, reviewed));
+        const { result } = await api.invokeWriteAtLatestRevision(
+          method,
+          input(action, reviewed),
+        );
         const saved = adminOperationSchemas[method].output.safeParse(
           adminResultValue(result),
         );

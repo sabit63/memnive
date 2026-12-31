@@ -138,7 +138,8 @@ enum Confirmation {
     },
 }
 impl Confirmation {
-    fn set_scope_name(&mut self, scope: &Value) {
+    fn set_scope_name(&mut self, scope: &Value, input: &mut Value) {
+        input["confirmedName"] = scope["name"].clone();
         if let Self::Exact { expected, .. } = self {
             *expected = Some(
                 scope["name"]
@@ -340,7 +341,7 @@ pub(super) async fn run(prepared: invocation::Prepared) -> u8 {
                 Err(status) => return status,
             };
         if let Some(confirmation) = &mut invocation.confirmation {
-            confirmation.set_scope_name(&scope);
+            confirmation.set_scope_name(&scope, &mut invocation.input);
         }
     }
     match confirm_invocation(&invocation) {
@@ -624,7 +625,7 @@ async fn scoped_preview(invocation: &mut Invocation, request: &str) -> Result<Op
             .await?;
             bind_scope_deletion(&mut invocation.input, &preview);
             if let Some(confirmation) = &mut invocation.confirmation {
-                confirmation.set_scope_name(&preview);
+                confirmation.set_scope_name(&preview, &mut invocation.input);
             }
             Ok(Some(preview))
         }
@@ -1220,7 +1221,7 @@ fn apply_scope(invocation: &mut Invocation, scopes: &[Value], request: &str) -> 
         "admin.data.purge" | "admin.knowledge.delete"
     ) && let Some(confirmation) = &mut invocation.confirmation
     {
-        confirmation.set_scope_name(scope);
+        confirmation.set_scope_name(scope, &mut invocation.input);
     }
     Ok(())
 }

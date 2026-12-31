@@ -1,5 +1,14 @@
 use super::*;
 use crate::hook::{CaptureEvent, Host, capture_event};
+
+#[test]
+fn tool_source_rejects_secrets_and_preserves_host_reservations() {
+    assert!(validate_tool_source("sk-aaaaaaaaaaaaa").is_err());
+    assert!(validate_tool_source("my-agent").is_ok());
+    assert!(!crate::redaction::contains_secret("codex"));
+    assert!(validate_tool_source("codex").is_err());
+}
+
 fn pending_path(store: &Store, entry: &Entry) -> std::path::PathBuf {
     store.root.join("pending").join(Store::pending_name(entry))
 }

@@ -48,6 +48,7 @@ struct Turn {
     last_at: String,
     ended_at: Option<String>,
     invalid_time: bool,
+    invalid_record: bool,
     forget: bool,
 }
 
@@ -64,6 +65,7 @@ impl Turn {
             last_at: String::new(),
             ended_at: None,
             invalid_time: false,
+            invalid_record: false,
             forget: false,
         }
     }
@@ -126,7 +128,7 @@ impl Turn {
         if matches!(event, Event::Complete) || finished_command {
             self.ended_at = Some(self.last_at.clone());
         }
-        if self.forget || self.pending.bytes > MAX_TURN_BYTES {
+        if self.invalid_record || self.forget || self.pending.bytes > MAX_TURN_BYTES {
             return;
         }
         match event {
@@ -182,6 +184,9 @@ impl Turn {
         cwd: &str,
         send: &mut impl FnMut(Value) -> Result<()>,
     ) -> Result<()> {
+        if self.invalid_record {
+            return Ok(());
+        }
         if self.forget {
             send(json!({"type":"issue","reason":"FORGET_TURN"}))?;
             return Ok(());
@@ -231,11 +236,12 @@ pub(super) fn read(
     let mut output = FileOutput::new(input);
     lines(file, Some(bytes), check, |line, offset| {
         send(json!({"type":"count","name":"records","amount":1}))?;
+        let row = project(parser, line)?;
         let Row {
             timestamp,
             mut event,
             ..
-        } = match project(parser, line)? {
+        } = match row {
             None
             | Some(Row {
                 event: Event::User { prompt: None, .. },
@@ -244,6 +250,11 @@ pub(super) fn read(
                 // A malformed follow-up can still belong to an open turn.
                 if let Some(previous) = turn.take_if(|t| t.ended_at.is_some()) {
                     previous.finish(true, &mut output, cwd, send)?;
+                } else if row.is_none()
+                    && let Some(open) = &mut turn
+                {
+                    // A failed projection could have hidden a forget call.
+                    open.invalid_record = true;
                 }
                 send(json!({"type":"issue","reason":"RECORD_INVALID"}))?;
                 return Ok(());

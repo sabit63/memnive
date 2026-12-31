@@ -352,6 +352,18 @@ async fn session_retries_once_and_caches_permissions_on_the_new_connection() {
 }
 
 #[tokio::test]
+async fn write_disconnect_before_send_is_retryable() {
+    let home = tempfile::tempdir().unwrap();
+    let (mut mcp, peer) = connected(home.path());
+    drop(peer);
+    let error = mcp
+        .worker("memory.remember", json!({"body":"saved"}), FIRST)
+        .await
+        .unwrap_err();
+    assert_eq!(error["error"]["retryable"], true);
+}
+
+#[tokio::test]
 async fn scoped_write_retries_only_the_permission_lookup() {
     exercise(
         false,
@@ -366,13 +378,20 @@ async fn scoped_write_retries_only_the_permission_lookup() {
             ),
         ],
         async |mcp| {
-            let result = call(
-                mcp,
-                "memory_write",
-                json!({"action":"remember","scope":"work","content":"saved"}),
-            )
-            .await;
-            error(&result, "WORKER_UNAVAILABLE");
+            let result = mcp
+                .cui_call(
+                    "memory_write",
+                    json!({"action":"remember","scope":"work","content":"saved"}),
+                )
+                .await;
+            assert_eq!(result["error"]["code"], "WORKER_UNAVAILABLE");
+            assert_eq!(result["error"]["retryable"], false);
+            assert!(
+                result["error"]["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("outcome is unknown")
+            );
         },
     )
     .await;

@@ -110,7 +110,7 @@ async fn explicit_address_serves_hello_and_status() {
     worker.shutdown().await.unwrap();
 }
 
-#[cfg(any(feature = "cli", feature = "dashboard-client"))]
+#[cfg(feature = "cli")]
 #[tokio::test]
 async fn missing_explicit_address_returns_without_launching() {
     use memnive::ipc::launcher::{ConnectError, connect_hello_wait};

@@ -316,9 +316,13 @@ impl McpServer {
         request: &str,
     ) -> Result<Value, Value> {
         let client = &mut self.open(request).await?.client;
-        let reply = match client.request(method, params, request).await {
+        let mut sent = false;
+        let reply = match client
+            .request_tracked(method, params, request, None, || sent = true)
+            .await
+        {
             Ok(reply) => reply,
-            Err(error) if error.kind() == io::ErrorKind::FileTooLarge => {
+            Err(error) if !sent && error.kind() == io::ErrorKind::FileTooLarge => {
                 return Err(failure(
                     request,
                     "PAYLOAD_TOO_LARGE",
@@ -328,7 +332,7 @@ impl McpServer {
             }
             Err(_) => {
                 self.client = None;
-                return Err(unavailable_result(request));
+                return Err(transport_failure(request, method, sent));
             }
         };
         if reply.get("error").is_some() {
@@ -340,7 +344,7 @@ impl McpServer {
         }
         let result = &reply["result"];
         if !contract::core_result().is_valid(result) {
-            return Err(unavailable_result(request));
+            return Err(transport_failure(request, method, true));
         }
         if result["ok"] == false {
             return Err(result.clone());
@@ -397,6 +401,19 @@ impl McpServer {
             Err(crate::memory_export::ExportError::Worker(error)) => Err(error),
             Err(crate::memory_export::ExportError::Io(_)) => Err(unavailable_result(request)),
         }
+    }
+}
+
+fn transport_failure(request: &str, method: &str, sent: bool) -> Value {
+    if sent && !memnive_protocol::methods::can_replay(method) {
+        failure(
+            request,
+            "WORKER_UNAVAILABLE",
+            "The request was sent but its outcome is unknown. Check the result before retrying.",
+            false,
+        )
+    } else {
+        unavailable_result(request)
     }
 }
 

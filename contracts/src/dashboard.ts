@@ -243,6 +243,7 @@ export const DashboardRemoteStateV1Schema = DashboardVersionV1Schema.extend({
                 // Scopes of this device that need a new one on the server, which
                 // takes these permissions. Without a target, the choice decides.
                 created: z.array(RemoteScopePermission),
+                existing: z.array(RemoteScopePermission),
               })
               .optional(),
             database: z

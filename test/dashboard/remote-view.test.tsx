@@ -790,6 +790,7 @@ const upload = {
     ],
     targets: [{ scopeId: known.id, name: known.name, hasLog: true }, notes],
     created: [],
+    existing: [],
   },
 };
 
@@ -846,7 +847,7 @@ void test("New memories are sent once every Scope has a place on the server", as
   );
 });
 
-void test("Only the Scopes a choice creates on the server show their permissions", async () => {
+void test("Upload choices show new and existing server permissions", async () => {
   const bare = {
     scopeId: "00000000-0000-4000-8000-000000000004",
     name: "bare",
@@ -878,6 +879,10 @@ void test("Only the Scopes a choice creates on the server show their permissions
           ...upload.memories,
           targets: [notes, bare],
           created: [main, log, knownLog],
+          existing: [
+            { ...main, scopeId: notes.scopeId, name: notes.name },
+            { ...log, logOf: notes.scopeId },
+          ],
         },
       },
     ],
@@ -910,7 +915,11 @@ void test("Only the Scopes a choice creates on the server show their permissions
   await userEvent.selectOptions(select, "bare");
   assert.deepEqual(rows(), [created("bare"), always]);
   await userEvent.selectOptions(select, "notes");
-  assert.deepEqual(rows(), [always]);
+  assert.deepEqual(rows(), [
+    [notes.name, "Off", "On", "On"],
+    created(notes.name),
+    always,
+  ]);
 });
 
 void test("A place that left the server has to be chosen again", async () => {

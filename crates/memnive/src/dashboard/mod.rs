@@ -272,7 +272,7 @@ async fn handle(request: Request<Incoming>, state: Arc<State>) -> Reply {
     if (path == "/api" || path.starts_with("/api/")) && !state.auth.accepts(request.headers()) {
         return state.text(
             401,
-            "memnive dashboard --http を起動し直し、表示された URL を開いてください",
+            "Restart memnive dashboard --http and open the printed URL.",
         );
     }
     if !security::valid_origin(

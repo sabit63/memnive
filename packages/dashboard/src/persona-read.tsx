@@ -42,7 +42,9 @@ export async function readPersona(
   const result = adminOperationSchemas[method].output.safeParse(value);
   if (
     !result.success ||
+    // Usage rows do not name the persona they were asked for.
     (input.personaId !== undefined &&
+      method !== "admin.persona.usage.show" &&
       (!("personaId" in result.data) ||
         result.data.personaId !== input.personaId)) ||
     (input.beliefId !== undefined &&

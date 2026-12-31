@@ -98,7 +98,7 @@ pub(super) enum Command {
     Serve(Serve),
     /// List or call memory tools using JSON
     ///
-    /// Requires a running Worker. Results and errors are printed as one JSON object.
+    /// Starts the Worker if it is stopped. Results and errors are printed as one JSON object.
     /// Scope flags or environment variables replace the entire directory grant.
     /// Persona selection is independent of work permissions.
     #[command(subcommand)]
