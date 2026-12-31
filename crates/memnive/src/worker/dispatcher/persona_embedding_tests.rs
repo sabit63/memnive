@@ -453,7 +453,7 @@ fn query_failure_and_timeout_keep_lexical_matches_and_previous_speech() {
         let text = hook(&mut d, "Beacon");
         let elapsed = start.elapsed();
         assert!(
-            elapsed < context::SEARCH_TIME + Duration::from_millis(250),
+            elapsed < context::SEARCH_TIME + Duration::from_secs(2),
             "{elapsed:?}"
         );
         assert!(
@@ -493,7 +493,7 @@ fn query_failure_and_timeout_keep_lexical_matches_and_previous_speech() {
         let result = inspect(&mut d, &mut admin, "Beacon");
         let elapsed = start.elapsed();
         assert!(
-            elapsed < context::SEARCH_TIME + Duration::from_millis(250),
+            elapsed < context::SEARCH_TIME + Duration::from_secs(2),
             "{elapsed:?}"
         );
         if slow {

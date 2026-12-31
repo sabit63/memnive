@@ -343,7 +343,7 @@ async fn exercise_admin(tcp: bool) {
         "connected"
     );
     let stale = history(&b, &mut admin, &mut local, &log).await;
-    let import = large_jsonl(&b, &mut admin, id).await;
+    let (import, first_batch_rows) = transfer_jsonl(&b, &mut admin, id, tcp).await;
     purge_during_export(&b, &mut admin, &mut local, id, &log["scopeId"]).await;
     assert!(!b.database.exists());
     assert!(!b.root.join("config.json").exists());
@@ -422,8 +422,8 @@ async fn exercise_admin(tcp: bool) {
     let values = &reply.value["error"]["data"]["values"];
     assert_eq!(values["kind"], "RelayWriteUnknown");
     assert_eq!(values["confirmedBatches"], 1);
-    assert_eq!(values["confirmedRows"], 1);
-    assert_eq!(values["confirmedSaved"], 1);
+    assert_eq!(values["confirmedRows"], first_batch_rows);
+    assert_eq!(values["confirmedSaved"], first_batch_rows);
     terminal.shutdown().await.unwrap();
     server.shutdown().await.unwrap();
 }
@@ -519,7 +519,21 @@ async fn history(
     input
 }
 
-async fn large_jsonl(paths: &PlatformPaths, admin: &mut WorkerConnection, id: &Value) -> Value {
+async fn transfer_jsonl(
+    paths: &PlatformPaths,
+    admin: &mut WorkerConnection,
+    id: &Value,
+    tcp: bool,
+) -> (Value, usize) {
+    // Both disconnects need a second page or batch. TCP crosses the byte limit,
+    // while duplex crosses the 128-row limit with small records.
+    let first_batch_rows = if tcp { 1 } else { 128 };
+    let count = first_batch_rows + 1;
+    let suffix = if tcp {
+        "\u{1}".repeat(1_000_000)
+    } else {
+        String::new()
+    };
     let source = paths.home.join("source.jsonl");
     let destination = paths.home.join("destination.jsonl");
     let env = Uuid::new_v4();
@@ -542,34 +556,36 @@ async fn large_jsonl(paths: &PlatformPaths, admin: &mut WorkerConnection, id: &V
         json!({"kind":"environment","environmentId":env,"name":"remote","os":"linux","osVersion":"1"}),
         false,
     );
-    for i in 0..2 {
+    for i in 0..count {
         write(
-            json!({"scopeId":id,"body":format!("{i}{}","\u{1}".repeat(1_000_000)),"attributes":{"inputId":Uuid::new_v4(),"environmentId":env,"savedAt":"2020-01-01T00:00:00Z","savedTimeZone":"UTC"}}),
-            i == 0,
+            json!({"scopeId":id,"body":format!("{i}{suffix}"),"attributes":{"inputId":Uuid::new_v4(),"environmentId":env,"savedAt":"2020-01-01T00:00:00Z","savedTimeZone":"UTC"}}),
+            tcp && i == 0,
         );
     }
     writeln!(
         file,
         "{}",
-        json!({"kind":"footer","recordCount":2,"sha256":crate::encoding::hex(&hash.finalize())})
+        json!({"kind":"footer","recordCount":count,"sha256":crate::encoding::hex(&hash.finalize())})
     )
     .unwrap();
     drop(file);
     let mut input = json!({"source":source,"scopeMappings":{(id.as_str().unwrap()):id}});
     let result = call(admin, "admin.data.import", input.clone()).await;
-    assert_eq!(result["saved"], 2, "{result}");
+    assert_eq!(result["saved"], count, "{result}");
     let result = call(
         admin,
         "admin.data.export",
         json!({"scopeId":id,"destination":destination}),
     )
     .await;
-    assert_eq!(result["recordCount"], 2);
-    assert!(destination.metadata().unwrap().len() > 8 * 1024 * 1024);
+    assert_eq!(result["recordCount"], count);
+    if tcp {
+        assert!(destination.metadata().unwrap().len() > 8 * 1024 * 1024);
+    }
     input["source"] = json!(destination);
     assert_eq!(
         call(admin, "admin.data.import", input.clone()).await["duplicates"],
-        2
+        count
     );
     let partial = paths.home.join("partial.jsonl");
     let (mut proxy, mut upstream) = intercept(admin).await;
@@ -612,10 +628,10 @@ async fn large_jsonl(paths: &PlatformPaths, admin: &mut WorkerConnection, id: &V
     let failed = result.unwrap();
     let values = &failed.value["error"]["data"]["values"];
     assert_eq!(values["kind"], "RelayWriteUnknown");
-    assert_eq!(values["confirmedRows"], 1);
+    assert_eq!(values["confirmedRows"], first_batch_rows);
     assert!(memnive_protocol::contract::error_response().is_valid(&failed.value));
 
-    input
+    (input, first_batch_rows)
 }
 
 async fn purge_during_export(

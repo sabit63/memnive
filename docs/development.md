@@ -273,7 +273,7 @@ Nodeのテストグループは`scripts/test-groups.mjs`に定義しています
 | `pnpm run lint`                                 | ESLint と Oxlint                                                                                                        |
 | `pnpm run lint:rust`                            | `cargo fmt --all -- --check` と workspace 全体の Clippy（`--all-targets --all-features`）。個別の構成も下記のとおり検査 |
 | `node scripts/contracts.mjs check`              | 生成済み契約の一致（`build:desktop` 後のため再ビルドなし）                                                              |
-| `pnpm run test:rust:built`                      | `build:desktop` 後の `cargo test --locked --workspace --all-features -- --test-threads=1`                               |
+| `pnpm run test:rust:built`                      | `build:desktop` 後に `--workspace --all-features` でテスト。`--lib` のみ4スレッド、他はすべて1スレッド                  |
 | `node scripts/run-test-group.mjs non-dashboard` | `dashboard` を除く Node のテストグループ（`contracts`・`runtime`・`release`）                                           |
 | `pnpm run coverage:gate`                        | Dashboard のテスト（18ファイル・`release:gate` 内で唯一の実行箇所）と coverage。行85%・分岐80%を下回ると失敗            |
 
