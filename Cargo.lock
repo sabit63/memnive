@@ -2463,7 +2463,7 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
 name = "memnive"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -2513,7 +2513,7 @@ dependencies = [
 [[package]]
 name = "memnive-core"
 version = "0.1.3"
-source = "git+https://github.com/sabit63/memnive-core?rev=373e35a5961b9782d3a555bc521bb46f744c461c#373e35a5961b9782d3a555bc521bb46f744c461c"
+source = "git+https://github.com/sabit63/memnive-core?rev=f796148fd234e4c79ac8fba786cfa3271b783a24#f796148fd234e4c79ac8fba786cfa3271b783a24"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -2537,7 +2537,7 @@ dependencies = [
 
 [[package]]
 name = "memnive-desktop"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "glib",
  "memnive",
@@ -2564,7 +2564,7 @@ dependencies = [
 [[package]]
 name = "memnive-ipadic"
 version = "0.1.3"
-source = "git+https://github.com/sabit63/memnive-core?rev=373e35a5961b9782d3a555bc521bb46f744c461c#373e35a5961b9782d3a555bc521bb46f744c461c"
+source = "git+https://github.com/sabit63/memnive-core?rev=f796148fd234e4c79ac8fba786cfa3271b783a24#f796148fd234e4c79ac8fba786cfa3271b783a24"
 dependencies = [
  "flate2",
  "lindera-dictionary",
@@ -2576,7 +2576,7 @@ dependencies = [
 
 [[package]]
 name = "memnive-protocol"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "jsonschema",
  "serde",
@@ -3264,7 +3264,7 @@ dependencies = [
 [[package]]
 name = "psynive-core"
 version = "0.1.0"
-source = "git+https://github.com/sabit63/psynive-core?rev=8c8c37f20ac5bf3c9a005c7f337ef60610362860#8c8c37f20ac5bf3c9a005c7f337ef60610362860"
+source = "git+https://github.com/sabit63/psynive-core?rev=ec5e8bec72a651dc0206dc6fb27be119d432cbad#ec5e8bec72a651dc0206dc6fb27be119d432cbad"
 dependencies = [
  "chrono",
  "memnive-core",

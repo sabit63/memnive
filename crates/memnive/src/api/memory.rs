@@ -42,7 +42,7 @@ pub(crate) fn validate(operation: &str, input: &Value) -> DispatchResult<()> {
         || !super::valid_period(&validity["range"])
         || validity
             .get("at")
-            .is_some_and(|at| super::timestamp(at).is_none())
+            .is_some_and(|at| !valid_timestamp(Some(at)))
     {
         return Err(invalid());
     }
@@ -56,7 +56,9 @@ pub(crate) fn validate(operation: &str, input: &Value) -> DispatchResult<()> {
 }
 
 fn valid_timestamp(value: Option<&Value>) -> bool {
-    value.is_none_or(|value| super::timestamp(value).is_some())
+    value.is_none_or(|value| {
+        super::timestamp(value).is_some_and(|millis| super::UTC_MILLIS.contains(&millis))
+    })
 }
 
 fn invalid() -> DispatchError {
