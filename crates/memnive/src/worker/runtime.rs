@@ -547,9 +547,15 @@ pub(super) fn dispatch_with_capture(
         });
         // Check before receiving so a busy command queue cannot starve delivery.
         let due = delivery == Some(Duration::ZERO);
-        if due || retry == Some(Duration::ZERO) {
+        let retry_due = retry == Some(Duration::ZERO);
+        if due || retry_due {
             dispatcher.begin_request(Cancel::new(), None);
-            dispatcher.drain_personas();
+            if retry_due {
+                // A failed deletion or release can leave no signed turn to drain.
+                dispatcher.recover_personas();
+            } else {
+                dispatcher.drain_personas();
+            }
             if due && dispatcher.persona_retry_delay().is_some() {
                 idle_since = std::time::Instant::now();
             }
@@ -751,6 +757,7 @@ pub(super) fn dispatch_with_capture(
             if dispatcher.replacement_recovery_pending() {
                 break;
             }
+            dispatcher.begin_request(Cancel::new(), None);
             dispatcher.recover_personas();
             if let Some(registry) = &dispatcher.registry {
                 registry.disconnect_all();

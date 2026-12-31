@@ -169,6 +169,11 @@ fn persona_hello(paths: &PlatformPaths) -> Value {
     })
 }
 
+fn assert_persona_retry(d: &CoreDispatcher<'_>) {
+    let delay = d.persona_retry_delay().expect("background persona retry");
+    assert!(!delay.is_zero() && delay <= std::time::Duration::from_secs(5));
+}
+
 #[test]
 fn persona_explicit_hello_keeps_work_access_during_archival() {
     let (_temp, paths) = home();
@@ -433,6 +438,57 @@ fn persona_hello_rejects_invalid_missing_or_unfinished_personas_and_unsupported_
         );
     }
     assert_eq!(d.persona_generation("mira"), None);
+}
+
+#[test]
+fn inherited_hello_initializes_only_the_effective_directory_selection() {
+    let (_temp, paths) = home();
+    let (mut d, _, _, _) = setup(&paths);
+    let mut config = d.config().unwrap();
+    config.persona_id = Some("mira".into());
+    config
+        .persona_directories
+        .insert(match_key(&paths.home).unwrap(), Some("yuki".into()));
+    config::save(&paths.root.join("config.json"), &config).unwrap();
+    let mut input = persona_hello(&paths);
+    input["personaSelection"] = json!(PersonaSelection::Inherit);
+    hello(&mut d, input);
+    let notes = d.persona_generation("yuki").expect("initialized at hello");
+    hello(&mut d, persona_hello(&paths));
+    assert_eq!(d.persona_generation("yuki"), Some(notes));
+    assert_eq!(d.persona_generation("mira"), None);
+}
+
+#[test]
+fn inherited_hello_reports_notes_failure_and_recovery_retries_without_reads() {
+    let (_temp, paths) = home();
+    let (mut d, _, _, access) = setup(&paths);
+    bind(&paths, Some("mira"));
+    let db = rusqlite::Connection::open(&paths.database).unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER block_notes BEFORE INSERT ON scope
+        BEGIN SELECT RAISE(ABORT, 'blocked'); END;",
+    )
+    .unwrap();
+    let mut input = persona_hello(&paths);
+    input["memoryAccess"] = json!(access);
+    let (mut session, _) = hello(&mut d, input);
+    let work = d.call(&mut session, "session.get", json!({"workOnly":true}));
+    assert_eq!(
+        work["diagnostics"],
+        json!([{"code":"PERSONA_UNAVAILABLE","values":{}}])
+    );
+    assert_eq!(d.persona_generation("mira"), None);
+    assert_persona_retry(&d);
+    d.recover_personas();
+    assert_persona_retry(&d);
+    db.execute_batch("DROP TRIGGER block_notes").unwrap();
+    d.recover_personas();
+    let notes = d.persona_generation("mira").expect("startup recovery");
+    assert_eq!(d.persona_retry_delay(), None);
+    d.recover_personas();
+    assert_eq!(d.persona_generation("mira"), Some(notes));
+    assert_eq!(d.persona_generation("yuki"), None);
 }
 
 #[test]
@@ -1239,8 +1295,7 @@ fn failed_persona_scan_schedules_a_short_retry() {
     fs::write(&pending, "blocked").unwrap();
     d.drain_personas();
     assert!(d.persona_delivery_delay().is_none());
-    let delay = d.persona_retry_delay().unwrap();
-    assert!(!delay.is_zero() && delay <= std::time::Duration::from_secs(5));
+    assert_persona_retry(&d);
     fs::remove_file(&pending).unwrap();
     fs::rename(saved, pending).unwrap();
     d.drain_personas();
@@ -1729,6 +1784,7 @@ fn http_recovery_after_capture_off_on_cannot_save_pending_originals() {
             .is_some()
     );
     assert_eq!(store.persona_keys().unwrap().count(), 1);
+    assert_persona_retry(&d);
     assert!(work_ids(&d, log).is_empty());
     let mut admin = cli(&mut d, "global-admin");
     for enabled in [false, true] {
@@ -1739,6 +1795,9 @@ fn http_recovery_after_capture_off_on_cannot_save_pending_originals() {
         );
     }
     db.execute_batch("DROP TRIGGER interrupt").unwrap();
+    d.recover_personas();
+    assert_eq!(d.persona_retry_delay(), None);
+    assert_eq!(store.persona_keys().unwrap().count(), 0);
     assert_eq!(
         d.call(&mut session, "persona.http-turn", pair)["captured"],
         false

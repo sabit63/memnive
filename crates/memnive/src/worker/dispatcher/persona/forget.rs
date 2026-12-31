@@ -2,19 +2,17 @@
 //! deletes private inputs, including turns whose text has been released.
 use super::{
     Cancel, CoreDispatcher, DispatchError, DispatchResult, Error, InputId, PARTNER_ID,
-    RestoreEpoch, ScopeId, SharedPersona, Store, Value, confirmation, json, utterance_key,
+    PERSONA_RETRY_INTERVAL, RestoreEpoch, ScopeId, SharedPersona, Store, Value, confirmation, json,
+    utterance_key,
 };
 use crate::capture::persona_links::{Destination, ForgetIntent, PersonaTurn};
 use psynive_core::ForgetPreview;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    time::{Duration, Instant},
+    time::Instant,
 };
 use uuid::Uuid;
-
-// Bound queue scans and error logs on a busy server during a storage outage.
-const FORGET_RETRY_INTERVAL: Duration = Duration::from_secs(5);
 
 #[derive(Default)]
 struct Group {
@@ -243,11 +241,16 @@ impl super::PersonaAccess {
         let Direct { turns, preview, .. } = plan.direct.expect("direct plan");
         if turns.is_none() {
             dispatcher.cancel.check()?;
-            return execute(&self.persona, ids, &preview);
+        } else {
+            dispatcher.revoke_learning_call(&self.binding.persona_id);
         }
-        dispatcher.revoke_learning_call(&self.binding.persona_id);
-        execute(&self.persona, ids, &preview)?;
-        dispatcher.release_persona(&self.binding.persona_id);
+        // A direct forget can commit tombstones before Core cleanup fails.
+        // It has no work-scope ticket to wake the Worker.
+        execute(&self.persona, ids, &preview)
+            .inspect_err(|_| dispatcher.schedule_persona_retry())?;
+        if turns.is_some() {
+            dispatcher.release_persona(&self.binding.persona_id);
+        }
         Ok(())
     }
 }
@@ -491,6 +494,9 @@ impl CoreDispatcher<'_> {
     }
 
     fn mark_forgetting_pending(&self) {
+        // A request may finish the journal before the background pass. Keep
+        // that pass scheduled for the subsequent release of old turn text.
+        self.schedule_persona_retry();
         // The first retry can run on the next request. A new ticket must
         // neither postpone an earlier retry nor bypass its cooldown.
         if self.forget_retry_at.get().is_none() {
@@ -509,9 +515,12 @@ impl CoreDispatcher<'_> {
         let _deletion = self.work.record_deletion();
         let result = self.apply_intent(store, ticket, intent, None);
         let needs_retry = result.map_or(true, |progress| progress.pending());
-        if needs_retry && self.forget_retry_at.get().is_none() {
-            self.forget_retry_at
-                .set(Some(Instant::now() + FORGET_RETRY_INTERVAL));
+        if needs_retry {
+            self.schedule_persona_retry();
+            if self.forget_retry_at.get().is_none() {
+                self.forget_retry_at
+                    .set(Some(Instant::now() + PERSONA_RETRY_INTERVAL));
+            }
         }
     }
 
@@ -533,8 +542,9 @@ impl CoreDispatcher<'_> {
         match self.resume_forgetting(None) {
             Ok(_) => self.forget_retry_at.set(None),
             Err(error) => {
+                self.schedule_persona_retry();
                 self.forget_retry_at
-                    .set(Some(Instant::now() + FORGET_RETRY_INTERVAL));
+                    .set(Some(Instant::now() + PERSONA_RETRY_INTERVAL));
                 self.log_error("persona forget recovery", &error);
             }
         }

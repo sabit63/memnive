@@ -13,7 +13,12 @@ use psynive_core::{
     BeliefScope, Cancel, ContextDelivery, Error, Home, ScopePurpose, SharedPersona, TurnMessage,
 };
 use serde_json::{Value, json};
-use std::{collections::HashSet, io, path::Path, time::Instant};
+use std::{
+    collections::HashSet,
+    io,
+    path::Path,
+    time::{Duration, Instant},
+};
 
 mod belief;
 mod compat;
@@ -35,6 +40,7 @@ mod usage;
 
 // A home has one user. Changing this ID would split their conversation history.
 pub(super) const PARTNER_ID: &str = "memnive-user";
+const PERSONA_RETRY_INTERVAL: Duration = Duration::from_secs(5);
 
 fn check_seed_name(name: &str) -> DispatchResult<()> {
     if name == PARTNER_ID {
@@ -199,7 +205,7 @@ impl CoreDispatcher<'_> {
             .transpose()
     }
 
-    // Both persona use and an explicit MCP hello need a notes generation. Only
+    // Both persona use and an MCP hello need a notes generation. Only
     // persona use persists the selection in the home configuration.
     pub(super) fn initialize_persona(&self, id: &str) -> DispatchResult<uuid::Uuid> {
         let binding = PersonaBinding {
@@ -209,6 +215,28 @@ impl CoreDispatcher<'_> {
             let notes = persona.ensure_notes_scope(PARTNER_ID, &self.cancel)?;
             Ok(uuid::Uuid::from_bytes(*notes.as_bytes()))
         })
+    }
+
+    pub(super) fn initialize_inherited_persona(
+        &self,
+        connection: &Connection,
+    ) -> DispatchResult<()> {
+        let Some(project) = connection.project_path.as_deref() else {
+            return Ok(());
+        };
+        // The terminal resolves its own directory overrides before hello.
+        let selected = if connection.peer.is_some() {
+            self.config()?.persona_id
+        } else {
+            persona::resolve(self.paths, Path::new(project))
+                .map_err(DispatchError::internal_with_cause)?
+                .binding()
+                .map(|binding| binding.persona_id)
+        };
+        if let Some(id) = selected {
+            self.initialize_persona(&id)?;
+        }
+        Ok(())
     }
 
     fn persona_config(&self, input: &Value, apply: bool) -> DispatchResult<config::Config> {
@@ -829,10 +857,14 @@ impl CoreDispatcher<'_> {
     }
 
     pub(in crate::worker) fn recover_personas(&mut self) {
+        self.persona_retry_at.set(None);
         self.drain_personas();
         if self.core().is_err() || self.require_local_personas().is_err() {
             return;
         }
+        // Re-read selection after restore. A queued turn can belong to a
+        // different persona and must never cause notes to be allocated.
+        self.recover_selected_notes();
         // A crash after publishing the delivery receipt leaves no queue entry.
         // The original persona may no longer be selected.
         let root = self.paths.root.join("personas");
@@ -849,9 +881,38 @@ impl CoreDispatcher<'_> {
             };
             if kind.is_dir()
                 && let Some(id) = name.to_str()
-                && !creation::pending(&root.join(id)).unwrap_or(true)
             {
-                self.release_after_forgetting(id);
+                match creation::pending(&root.join(id)) {
+                    Ok(false) => self.release_after_forgetting(id),
+                    Ok(true) => (),
+                    Err(_) => self.log_release_failure("directory unreadable"),
+                }
+            }
+        }
+    }
+
+    fn recover_selected_notes(&self) {
+        let Ok(config) = self.config() else {
+            return self.schedule_persona_retry();
+        };
+        let mut selected: HashSet<_> = config.persona_id.iter().collect();
+        for (directory, id) in &config.persona_directories {
+            let Some(id) = id else { continue };
+            if selected.contains(id) {
+                continue;
+            }
+            match persona::resolve(self.paths, Path::new(directory)) {
+                Ok(status) if status.effective() == Some(id) => {
+                    selected.insert(id);
+                }
+                Err(e) if e.kind() != io::ErrorKind::NotFound => self.schedule_persona_retry(),
+                _ => (),
+            }
+        }
+        for id in selected {
+            if let Err(error) = self.initialize_persona(id) {
+                self.log_error("persona notes recovery", &error);
+                self.schedule_persona_retry();
             }
         }
     }
@@ -863,8 +924,8 @@ impl CoreDispatcher<'_> {
         }
     }
 
-    // A saved turn or an accepted deletion stands even when this fails. The
-    // SDK resumes an interrupted release on its next open.
+    // The SDK finishes forgotten originals before releasing turn text. A
+    // saved turn or accepted deletion stands even when cleanup needs a retry.
     fn release_persona(&self, id: &str) {
         // Release is retention, not a user's deletion, so it leaves the fence
         // that fails running exports of work Scopes alone.
@@ -874,7 +935,11 @@ impl CoreDispatcher<'_> {
         let enabled = config.unwrap_or_default().learns(id);
         let released = self.with_persona(id, false, |persona| {
             match persona.release_turn_text(PARTNER_ID, enabled, &Cancel::new()) {
-                Ok(_) | Err(Error::Leased) => Ok(()),
+                Ok(_) => Ok(()),
+                Err(Error::Leased) => {
+                    self.schedule_persona_retry();
+                    Ok(())
+                }
                 Err(error) => Err(error.into()),
             }
         });
@@ -887,13 +952,12 @@ impl CoreDispatcher<'_> {
     }
 
     fn log_release_failure(&self, subject: &str) {
+        self.schedule_persona_retry();
         let _ = crate::worker_logs::append(
             &self.paths.root.join("logs"),
             "warning",
             "PERSONA_RELEASE_FAILED",
-            &format!(
-                "Could not release old persona turn text ({subject}). Retrying on the next save, forget or Worker restart."
-            ),
+            &format!("Could not release old persona turn text ({subject}). The Worker will retry."),
             None,
         );
     }
@@ -901,9 +965,20 @@ impl CoreDispatcher<'_> {
     pub(in crate::worker) fn drain_personas(&mut self) {
         // Rebuild the earliest deadline from the signed queue on every full scan.
         self.persona_delivery_at.set(None);
+        // Keep intents with originals blocked until their remote save is durable.
+        if self.retry_pending_delivery().is_err() {
+            self.schedule_persona_retry();
+        }
         self.recover_forgetting();
-        self.persona_retry_at =
-            (!self.deliver_ready(None)).then(|| Instant::now() + std::time::Duration::from_secs(5));
+        self.persona_delivery_retry_at =
+            (!self.deliver_ready(None)).then(|| Instant::now() + PERSONA_RETRY_INTERVAL);
+    }
+
+    pub(super) fn schedule_persona_retry(&self) {
+        if self.persona_retry_at.get().is_none() {
+            self.persona_retry_at
+                .set(Some(Instant::now() + PERSONA_RETRY_INTERVAL));
+        }
     }
 
     fn schedule_persona_delivery(&self, at: i64) {
@@ -914,14 +989,18 @@ impl CoreDispatcher<'_> {
         self.persona_delivery_at.set(Some(earliest));
     }
 
-    pub(in crate::worker) fn persona_delivery_delay(&self) -> Option<std::time::Duration> {
+    pub(in crate::worker) fn persona_delivery_delay(&self) -> Option<Duration> {
         let at = self.persona_delivery_at.get()?;
         let now = chrono::Utc::now().timestamp_millis();
         Some(crate::capture::persona::staged_delay(at, now))
     }
 
-    pub(in crate::worker) fn persona_retry_delay(&self) -> Option<std::time::Duration> {
+    pub(in crate::worker) fn persona_retry_delay(&self) -> Option<Duration> {
         self.persona_retry_at
+            .get()
+            .into_iter()
+            .chain(self.persona_delivery_retry_at)
+            .min()
             .map(|at| at.saturating_duration_since(Instant::now()))
     }
 
@@ -969,7 +1048,7 @@ impl CoreDispatcher<'_> {
                     "warning",
                     "PERSONA_DELIVERY_FAILED",
                     &format!(
-                        "Persona turn {key} could not be saved ({}). Retrying on Worker restart or the next persona Stop.",
+                        "Persona turn {key} could not be saved ({}). The Worker will retry.",
                         error.code
                     ),
                     None,

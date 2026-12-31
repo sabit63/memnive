@@ -188,9 +188,18 @@ fn persona_backup_requires_local_discard_and_never_replays_into_recreated_id() {
     d.call(&mut admin,"admin.persona.create",json!({"personaId":"mira","dryRun":false,"seedJson":json!({"name":"mira","profile":"New","beliefs":[]}).to_string()}));
     bind(&paths, Some("mira"));
     d.recover_personas();
+    // The new selection gets empty notes. No archived conversation may return.
+    let bindings =
+        psynive_core::SharedPersona::inspect_scope_bindings(&paths.root.join("personas/mira"))
+            .unwrap();
+    let [(notes, psynive_core::ScopePurpose::Notes(partner))] = bindings.as_slice() else {
+        panic!("expected only the new notes binding");
+    };
+    assert_eq!(partner, persona::PARTNER_ID);
+    assert!(work_ids(&d, Uuid::from_bytes(*notes.as_bytes())).is_empty());
     assert_eq!(
         d.current_scopes().unwrap().len(),
-        d.work_scopes().unwrap().len()
+        d.work_scopes().unwrap().len() + 1
     );
 }
 

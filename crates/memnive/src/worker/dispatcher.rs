@@ -79,7 +79,8 @@ pub(super) struct CoreDispatcher<'a> {
     query_cache_epoch: Cell<u64>,
     persona_sessions: persona::session::Sessions,
     persona_delivery_at: Cell<Option<i64>>,
-    persona_retry_at: Option<Instant>,
+    persona_delivery_retry_at: Option<Instant>,
+    persona_retry_at: Cell<Option<Instant>>,
     last_persona_error: Cell<Option<std::borrow::Cow<'static, str>>>,
     last_background_search_error: Cell<Option<std::mem::Discriminant<psynive_core::Error>>>,
     used_confirmations: HashSet<[u8; 32]>,
@@ -123,7 +124,8 @@ impl<'a> CoreDispatcher<'a> {
             query_cache_epoch: Cell::new(0),
             persona_sessions: Default::default(),
             persona_delivery_at: Cell::new(None),
-            persona_retry_at: None,
+            persona_delivery_retry_at: None,
+            persona_retry_at: Cell::new(None),
             last_persona_error: Cell::new(None),
             last_background_search_error: Cell::new(None),
             used_confirmations: HashSet::new(),
@@ -646,7 +648,7 @@ impl CoreDispatcher<'_> {
         let (mut connection, scope_id) = self
             .connect_from(input, host.as_ref(), peer)
             .inspect_err(|error| self.log_error("system.hello", error))?;
-        if let PersonaSelection::Explicit(id) = &connection.persona_selection {
+        let initialization = if let PersonaSelection::Explicit(id) = &connection.persona_selection {
             // Validate the ID separately: initialization can reject unrelated seed data.
             if let Err(error @ psynive_core::Error::Invalid("persona_id")) =
                 psynive_core::Home::resolve(Some(&self.paths.root))
@@ -654,18 +656,29 @@ impl CoreDispatcher<'_> {
             {
                 return Err(error.into());
             }
-            let result = if input["client"]["kind"] == "hook" {
+            if input["client"]["kind"] == "hook" {
                 // persona.context opens the SDK against the signed prompt.
                 crate::platform::persona::check_created(self.paths, id).map_err(persona::file_error)
             } else {
                 self.initialize_persona(id).map(|_| ())
-            };
-            if let Err(error) = result {
-                if error.code == "NOT_FOUND" {
-                    return Err(error);
-                }
-                self.log_error("system.hello", &error);
-                connection.persona_unavailable();
+            }
+        } else if connection.persona_mcp
+            && connection.persona_selection == PersonaSelection::Inherit
+        {
+            self.initialize_inherited_persona(&connection)
+        } else {
+            Ok(())
+        };
+        if let Err(error) = initialization {
+            if error.code == "NOT_FOUND"
+                && matches!(connection.persona_selection, PersonaSelection::Explicit(_))
+            {
+                return Err(error);
+            }
+            self.log_error("system.hello", &error);
+            connection.persona_unavailable();
+            if connection.persona_mcp {
+                self.schedule_persona_retry();
             }
         }
         connection.revoked = revoked;

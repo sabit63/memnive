@@ -478,6 +478,51 @@ fn persona_releases_old_text_without_a_config_file() {
 }
 
 #[test]
+fn background_recovery_finishes_direct_forgetting_without_a_queued_turn() {
+    let (_temp, paths) = home();
+    let (mut d, store, _, access) = setup(&paths);
+    bind(&paths, Some("mira"));
+    let mut mcp = claude(&mut d, &json!(access));
+    let notes = d.persona_generation("mira").unwrap();
+    let id = sdk(&d, "mira")
+        .record_note(PARTNER, "private", 1, &Cancel::new())
+        .unwrap();
+    let preview = worker_preview(&mut d, &mut mcp, notes, Uuid::from_bytes(*id.as_bytes()));
+    let work = rusqlite::Connection::open(&paths.database).unwrap();
+    work.execute_batch(
+        "CREATE TRIGGER stop_delete BEFORE DELETE ON memory_input
+        BEGIN SELECT RAISE(ABORT, 'blocked'); END;",
+    )
+    .unwrap();
+    d.expect_error("INTERNAL", &mut mcp, "memory.forget", execute(&preview));
+    let pending = || {
+        db(&paths)
+            .query_row(
+                "SELECT memory_cleaned = 0 FROM forgotten_input WHERE input_id = ?",
+                [id],
+                |row| row.get::<_, bool>(0),
+            )
+            .unwrap()
+    };
+    assert!(pending());
+    assert!(store.unfinished_forgetting().unwrap().is_empty());
+    assert!(d.persona_delivery_delay().is_none());
+    assert_persona_retry(&d);
+    // A Hook wake can scan an empty queue before the cleanup deadline.
+    d.drain_personas();
+    assert_persona_retry(&d);
+    bind(&paths, None);
+    d.recover_personas();
+    assert!(pending());
+    assert_persona_retry(&d);
+    work.execute_batch("DROP TRIGGER stop_delete").unwrap();
+    d.recover_personas();
+    assert!(!pending());
+    assert!(work_ids(&d, notes).is_empty());
+    assert_eq!(d.persona_retry_delay(), None);
+}
+
+#[test]
 fn startup_releases_unbound_personas_and_failed_release_retries_after_forget() {
     use psynive_core::{ContextDelivery, TurnMessage};
 
@@ -530,6 +575,7 @@ fn startup_releases_unbound_personas_and_failed_release_retries_after_forget() {
     assert_eq!(conversation_len(&d, yuki), 40);
     assert_eq!(conversation_len(&d, mira), 42);
     assert_eq!(warnings(), 1);
+    assert_persona_retry(&d);
 
     bind(&paths, Some("mira"));
     let key = capture_pair(&d, &store, &access);
@@ -3056,6 +3102,22 @@ fn remote_save_restart_keeps_an_unverified_record_and_blocks_delivery() {
 
 #[test]
 fn session_get_repairs_remote_delivery_before_retrying_accepted_forget() {
+    check_remote_delivery_before_forget(|d, reader| {
+        d.forget_retry_at.set(Some(Instant::now()));
+        d.call(reader, "session.get", json!({}));
+    });
+}
+
+#[test]
+fn background_recovery_repairs_remote_delivery_before_retrying_accepted_forget() {
+    check_remote_delivery_before_forget(|d, _| {
+        assert!(d.persona_delivery_delay().is_none());
+        assert_persona_retry(d);
+        d.recover_personas();
+    });
+}
+
+fn check_remote_delivery_before_forget(retry: impl Fn(&mut CoreDispatcher<'_>, &mut Session)) {
     let (_temp, paths) = home();
     let (mut d, store, scope, access) = setup(&paths);
     let _lease = serve(&mut d);
@@ -3115,16 +3177,13 @@ fn session_get_repairs_remote_delivery_before_retrying_accepted_forget() {
     d.recover_personas();
     assert!(d.forget_retry_at.get().is_some());
     let mut reader = claude(&mut d, &json!(access));
-    // Elapse each retry interval without sleeping or invoking recovery directly.
-    d.forget_retry_at.set(Some(Instant::now()));
-    d.call(&mut reader, "session.get", json!({}));
+    retry(&mut d, &mut reader);
     assert_eq!(work_ids(&d, scope), ids);
     assert!(store.pending_remote_save().unwrap().is_some());
     assert!(d.forget_retry_at.get().is_some());
 
     ledger.execute_batch("DROP TRIGGER stop_receipt").unwrap();
-    d.forget_retry_at.set(Some(Instant::now()));
-    d.call(&mut reader, "session.get", json!({}));
+    retry(&mut d, &mut reader);
     assert!(store.pending_remote_save().unwrap().is_none());
     assert!(store.unfinished_forgetting().unwrap().is_empty());
     assert!(d.forget_retry_at.get().is_none());
