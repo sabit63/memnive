@@ -85,7 +85,9 @@ mod tests {
         ];
         for (method, mut input) in inputs {
             assert!(validate_command_or_session(method, &input).is_ok());
-            for source in ["0", "cli", "a-b.c_2", &"a".repeat(64)] {
+            let max_source = format!("{}abcd", "tool-name-".repeat(6));
+            assert_eq!(max_source.len(), 64);
+            for source in ["0", "cli", "a-b.c_2", max_source.as_str()] {
                 input["sourceTag"] = json!(source);
                 assert!(
                     validate_command_or_session(method, &input).is_ok(),

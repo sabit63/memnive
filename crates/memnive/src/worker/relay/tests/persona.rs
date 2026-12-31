@@ -163,7 +163,7 @@ async fn relay_mcp_explicit_selection_survives_switches_and_requires_a_live_hell
     assert!(notes[0]["id"].is_string(), "{notes}");
     let default = scopes(&mut inherited).await;
     assert!(default[0]["id"].is_string() && default[0]["id"] != notes[0]["id"]);
-    let (mut tools, reply) = connect(json!({"mode":"inherit"}), crate::hook::TOOL_ADAPTER).await;
+    let (mut tools, reply) = connect(json!({"mode":"inherit"}), crate::host::TOOL_ADAPTER).await;
     assert!(!reply.closed, "{}", reply.value);
     let query = json!({"session":"d".repeat(64),"turn":"e".repeat(64),"query":"Evening","contextMode":"incremental"});
     let context = call(&mut tools, "persona.http-context", query.clone()).await;
@@ -179,7 +179,7 @@ async fn relay_mcp_explicit_selection_survives_switches_and_requires_a_live_hell
         call(&mut tools, "persona.http-turn", pair.clone()).await["contextSupplied"],
         true
     );
-    let (mut off, _) = connect(json!({"mode":"disabled"}), crate::hook::TOOL_ADAPTER).await;
+    let (mut off, _) = connect(json!({"mode":"disabled"}), crate::host::TOOL_ADAPTER).await;
     for conn in [&mut off, &mut inherited] {
         for (method, body) in [
             ("persona.http-context", &query),
@@ -445,7 +445,7 @@ async fn terminal_directory_is_resolved_for_each_known_mcp_hello_and_each_hook_p
         .unwrap();
     assert_eq!(notes(&mut stopped).await, json!([]));
     let (mut pinned, _) = connect("codex", None).await;
-    let (mut tools, _) = connect(crate::hook::TOOL_ADAPTER, None).await;
+    let (mut tools, _) = connect(crate::host::TOOL_ADAPTER, None).await;
     let (mut explicit, _) = connect("codex", Some("yuki")).await;
     let (mut generic, _) = connect("personal:directory", None).await;
     let yuki = notes(&mut explicit).await;

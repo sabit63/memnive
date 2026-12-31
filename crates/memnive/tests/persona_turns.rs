@@ -463,7 +463,7 @@ fn inherited_tool_turn_rejects_tickets_for_another_persona_or_generation() {
         &mut d,
         json!({
             "protocolVersion":1,"connectionKind":"scoped",
-            "client":{"kind":"mcp","adapterId":crate::hook::TOOL_ADAPTER},
+            "client":{"kind":"mcp","adapterId":crate::host::TOOL_ADAPTER},
             "projectPath":paths.home,"memoryAccess":access
         }),
     );

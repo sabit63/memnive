@@ -5,11 +5,11 @@ mod agy;
 pub(crate) use agy::CALL_MCP_TOOL;
 pub mod gemini;
 mod input;
+pub(crate) use crate::host::HOST_LIMIT;
 use crate::host::{CONTEXT_SEPARATOR, delegated_codex_originator};
 pub use crate::host::{
     ContextMetrics, Host, NUDGE_MESSAGE, PERSONA_CONTEXT_TIMEOUT, persona_context_limit,
 };
-pub(crate) use crate::host::{HOST_LIMIT, TOOL_ADAPTER};
 pub use input::Rejection;
 
 pub(crate) const FORGET_TOOL: &str = "mcp__memnive__memory_forget";

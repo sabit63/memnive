@@ -11,7 +11,7 @@ pub(crate) async fn tool(
 ) -> Value {
     let mut mcp = tests::server_without_worker(home);
     let host = host.into();
-    let adapter = host.map_or(crate::hook::TOOL_ADAPTER, |host| host.source());
+    let adapter = host.map_or(crate::host::TOOL_ADAPTER, |host| host.source());
     mcp.hello = json!({"client":{"kind":"mcp","adapterId":adapter}});
     if host.is_none() {
         mcp.tool_source = Some("cli".into());

@@ -141,7 +141,7 @@ impl McpServer {
         let endpoint = WorkerEndpoint::for_home(home)?;
         let mut hello = json!({"protocolVersion":1,"connectionKind":"scoped","client":{"kind":"mcp","adapterId":format!("personal:{}",options.connection)},"projectPath":path,"memoryAccess":options.access});
         if tool_source.is_some() {
-            hello["client"]["adapterId"] = json!(crate::hook::TOOL_ADAPTER);
+            hello["client"]["adapterId"] = json!(crate::host::TOOL_ADAPTER);
         } else if let Some(host) = host.filter(|_| options.has_hooks && !options.admin) {
             hello["client"]["adapterId"] = json!(host.source());
         }

@@ -686,7 +686,7 @@ async fn cui_cancels_a_queued_pair_without_delivering_it_during_scope_lookup() {
         &mut d,
         json!({
             "protocolVersion":1,"connectionKind":"scoped",
-            "client":{"kind":"mcp","adapterId":crate::hook::TOOL_ADAPTER},
+            "client":{"kind":"mcp","adapterId":crate::host::TOOL_ADAPTER},
             "projectPath":paths.home,"memoryAccess":access
         }),
     );
