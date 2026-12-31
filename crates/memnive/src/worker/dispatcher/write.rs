@@ -226,57 +226,13 @@ impl CoreDispatcher<'_> {
             .into_bytes()
         });
         // A Memory saved without an observation time was observed now.
-        let saved = match core.save_observed_now(&save, &self.cancel) {
-            // Core includes conversation_id in its payload check. After reconnect,
-            // retry against the original conversation, leaving all content checks to Core.
-            Err(memnive_core::Error::Conflict) if input.get("retryKey").is_some() => {
-                // A forgotten row leaves the new request's conversation intact.
-                if let Some(original) = self
-                    .retry_conversation(scope, save.dedupe_key.as_deref().expect("remember key"))?
-                {
-                    save.conversation_id = original;
-                }
-                core.save_observed_now(&save, &self.cancel)?
-            }
-            result => result?,
+        // Reconnecting changes the conversation ID, so keyed retries compare against the stored one.
+        let saved = if input.get("retryKey").is_some() {
+            core.save_observed_now_reusing_conversation(&save, &self.cancel)?
+        } else {
+            core.save_observed_now(&save, &self.cancel)?
         };
         Ok(json!({"id":saved.to_string()}))
-    }
-
-    fn retry_conversation(
-        &self,
-        scope: ScopeId,
-        key: &[u8],
-    ) -> DispatchResult<Option<Option<ConversationId>>> {
-        use rusqlite::{Connection, OpenFlags, OptionalExtension};
-        use sha2::{Digest, Sha256};
-
-        // Temporary schema dependency until Core supports dedupe lookup or
-        // retries independent of conversation_id. A stored ID can itself be NULL.
-        let path = &self.paths.database;
-        // NOFOLLOW checks every component, including macOS /var. Resolve only the parent.
-        let parent = path
-            .parent()
-            .expect("database parent")
-            .canonicalize()
-            .map_err(DispatchError::internal_with_cause)?;
-        let db = Connection::open_with_flags(
-            parent.join(path.file_name().expect("database file")),
-            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
-        )
-        .map_err(DispatchError::internal_with_cause)?;
-        let digest: [u8; 32] = Sha256::digest(key).into();
-        db.query_row(
-            "SELECT conversation_id FROM memory_input WHERE scope_id = ? AND dedupe_key = ?",
-            rusqlite::params![scope.as_bytes(), digest],
-            |row| {
-                Ok(row
-                    .get::<_, Option<[u8; 16]>>(0)?
-                    .map(ConversationId::from_bytes))
-            },
-        )
-        .optional()
-        .map_err(DispatchError::internal_with_cause)
     }
 
     fn forget(&self, core: &Core, connection: &Connection, input: &Value) -> DispatchResult {
@@ -514,49 +470,112 @@ mod tests {
     use memnive_protocol::session::Dispatcher;
     use uuid::Uuid;
 
-    #[cfg(unix)]
     #[test]
-    fn retry_lookup_resolves_a_symlinked_parent_but_not_the_database_file() {
-        use std::os::unix::fs::symlink;
-        let (home, mut paths) = super::super::tests::home();
-        let storage = Storage::open(&paths);
-        let alias = home.path().join("alias");
-        symlink(paths.database.parent().unwrap(), &alias).unwrap();
-        let file = home.path().join("linked.db");
-        symlink(&paths.database, &file).unwrap();
-        paths.database = alias.join(paths.database.file_name().unwrap());
-        let dispatcher = CoreDispatcher::new(&paths, storage);
+    fn keyed_remember_retries_reuse_conversation_conflict_on_changes_and_save_after_forget() {
+        let (_home, paths) = super::super::tests::home();
+        let mut dispatcher = CoreDispatcher::new(&paths, Storage::open(&paths));
         let scope = dispatcher
             .core()
             .unwrap()
             .create_scope("work", &[], &[], &dispatcher.cancel)
             .unwrap();
-        assert_eq!(
-            dispatcher.retry_conversation(scope, b"forgotten").unwrap(),
-            None
-        );
         let hello = dispatcher
-            .connect(
+            .hello(
                 &json!({
                     "connectionKind":"scoped",
                     "memoryAccess":{"readScopes":["work"],"writeScopes":["work"],"writeScope":"work"}
                 }),
-                None,
+                "",
             )
-            .unwrap()
-            .0;
-        let mut input =
-            json!({"body":"text","retryKey":"a".repeat(64),"conversationId":Uuid::now_v7()});
-        let saved = dispatcher.write("memory.remember", &input, &hello).unwrap();
-        input["conversationId"] = json!(Uuid::now_v7());
+            .unwrap();
+        let remember = |dispatcher: &mut CoreDispatcher<'_>, input: &Value| {
+            dispatcher.operation(
+                "memory.remember",
+                input,
+                &json!(Uuid::now_v7()),
+                &hello,
+                &Value::Null,
+            )
+        };
+        let conversation_id = ConversationId::from_bytes(*Uuid::now_v7().as_bytes());
+        let other_conversation_id = ConversationId::from_bytes(*Uuid::now_v7().as_bytes());
+        let original = json!({
+            "body":"remembered text",
+            "speaker":"assistant",
+            "sourceTag":"session",
+            "occurredAt":"2025-01-02T03:04:05Z",
+            "conversationId":conversation_id.to_string(),
+            "retryKey":"a".repeat(64),
+        });
+        let first = remember(&mut dispatcher, &original).unwrap()["value"].clone();
+        let first_id: InputId = first["id"].as_str().unwrap().parse().unwrap();
+
+        let mut retry = original.clone();
+        retry["conversationId"] = json!(other_conversation_id.to_string());
         assert_eq!(
-            dispatcher.write("memory.remember", &input, &hello).unwrap(),
-            saved
+            remember(&mut dispatcher, &retry).unwrap()["value"]["id"],
+            first["id"]
         );
-        drop(dispatcher);
-        paths.database = file;
-        let dispatcher = CoreDispatcher::new(&paths, Storage::Unavailable { kind: "test" });
-        assert!(dispatcher.retry_conversation(scope, b"forgotten").is_err());
+        let stored = dispatcher
+            .core()
+            .unwrap()
+            .get(scope, first_id, &dispatcher.cancel)
+            .unwrap()
+            .unwrap();
+        assert_eq!(stored.attributes.conversation_id, Some(conversation_id));
+
+        for (field, changed) in [
+            ("body", json!("changed text")),
+            ("speaker", json!("user")),
+            ("sourceTag", json!("different session")),
+            ("occurredAt", json!("2025-01-02T03:04:06Z")),
+        ] {
+            let mut changed_input = original.clone();
+            changed_input[field] = changed;
+            assert_eq!(
+                remember(&mut dispatcher, &changed_input).unwrap_err().code,
+                "CONFLICT",
+                "changing {field} must conflict"
+            );
+        }
+
+        let preview = dispatcher
+            .operation(
+                "memory.forget",
+                &json!({"mode":"preview","targets":[{"kind":"memory","id":first["id"]}]}),
+                &json!(Uuid::now_v7()),
+                &hello,
+                &Value::Null,
+            )
+            .unwrap()["value"]
+            .clone();
+        dispatcher
+            .operation(
+                "memory.forget",
+                &json!({
+                    "mode":"execute",
+                    "scope":preview["scope"],
+                    "ids":[first["id"]],
+                    "confirmation":preview["confirmation"],
+                }),
+                &json!(Uuid::now_v7()),
+                &hello,
+                &Value::Null,
+            )
+            .unwrap();
+        let after_forget = remember(&mut dispatcher, &retry).unwrap()["value"].clone();
+        assert_ne!(after_forget["id"], first["id"]);
+        let after_id: InputId = after_forget["id"].as_str().unwrap().parse().unwrap();
+        let after_stored = dispatcher
+            .core()
+            .unwrap()
+            .get(scope, after_id, &dispatcher.cancel)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            after_stored.attributes.conversation_id,
+            Some(other_conversation_id)
+        );
     }
 
     #[test]
