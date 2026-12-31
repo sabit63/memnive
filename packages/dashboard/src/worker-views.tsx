@@ -158,6 +158,10 @@ function workLabel(item: JsonRecord) {
 /** Work a Scope's settings do not allow is off: stopped, but not a problem. */
 const notAllowed = "SCOPE_PERMISSION_REQUIRED";
 
+/** Retries the failed work of the selected Vector Provider in every Scope.
+ *  The Dashboard may not retry it itself, so a blocked row names the command. */
+const vectorRetryCommand = "memnive admin work retry --kind vector --selected";
+
 type WorkState = "blocked" | "off" | "running" | "pending" | "idle";
 function workState(item: JsonRecord): WorkState {
   const blocked = asRecord(item.blocked);
@@ -338,9 +342,16 @@ function ScopedWorkSummary({
                     {state === "blocked" && (
                       <tr className="work-reason">
                         <td />
-                        <td colSpan={scopeId ? 4 : 5}>
-                          {stateReasonMessage(
-                            stringValue(asRecord(item.blocked)?.code),
+                        <td className="check-note" colSpan={scopeId ? 4 : 5}>
+                          <span>
+                            {stateReasonMessage(
+                              stringValue(asRecord(item.blocked)?.code),
+                            )}
+                          </span>
+                          {item.kind === "vector" && (
+                            <span>
+                              To retry, run <code>{vectorRetryCommand}</code>
+                            </span>
                           )}
                         </td>
                       </tr>

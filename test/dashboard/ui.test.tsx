@@ -540,6 +540,50 @@ void test("Overview filters work, opens its warnings and reads usage for the cho
   );
 });
 
+void test("A blocked Vector row names the command that retries it, and no other row does", async () => {
+  const command = "memnive admin work retry --kind vector --selected";
+  const row = {
+    scopeId,
+    pending: { count: 1, more: false },
+    running: false,
+    blocked: { code: "PROVIDER_UNAVAILABLE", values: {} },
+    stateSince: knownAt,
+  };
+  const worker = stub(({ operation }) =>
+    operation === "system.work"
+      ? {
+          items: [
+            { ...row, kind: "vector", subject: "memory" },
+            { ...row, kind: "llm", stage: "contents" },
+            // Work the Scope does not allow is off: there is nothing to retry.
+            {
+              ...row,
+              kind: "vector",
+              subject: "claim",
+              blocked: { code: "SCOPE_PERMISSION_REQUIRED", values: {} },
+            },
+          ],
+        }
+      : undefined,
+  );
+  launch("overview", worker);
+  const summary = await screen.findByRole("region", { name: "Work" });
+  const shown = await within(summary).findByText(command);
+  assert.equal(shown.tagName, "CODE");
+  const group = within(shown.closest("tbody")!);
+  group.getByText("Vector · memory");
+  group.getByText("The Provider is unavailable (PROVIDER_UNAVAILABLE)");
+  group.getByText(/^To retry, run/u);
+  fireEvent.click(within(summary).getByRole("button", { name: "All 3" }));
+  for (const work of ["AI · contents", "Vector · claim"])
+    within(summary).getByText(work);
+  assert.equal(within(summary).getAllByText(command).length, 1);
+  // The command is only shown: the Dashboard itself may not retry the work.
+  assert.ok(
+    worker.calls.every(({ operation }) => operation !== "admin.work.retry"),
+  );
+});
+
 void test("The selector starts on All scopes and distinguishes Scopes with the same name", async () => {
   launch(
     "scope",
@@ -1498,7 +1542,6 @@ void test("Deleting every record of a log shows their number and warns before th
     scopeId: logId,
     confirmedScopeId: logId,
     dryRun: true,
-    period: {},
   });
   // The other column's name does not confirm this one.
   const typed = dialog.getByLabelText(

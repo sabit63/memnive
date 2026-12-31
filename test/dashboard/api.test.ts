@@ -1490,40 +1490,53 @@ void test("Remote status reports a switch without rebinding Worker requests", as
   assert.deepEqual(sent, [first, first, first]);
 });
 
-void test("Destructive writes are reported from the first start to the last end, without previews", async () => {
+void test("Writes are reported from the first start to the last end, without previews or reads", async () => {
   const replies: Array<(response: Response) => void> = [];
   const api = apiWithSession(
     () => new Promise<Response>((resolve) => replies.push(resolve)),
   );
   const seen: boolean[] = [];
-  const unsubscribe = api.onDestructiveWrite((running) => seen.push(running));
-  const write = async (method: string, params: Record<string, unknown>) => {
+  const unsubscribe = api.onWriteRunning((running) => seen.push(running));
+  const sent = async (start: () => Promise<unknown>) => {
     const before = replies.length;
-    const done = api.invokeWrite(method, params, { expectedConfigRevision: 1 });
+    const done = start();
     while (replies.length === before)
       await new Promise((resolve) => setImmediate(resolve));
     return { done, reply: replies[before]! };
   };
+  const write = (method: string, params: Record<string, unknown>) =>
+    sent(() => api.invokeWrite(method, params, { expectedConfigRevision: 1 }));
   const ok = () => json({ schemaVersion: 1, result: { ok: true } });
-  for (const [method, params] of [
-    ["admin.data.purge", { dryRun: true }],
-    ["admin.knowledge.rebuild", { mode: "preview" }],
-    ["admin.scope.create", {}],
-  ] as const) {
-    const { done, reply } = await write(method, params);
+  // Neither a preview nor a read changes anything that leaving could lose.
+  for (const start of [
+    () => write("admin.data.purge", { dryRun: true }),
+    () => write("admin.knowledge.rebuild", { mode: "preview" }),
+    () => write("admin.provider.select", { mode: "preview" }),
+    () => sent(() => api.invoke("admin.scope.list", {})),
+  ]) {
+    const { done, reply } = await start();
     reply(ok());
     await done;
   }
   assert.deepEqual(seen, []);
-  const purge = await write("admin.data.purge", {});
-  const restore = await write("admin.backup.restore", {});
+  // Every write counts, whichever operation it is: no list names them.
+  const create = await write("admin.scope.create", {});
   assert.deepEqual(seen, [true]);
+  create.reply(ok());
+  await create.done;
+  assert.deepEqual(seen, [true, false]);
+  const purge = await write("admin.data.purge", { dryRun: false });
+  const restore = await write("admin.backup.restore", {});
+  const rebuild = await write("admin.knowledge.rebuild", { mode: "execute" });
+  assert.deepEqual(seen, [true, false, true]);
   purge.reply(ok());
   await purge.done;
-  assert.deepEqual(seen, [true]);
+  rebuild.reply(ok());
+  await rebuild.done;
+  assert.deepEqual(seen, [true, false, true]);
   // One that failed has ended as well.
   restore.reply(json({}, 500));
   await assert.rejects(restore.done);
-  assert.deepEqual(seen, [true, false]);
+  assert.deepEqual(seen, [true, false, true, false]);
   unsubscribe();
 });
