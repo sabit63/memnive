@@ -20,6 +20,7 @@ import { delimiter, dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import test, { after, before } from "node:test";
 import {
+  collectNotices,
   packageArchive,
   writeInstallers,
   assertBinaryTarget,
@@ -138,18 +139,21 @@ async function installRuntime(
     { status, node },
   );
 }
-function previewRelease(input, output) {
+let sharedNotices;
+function previewRelease(input, output, notices) {
   const archive = packageArchive({
     binary: join(input, filename),
     desktop: join(input, desktopFilename),
     output,
     preview: true,
+    notices,
   });
   writeInstallers({ output, repository, preview: true });
   execFileSync("tar", ["-xzf", archive], { cwd: output });
 }
 before(async () => {
   if (!enabled) return;
+  sharedNotices = collectNotices();
   temporary = await mkdtemp(
     join(process.platform === "win32" ? tmpdir() : "/tmp", "mn-release-"),
   );
@@ -172,7 +176,7 @@ before(async () => {
       join(input, desktopFilename),
     ]);
     const output = join(temporary, name);
-    previewRelease(input, output);
+    previewRelease(input, output, sharedNotices);
     return output;
   };
   const manifest = (output) =>
@@ -277,7 +281,7 @@ before(async () => {
     join(inputFailed, filename),
   ]);
   failedRelease = join(temporary, "release-failed-start");
-  previewRelease(inputFailed, failedRelease);
+  previewRelease(inputFailed, failedRelease, sharedNotices);
 });
 after(async () => {
   if (!enabled) return;
@@ -471,7 +475,7 @@ test(
       "-o",
       join(input, filename),
     ]);
-    previewRelease(input, newAssets);
+    previewRelease(input, newAssets, sharedNotices);
 
     const installed = (
       await installRuntime(path, first, [...installRepository, "--yes"])

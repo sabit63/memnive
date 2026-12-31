@@ -140,7 +140,8 @@ function minimumOs(binary) {
     return `Windows ${os.release()} x64 native build host; older Windows qualification pending`;
   }
 }
-function collectNotices() {
+
+export function collectNotices() {
   const notices = collectCargoNotices();
   // These are the third-party entry points in the bundled Dashboard. Include
   // their installed dependency closure (not development-only build tools).
@@ -225,7 +226,13 @@ function releaseCommit(version, preview) {
   return head;
 }
 
-export function packageArchive({ binary, desktop, output, preview = false }) {
+export function packageArchive({
+  binary,
+  desktop,
+  output,
+  preview = false,
+  notices: providedNotices,
+}) {
   const target = `${process.platform}-${process.arch}`;
   assert.ok(targets.includes(target));
   binary = resolve(binary);
@@ -251,7 +258,8 @@ export function packageArchive({ binary, desktop, output, preview = false }) {
     ? "Unverified preview build"
     : `${minimumOs(binary)}; Desktop: ${minimumOs(desktop)}`;
   assert.ok(minimum.length <= 256);
-  const notices = collectNotices();
+  const notices = providedNotices ?? collectNotices();
+  assert.ok(Buffer.isBuffer(notices) && notices.length <= 16 * 1024 * 1024);
   const suffix = `${version}-${target}${process.platform === "win32" ? ".exe" : ""}`;
   const artifact = {
     target,

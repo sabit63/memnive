@@ -16,7 +16,7 @@ if (files.length === 0) {
 }
 
 const env = { ...process.env };
-if (["all", "runtime", "release"].includes(group)) {
+if (["all", "non-dashboard", "runtime", "release"].includes(group)) {
   env.MEMNIVE_RUST_TEST_BINARY ??= resolve(
     repositoryRoot,
     "target/debug",

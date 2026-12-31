@@ -145,6 +145,7 @@ struct Dispatch<'a> {
 
 pub struct SystemConnection {
     pub paths: PlatformPaths,
+    pub(crate) reconnect_interval: Duration,
     endpoint: WorkerEndpoint,
     pub(crate) stages: crate::dashboard_staging::OwnedStages,
     executable: PathBuf,
@@ -156,6 +157,7 @@ impl SystemConnection {
     pub fn new(paths: PlatformPaths, executable: PathBuf) -> Self {
         Self {
             endpoint: WorkerEndpoint::for_paths(&paths),
+            reconnect_interval: Duration::from_secs(5),
             stages: crate::dashboard_staging::OwnedStages::new(
                 paths.root.join("run").join("dashboard"),
             ),
@@ -184,7 +186,7 @@ impl SystemConnection {
             if client.as_mut().is_none_or(WorkerIpcClient::is_closed) {
                 client = WorkerIpcClient::connect(&self.endpoint).await.ok();
             }
-            tokio::time::sleep(Duration::from_secs(5)).await;
+            tokio::time::sleep(self.reconnect_interval).await;
         }
     }
 

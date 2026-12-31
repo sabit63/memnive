@@ -28,6 +28,12 @@ export function resolveTestFiles(group, groups = testGroups) {
   if (group === "all") {
     return dedupeTestFiles(Object.values(groups).flat());
   }
+  if (group === "non-dashboard") {
+    const dashboard = new Set(groups.dashboard);
+    return resolveTestFiles("all", groups).filter(
+      (file) => !dashboard.has(file),
+    );
+  }
   const files = groups[group];
   return files === undefined ? undefined : dedupeTestFiles(files);
 }

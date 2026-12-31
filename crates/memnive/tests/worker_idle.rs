@@ -95,9 +95,14 @@ async fn idle_dashboard_holds_even_a_replacement_worker_until_it_closes() {
         .await
         .unwrap();
     first.listen().await.unwrap();
-    let mut dashboard = DashboardServer::connect_worker(DashboardOptions::default(), paths)
-        .await
-        .unwrap();
+    let reconnect = Duration::from_millis(100);
+    let mut dashboard = DashboardServer::connect_worker_with_interval(
+        DashboardOptions::default(),
+        paths,
+        reconnect,
+    )
+    .await
+    .unwrap();
     assert!(timeout(idle * 2, first.wait_until_stopped()).await.is_err());
     first.shutdown().await.unwrap();
 
@@ -105,9 +110,9 @@ async fn idle_dashboard_holds_even_a_replacement_worker_until_it_closes() {
         .await
         .unwrap();
     replacement.listen().await.unwrap();
-    // Keep the replacement alive through the Dashboard's next five-second check.
+    // Keep the replacement alive through several Dashboard reconnect attempts.
     let client = replacement.connect().await.unwrap();
-    tokio::time::sleep(Duration::from_secs(6)).await;
+    tokio::time::sleep(reconnect * 3).await;
     drop(client);
     assert!(
         timeout(idle * 2, replacement.wait_until_stopped())

@@ -1,9 +1,14 @@
 //! CLI fixtures and temporary-home inputs for integration tests.
 use super::*;
 
+tokio::task_local! {
+    pub(super) static CLAUDE_MCP_TIMEOUT_SECS: u64;
+}
+
 /// Shared behaviour of the fake `claude`: `--version`, and `mcp add-json` or
 /// `mcp remove` on `<CLAUDE_CONFIG_DIR or home>/.claude.json`, with failure and
-/// timeout modes read from `<home>/mode`.
+/// timeout modes read from `<home>/mode`. Both fakes outwait even the default
+/// 20s deadline used by the interrupted-install test.
 #[cfg(unix)]
 const FAKE_CLAUDE: &str = r#"#!/usr/bin/python3
 import json, os, pathlib, sys, time
@@ -22,12 +27,16 @@ assert args[4] == 'memnive' if op == 'add' else args == ['mcp','remove','memnive
 if mode == 'fail_'+op:
     print((home/'.claude/settings.json').read_text() if (home/'.claude/settings.json').exists() else '', file=sys.stderr)
     sys.exit(1)
-if mode == 'timeout_'+op+'_before': time.sleep(21)
+def wait_for_timeout(phase):
+    if mode == 'timeout_'+op+'_'+phase:
+        (home/'waiting').write_text(phase)
+        time.sleep(21)
+wait_for_timeout('before')
 if op == 'add': servers['memnive'] = json.loads(args[5])
 else: servers.pop('memnive', None)
 path.parent.mkdir(parents=True,exist_ok=True)
 path.write_text(json.dumps(value))
-if mode == 'timeout_'+op+'_after': time.sleep(21)
+wait_for_timeout('after')
 "#;
 
 /// The same fake for Windows, run by node through an npm-style `claude.cmd`
@@ -84,12 +93,18 @@ if (mode === 'fail_' + op) {
   console.error(fs.existsSync(settings) ? fs.readFileSync(settings, 'utf8') : '');
   process.exit(1);
 }
-if (mode === 'timeout_' + op + '_before') sleep(21000);
+function waitForTimeout(phase) {
+  if (mode === 'timeout_' + op + '_' + phase) {
+    fs.writeFileSync(path.join(home, 'waiting'), phase);
+    sleep(21000);
+  }
+}
+waitForTimeout('before');
 if (op === 'add') value.mcpServers.memnive = JSON.parse(args[5]);
 else delete value.mcpServers.memnive;
 fs.mkdirSync(path.dirname(file), { recursive: true });
 fs.writeFileSync(file, JSON.stringify(value));
-if (mode === 'timeout_' + op + '_after') sleep(21000);
+waitForTimeout('after');
 "#;
 
 /// Writes the fake `claude` into `<home>/bin` and returns that directory.

@@ -15,6 +15,22 @@ test("all registered test files exist", () => {
   buildTestArguments(resolveTestFiles("all"));
 });
 
+test("release gate and Dashboard coverage run every test file once", async () => {
+  const pkg = JSON.parse(
+    await readFile(join(repositoryRoot, "package.json"), "utf8"),
+  );
+  assert.match(
+    pkg.scripts["release:gate"],
+    /\brun-test-group\.mjs non-dashboard\b/u,
+  );
+  assert.match(pkg.scripts["release:gate"], /\bpnpm run coverage:gate\b/u);
+  const files = [
+    ...resolveTestFiles("non-dashboard"),
+    ...resolveTestFiles("dashboard"),
+  ];
+  assert.deepEqual(files.sort(), resolveTestFiles("all").sort());
+});
+
 function relativePath(root, file) {
   return relative(root, file).split(sep).join("/");
 }

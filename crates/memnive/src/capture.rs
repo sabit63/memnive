@@ -458,6 +458,7 @@ pub struct Store {
     root: PathBuf,
     keys: MemoryKeyStore,
     paths: PlatformPaths,
+    lock_timeout: Duration,
 }
 impl Store {
     pub(crate) fn paths(&self) -> &PlatformPaths {
@@ -483,6 +484,7 @@ impl Store {
             root,
             keys: MemoryKeyStore::for_home(home)?,
             paths,
+            lock_timeout: LOCK_TIMEOUT,
         })
     }
     fn active(paths: &PlatformPaths) -> io::Result<Option<String>> {
@@ -557,8 +559,16 @@ impl Store {
         }
         Ok(())
     }
+    /// Override the lock wait deadline for this `Store` instance only.
+    /// Derived stores created by `changed_destination()` or `Store::local()`
+    /// keep the default `LOCK_TIMEOUT`.
+    #[cfg(test)]
+    pub(crate) fn with_lock_timeout(mut self, timeout: Duration) -> Self {
+        self.lock_timeout = timeout;
+        self
+    }
     pub(crate) fn lock(&self) -> io::Result<File> {
-        self.lock_until(Instant::now() + LOCK_TIMEOUT)
+        self.lock_until(Instant::now() + self.lock_timeout)
     }
 
     fn check_replacement(&self) -> io::Result<()> {
