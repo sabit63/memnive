@@ -1144,7 +1144,8 @@ mod persona {
                 .root
                 .join(format!("capture/persona/pending/{key}.json"));
             let backup = pending.with_extension("tmp");
-            std::fs::copy(&pending, &backup).unwrap();
+            // Keep the original file's protected DACL on Windows across retirement.
+            std::fs::rename(&pending, &backup).unwrap();
             store.retire_remote_pair(&key).unwrap();
             std::fs::rename(backup, &pending).unwrap();
             let result = admin.request(purge()).await.unwrap().value;
