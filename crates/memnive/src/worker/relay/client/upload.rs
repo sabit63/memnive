@@ -7,7 +7,9 @@ use crate::{
     worker::{dispatcher, environment::LocalEnvironment, storage::Storage},
 };
 use memnive_core::{Cancel, Core, ScopeId};
-use memnive_protocol::relay::{ImportOutcome, Row, Transfer, TransferFrame, TransferReply};
+use memnive_protocol::relay::{
+    ImportOutcome, Row, Transfer, TransferFrame, TransferReply, UploadDestination,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -35,6 +37,25 @@ pub struct Scope {
     pub pending_digest: String,
     #[serde(skip)]
     pub mapped: Option<Uuid>,
+}
+
+pub type Destinations = BTreeMap<Uuid, UploadDestination>;
+
+fn destination_changed() -> io::Error {
+    channel::upstream_error(
+        io::ErrorKind::InvalidInput,
+        io::Error::other("CONFLICT: Upload destination changed. Review the upload again."),
+    )
+}
+
+impl Scope {
+    pub fn destination(&self, id: Uuid) -> UploadDestination {
+        UploadDestination {
+            scope_id: id.to_string(),
+            allow_generation: self.allow_generation,
+            allow_embedding: self.allow_embedding,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -281,7 +302,7 @@ impl<'a> Upload<'a> {
         Ok(id)
     }
 
-    fn frame(&self, local: Uuid, target: Uuid, action: Transfer) -> io::Result<TransferFrame> {
+    fn frame(&self, local: Uuid, target: &str, action: Transfer) -> io::Result<TransferFrame> {
         let request = request(
             "admin.data.import",
             json!({"source":"terminal","scopeMappings":{(local.to_string()):target}}),
@@ -296,7 +317,7 @@ impl<'a> Upload<'a> {
     async fn transfer(
         &mut self,
         local: Uuid,
-        target: Uuid,
+        target: &str,
         action: Transfer,
         before_send: impl FnOnce() -> io::Result<()>,
     ) -> io::Result<TransferReply> {
@@ -325,6 +346,12 @@ impl<'a> Upload<'a> {
             return Err(invalid());
         }
         if let Some(error) = reply.value.get("error") {
+            if error["data"]["code"] == "CONFLICT"
+                && error["data"]["requestId"] == frame.request["requestId"]
+                && memnive_protocol::contract::error_response().is_valid(&reply.value)
+            {
+                return Err(destination_changed());
+            }
             return Err(io::Error::other(format!(
                 "Upstream import failed: {}",
                 error["data"]["code"]
@@ -337,7 +364,7 @@ impl<'a> Upload<'a> {
         &mut self,
         ledger: &mut TransferLedger,
         local: Uuid,
-        target: Uuid,
+        destination: &UploadDestination,
         rows: Vec<Row>,
         report: &mut Report,
     ) -> io::Result<()> {
@@ -345,14 +372,26 @@ impl<'a> Upload<'a> {
             .iter()
             .map(|r| r.key.parse::<Uuid>().map_err(|_| invalid()))
             .collect::<io::Result<Vec<_>>>()?;
-        let TransferReply::Imported { outcomes } = self
-            .transfer(local, target, Transfer::Import { rows }, || {
+        let action = Transfer::Import {
+            rows,
+            destination: Some(destination.clone()),
+        };
+        let response = self
+            .transfer(local, &destination.scope_id, action, || {
                 ledger.begin_batch(&ids).map_err(io::Error::other)?;
                 report.may_have_sent = true;
                 Ok(())
             })
-            .await?
-        else {
+            .await;
+        // A confirmed pre-save conflict leaves this batch eligible for review
+        // and retry. Keep uncertain writes in flight on a lost reply.
+        if let Err(error) = &response
+            && snapshot::Download::upstream_kind(error) == Some(io::ErrorKind::InvalidInput)
+        {
+            ledger.finish_batch(&ids, []).map_err(io::Error::other)?;
+            report.may_have_sent = report.saved + report.duplicates > 0;
+        }
+        let TransferReply::Imported { outcomes } = response? else {
             return Err(invalid());
         };
         if outcomes.len() != ids.len() {
@@ -385,6 +424,7 @@ impl<'a> Upload<'a> {
         &mut self,
         ledger: &mut TransferLedger,
         scopes: &[Scope],
+        destinations: &Destinations,
         report: &mut Report,
     ) -> io::Result<()> {
         ledger.check_database(self.database)?;
@@ -438,10 +478,22 @@ impl<'a> Upload<'a> {
             let target = ledger
                 .scope(local)
                 .map_err(io::Error::other)?
-                .ok_or_else(invalid)?;
+                .ok_or_else(destination_changed)?
+                .to_string();
+            let destination = destinations
+                .get(&local)
+                .filter(|d| d.scope_id == target)
+                .ok_or_else(destination_changed)?;
             let mut after = None;
             // Request IDs have fixed width. Count the entire envelope for singleton batches.
-            let empty = self.frame(local, target, Transfer::Import { rows: Vec::new() })?;
+            let empty = self.frame(
+                local,
+                &target,
+                Transfer::Import {
+                    rows: Vec::new(),
+                    destination: Some(destination.clone()),
+                },
+            )?;
             let overhead = serde_json::to_vec(&empty)?.len();
             let mut rows = Vec::new();
             let mut bytes = 0;
@@ -456,8 +508,22 @@ impl<'a> Upload<'a> {
                     if ledger.contains(original).map_err(io::Error::other)? {
                         continue;
                     }
+                    if a.speaker
+                        .as_deref()
+                        .is_some_and(crate::redaction::contains_secret)
+                    {
+                        report.reject("INVALID_ARGUMENT: Invalid speaker".into());
+                        notify(&self.progress, report);
+                        continue;
+                    }
+                    let occurred_at = a.occurred_at.unwrap_or(a.saved_at);
+                    if !crate::api::UTC_MILLIS.contains(&occurred_at) {
+                        report.reject("INVALID_ARGUMENT: Invalid timestamp".into());
+                        notify(&self.progress, report);
+                        continue;
+                    }
                     let row = Row {
-                        scope: target.to_string(),
+                        scope: target.clone(),
                         key: original.to_string(),
                         environment: a.environment_id.to_string(),
                         body: redact(&memory.body),
@@ -465,15 +531,21 @@ impl<'a> Upload<'a> {
                         speaker: a.speaker,
                         conversation: a.conversation_id.map(|id| id.to_string()),
                         time_zone: Some(a.saved_time_zone),
-                        occurred_at: Some(a.occurred_at.unwrap_or(a.saved_at)),
+                        occurred_at: Some(occurred_at),
                     };
                     let Some(len) = report.row_bytes(&row, overhead)? else {
                         notify(&self.progress, report);
                         continue;
                     };
                     if !rows.is_empty() && (rows.len() >= 128 || bytes + len > 4 * 1024 * 1024) {
-                        self.send_batch(ledger, local, target, std::mem::take(&mut rows), report)
-                            .await?;
+                        self.send_batch(
+                            ledger,
+                            local,
+                            destination,
+                            std::mem::take(&mut rows),
+                            report,
+                        )
+                        .await?;
                         notify(&self.progress, report);
                         bytes = 0;
                     }
@@ -482,7 +554,7 @@ impl<'a> Upload<'a> {
                         if !matches!(
                             self.transfer(
                                 local,
-                                target,
+                                &target,
                                 Transfer::Register {
                                     environments: vec![env.clone()]
                                 },
@@ -503,7 +575,8 @@ impl<'a> Upload<'a> {
                 }
             }
             if !rows.is_empty() {
-                self.send_batch(ledger, local, target, rows, report).await?;
+                self.send_batch(ledger, local, destination, rows, report)
+                    .await?;
                 notify(&self.progress, report);
             }
         }

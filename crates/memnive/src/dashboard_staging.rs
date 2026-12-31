@@ -87,7 +87,6 @@ impl OwnedStages {
         ids.insert(id.to_owned());
     }
 
-    #[cfg(feature = "dashboard-http")]
     pub fn owns(&self, id: &str) -> bool {
         let ids = self.ids.lock().expect("Dashboard stage tracking lock");
         ids.contains(id)

@@ -23,7 +23,7 @@ pub(crate) mod test_support;
 pub(crate) mod toml;
 mod trust;
 use crate::platform::persona::PersonaSelection;
-use crate::platform::{set_variable, variable};
+use crate::platform::{FileState, set_variable, variable};
 use adapters::{Change, hash};
 use agent::Agent;
 use host_cli::{agy_version, change_mcp, claude_version, codex_version};
@@ -118,6 +118,7 @@ pub(crate) struct Input {
     pub input: Value,
     pub records: Vec<Value>,
     pub catalog: PathBuf,
+    pub catalog_before: Option<Vec<u8>>,
     pub files: Files,
     pub now: i64,
 }
@@ -135,8 +136,34 @@ fn adding(task: &Input) -> bool {
 pub(crate) struct Outcome {
     pub reply: Value,
 }
-/// Original contents by locator. An absent file has a snapshot of `None`.
-type Snapshots = BTreeMap<String, Option<String>>;
+#[derive(Debug, PartialEq, Eq)]
+struct FileTarget {
+    path: PathBuf,
+    state: Option<FileState>,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Snapshots {
+    contents: BTreeMap<String, Option<String>>,
+    targets: BTreeMap<String, FileTarget>,
+}
+
+impl Snapshots {
+    // Consecutive components can edit the same file. Only our own atomic
+    // replacement may advance its identity after planning.
+    fn expected<'a>(
+        &'a self,
+        locator: &str,
+        applied: &'a [Applied],
+        changes: &[Change],
+    ) -> &'a FileTarget {
+        applied
+            .iter()
+            .rev()
+            .find(|a| changes[a.index].locator == locator)
+            .map_or_else(|| &self.targets[locator], |a| &a.target)
+    }
+}
 
 #[derive(Clone)]
 pub(crate) struct Files {
@@ -282,14 +309,13 @@ impl Files {
     }
 
     fn read(&self, locator: &str) -> Result<Option<String>> {
-        self.read_at(locator, &self.resolve_file(locator)?)
+        self.snapshot(locator).map(|(_, content)| content)
     }
 
-    fn read_at(&self, locator: &str, path: &Path) -> Result<Option<String>> {
-        let bytes = match std::fs::read(path) {
-            Ok(bytes) => bytes,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(e) => return Err(Error::io(e)),
+    fn snapshot(&self, locator: &str) -> Result<(FileTarget, Option<String>)> {
+        let path = self.resolve_file(locator)?;
+        let Some((bytes, state)) = FileState::read(&path).map_err(Error::io)? else {
+            return Ok((FileTarget { path, state: None }, None));
         };
         let text = String::from_utf8(bytes).map_err(|_| {
             let logical = self.path(locator).unwrap_or_else(|_| path.to_owned());
@@ -302,22 +328,34 @@ impl Files {
                 }),
             )
         })?;
+        let target = FileTarget {
+            path,
+            state: Some(state),
+        };
         if locator == adapters::CLAUDE_MCP {
             json_settings::settings(&text)?;
             let config: Value = serde_json::from_str(&text).map_err(Error::io)?;
             if !config.is_object() || config.get("mcpServers").is_some_and(|v| !v.is_object()) {
                 return Err(Error::io("Invalid Claude .claude.json"));
             }
-            return Ok(config["mcpServers"].get("memnive").map(Value::to_string));
+            return Ok((
+                target,
+                config["mcpServers"].get("memnive").map(Value::to_string),
+            ));
         }
-        Ok(Some(text))
+        Ok((target, Some(text)))
     }
 
     #[cfg(test)]
     fn write(&self, locator: &str, value: Option<&str>) -> Result<()> {
-        let path = self.resolve_file(locator)?;
-        let expected = self.read(locator)?;
-        self.write_checked(locator, &path, expected.as_deref(), value)?;
+        let (target, expected) = self.snapshot(locator)?;
+        self.write_checked(
+            locator,
+            &target,
+            expected.as_deref(),
+            value,
+            target.state.as_ref(),
+        )?;
         if value.is_none() {
             self.remove_empty_skill_dirs(locator)?;
         }
@@ -327,32 +365,36 @@ impl Files {
     fn write_checked(
         &self,
         locator: &str,
-        path: &Path,
+        target: &FileTarget,
         expected: Option<&str>,
         value: Option<&str>,
-    ) -> Result<()> {
+        original: Option<&FileState>,
+    ) -> Result<FileTarget> {
         if locator == adapters::CLAUDE_MCP {
             return Err(Error::io(
                 "Claude MCP entries must be changed through the Claude CLI",
             ));
         }
         let verify = || {
-            if self.resolve_file(locator)? != path
-                || self.read_at(locator, path)?.as_deref() != expected
-            {
+            let (current, content) = self.snapshot(locator)?;
+            if &current != target || content.as_deref() != expected {
                 return Err(Error::io("Integration file changed before replacement."));
             }
             Ok(())
         };
-        if let Some(text) = value {
-            file_paths::replace(path, text, verify)
+        let state = if let Some(text) = value {
+            Some(file_paths::replace(&target.path, text, original, verify)?)
         } else {
             verify()?;
             if expected.is_some() {
-                std::fs::remove_file(path).map_err(Error::io)?;
+                std::fs::remove_file(&target.path).map_err(Error::io)?;
             }
-            Ok(())
-        }
+            None
+        };
+        Ok(FileTarget {
+            path: target.path.clone(),
+            state,
+        })
     }
     fn remove_empty_skill_dirs(&self, locator: &str) -> Result<()> {
         if let Some((agent, relative)) = skill_location(locator)
@@ -389,13 +431,13 @@ impl Files {
     fn read_all(&self, mut locators: Vec<String>) -> Result<Snapshots> {
         locators.sort_unstable();
         locators.dedup();
-        locators
-            .into_iter()
-            .map(|locator| {
-                let content = self.read(&locator).map_err(|e| e.at(self, &locator))?;
-                Ok((locator, content))
-            })
-            .collect()
+        let mut snapshots = Snapshots::default();
+        for locator in locators {
+            let (target, content) = self.snapshot(&locator).map_err(|e| e.at(self, &locator))?;
+            snapshots.targets.insert(locator.clone(), target);
+            snapshots.contents.insert(locator, content);
+        }
+        Ok(snapshots)
     }
 }
 fn skill_location(locator: &str) -> Option<(Agent, &str)> {
@@ -624,7 +666,7 @@ fn checked_snapshot(
         files,
         record,
         component,
-        snapshots[locator].as_deref(),
+        snapshots.contents[locator].as_deref(),
         true,
     )
     .map_err(|error| error.at(files, locator))
@@ -877,13 +919,18 @@ impl CatalogPublication {
             None
         };
         let current = catalog_bytes(catalog)?;
-        if self.published.is_none() {
-            self.original = current;
-        } else if self.published != current {
+        if self.published.is_none() && current != self.original {
+            return Err(Error::io("Integration catalog changed before publication."));
+        }
+        if self.published.is_some() && self.published != current {
             return Err(Error::io("Integration catalog changed after publication."));
         }
         if let Some(temp) = temp {
-            temp.persist(target).map_err(Error::io)?;
+            if current.is_none() {
+                temp.persist_noclobber(target).map_err(Error::io)?;
+            } else {
+                temp.persist(target).map_err(Error::io)?;
+            }
         } else {
             std::fs::remove_file(target).map_err(Error::io)?;
         }
@@ -921,7 +968,7 @@ fn cancelled(signal: &watch::Receiver<bool>) -> Result<()> {
 }
 struct Applied {
     index: usize,
-    path: PathBuf,
+    target: FileTarget,
 }
 
 async fn rollback(
@@ -932,13 +979,15 @@ async fn rollback(
 ) -> Result<()> {
     let mut done = BTreeSet::new();
     let mut failures = Vec::new();
-    for Applied { index, path } in applied.iter().rev() {
+    for Applied { index, target } in applied.iter().rev() {
         let change = &changes[*index];
         let locator = &change.locator;
         if !done.insert(locator) {
             continue;
         }
-        let old = snapshots[locator].as_deref();
+        let old = snapshots.contents[locator].as_deref();
+        let original = &snapshots.targets[locator];
+        let path = &original.path;
         let result = async {
             if change.replacement.is_none()
                 && !change.is_command()
@@ -947,9 +996,12 @@ async fn rollback(
                 && link.is_symlink()
                 && !path.try_exists().map_err(Error::io)?
             {
-                return file_paths::restore_link_target(&link, path, text);
+                return file_paths::restore_link_target(&link, path, text, original.state.as_ref());
             }
-            let current = files.read(locator)?;
+            let (actual, current) = files.snapshot(locator)?;
+            if actual.path != original.path || &actual != target {
+                return Err(Error::io("rollback target changed"));
+            }
             if same_content(locator, current.as_deref(), old)? {
                 return Ok(());
             }
@@ -959,7 +1011,13 @@ async fn rollback(
             if locator == adapters::CLAUDE_MCP {
                 change_mcp(files, &change.inverse(), None).await
             } else {
-                files.write_checked(locator, path, current.as_deref(), old)?;
+                files.write_checked(
+                    locator,
+                    target,
+                    current.as_deref(),
+                    old,
+                    original.state.as_ref(),
+                )?;
                 if old.is_none() {
                     files.remove_empty_skill_dirs(locator)?;
                 }
@@ -1019,12 +1077,15 @@ async fn apply(
     changes: &mut Vec<Change>,
     snapshots: &Snapshots,
     signal: &watch::Receiver<bool>,
-) -> Result<()> {
+) -> Result<Option<Vec<u8>>> {
     let files = &task.files;
     let catalog = &task.catalog;
     let initial_add = task.operation == "admin.integration.add";
     cancelled(signal)?;
-    let mut publication = CatalogPublication::default();
+    let mut publication = CatalogPublication {
+        original: task.catalog_before.clone(),
+        published: None,
+    };
     let mut applied = Vec::new();
     let result = async {
         if initial_add {
@@ -1032,18 +1093,17 @@ async fn apply(
         }
         for (index, change) in changes.iter().enumerate() {
             cancelled(signal)?;
-            let path = files
-                .resolve_file(&change.locator)
-                .map_err(|e| e.at(files, &change.locator))?;
-            let content = files
-                .read_at(&change.locator, &path)
+            let expected = snapshots.expected(&change.locator, &applied, changes);
+            let (target, content) = files
+                .snapshot(&change.locator)
                 .map_err(|error| error.at(files, &change.locator))?;
-            if !same_content(
-                &change.locator,
-                content.as_deref(),
-                change.expected.as_deref(),
-            )
-            .map_err(|error| error.at(files, &change.locator))?
+            if &target != expected
+                || !same_content(
+                    &change.locator,
+                    content.as_deref(),
+                    change.expected.as_deref(),
+                )
+                .map_err(|error| error.at(files, &change.locator))?
             {
                 return Err(Error::modified(id, &change.locator, &change.component)
                     .at(files, &change.locator));
@@ -1059,20 +1119,26 @@ async fn apply(
             }
             if change.is_command() {
                 // A failed external command may already have changed the entry.
-                applied.push(Applied { index, path });
-                change_mcp(files, change, Some(signal))
-                    .await
-                    .map_err(|error| error.at(files, &change.locator))?;
+                applied.push(Applied { index, target });
+                let result = change_mcp(files, change, Some(signal)).await;
+                let (written, _) = files.snapshot(&change.locator)?;
+                let command = applied.last_mut().expect("recorded command");
+                if written.path != command.target.path {
+                    return Err(Error::io("Integration command target changed."));
+                }
+                command.target = written;
+                result.map_err(|error| error.at(files, &change.locator))?;
             } else {
-                files
+                let target = files
                     .write_checked(
                         &change.locator,
-                        &path,
+                        &target,
                         content.as_deref(),
                         change.replacement.as_deref(),
+                        snapshots.targets[&change.locator].state.as_ref(),
                     )
                     .map_err(|error| error.at(files, &change.locator))?;
-                applied.push(Applied { index, path });
+                applied.push(Applied { index, target });
                 if change.replacement.is_none() {
                     files
                         .remove_empty_skill_dirs(&change.locator)
@@ -1137,7 +1203,7 @@ async fn apply(
             details,
         ));
     }
-    Ok(())
+    Ok(publication.published)
 }
 fn untrust_hook(record: &Value, snapshots: &Snapshots, changes: &mut Vec<Change>) -> Result<()> {
     let Some(hashes) = record["managed"]["hook"]["trustedHashes"].as_array() else {
@@ -1152,7 +1218,7 @@ fn untrust_hook(record: &Value, snapshots: &Snapshots, changes: &mut Vec<Change>
     let current = if let Some(index) = index {
         changes[index].replacement.clone()
     } else {
-        snapshots[locator].clone()
+        snapshots.contents[locator].clone()
     };
     let Some(current) = current else {
         return Ok(());
@@ -1180,7 +1246,7 @@ fn untrust_hook(record: &Value, snapshots: &Snapshots, changes: &mut Vec<Change>
                 "remove"
             }
             .into(),
-            expected: snapshots[locator].clone(),
+            expected: snapshots.contents[locator].clone(),
             replacement,
             managed: String::new(),
         });
@@ -1201,7 +1267,7 @@ fn plan_install(
         id,
         adapter,
         names,
-        &snapshots,
+        &snapshots.contents,
         &mcp_config::selection(&task.input)?,
         &|| task.files.hook_program(),
     )
@@ -1305,7 +1371,8 @@ async fn execute(task: &mut Input, signal: watch::Receiver<bool>) -> Result<Valu
             return Ok(json!({"integrationId":id,"status":"planned","changePlan":plan}));
         }
         let mut records = installed_records(task, &id, agent, names, &changes, &host_version)?;
-        apply(task, &id, &mut records, &mut changes, &snapshots, &signal).await?;
+        task.catalog_before =
+            apply(task, &id, &mut records, &mut changes, &snapshots, &signal).await?;
         task.records = records;
         return Ok(json!({"integrationId":id,"status":"installed","changePlan":plan}));
     }
@@ -1356,7 +1423,7 @@ async fn execute(task: &mut Input, signal: watch::Receiver<bool>) -> Result<Valu
         let mut skill_changes = Vec::new();
         for component in &names {
             if component == "skills" {
-                skill_changes = skills::remove(files, record, &snapshots)?;
+                skill_changes = skills::remove(files, record, &snapshots.contents)?;
             } else if checked_snapshot(files, record, component, &snapshots)?.is_some() {
                 removing.push(component);
             }
@@ -1364,7 +1431,7 @@ async fn execute(task: &mut Input, signal: watch::Receiver<bool>) -> Result<Valu
         if dry {
             return Ok(json!({"integrationId":id,"status":"planned"}));
         }
-        let mut pending = snapshots.clone();
+        let mut pending = snapshots.contents.clone();
         for c in removing {
             let l = record["managed"][c]["locator"].as_str().unwrap();
             let current = pending[l].as_deref().expect("present managed content");
@@ -1373,7 +1440,7 @@ async fn execute(task: &mut Input, signal: watch::Receiver<bool>) -> Result<Valu
         }
         let mut changes = Vec::new();
         for (l, next) in pending {
-            if next == snapshots[&l] || next.is_none() {
+            if next == snapshots.contents[&l] || next.is_none() {
                 continue;
             }
             let replacement = next.and_then(|text| after_removal(record, &l, text));
@@ -1390,7 +1457,7 @@ async fn execute(task: &mut Input, signal: watch::Receiver<bool>) -> Result<Valu
                     "update"
                 }
                 .into(),
-                expected: snapshots[&l].clone(),
+                expected: snapshots.contents[&l].clone(),
                 replacement,
                 managed: String::new(),
             });
@@ -1405,7 +1472,8 @@ async fn execute(task: &mut Input, signal: watch::Receiver<bool>) -> Result<Valu
             .filter(|r| r["integrationId"] != id)
             .cloned()
             .collect::<Vec<_>>();
-        apply(task, &id, &mut records, &mut changes, &snapshots, &signal).await?;
+        task.catalog_before =
+            apply(task, &id, &mut records, &mut changes, &snapshots, &signal).await?;
         task.records = records;
         return Ok(json!({"integrationId":id,"status":"removed"}));
     }
@@ -1465,15 +1533,15 @@ async fn execute(task: &mut Input, signal: watch::Receiver<bool>) -> Result<Valu
             &id,
             adapter,
             &[component.into()],
-            &snapshots,
+            &snapshots.contents,
             &mcp_config::selection(record)?,
             &|| files.hook_program(),
         )
         .map_err(|error| plan_error(error, files, &task.records))?
     } else if component == "skills" {
-        skills::remove(files, record, &snapshots)?
+        skills::remove(files, record, &snapshots.contents)?
     } else if let Some(owned) = checked_snapshot(files, record, component, &snapshots)? {
-        let current = snapshots[&locator].as_deref().unwrap();
+        let current = snapshots.contents[&locator].as_deref().unwrap();
         let next = after_removal(
             record,
             &locator,
@@ -1516,7 +1584,7 @@ async fn execute(task: &mut Input, signal: watch::Receiver<bool>) -> Result<Valu
             .unwrap()
             .shift_remove(component);
     }
-    apply(task, &id, &mut records, &mut changes, &snapshots, &signal).await?;
+    task.catalog_before = apply(task, &id, &mut records, &mut changes, &snapshots, &signal).await?;
     task.records = records;
     Ok(json!({"integrationId":id,"status":if add{"installed"}else{"removed"},"changePlan":plan}))
 }
@@ -1570,7 +1638,7 @@ async fn refresh(task: &mut Input, signal: &watch::Receiver<bool>) -> Result<Val
         }
     };
     if record["managed"]["skills"].is_object() {
-        changes.extend(skills::refresh(record, &snapshots));
+        changes.extend(skills::refresh(record, &snapshots.contents));
     }
     let dry = task.input["dryRun"] == true;
     let detected = match adapter {
@@ -1617,7 +1685,8 @@ async fn refresh(task: &mut Input, signal: &watch::Receiver<bool>) -> Result<Val
                 Agent::by_name(adapter).expect("validated adapter"),
             )?;
         }
-        apply(task, id, &mut records, &mut changes, &snapshots, signal).await?;
+        task.catalog_before =
+            apply(task, id, &mut records, &mut changes, &snapshots, signal).await?;
         task.records = records;
     }
     Ok(
@@ -1628,7 +1697,7 @@ async fn refresh(task: &mut Input, signal: &watch::Receiver<bool>) -> Result<Val
 // Several components can own different parts of one settings file.
 fn planned_text<'a>(
     changes: &'a [Change],
-    snapshots: &'a Snapshots,
+    snapshots: &'a BTreeMap<String, Option<String>>,
     locator: &str,
 ) -> Option<&'a str> {
     changes
@@ -1687,7 +1756,7 @@ fn json_mcp_refresh_changes(
     let id = record["integrationId"].as_str().unwrap();
     for component in components(record).into_iter().filter(|c| c != "skills") {
         let locator = target.locator(&component);
-        let text = planned_text(&changes, snapshots, locator);
+        let text = planned_text(&changes, &snapshots.contents, locator);
         let written = match component.as_str() {
             "hook" => plan_json_hooks(target, id, text, &selection).map(|change| {
                 (
@@ -1718,7 +1787,7 @@ fn codex_stale_components(
         let Some(locator) = ownership["locator"].as_str() else {
             continue;
         };
-        let text = planned_text(&stale, snapshots, locator);
+        let text = planned_text(&stale, &snapshots.contents, locator);
         let written = adapters::codex_overwrite(
             id,
             component,
@@ -1748,7 +1817,7 @@ fn claude_refresh_changes(
         let Some(locator) = ownership["locator"].as_str() else {
             continue;
         };
-        let text = planned_text(&changes, snapshots, locator);
+        let text = planned_text(&changes, &snapshots.contents, locator);
         if external_permission(record, component) {
             json_settings::settings(text.unwrap_or("{}"))
                 .map_err(|error| error.at(files, locator))?;
@@ -1963,7 +2032,7 @@ fn plan_claude(task: &Input) -> Result<ClaudePlan> {
             &id,
             "claude-code",
             &removing,
-            &snapshots,
+            &snapshots.contents,
             &mcp_config::selection(record)?,
             &|| files.hook_program(),
         )
@@ -1974,11 +2043,11 @@ fn plan_claude(task: &Input) -> Result<ClaudePlan> {
             "mcp" => 1,
             _ => 2,
         });
-        let mut pending = snapshots.clone();
+        let mut pending = snapshots.contents.clone();
         let mut changes = Vec::new();
         for c in &removing {
             if c == "skills" {
-                changes.extend(skills::remove(files, record, &snapshots)?);
+                changes.extend(skills::remove(files, record, &snapshots.contents)?);
                 continue;
             }
             if external_permission(record, c) {
@@ -2121,7 +2190,7 @@ async fn execute_claude(task: &mut Input, signal: watch::Receiver<bool>) -> Resu
     if task.input["dryRun"] == true {
         return Ok(json!({"integrationId":id,"status":"planned","changePlan":public}));
     }
-    apply(
+    task.catalog_before = apply(
         task,
         &id,
         &mut plan.records,

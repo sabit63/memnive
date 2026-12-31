@@ -384,8 +384,8 @@ impl ConnectError {
         match self {
             Self::Transport(error) => error,
             Self::Rejected(reply) => {
-                let failure =
-                    worker_error(&reply, reply["id"].as_str().expect("validated reply ID"));
+                let id = reply["id"].as_str().expect("validated reply ID");
+                let failure = worker_error(&reply, id).unwrap_or_else(|| unavailable_result(id));
                 io::Error::new(
                     if transitioning(&failure) {
                         io::ErrorKind::WouldBlock
@@ -402,7 +402,8 @@ impl ConnectError {
         match self {
             Self::Transport(_) => unavailable_result(request),
             Self::Rejected(reply) => {
-                let mut failure = worker_error(&reply, request);
+                let mut failure =
+                    worker_error(&reply, request).unwrap_or_else(|| unavailable_result(request));
                 let detail = &mut failure["error"];
                 detail["message"] = format!(
                     "{}\n\nRetryable: {}",
@@ -502,7 +503,7 @@ fn rpc_error(id: &Value, code: i32, message: &str) -> Value {
 fn failure(id: &str, code: &str, message: &str, retryable: bool) -> Value {
     json!({"ok":false,"requestId":id,"error":{"code":code,"message":message,"retryable":retryable}})
 }
-fn worker_error(reply: &Value, id: &str) -> Value {
+fn worker_error(reply: &Value, id: &str) -> Option<Value> {
     let source = &reply["error"];
     let mut error = json!({"code":source["data"]["code"],"retryable":source["data"]["retryable"],"message":source["message"]});
     if let Some(reason) = source["data"].get("reason") {
@@ -530,21 +531,15 @@ fn worker_error(reply: &Value, id: &str) -> Value {
         }
         _ => {}
     }
-    if !contract::core_error().is_valid(&error) {
-        return failure(
-            id,
-            "WORKER_UNAVAILABLE",
-            "The memory worker is unavailable.",
-            true,
-        );
-    }
-    json!({"ok":false,"requestId":id,"error":error})
+    contract::core_error()
+        .is_valid(&error)
+        .then(|| json!({"ok":false,"requestId":id,"error":error}))
 }
 #[cfg(test)]
 #[test]
 fn directory_reason_restores_mcp_guidance() {
     let reply = json!({"error":{"message":"The working directory could not be verified.","data":{"code":"SCOPE_DENIED","reason":"WORKING_DIRECTORY_UNVERIFIED","retryable":false}}});
-    let result = worker_error(&reply, "request");
+    let result = worker_error(&reply, "request").unwrap();
     assert_eq!(
         result["error"]["message"],
         "The working directory could not be verified. Run memnive init in the directory to use memories."

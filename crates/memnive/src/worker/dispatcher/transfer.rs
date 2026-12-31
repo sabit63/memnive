@@ -55,6 +55,13 @@ impl CoreDispatcher<'_> {
                 self.jsonl_transfer(method, &input, conn, action)
             }
             "admin.history.scan" | "admin.history.import" => {
+                let _delivery =
+                    (method == "admin.history.import").then(|| self.work.lock_capture_delivery());
+                if method == "admin.history.import"
+                    && conn.deletions_at_open != self.work.deletions()
+                {
+                    return Err(conflict("Data was deleted during history import"));
+                }
                 self.history_transfer(method, &input, peer, action)
             }
             "admin.scope.delete.preview" if matches!(action, Transfer::Inspect) => {
@@ -124,6 +131,19 @@ pub(super) fn row(save: &SaveInput, key: String) -> Row {
 }
 
 pub(super) fn save(row: Row, scope_id: ScopeId, key: Vec<u8>) -> DispatchResult<SaveInput> {
+    if row
+        .speaker
+        .as_deref()
+        .is_some_and(crate::redaction::contains_secret)
+    {
+        return Err(invalid("Invalid speaker"));
+    }
+    if row
+        .occurred_at
+        .is_some_and(|ms| !crate::api::UTC_MILLIS.contains(&ms))
+    {
+        return Err(invalid("Invalid timestamp"));
+    }
     let bad = || invalid("Invalid import identifier");
     Ok(SaveInput {
         scope_id,

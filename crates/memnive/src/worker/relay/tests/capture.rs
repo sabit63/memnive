@@ -288,12 +288,20 @@ async fn standalone_epochs_survive_server_round_trip() {
     let epoch = || store.policy().unwrap().scopes[0].scope.epoch.clone();
     let config = || std::fs::read_to_string(paths.root.join("config.json")).unwrap();
     let before = epoch();
+    let path = paths.root.join("config.json");
+    let mut legacy = platform::config::read_optional(&path).unwrap().unwrap();
+    for permission in legacy.scope_permissions.values_mut() {
+        permission.capture_epoch = None;
+    }
+    platform::config::save(&path, &legacy).unwrap();
+    reconcile_epochs(&paths, false).unwrap();
+    assert!(config().contains(&before));
     reconcile_epochs(&paths, true).unwrap();
     assert!(config().contains(&before));
     reconcile_epochs(&paths, true).unwrap();
     reconcile_epochs(&paths, false).unwrap();
     assert_eq!(epoch(), before);
-    assert!(!config().contains("captureEpoch"));
+    assert!(config().contains(&before));
 }
 
 fn inject(terminal: &Worker, stream: impl Stream + 'static) {
@@ -1711,6 +1719,10 @@ async fn upload_with_hook(forget_after_import: Option<bool>) {
     let mut ledger = TransferLedger::open(&b, upload.database()).unwrap();
     ledger.map_scope(main.scope_id, target).unwrap();
     ledger.map_scope(log.scope_id, paired).unwrap();
+    let confirmed = crate::upload::Destinations::from([
+        (main.scope_id, main.destination(target)),
+        (log.scope_id, log.destination(paired)),
+    ]);
     assert_eq!(capture("during")["status"], "queued");
     let mut report = Report::default();
     if let Some(after_import) = forget_after_import {
@@ -1735,7 +1747,10 @@ async fn upload_with_hook(forget_after_import: Option<bool>) {
             send(&mut proxy, &reply).await.unwrap();
             drop(proxy);
         };
-        let (result, ()) = tokio::join!(upload.send(&mut ledger, &scopes, &mut report), intercept);
+        let (result, ()) = tokio::join!(
+            upload.send(&mut ledger, &scopes, &confirmed, &mut report),
+            intercept
+        );
         assert_eq!(report.may_have_sent, after_import);
         if after_import {
             result.unwrap();
@@ -1750,7 +1765,9 @@ async fn upload_with_hook(forget_after_import: Option<bool>) {
         }
         assert!(result.unwrap_err().to_string().contains("forget"));
         upload.stream = upstream;
-        let retry = upload.send(&mut ledger, &scopes, &mut report).await;
+        let retry = upload
+            .send(&mut ledger, &scopes, &confirmed, &mut report)
+            .await;
         assert_eq!(report.saved, 0);
         assert!(retry.unwrap_err().to_string().contains("forget"));
         drop(upload);
@@ -1758,7 +1775,7 @@ async fn upload_with_hook(forget_after_import: Option<bool>) {
         return;
     }
     upload
-        .send(&mut ledger, &scopes, &mut report)
+        .send(&mut ledger, &scopes, &confirmed, &mut report)
         .await
         .unwrap();
     assert_eq!(report.saved, 1);
@@ -1882,7 +1899,7 @@ async fn download_rebinds_late_capture_and_restores_old_permissions() {
         downloaded
             .scope_permissions
             .values()
-            .all(|p| p.capture_epoch.is_none())
+            .all(|p| p.capture_epoch.is_some() == p.is_log())
     );
     let Storage::Available { core, .. } = Storage::open(&b) else {
         panic!("open")

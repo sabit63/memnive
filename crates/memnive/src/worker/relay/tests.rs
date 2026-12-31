@@ -1127,6 +1127,13 @@ async fn invalid_inputs_never_cross_the_relay() {
         );
         assert!(!reply.closed);
     }
+    let method = "memory.remember";
+    let input = request(method, json!({"body":"hello","speaker":"sk-aaaaaaaaaaaaa"}));
+    let reply = timeout(HANDSHAKE, link.forward(&input, method))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(reply.value["error"]["data"]["code"], "INVALID_ARGUMENT");
     let method = "persona.http-context";
     let input = request(
         method,

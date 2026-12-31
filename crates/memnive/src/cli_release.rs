@@ -262,7 +262,7 @@ async fn start(paths: &Paths, slot: &Slot) -> io::Result<()> {
 }
 async fn restore(paths: &Paths, journal: &Journal, was_running: bool) -> Result<()> {
     let runtime_error = |error| runtime_error(&error, Some(paths));
-    let previous = journal.after.previous.as_ref();
+    let previous = journal.restore_slot();
     if let Some(slot) = previous {
         paths.verify_slot(slot).map_err(runtime_error)?;
     }
@@ -482,6 +482,10 @@ async fn execute(home: &Path, command: &Runtime, warnings: &mut Vec<Value>) -> R
         return Ok(json!({"outcome":"cancelled"}));
     }
     let _lock = lock_runtime(&paths)?;
+    let memory = memnive::platform::PlatformPaths::for_home(home)?.root;
+    if install.is_some() {
+        paths.check_data_root(&memory).map_err(runtime_error)?;
+    }
     if paths
         .load()
         .map_err(runtime_error)?
@@ -601,7 +605,7 @@ async fn execute(home: &Path, command: &Runtime, warnings: &mut Vec<Value>) -> R
             return Err(runtime_error(error));
         }
         let cleanup = async {
-            if was_running && let Some(slot) = &journal.after.previous {
+            if was_running && let Some(slot) = journal.restore_slot() {
                 start(&paths, slot)
                     .await
                     .map_err(|e| ("restart previous Worker", e))?;

@@ -222,22 +222,14 @@ pub(super) fn remove_recorded_persona_scopes(
     Ok(())
 }
 
-// Standalone Workers keep the epoch only in the signed policy.
 pub(super) fn restored_policy(
     core: &Core,
     config: &mut config::Config,
-    server: bool,
 ) -> io::Result<crate::capture::Policy> {
     for permission in config.scope_permissions.values_mut().filter(|p| p.is_log()) {
         permission.capture_epoch.get_or_insert_with(Uuid::now_v7);
     }
-    let policy = capture_queue::build_policy(core, config, &[])?;
-    if !server {
-        for permission in config.scope_permissions.values_mut() {
-            permission.capture_epoch = None;
-        }
-    }
-    Ok(policy)
+    capture_queue::build_policy(core, config)
 }
 
 impl Replacement {
@@ -251,7 +243,6 @@ impl Replacement {
         source: &Path,
         permissions: Value,
         origin: ReplacementSource<'_>,
-        server: bool,
     ) -> io::Result<Self> {
         let mut config = replacement_config(paths, &configuration(paths)?, permissions)?;
         let staged = platform::private_stage(stage_root)?;
@@ -268,7 +259,7 @@ impl Replacement {
             }
         }
         config.retain_work_permissions(&core.list_scopes(&cancel).map_err(io::Error::other)?);
-        let policy = restored_policy(&core, &mut config, server)?;
+        let policy = restored_policy(&core, &mut config)?;
         Store::for_home(&paths.home)?.sign_policy(&staged.path().join("policy.json"), &policy)?;
         write_json(&staged.path().join("config.json"), &config.value())?;
         drop(core);

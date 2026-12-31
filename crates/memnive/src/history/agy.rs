@@ -67,7 +67,7 @@ impl HistorySession<'_> {
             .filter(|line| !line.is_empty())
         {
             check()?;
-            let step = self
+            let mut step = self
                 .parse_agy(line)
                 .map_err(|error| {
                     fail(match error {
@@ -89,6 +89,8 @@ impl HistorySession<'_> {
             });
             if rewound {
                 drop(steps.split_off(&step.index));
+            } else if let Some(previous) = steps.get(&step.index) {
+                step.forget |= previous.step.forget;
             }
             let index = step.index;
             let turn = matches!(step.event, Event::User(_)).then(|| {

@@ -668,6 +668,35 @@ fi
 );
 
 test(
+  "Unix checks local assets before and after copying",
+  { skip: windows },
+  async () => {
+    const work = await mkdtemp(join(temporary, "local-assets-"));
+    const sums = join(work, "SHA256SUMS");
+    const install = () =>
+      invoke(
+        configurations[0],
+        ["--version", "0.1.0", "--release-directory", work],
+        { ...process.env, PATH: work + ":" + process.env.PATH },
+        join(temporary, "install.sh"),
+      );
+    assert.match((await install()).stderr, /could not find release asset/u);
+    const source = join(work, "original");
+    await writeFile(source, "");
+    await symlink(source, sums);
+    assert.match((await install()).stderr, /must be a regular file/u);
+    await rm(sums);
+    await writeFile(sums, "");
+    await writeFile(
+      join(work, "cp"),
+      '#!/bin/sh\ndd if=/dev/zero of="$2" bs=1 count=1 seek=268435456\n',
+      { mode: 0o700 },
+    );
+    assert.match((await install()).stderr, /exceeds the size limit/u);
+  },
+);
+
+test(
   "Unix rejects oversized local archives before checksum verification",
   { skip: windows },
   async () => {

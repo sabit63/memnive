@@ -4,7 +4,10 @@ import test from "node:test";
 import { JSDOM } from "jsdom";
 import type { ReactElement } from "react";
 
-import type { DashboardApi } from "../../packages/dashboard/src/api.js";
+import {
+  DashboardApiError,
+  type DashboardApi,
+} from "../../packages/dashboard/src/api.js";
 import { mountDashboard } from "../../packages/dashboard/src/bootstrap.js";
 
 const origin = "http://127.0.0.1:4100";
@@ -26,15 +29,16 @@ function openPage(t: test.TestContext, url: string): JSDOM["window"] {
 }
 
 /**
- * Mount the page and return the secret its first request sends. The server
- * answers that request with `status`.
+ * Mount the page and let it read the session, which the server answers with
+ * the status that `answer` gives for the secret sent. Returns the secret of
+ * each session request, and the one of the heartbeat after an accepted one.
  */
-async function mountedSecret(
+async function mount(
   t: test.TestContext,
   window: JSDOM["window"],
-  status = 200,
+  answer: (secret: string | null) => number,
   beforeAnswer?: () => void,
-): Promise<string | null> {
+) {
   const root = window.document.querySelector("#app");
   let api: DashboardApi | undefined;
   mountDashboard(root, (container) => {
@@ -46,30 +50,58 @@ async function mountedSecret(
       },
     };
   });
-  let sent: string | null = null;
+  const sessions: Array<string | null> = [];
+  let heartbeat: string | null | undefined;
+  let status = 0;
   const fetched = t.mock.method(
     globalThis,
     "fetch",
     async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (input === "/api/heartbeat")
+      const secret = new Headers(init?.headers).get("x-memnive-csrf");
+      if (input === "/api/heartbeat") {
+        heartbeat = secret;
         return new Response(null, { status: 204 });
+      }
       assert.equal(input, "/api/session");
-      sent = new Headers(init?.headers).get("x-memnive-csrf");
+      sessions.push(secret);
       beforeAnswer?.();
+      status = answer(secret);
       if (status !== 200) return new Response(null, { status });
       return Response.json({
         schemaVersion: 1,
         destination: "a".repeat(64),
-        csrfToken: sent,
+        csrfToken: secret,
         applicationVersion: "0.1.0",
       });
     },
   );
   assert.ok(api);
-  if (status === 200) await api.heartbeat();
-  else await assert.rejects(api.heartbeat(), { kind: "session", status });
+  const failure: unknown = await api
+    .heartbeat()
+    .catch((error: unknown) => error);
   fetched.mock.restore();
-  return sent;
+  // The page fails only as the last answer of the session says.
+  if (status === 200) assert.equal(failure, undefined);
+  else {
+    assert.ok(failure instanceof DashboardApiError);
+    assert.deepEqual([failure.kind, failure.status], ["session", status]);
+  }
+  return { sessions, heartbeat };
+}
+
+/**
+ * Mount the page and return the secret its only session request sends. The
+ * server answers that request with `status`.
+ */
+async function mountedSecret(
+  t: test.TestContext,
+  window: JSDOM["window"],
+  status = 200,
+  beforeAnswer?: () => void,
+): Promise<string | null> {
+  const { sessions } = await mount(t, window, () => status, beforeAnswer);
+  assert.equal(sessions.length, 1);
+  return sessions[0] ?? null;
 }
 
 void test("mountDashboard takes the launch secret out of the address and keeps it for a reload", async (t) => {
@@ -103,13 +135,33 @@ void test("mountDashboard keeps the accepted secret when a link carries another 
     assert.equal(await mountedSecret(t, window), first);
   }
 
-  // One that only looks like a launch secret is tried, but does not last.
+  // One that only looks like a launch secret is tried, but does not last. Once
+  // the server refuses it, the page goes on with the stored one.
   for (const status of [401, 403, 500]) {
     window.location.hash = `#k=${second}`;
-    assert.equal(await mountedSecret(t, window, status), second);
+    const { sessions, heartbeat } = await mount(t, window, (secret) =>
+      secret === first ? 200 : status,
+    );
+    assert.deepEqual(sessions, status === 500 ? [second] : [second, first]);
+    assert.equal(heartbeat, status === 500 ? undefined : first);
     assert.equal(window.location.hash, "");
     assert.equal(window.sessionStorage.getItem(secretKey), first);
     assert.equal(await mountedSecret(t, window), first);
+  }
+});
+
+void test("mountDashboard asks for a new launch only after the server refused the stored secret as well", async (t) => {
+  for (const status of [401, 403]) {
+    const window = openPage(t, `${origin}/#k=${first}`);
+    assert.equal(await mountedSecret(t, window), first);
+
+    // The server was restarted, and the link carries a secret of neither run.
+    window.location.hash = `#k=${second}`;
+    const { sessions, heartbeat } = await mount(t, window, () => status);
+    assert.deepEqual(sessions, [second, first]);
+    assert.equal(heartbeat, undefined);
+    assert.equal(window.sessionStorage.getItem(secretKey), null);
+    assert.equal(await mountedSecret(t, window, status), null);
   }
 });
 

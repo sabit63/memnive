@@ -31,7 +31,7 @@ const acyclicRules = [
   [/^platform(?:\/|\.rs$)/u, ["integration"]],
   [/^(?:scope_host|history)(?:\/|\.rs$)/u, ["hook"]],
   [/^host(?:\/|\.rs$)/u, ["hook", "worker", "integration", "capture"]],
-  [/^capture(?:\/|\.rs$)/u, ["worker"], { includeMember: true }],
+  [/^capture(?:\/|\.rs$)/u, ["worker"]],
   [
     /^ipc\/client\.rs$/u,
     ["worker", "platform", "keys", "providers", "worker_logs"],
@@ -54,24 +54,58 @@ const existingDependencies = new Map([
   ],
   ["capture/urgent.rs", ["crate::worker::WorkerSettings"]],
   // Legacy Codex settings, integration inventory and setup.
-  ["platform/directories.rs", ["crate::integration"]],
-  ["worker/dispatcher/admin.rs", ["crate::integration"]],
-  ["worker/relay/capture.rs", ["crate::integration"]],
+  ["platform/directories.rs", ["crate::integration::toml"]],
+  ["worker/dispatcher/admin.rs", ["crate::integration::catalog"]],
+  ["worker/relay/capture.rs", ["crate::integration::catalog"]],
   ["worker/dispatcher/setup.rs", ["crate::integration"]],
-  ["worker/dispatcher/setup_tests.rs", ["crate::integration"]],
+  ["worker/dispatcher/setup_tests.rs", ["crate::integration::test_support"]],
   // Tests exercise real Hook events.
-  ["worker/dispatcher/persona/creation.rs", ["crate::hook"]],
-  ["worker/dispatcher/persona_embedding_tests.rs", ["crate::hook"]],
-  ["worker/dispatcher/persona_learning_tests.rs", ["crate::hook"]],
-  ["worker/dispatcher/tests.rs", ["crate::hook"]],
-  ["worker/relay/tests/capture.rs", ["crate::hook"]],
-  ["worker/relay/tests/persona.rs", ["crate::hook"]],
+  [
+    "worker/dispatcher/persona/creation.rs",
+    ["crate::hook::Host", "crate::hook::capture_event"],
+  ],
+  [
+    "worker/dispatcher/persona_embedding_tests.rs",
+    [
+      "crate::hook::Host",
+      "crate::hook::capture_event",
+      "crate::hook::persona_context_limit",
+    ],
+  ],
+  [
+    "worker/dispatcher/persona_learning_tests.rs",
+    ["crate::hook::Host", "crate::hook::capture_event"],
+  ],
+  [
+    "worker/dispatcher/tests.rs",
+    [
+      "crate::hook::CaptureOutput",
+      "crate::hook::Host",
+      "crate::hook::NUDGE_MESSAGE",
+      "crate::hook::capture_event",
+    ],
+  ],
+  [
+    "worker/relay/tests/capture.rs",
+    ["crate::hook::Host", "crate::hook::capture_event"],
+  ],
+  [
+    "worker/relay/tests/persona.rs",
+    [
+      "crate::hook::Host",
+      "crate::hook::PERSONA_CONTEXT_TIMEOUT",
+      "crate::hook::capture_event",
+      "crate::hook::persona_context_limit",
+    ],
+  ],
 ]);
 
 function acyclicViolations(sources, file) {
   const rule = acyclicRules.find(([pattern]) => pattern.test(file));
   return rule
-    ? moduleDependencyViolations(sources, file, rule[1], rule[2])
+    ? moduleDependencyViolations(sources, file, rule[1], {
+        includeMember: true,
+      })
     : [];
 }
 
@@ -98,6 +132,15 @@ test("capture settings do not exempt other Worker helpers", () => {
   assert.deepEqual(acyclicViolations(sources, file).sort(), [
     "crate::worker::WorkerSettings",
     "crate::worker::persona_query",
+  ]);
+});
+
+test("an existing integration import does not exempt another member", () => {
+  const file = "worker/dispatcher/admin.rs";
+  const sources = new Map([[file, "use crate::integration::{catalog, run};"]]);
+  assert.deepEqual(acyclicViolations(sources, file).sort(), [
+    "crate::integration::catalog",
+    "crate::integration::run",
   ]);
 });
 
@@ -155,7 +198,7 @@ test("release submodules resolve bare aliases and glob names after character lit
     ]);
     assert.deepEqual(
       acyclicViolations(sources, file),
-      ["crate::host_setup"],
+      ["crate::host_setup::Setup"],
       source,
     );
   }

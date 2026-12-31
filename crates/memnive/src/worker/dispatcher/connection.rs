@@ -12,6 +12,7 @@ pub(super) struct Connection {
     pub(super) revoked: Option<tokio::sync::watch::Receiver<()>>,
     pub(super) peer: Option<memnive_core::EnvironmentId>,
     pub(super) deletions_at_open: u64,
+    pub(super) upload_saved: std::cell::Cell<usize>,
     read: Vec<Scope>,
     write: Vec<Scope>,
     default: Option<ScopeId>,

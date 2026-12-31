@@ -113,6 +113,8 @@ CLI・MCP・Dashboard・Hookは、どれも共有のWorker APIを通します。
 | `packages/dashboard/src`                                                                                                                                                   | Dashboard の画面と API クライアント。検索結果の管理は `search-results.ts`、知識の再生成と再比較の通信は `knowledge-change.ts`                                              |
 | `crates/memnive/src/worker`                                                                                                                                                | 起動・停止、接続・取消し、coreへの操作、LLM・Vectorの仕事                                                                                                                  |
 | `crates/memnive/src/mcp`・`crates/memnive/src/cli_mcp.rs`                                                                                                                  | MCP の入口。stdio は `stdio.rs`、Streamable HTTP（`mcp-http` feature）は `http.rs`、接続時と会話ごとの権限の解決は `mod.rs`、`serve` の引数と環境変数の解釈は `cli_mcp.rs` |
+| `crates/memnive/src/host.rs`・`host/metrics.rs`                                                                                                                            | ホストの識別、人格の文脈の上限と計測、学びの方向の action の対応                                                                                                           |
+| `crates/memnive/src/platform/commands.rs`                                                                                                                                  | OS ごとの環境変数名の照合、実行ファイルの解決と子プロセスの PATH の制限                                                                                                    |
 | `crates/memnive/src/cli_tool.rs`                                                                                                                                           | `memnive tool list`・`memnive tool call` の入力、Worker 接続、CUI の出力検証と終了コード。Scope 引数の解決は `cli_mcp.rs` と共有                                           |
 | `crates/memnive/src/hook`・`hook.rs`・`cli_personal.rs`                                                                                                                    | Hook の入力の正規化（ホスト別は `hook/agy.rs`・`hook/gemini.rs`）、出力の組み立て、`memnive __hook` の実行（`cli_personal.rs` は Hook 専用）                               |
 | `crates/memnive/src/worker/dispatcher/persona`・`crates/memnive/src/capture/persona.rs`・`persona_links.rs`・`remote_persona.rs`・`crates/memnive/src/platform/persona.rs` | 人格。psynive-core の呼出し（文脈・保存・忘却・学び・埋め込み・HTTP・復旧）、ターンの控えと作業の原文との対応表、人格の選択とディレクトリごとの停止の判定                  |
@@ -125,7 +127,24 @@ Workerは操作ごとのJSONを返します。他の端末で保存した記録�
 
 `memnive config ls` は `admin.config.list` を呼びます。Provider 操作の入口は `memnive provider` です。`provider add` は登録後、キーを使う場合に `admin.provider.credential.check` で Worker の環境を確認します。対話で選択に同意した場合は、通常の `provider select` と同じプレビューのハッシュで適用し、`provider test` と同じ経路で接続を試します。`provider update` は一覧から対象の設定を取得し、変更項目を反映して `admin.provider.update` に渡します。CLI は入力の `expectedConfigRevision`、Dashboard は封筒のリビジョンで競合を検出します。`provider ls` は `admin.provider.credentials` から認証状態だけを一覧に加えます。
 
-層の依存は`test/runtime/runtime-layers.test.mjs`が検査します。`ipc`は`worker`に、`api`・`providers`は`worker`・`ipc`に、`presentation`は`worker`・`ipc`・`providers`・`platform`・`keys`に依存しません。`ipc/client.rs`は、`worker`・`platform`・`keys`・`providers`・`worker_logs`に依存しません。`crates/memnive-protocol`の依存は、serde・serde_json・jsonschema だけです。`worker`のRustソース（テストとコメントを含む）は、presentation・MCPの契約検証・`contracts/generated/mcp/`に依存せず、MCPのtool名を書きません。検査は別名・re-export・まとめたimport・`#[path]`・`include_str!`も調べ、違反例のテストで検出を確かめます。Codexの設定の読取りは`directory_settings.rs`、MCPのtool契約検証は`mcp/contracts.rs`が所有します。
+[層の依存のテスト](../test/runtime/runtime-layers.test.mjs) は、次の向きの依存を検出します。`ipc/client.rs` には `ipc` 全体より厳しい規則を適用します。
+
+| 調べる側                | 依存を増やさない相手                                     |
+| ----------------------- | -------------------------------------------------------- |
+| `worker`                | `hook`・`integration`                                    |
+| `platform`              | `integration`                                            |
+| `scope_host`・`history` | `hook`                                                   |
+| `host`                  | `hook`・`worker`・`integration`・`capture`               |
+| `capture`               | `worker`                                                 |
+| `ipc`                   | `worker`                                                 |
+| `ipc/client.rs`         | `worker`・`platform`・`keys`・`providers`・`worker_logs` |
+| `api`・`providers`      | `worker`・`ipc`                                          |
+| `presentation`          | `worker`・`ipc`・`providers`・`platform`・`keys`         |
+| `release`               | `host_setup`                                             |
+
+全規則で `includeMember: true` を使い、`crate::モジュール::メンバー` の先頭 3 要素までを区別します。`existingDependencies` は残っている依存をファイルごとに列挙した許可リストです。検出結果と完全一致させるので、依存を解消したら項目も削除します。たとえば `capture.rs` の `WorkerSettings` はほかの Worker 関数の許可にはなりません。
+
+`crates/memnive-protocol` の依存は serde・serde_json・jsonschema だけです。`worker` はテストも含めて `presentation`・MCP のモジュールや契約に依存できません。MCP の tool 名はコメントや文字列でも検出します。検査は別名・re-export・まとめた import・`#[path]`・`include_str!` も調べます。Codex の設定の読取りは `directory_settings.rs`、MCP の tool 契約検証は `mcp/contracts.rs` が所有します。
 
 ## 契約
 
@@ -224,9 +243,13 @@ cargo test --locked -p memnive --all-features --test release cli_setup:: -- --te
 | `mcp_peer.rs`                                                                                                               | `src/mcp/mod.rs`                  | `cargo test --locked -p memnive --all-features --lib mcp_peer::`             |
 | `persona_delivery.rs`                                                                                                       | `src/cli_personal.rs`（バイナリ） | `cargo test --locked -p memnive --all-features --bin memnive cli_personal::` |
 
+`crates/memnive/tests/common/integration_mcp.rs` は、`src/integration/test_support.rs` の `fake_mcp_server` が `rustc` で個別にビルドする stdio の接続相手です。PATH を隔離した連携テストで使います。
+
 統合テストのファイルを追加したら、`integration.rs`か`release.rs`の片方だけに`mod`を加えます（加えないと実行されません）。
 
 Nodeのテストグループは`scripts/test-groups.mjs`に定義しています。runtime・releaseのグループは`target/debug/memnive`を使います。別のバイナリは`MEMNIVE_RUST_TEST_BINARY`に絶対パスで指定します（PowerShellでは`$env:MEMNIVE_RUST_TEST_BINARY`）。
+
+`node --test test/runtime/test-runner.test.mjs` は登録先の存在に加え、`test/` 配下の `*.test.*` が登録済みかそこから import されること、`crates/memnive/tests/` の Rust ファイルが Cargo のテスト対象から参照されることを検査します。
 
 ### Rustの試験と実行ファイルの試験
 
@@ -242,16 +265,18 @@ Nodeのテストグループは`scripts/test-groups.mjs`に定義しています
 
 全体テスト、CI相当の検証、coverageは、明示的に求められたときだけ実行します。合否基準は変えません。`pnpm run ci`（`pnpm run release:gate`の別名）は次を順に実行します。
 
-| 手順                           | 内容                                                                                                                                                                              |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm run check:history-guest` | 履歴parserのguestをビルドし直し、埋め込み済みの`history-parser.wasm`と一致するかを検査                                                                                            |
-| `pnpm run build:desktop`       | 共有契約のビルド、Dashboardの型検査、HTTP用とDesktop用の資産生成                                                                                                                  |
-| `pnpm run format:check`        | Prettierの整形検査                                                                                                                                                                |
-| `pnpm run lint`                | ESLint と Oxlint                                                                                                                                                                  |
-| `pnpm run lint:rust`           | Cargo workspace全体の`cargo fmt --check`と`cargo clippy -D warnings`。履歴parserのguestは、ホスト向けでは中身がコンパイルされないので、`wasm32-unknown-unknown`向けのclippyも実行 |
-| `pnpm run schema:check`        | 生成済み契約の一致                                                                                                                                                                |
-| `pnpm test`                    | `pnpm run build:desktop`の後の`cargo test --locked --workspace --all-features -- --test-threads=1`と、Nodeの全テストグループ（`contracts`・`dashboard`・`runtime`・`release`）    |
-| `pnpm run coverage:gate`       | Dashboardのcoverage。行85%・分岐80%を下回ると失敗                                                                                                                                 |
+| 手順                           | 内容                                                                                                                                                                           |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm run check:history-guest` | 履歴parserのguestをビルドし直し、埋め込み済みの`history-parser.wasm`と一致するかを検査                                                                                         |
+| `pnpm run build:desktop`       | 共有契約のビルド、Dashboardの型検査、HTTP用とDesktop用の資産生成                                                                                                               |
+| `pnpm run format:check`        | Prettierの整形検査                                                                                                                                                             |
+| `pnpm run lint`                | ESLint と Oxlint                                                                                                                                                               |
+| `pnpm run lint:rust`           | `cargo fmt --all -- --check` と workspace 全体の Clippy（`--all-targets --all-features`）。個別の構成も下記のとおり検査                                                        |
+| `pnpm run schema:check`        | 生成済み契約の一致                                                                                                                                                             |
+| `pnpm test`                    | `pnpm run build:desktop`の後の`cargo test --locked --workspace --all-features -- --test-threads=1`と、Nodeの全テストグループ（`contracts`・`dashboard`・`runtime`・`release`） |
+| `pnpm run coverage:gate`       | Dashboardのcoverage。行85%・分岐80%を下回ると失敗                                                                                                                              |
+
+`lint:rust` の Clippy はすべて `--locked`・`-D warnings` で実行します。全機能を合わせた検査に続き、履歴 parser（`-p memnive-history-guest --target wasm32-unknown-unknown`）、Desktop（`-p memnive-desktop --all-targets`、依存する `memnive` は `dashboard-client` のみ）、CLI（`-p memnive --features cli --bin memnive`）を個別に検査します。
 
 ### 製品の検証スクリプト
 
@@ -293,6 +318,7 @@ pnpm run dashboard:debug -- --port 4173
 | ドキュメント                                                  | 内容                                                          |
 | ------------------------------------------------------------- | ------------------------------------------------------------- |
 | [README](../README.md)                                        | 概要、クイックスタート、基本コマンド                          |
+| [レビューの手順](review-guide.md)                             | 変更に伴う確認箇所、影響の大きい処理とテストの選び方          |
 | [ユーザーガイド](user-guide.md)                               | 導入、日常の使い方、Dashboard、モデル設定、運用・メンテナンス |
 | [MCP インターフェースと検索仕様](mcp-interface-and-search.md) | MCP 公開ツール、検索条件、忘却フロー、エラーコード            |
 | [人格・Relay・Hook の内部仕様](persona-internals.md)          | 人格の解決、文脈、保存、Relay、忘却、学び、管理 IPC           |

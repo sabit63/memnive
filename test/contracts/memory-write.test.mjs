@@ -20,6 +20,15 @@ import { IpcErrorResponseSchema } from "../../contracts/dist/core-operations.js"
 const id = "01234567-89ab-4def-8abc-0123456789ab";
 const requestId = "01900000-0000-7000-8000-000000000001";
 
+test("remember checks the UTC timestamp after applying the offset", () => {
+  const valid = (occurredAt) =>
+    MemoryRememberInputSchema.safeParse({ body: "hello", occurredAt }).success;
+  assert.equal(valid("9999-12-31T23:59:59.999Z"), true);
+  assert.equal(valid("9999-12-31T23:59:59-01:00"), false);
+  assert.equal(valid("1970-01-01T00:00:00+01:00"), false);
+  assert.equal(valid("1969-12-31T23:00:00-01:00"), true);
+});
+
 test("persona direction is versioned, scalar-bounded and bound to the active persona", () => {
   const version = { expectedPersonaGeneration: id, expectedStateVersion: 0 };
   const read = { action: "persona_direction" };

@@ -586,26 +586,17 @@ void test("DashboardApi keeps the connection on 429 and marks 504 as disconnecte
 });
 
 void test("DashboardApi keeps the connection when the session or the heartbeat is refused as busy", async () => {
-  let token = "first";
   let busy: string | undefined;
   let refusal = 429;
   let workerStatus = 200;
-  const api = new DashboardApi(async (input, init) => {
+  const api = new DashboardApi(async (input) => {
     const path = requestPath(input);
     if (path === busy)
       return json(
         { schemaVersion: 1, error: { code: refusal, message: "refused" } },
         refusal,
       );
-    if (path === "/api/session")
-      return json({
-        schemaVersion: 1,
-        destination: "a".repeat(64),
-        csrfToken: token,
-        applicationVersion: "0.1.0",
-      });
-    if (new Headers(init?.headers).get("x-memnive-csrf") !== token)
-      return new Response("csrf required", { status: 403 });
+    if (path === "/api/session") return sessionResponses()[0]!;
     if (path === "/api/heartbeat") return new Response(null, { status: 204 });
     return json(
       { schemaVersion: 1, result: { ok: true, value: "ready" } },
@@ -640,14 +631,6 @@ void test("DashboardApi keeps the connection when the session or the heartbeat i
 
     busy = "/api/heartbeat";
     await refused(() => api.heartbeat());
-    // The token is outdated, and its renewal is refused.
-    for (const path of ["/api/session", "/api/heartbeat"]) {
-      busy = undefined;
-      await api.heartbeat();
-      token += "-renewed";
-      busy = path;
-      await refused(status);
-    }
     assert.equal(api.connection, connection);
     assert.deepEqual(reports, []);
   }
@@ -708,15 +691,20 @@ function restartableServer() {
   // Every tab of the browser shares the cookie.
   let browserCookie = cookie();
   const accepted: string[] = [];
+  const refused: string[] = [];
   const request: typeof fetch = async (input, init) => {
     const path = requestPath(input);
-    if (browserCookie !== cookie())
+    if (browserCookie !== cookie()) {
+      refused.push(path);
       return new Response(
         "Restart memnive dashboard --http and open the printed URL.",
         { status: 401 },
       );
-    if (new Headers(init?.headers).get("x-memnive-csrf") !== secret())
+    }
+    if (new Headers(init?.headers).get("x-memnive-csrf") !== secret()) {
+      refused.push(path);
       return new Response("csrf required", { status: 403 });
+    }
     accepted.push(path);
     if (path === "/api/session")
       return json({
@@ -730,6 +718,7 @@ function restartableServer() {
   };
   return {
     accepted,
+    refused,
     restart: () => {
       run += 1;
     },
@@ -769,7 +758,6 @@ void test("DashboardApi cannot replay Worker operations from a page older than a
       ];
       const refused = (error: unknown) =>
         error instanceof DashboardApiError && error.status === status;
-      // One at a time, and refused together so that they share a renewal.
       for (const operation of operations)
         await assert.rejects(operation, refused);
       for (const result of await Promise.allSettled(
@@ -777,6 +765,10 @@ void test("DashboardApi cannot replay Worker operations from a page older than a
       ))
         assert.ok(result.status === "rejected" && refused(result.reason));
       assert.deepEqual(server.accepted, []);
+      // Each was sent once. The session would only name the same secret, so
+      // it is not read again.
+      assert.equal(server.refused.length, 2 * operations.length);
+      assert.ok(!server.refused.includes("/api/session"));
       assert.equal(stale.connection, "error");
 
       // Only the page of the new launch reaches the Worker.
@@ -789,141 +781,6 @@ void test("DashboardApi cannot replay Worker operations from a page older than a
       ]);
     });
   }
-});
-
-void test("DashboardApi renews an outdated CSRF token while the session accepts its launch secret", async () => {
-  const secret = "launch-secret";
-  let token = "first";
-  let refuseAll = false;
-  const readBodies: Array<RequestInit["body"]> = [];
-  const sent: Array<{ readonly path: string; readonly csrf?: string }> = [];
-  const api = new DashboardApi(
-    async (input, init) => {
-      const path = requestPath(input);
-      const csrf = (init?.headers as Record<string, string> | undefined)?.[
-        "x-memnive-csrf"
-      ];
-      if (path === "/api/dashboard/read") readBodies.push(init?.body);
-      sent.push({ path, ...(csrf === undefined ? {} : { csrf }) });
-      if (path === "/api/session" && csrf === secret)
-        return json({
-          schemaVersion: 1,
-          destination: "a".repeat(64),
-          csrfToken: token,
-          applicationVersion: "0.1.0",
-        });
-      if (refuseAll || csrf !== token)
-        return new Response("csrf required", { status: 403 });
-      if (path === "/api/heartbeat") return new Response(null, { status: 204 });
-      return json({
-        schemaVersion: 1,
-        result:
-          path === "/api/dashboard/read"
-            ? { ok: true, value: searchPage([]) }
-            : { ok: true, value: "ready" },
-      });
-    },
-    undefined,
-    secret,
-  );
-  assert.equal(await api.invoke("system.status", {}), "ready");
-
-  // The session yields a new token: the request is sent again once.
-  token = "second";
-  sent.length = 0;
-  assert.equal(await api.invoke("system.status", {}), "ready");
-  assert.deepEqual(sent, [
-    { path: "/api/dashboard/system", csrf: "first" },
-    { path: "/api/session", csrf: secret },
-    { path: "/api/heartbeat", csrf: "second" },
-    { path: "/api/dashboard/system", csrf: "second" },
-  ]);
-  assert.equal(api.connection, "ready");
-
-  token = "third";
-  await api.read("memory.search", { query: "alpha" });
-  assert.equal(readBodies.length, 2);
-  assert.ok(readBodies[0]);
-  assert.equal(readBodies[1], readBodies[0]);
-
-  // The heartbeat renews it the same way.
-  token = "fourth";
-  await api.heartbeat();
-  assert.equal(await api.invoke("system.status", {}), "ready");
-
-  // A refusal that a new token does not fix never reads as Connected.
-  refuseAll = true;
-  await assert.rejects(() => api.read("memory.search", { query: "alpha" }));
-  assert.equal(api.connection, "error");
-});
-
-void test("DashboardApi keeps a renewed CSRF token when another refusal arrives during the renewal", async () => {
-  const secret = "launch-secret";
-  let token = "first";
-  let holdHeartbeat = false;
-  let releaseHeartbeat: (() => void) | undefined;
-  let releaseRefusal: (() => void) | undefined;
-  const api = new DashboardApi(
-    async (input, init) => {
-      const path = requestPath(input);
-      const csrf = (init?.headers as Record<string, string> | undefined)?.[
-        "x-memnive-csrf"
-      ];
-      if (path === "/api/session" && csrf === secret)
-        return json({
-          schemaVersion: 1,
-          destination: "a".repeat(64),
-          csrfToken: token,
-          applicationVersion: "0.1.0",
-        });
-      if (csrf !== token) {
-        // The search's refusal arrives only after the invoke has renewed.
-        if (path === "/api/dashboard/read")
-          await new Promise<void>((resolve) => {
-            releaseRefusal = resolve;
-          });
-        return new Response("csrf required", { status: 403 });
-      }
-      if (path === "/api/heartbeat") {
-        if (holdHeartbeat)
-          await new Promise<void>((resolve) => {
-            releaseHeartbeat = resolve;
-          });
-        return new Response(null, { status: 204 });
-      }
-      return json({
-        schemaVersion: 1,
-        result:
-          path === "/api/dashboard/read"
-            ? { ok: true, value: searchPage([]) }
-            : { ok: true, value: "ready" },
-      });
-    },
-    undefined,
-    secret,
-  );
-  const settle = async (done: () => boolean) => {
-    for (let turn = 0; turn < 200 && !done(); turn += 1)
-      await new Promise((resolve) => setImmediate(resolve));
-    assert.ok(done());
-  };
-  assert.equal(await api.invoke("system.status", {}), "ready");
-
-  token = "second";
-  holdHeartbeat = true;
-  const invoked = api.invoke("system.status", {});
-  const searched = api.read("memory.search", { query: "alpha" });
-  // The invoke has read the new token and waits for its heartbeat.
-  await settle(
-    () => releaseHeartbeat !== undefined && releaseRefusal !== undefined,
-  );
-  releaseRefusal!();
-  for (let turn = 0; turn < 20; turn += 1)
-    await new Promise((resolve) => setImmediate(resolve));
-  releaseHeartbeat!();
-  assert.equal(await invoked, "ready");
-  await searched;
-  assert.equal(api.connection, "ready");
 });
 
 void test("DashboardApi invoke handles strict scope, envelopes, and every safe failure shape", async (t) => {
@@ -1585,7 +1442,7 @@ void test("A malformed Remote response uses the recovery instructions, a refused
   }
 });
 
-void test("Remote status and CSRF renewal report a switch without rebinding Worker requests", async () => {
+void test("Remote status reports a switch without rebinding Worker requests", async () => {
   const first = "1".repeat(64);
   const second = "2".repeat(64);
   let destination = first;
@@ -1595,12 +1452,10 @@ void test("Remote status and CSRF renewal report a switch without rebinding Work
       return json({
         schemaVersion: 1,
         destination,
-        csrfToken: destination,
+        csrfToken: "csrf",
         applicationVersion: "1",
       });
     const headers = new Headers(init?.headers);
-    if (headers.get("x-memnive-csrf") !== destination)
-      return new Response("csrf required", { status: 403 });
     if (path === "/api/dashboard/remote") {
       assert.equal(headers.has("x-memnive-destination"), false);
       assert.equal(typeof init?.body, "string");
@@ -1622,16 +1477,16 @@ void test("Remote status and CSRF renewal report a switch without rebinding Work
   assert.equal(changes, 0);
   destination = second;
   await api.remote({ action: "status" });
-  assert.equal(changes, 2);
+  assert.equal(changes, 1);
   assert.equal(api.connection, undefined);
   await assert.rejects(api.invoke("admin.scope.list", {}), { status: 412 });
-  assert.equal(changes, 3);
+  assert.equal(changes, 2);
   unsubscribe();
   await assert.rejects(api.invoke("system.status", {}), { status: 412 });
   await assert.rejects(api.read("memory.search", { query: "test" }), {
     status: 412,
   });
-  assert.equal(changes, 3);
+  assert.equal(changes, 2);
   assert.deepEqual(sent, [first, first, first]);
 });
 

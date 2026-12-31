@@ -8,7 +8,7 @@ use memnive::{
     DatabaseUpload,
     platform::WorkerLease,
     transfer_ledger::TransferLedger,
-    upload::{Report, Scope, Upload},
+    upload::{Destinations, Report, Scope, Upload},
 };
 use serde_json::json;
 use std::io;
@@ -67,12 +67,13 @@ pub(super) async fn map_scopes(
     session: &mut Upload<'_>,
     previous: Option<TransferLedger>,
     plan: Vec<mapping::Plan<'_>>,
-) -> io::Result<TransferLedger> {
+) -> io::Result<(TransferLedger, Destinations)> {
     let database = session.database();
     let ledger = match previous {
         Some(ledger) => ledger,
         None => TransferLedger::open(paths, database)?,
     };
+    let mut destinations = Destinations::new();
     for item in plan {
         let local = item.local;
         let id = if let Some(target) = item.target {
@@ -89,11 +90,25 @@ pub(super) async fn map_scopes(
                 .transpose()?;
             session.create(local, &item.name, main).await?
         };
+        // Existing Scopes retain the server permissions shown during review.
+        // A new Scope was created using the local permissions.
+        destinations.insert(local.scope_id, item.target.unwrap_or(local).destination(id));
         ledger
             .map_scope(local.scope_id, id)
             .map_err(io::Error::other)?;
     }
-    Ok(ledger)
+    Ok((ledger, destinations))
+}
+
+fn upload_conflict(message: String, upload: &Value) -> Error {
+    Error {
+        issues: vec![
+            json!({"severity":"error","category":"CONFLICT","code":"CONFLICT","message":message}),
+        ],
+        message,
+        status: 2,
+        data: Box::new(json!({"upload":upload})),
+    }
 }
 
 async fn upload(
@@ -135,13 +150,17 @@ async fn upload(
     )?;
     let current = session.upstream().await?;
     if mapping::target_permissions(&current) != mapping::target_permissions(&upstream) {
-        return Err(Error::state(
-            "Server Scopes changed. Review the upload again.",
+        return Err(upload_conflict(
+            "Server Scopes changed before upload. No memories saved. Review the upload again."
+                .into(),
+            &json!({"saved":0}),
         ));
     }
     let mut report = Report::default();
-    let mut ledger = map_scopes(paths, &mut session, previous, plan).await?;
-    let result = session.send(&mut ledger, &local, &mut report).await;
+    let (mut ledger, confirmed) = map_scopes(paths, &mut session, previous, plan).await?;
+    let result = session
+        .send(&mut ledger, &local, &confirmed, &mut report)
+        .await;
     let data = json!({
         "candidates":count,"reason":reason,"destinations":destinations,
         "saved":report.saved,"duplicates":report.duplicates,
@@ -154,9 +173,14 @@ async fn upload(
         }
     }
     let interrupted = |e: io::Error| {
-        let mut failure = Error::state(format!(
-            "Upload interrupted. Still offline. Retry memnive remote online --upload: {e}"
-        ));
+        let message = format!(
+            "Upload interrupted after {} memories saved. Still offline. Retry memnive remote online --upload: {e}",
+            report.saved
+        );
+        if memnive::Download::upstream_kind(&e) == Some(io::ErrorKind::InvalidInput) {
+            return upload_conflict(message, &data);
+        }
+        let mut failure = Error::state(message);
         failure.data = Box::new(json!({"upload":data}));
         failure
     };

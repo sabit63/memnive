@@ -6,7 +6,7 @@ async fn relay_v3_carries_persona_session_options() {
     // The TCP handshake compares the entire contract, including output schemas.
     assert_eq!(
         version().contract,
-        "5bfbeab354f701ecdce02321f302048a3d95620c1661edda4435c17fd0f90d7b"
+        "61faa92de9d163be635a25827ea2d51a5b0d9f9be00e6c826c9277ea68b68552"
     );
     use memnive_protocol::relay::{CaptureReply, CaptureRequest};
     let context = CaptureRequest::PersonaContext {

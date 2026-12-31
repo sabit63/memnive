@@ -178,8 +178,7 @@ impl CoreDispatcher<'_> {
                 require_work_name(name)?;
                 let permission = ScopePermission {
                     log_of,
-                    capture_epoch: (log_of.is_some() && self.registry.is_some())
-                        .then(uuid::Uuid::now_v7),
+                    capture_epoch: log_of.map(|_| uuid::Uuid::now_v7()),
                     allow_capture: input["allowCapture"].as_bool().unwrap_or(false),
                     allow_generation: input["allowGeneration"].as_bool().unwrap_or(false),
                     allow_embedding: input["allowEmbedding"].as_bool().unwrap_or(false),
@@ -337,7 +336,7 @@ impl CoreDispatcher<'_> {
                         .unwrap_or(before.allow_embedding),
                     ..before
                 };
-                if self.registry.is_some() && permission.captures() != before.captures() {
+                if permission.captures() != before.captures() {
                     permission.capture_epoch = Some(uuid::Uuid::now_v7());
                 }
                 let update = ScopeUpdate {

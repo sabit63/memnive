@@ -518,6 +518,15 @@ pub struct Journal {
     pub after: Receipt,
     pub was_running: bool,
 }
+impl Journal {
+    pub fn restore_slot(&self) -> Option<&Slot> {
+        self.before
+            .as_ref()
+            .map(|r| &r.current)
+            .or(self.after.previous.as_ref())
+    }
+}
+
 impl Paths {
     pub fn new(home: &Path, environment: &BTreeMap<String, String>) -> io::Result<Self> {
         PlatformPaths::validate_home(home)?;
@@ -825,10 +834,7 @@ impl Paths {
             }
             match fs::symlink_metadata(&destination) {
                 Ok(meta) if meta.is_file() => fs::remove_file(&destination)?,
-                Ok(_) => {
-                    real_directory(&destination)?;
-                    fs::remove_dir_all(&destination)?;
-                }
+                Ok(_) => self.remove_runtime_directory(&destination)?,
                 Err(error) if error.kind() == io::ErrorKind::NotFound => (),
                 Err(error) => return Err(error),
             }
@@ -919,6 +925,14 @@ impl Paths {
             }
         }
     }
+    // Resolve the current location under the installer lock, even if the
+    // location record or an ancestor link changed since the initial review.
+    fn remove_runtime_directory(&self, path: &Path) -> io::Result<()> {
+        real_directory(path)?;
+        check_runtime_removal(path, &PlatformPaths::for_home(&self.home)?.root)?;
+        fs::remove_dir_all(path)
+    }
+
     fn clean_directory(
         &self,
         dir: &Path,
@@ -940,7 +954,7 @@ impl Paths {
             {
                 let path = entry.path();
                 let result = if kind.is_dir() {
-                    real_directory(&path).and_then(|()| fs::remove_dir_all(&path))
+                    self.remove_runtime_directory(&path)
                 } else if kind.is_file() {
                     fs::remove_file(&path)
                 } else {
@@ -968,11 +982,7 @@ impl Paths {
                 if let Some(r) = &j.before {
                     self.validate_receipt(r)?;
                 }
-                let expected = j
-                    .before
-                    .as_ref()
-                    .map(|r| &r.current.command)
-                    .or_else(|| j.after.previous.as_ref().map(|s| &s.command));
+                let expected = j.restore_slot().map(|slot| &slot.command);
                 if expected != j.command_before.as_ref() {
                     return Err(invalid("Runtime recovery ownership is invalid."));
                 }
@@ -1040,6 +1050,13 @@ impl Paths {
         let current = self.snapshot()?;
         if current != j.command_before && current.as_ref() != Some(&j.after.current.command) {
             return Err(invalid("Command ownership changed during recovery."));
+        }
+        let target = j.restore_slot();
+        if target.map(|slot| &slot.command) != j.command_before.as_ref() {
+            return Err(invalid("Runtime recovery ownership is invalid."));
+        }
+        if let Some(slot) = target {
+            self.verify_slot(slot)?;
         }
         self.publish_command(j.command_before.as_ref())?;
         match &j.before {
@@ -1259,6 +1276,40 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn cleanup_and_repair_protect_data_linked_into_an_old_slot() {
+        let home = tempfile::tempdir().unwrap();
+        let paths = paths(home.path());
+        let _lease = paths.lock().unwrap();
+        let installed = installed_receipt(&paths);
+        let id = &installed.current.release_id;
+        let old = paths.versions.join(id);
+        let source = tempfile::tempdir().unwrap();
+        for name in [MANIFEST, "third-party-notices.json"] {
+            fs::copy(old.join(name), source.path().join(name)).unwrap();
+        }
+        let binary = paths.executable(id).unwrap();
+        fs::copy(
+            &binary,
+            source.path().join(format!("memnive-0.1.0-{}", target())),
+        )
+        .unwrap();
+        fs::write(&binary, b"corrupt").unwrap();
+        let link = home.path().join("storage");
+        std::os::unix::fs::symlink(&old, &link).unwrap();
+        let (data, _) = PlatformPaths::for_install(home.path(), Some(&link)).unwrap();
+        directories(&data.root.join("keys")).unwrap();
+        directories(data.database.parent().unwrap()).unwrap();
+        fs::write(&data.database, b"keep").unwrap();
+        data.save_location().unwrap();
+        let error = paths.stage_reviewed(source.path(), id).await.err().unwrap();
+        assert!(error.to_string().contains("outside"), "{error}");
+        assert_eq!(fs::read(&binary).unwrap(), b"corrupt");
+        paths.clean_install(&receipt(&paths, &"1".repeat(64)));
+        assert_eq!(fs::read(data.database).unwrap(), b"keep");
+    }
+
     #[test]
     fn installer_cleanup_keeps_current_and_previous_slots() {
         let home = tempfile::tempdir().unwrap();
@@ -1377,13 +1428,62 @@ mod tests {
         }
     }
 
+    fn installed_receipt(paths: &Paths) -> Receipt {
+        let binary = br#"#!/bin/sh
+if [ "$1" = --version ]; then echo 0.1.0; else echo '{"dashboardHttp":true,"dashboardAssets":[1,2,3,4]}'; fi
+"#;
+        let manifest = serde_json::to_vec(&json!({
+            "schemaVersion":2, "format":"memnive-rust-binary", "version":"0.1.0",
+            "gitTag":"v0.1.0", "commitSha":"1".repeat(40), "createdAt":"2026-01-01T00:00:00Z",
+            "preview":false, "noticesSha256":sha(b"{}"), "artifacts":[{
+                "target":target(), "path":format!("memnive-0.1.0-{}{}",target(),std::env::consts::EXE_SUFFIX),
+                "sha256":sha(binary), "size":binary.len(), "minimumOs":"test"
+            }]
+        })).unwrap();
+        let id = sha(&manifest);
+        let dir = paths.versions.join(&id);
+        directories(&dir).unwrap();
+        atomic(&dir.join(MANIFEST), &manifest, false).unwrap();
+        atomic(&dir.join("third-party-notices.json"), b"{}", false).unwrap();
+        atomic(&paths.executable(&id).unwrap(), binary, true).unwrap();
+        receipt(paths, &id)
+    }
+
+    #[test]
+    fn recovery_refuses_corrupt_before_slot_even_without_rollback_slot() {
+        let home = tempfile::tempdir().unwrap();
+        let paths = paths(home.path());
+        let _lock = paths.lock().unwrap();
+        let first = installed_receipt(&paths);
+        let j = Journal {
+            schema_version: 2,
+            command_before: Some(first.current.command.clone()),
+            before: Some(first.clone()),
+            after: receipt(&paths, &"2".repeat(64)),
+            was_running: false,
+        };
+        paths.publish_command(j.command_before.as_ref()).unwrap();
+        paths.activate(&j, &mut |_| Ok(())).unwrap();
+        let executable = paths.executable(&first.current.release_id).unwrap();
+        let mut damaged = fs::read(&executable).unwrap();
+        damaged[0] ^= 1;
+        fs::write(executable, damaged).unwrap();
+        assert!(paths.restore(&j).is_err());
+        assert!(paths.pending().unwrap().is_some());
+        assert_eq!(paths.snapshot().unwrap(), Some(j.after.current.command));
+        assert_eq!(
+            paths.load().unwrap().unwrap().current.release_id,
+            j.after.current.release_id
+        );
+    }
+
     #[test]
     fn interrupted_publication_restores_exact_previous_receipt_and_command() {
         for point in ["after_journal", "after_command", "after_receipt"] {
             let home = tempfile::tempdir().unwrap();
             let paths = paths(home.path());
             let _lock = paths.lock().unwrap();
-            let first = receipt(&paths, &"1".repeat(64));
+            let first = installed_receipt(&paths);
             let initial = Journal {
                 schema_version: 2,
                 before: None,
@@ -1418,7 +1518,7 @@ mod tests {
             assert_eq!(paths.snapshot().unwrap(), Some(first.current.command));
             assert_eq!(
                 paths.load().unwrap().unwrap().current.release_id,
-                "1".repeat(64)
+                first.current.release_id
             );
             assert!(
                 !paths.status().unwrap()["recoveryRequired"]
@@ -1468,7 +1568,7 @@ mod tests {
         let home = std::env::var_os("MEMNIVE_RELEASE_CRASH_HOME").unwrap();
         let paths = paths(Path::new(&home));
         let _lock = paths.lock().unwrap();
-        let first = receipt(&paths, &"1".repeat(64));
+        let first = paths.load().unwrap().unwrap();
         let mut second = receipt(&paths, &"2".repeat(64));
         second.previous = Some(first.current.clone());
         let journal = Journal {
@@ -1487,7 +1587,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let paths = paths(home.path());
         let lock = paths.lock().unwrap();
-        let first = receipt(&paths, &"1".repeat(64));
+        let first = installed_receipt(&paths);
         paths
             .activate(
                 &Journal {
@@ -1519,7 +1619,7 @@ mod tests {
         assert_eq!(paths.snapshot().unwrap(), Some(first.current.command));
         assert_eq!(
             paths.load().unwrap().unwrap().current.release_id,
-            "1".repeat(64)
+            first.current.release_id
         );
     }
     #[cfg(unix)]

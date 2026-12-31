@@ -5,6 +5,8 @@ pub(crate) use commands::{command_from_path, set_variable, variable};
 pub(crate) mod config;
 pub mod directories;
 mod location;
+#[cfg(feature = "cli")]
+pub(crate) use location::DirectorySnapshot;
 pub(crate) use location::same_directory;
 #[cfg(unix)]
 #[path = "environment_unix.rs"]
@@ -37,6 +39,106 @@ pub(crate) use windows::{
     append_private_file, ensure_private_directory, open_private_file, read_private_file,
     read_private_sqlite_file, validate_private_directory,
 };
+
+/// Identity from the handle used for the read, including the original Unix mode.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct FileState {
+    identity: Option<(u64, u64)>,
+    #[cfg(unix)]
+    permissions: std::fs::Permissions,
+}
+
+impl FileState {
+    pub(crate) fn read(path: &Path) -> io::Result<Option<(Vec<u8>, Self)>> {
+        use std::io::Read;
+        let mut options = std::fs::OpenOptions::new();
+        options.read(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            options.custom_flags(
+                windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT,
+            );
+        }
+        let mut file = match options.open(path) {
+            Ok(file) => file,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        let state = Self::capture(&file)?;
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes)?;
+        Ok(Some((bytes, state)))
+    }
+
+    /// Only call after verifying that the destination still matches the read.
+    pub(crate) fn prepare_replacement(
+        file: &std::fs::File,
+        original: Option<&Self>,
+    ) -> io::Result<Self> {
+        #[cfg(unix)]
+        if let Some(state) = original {
+            file.set_permissions(state.permissions.clone())?;
+        }
+        #[cfg(windows)]
+        let _ = original;
+        file.sync_all()?;
+        Self::capture(file)
+    }
+
+    fn capture(file: &std::fs::File) -> io::Result<Self> {
+        let metadata = file.metadata()?;
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+            if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+                return Err(io::Error::other(
+                    "Settings file must not be a reparse point.",
+                ));
+            }
+        }
+        if !metadata.is_file() {
+            return Err(io::Error::other("Expected a regular file."));
+        }
+        Ok(Self {
+            identity: file_identity(file)?,
+            #[cfg(unix)]
+            permissions: metadata.permissions(),
+        })
+    }
+}
+
+#[cfg(unix)]
+fn file_identity(file: &std::fs::File) -> io::Result<Option<(u64, u64)>> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = file.metadata()?;
+    Ok(Some((meta.dev(), meta.ino())))
+}
+
+#[cfg(windows)]
+fn file_identity(file: &std::fs::File) -> io::Result<Option<(u64, u64)>> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{
+        BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle,
+    };
+    let mut info = BY_HANDLE_FILE_INFORMATION::default();
+    // SAFETY: file owns the handle throughout the call and info is writable.
+    if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 {
+        let error = io::Error::last_os_error();
+        if error.kind() == io::ErrorKind::Unsupported {
+            return Ok(None);
+        }
+        return Err(error);
+    }
+    let index = (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow);
+    Ok((index != 0).then_some((u64::from(info.dwVolumeSerialNumber), index)))
+}
 
 /// An OS denial at a local Worker access boundary, carried through io::Error.
 #[derive(Debug)]

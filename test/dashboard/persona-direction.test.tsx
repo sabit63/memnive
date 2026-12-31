@@ -646,6 +646,49 @@ void test("A save that fails after a look at another tab keeps the draft over th
   assert.equal(sent(update).length, 1);
 });
 
+for (const { name, answer, message } of [
+  {
+    name: "saves",
+    answer: { ...override, changed: true },
+    message: /^Override saved/,
+  },
+  {
+    name: "fails",
+    answer: failure("CONFLICT", 409),
+    message: /^The persona changed since this was loaded/,
+  },
+])
+  void test(`A refresh during a change that ${name} keeps how it ended until the next refresh`, async () => {
+    const saved = Promise.withResolvers<unknown>();
+    const { sent, change } = open(seedDirection, ({ operation }) =>
+      operation === update ? saved.promise : undefined,
+    );
+    await beliefs();
+    write("Grow bold");
+    fireEvent.click(button("Save override"));
+    await waitFor(() => assert.equal(sent(update).length, 1));
+    const lists = sent("admin.persona.inventory").length;
+    tab("Refresh");
+    change(override);
+    await act(async () => saved.resolve(answer));
+    await section().findByText(message);
+    // The refresh that waited reads the list, and leaves the details as the
+    // change left them.
+    await waitFor(() =>
+      assert.equal(sent("admin.persona.inventory").length, lists + 1),
+    );
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    assert.ok(section().getByText(message));
+    assert.equal(box().value, "Grow bold");
+    assert.equal(sent(show).length, 1);
+    // The next one reads them again, which puts the message away.
+    tab("Refresh");
+    await waitFor(() => assert.equal(sent(show).length, 2));
+    await section().findByText("Override", { selector: ".status-badge" });
+    assert.ok(!section().queryByText(message));
+    assert.equal(sent(update).length, 1);
+  });
+
 void test("A save that ends after another persona opened leaves that one alone and frees its changes", async () => {
   const saved = Promise.withResolvers<unknown>();
   const { sent } = open(seedDirection, ({ operation }) =>

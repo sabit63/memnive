@@ -52,6 +52,7 @@ fn record_task(
         request: uuid::Uuid::now_v7(),
         input,
         records: vec![record],
+        catalog_before: None,
         catalog: files.home.join("data/integrations.v1.json"),
         files,
         now: 0,
@@ -211,7 +212,7 @@ async fn second_codex_add_retains_the_first_connection_and_files() {
     assert_eq!(std::fs::read(&task.catalog).unwrap(), catalog);
     assert_eq!(
         task.files
-            .read_all(files.keys().cloned().collect())
+            .read_all(files.contents.keys().cloned().collect())
             .unwrap(),
         files
     );
@@ -229,7 +230,7 @@ async fn second_codex_add_retains_the_first_connection_and_files() {
     assert!(!task.catalog.exists());
     assert_eq!(
         task.files
-            .read_all(files.keys().cloned().collect())
+            .read_all(files.contents.keys().cloned().collect())
             .unwrap(),
         files
     );
@@ -627,7 +628,7 @@ fn codex_toml_invalid_input_or_edit_leaves_config_untouched() {
         ("mcp_servers = { other = { command = \"x\" } }", true),
     ] {
         files.write(config, Some(text)).unwrap();
-        let existing = files.read_all(vec![config.into()]).unwrap();
+        let existing = files.read_all(vec![config.into()]).unwrap().contents;
         let error = plan(id, "codex", &["mcp".into()], &existing, &|| "memnive").unwrap_err();
         assert_eq!(error.reason, "CODEX_CONFIG_INVALID", "{text}");
         if valid {
@@ -659,7 +660,7 @@ fn codex_toml_invalid_input_or_edit_leaves_config_untouched() {
         "enabled = false\n{start}\n[mcp_servers.memnive]\ncommand = 'memnive'\n{end}\nenabled = true\n"
     );
     files.write(config, Some(&text)).unwrap();
-    let existing = files.read_all(vec![config.into()]).unwrap();
+    let existing = files.read_all(vec![config.into()]).unwrap().contents;
     toml::validate(&text).unwrap();
     let error = remove(&text, id, "mcp", config).unwrap_err();
     assert_eq!(error.reason, "CODEX_CONFIG_INVALID");
@@ -1387,7 +1388,7 @@ async fn interrupted_install_can_remove_written_components_using_the_durable_rec
         }
     }
     assert!(task.files.read(CLAUDE_MCP).unwrap().is_none());
-    task.records = super::super::catalog::read(&task.catalog).unwrap();
+    (task.records, task.catalog_before) = super::super::catalog::snapshot(&task.catalog).unwrap();
     task.set_operation("list", json!({}));
     let list = direct_execute(&mut task).await.unwrap();
     let row = &list["items"][0];
@@ -1864,6 +1865,7 @@ async fn unknown_adapter_is_rejected_before_codex_version_detection() {
         request: uuid::Uuid::now_v7(),
         input: json!({"adapterId":"unknown","components":["mcp"]}),
         records: vec![],
+        catalog_before: None,
         catalog: home.path().join("integrations.v1.json"),
         files: super::super::Files {
             home: home.path().into(),
@@ -2688,6 +2690,7 @@ async fn removal_accepts_absent_components_and_any_instructions_block_but_reject
                 request: uuid::Uuid::now_v7(),
                 input: json!({"integrationId":id,"dryRun":true}),
                 records: vec![record],
+                catalog_before: None,
                 catalog: home.path().join("data/integrations.v1.json"),
                 files,
                 now: 0,
@@ -2785,6 +2788,7 @@ async fn codex_hook_removal_untrusts_inline_or_json_hooks_and_rolls_back_both_fi
                 request: uuid::Uuid::now_v7(),
                 input: json!({"integrationId":id,"component":"hook","action":"remove"}),
                 records: vec![record],
+                catalog_before: None,
                 catalog: home.path().join("data/integrations.v1.json"),
                 files,
                 now: 0,
@@ -2801,9 +2805,10 @@ async fn codex_hook_removal_untrusts_inline_or_json_hooks_and_rolls_back_both_fi
                 assert!(result.is_err());
                 assert_eq!(
                     task.files
-                        .read_all(before.keys().cloned().collect())
-                        .unwrap(),
-                    before
+                        .read_all(before.contents.keys().cloned().collect())
+                        .unwrap()
+                        .contents,
+                    before.contents
                 );
             } else {
                 assert!(result.is_ok(), "{json_hooks} {action} {absent}: {result:?}");
@@ -2838,6 +2843,7 @@ fn direct_codex_task(home: &std::path::Path) -> super::super::Input {
         request: uuid::Uuid::now_v7(),
         input: json!({"adapterId":"codex","components":["mcp","hook","instructions"]}),
         records: Vec::new(),
+        catalog_before: None,
         catalog: home.join("data/integrations.v1.json"),
         files: Files {
             home: home.into(),
@@ -2935,7 +2941,7 @@ async fn interrupted_codex_trust_verification_can_remove_the_written_hashes() {
             }) => result.expect("Codex trust values written"),
         }
     }
-    task.records = super::super::catalog::read(&task.catalog).unwrap();
+    (task.records, task.catalog_before) = super::super::catalog::snapshot(&task.catalog).unwrap();
     task.set_operation("remove", json!({"integrationId":task.request}));
     direct_execute(&mut task).await.unwrap();
     assert!(!config.exists());
@@ -2976,7 +2982,8 @@ async fn codex_removal_preserves_preexisting_empty_toml_json_and_instructions() 
             task.files.write(locator, Some(text)).unwrap();
         }
         direct_execute(&mut task).await.unwrap();
-        task.records = super::super::catalog::read(&task.catalog).unwrap();
+        (task.records, task.catalog_before) =
+            super::super::catalog::snapshot(&task.catalog).unwrap();
         task.set_operation("remove", json!({"integrationId":task.request}));
         direct_execute(&mut task).await.unwrap();
         for locator in ["user:.codex/config.toml", "user:.codex/AGENTS.md"] {
@@ -3190,7 +3197,7 @@ async fn codex_removal_clears_previous_and_current_trust_and_preserves_other_hoo
         }
     }
 
-    task.records = super::super::catalog::read(&task.catalog).unwrap();
+    (task.records, task.catalog_before) = super::super::catalog::snapshot(&task.catalog).unwrap();
     task.set_operation("remove", json!({"integrationId":task.request}));
     direct_execute(&mut task).await.unwrap();
     assert_eq!(
@@ -3727,6 +3734,7 @@ mod skill_components {
                 request: uuid::Uuid::now_v7(),
                 input: Value::Null,
                 records: Vec::new(),
+                catalog_before: None,
                 catalog: home.join("data/integrations.v1.json"),
                 files: empty_files(home),
                 now: 0,
@@ -4357,6 +4365,7 @@ fn agy_task(home: &std::path::Path) -> super::super::Input {
         request: uuid::Uuid::now_v7(),
         input: json!({"adapterId":"agy","components":["mcp","hook"]}),
         records: vec![],
+        catalog_before: None,
         catalog: home.join("data/integrations.v1.json"),
         files: super::super::Files {
             home: home.into(),
@@ -4391,6 +4400,30 @@ async fn catalog_post_publish_failure_restores_absence_or_previous_files() {
 }
 
 #[test]
+fn first_catalog_publish_checks_absence_and_original_bytes() {
+    use super::super::{CatalogPublication, catalog};
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("data/integrations.v1.json");
+    let (records, original) = catalog::snapshot(&path).unwrap();
+    let mut absent = CatalogPublication {
+        original,
+        published: None,
+    };
+    CatalogPublication::default().save(&path, &records).unwrap();
+    assert!(absent.save(&path, &records).is_err());
+    let (records, original) = catalog::snapshot(&path).unwrap();
+    let mut existing = CatalogPublication {
+        original,
+        published: None,
+    };
+    let changed = r#"{ "schemaVersion": 1, "records": [] }"#;
+    std::fs::write(&path, changed).unwrap();
+    assert!(existing.save(&path, &records).is_err());
+    existing.restore(&path).unwrap();
+    assert_eq!(std::fs::read_to_string(path).unwrap(), changed);
+}
+
+#[test]
 fn catalog_restore_refuses_a_concurrent_edit() {
     let home = tempfile::tempdir().unwrap();
     let path = home.path().join("data/integrations.v1.json");
@@ -4418,9 +4451,12 @@ async fn rollback_refuses_a_previous_intermediate_version() {
     });
     let applied = [0, 1].map(|index| Applied {
         index,
-        path: files.resolve_file(locator).unwrap(),
+        target: files.snapshot(locator).unwrap().0,
     });
-    let snapshots = BTreeMap::from([(locator.into(), Some("original".into()))]);
+    let mut snapshots = files.read_all(vec![locator.into()]).unwrap();
+    snapshots
+        .contents
+        .insert(locator.into(), Some("original".into()));
     assert!(
         rollback(&files, &applied, &snapshots, &changes)
             .await
@@ -4533,6 +4569,7 @@ async fn gemini_settings_share_edits_and_keep_independent_receipts() {
         request: uuid::Uuid::now_v7(),
         input: json!({"adapterId":"gemini","components":["mcp","hook","instructions"]}),
         records: vec![],
+        catalog_before: None,
         catalog: home.join("data/integrations.v1.json"),
         files,
         now: 0,

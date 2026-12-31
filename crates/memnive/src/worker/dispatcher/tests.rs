@@ -179,6 +179,12 @@ fn permitted_operations_have_dispatch_routes_and_valid_minimum_inputs() {
 
     let inputs: Value = serde_json::from_str(include_str!("../operation_inputs.json")).unwrap();
     assert_eq!(inputs.as_object().unwrap().len(), PERMISSIONS.len() + 1);
+    let (_home, paths) = home();
+    let mut dispatcher = open_with_global(&paths);
+    let (_, admin) = hello(
+        &mut dispatcher,
+        json!({"protocolVersion":1,"connectionKind":"global-admin","client":{"kind":"cli"}}),
+    );
     for &(method, ..) in PERMISSIONS {
         assert_eq!(
             handles(method),
@@ -190,6 +196,19 @@ fn permitted_operations_have_dispatch_routes_and_valid_minimum_inputs() {
             .unwrap_or_else(|| panic!("missing minimum input for {method}"));
         if method != "dashboard.admin.execute.v1" {
             assert!(operation_input(method, input), "{method}: {input}");
+            // Exercise the actual match arms. A missing route falls through
+            // to admin_scope, where an unknown operation is unreachable.
+            let result = dispatcher.execute_operation(
+                method,
+                input,
+                &json!(Uuid::now_v7()),
+                &admin,
+                &Value::Null,
+            );
+            if let Err(error) = result {
+                assert_ne!(error.code, "INTERNAL", "{method}: {error:?}");
+            }
+            dispatcher.deferred.take();
         }
     }
     assert!(operation_input("system.hello", &inputs["system.hello"]));
@@ -662,7 +681,17 @@ fn remember_redacts_and_retries_and_get_preserves_utf8() {
     assert_eq!(joined, boundary_body);
 
     let token = "ghp_synthetic12345678901234567890";
-    let params = json!({"body":format!("token {token}"),"sourceTag":format!("source {token}"),"speaker":token});
+    for secret in [token, "sk-aaaaaaaaaaaaa"] {
+        let reply = dispatcher.send(
+            &mut session,
+            "memory.remember",
+            json!({"body":"text","speaker":secret}),
+        );
+        assert_error("INVALID_ARGUMENT", &reply);
+        assert!(!reply.to_string().contains(secret));
+    }
+    let speaker = "Ada ".repeat(31) + "Lynn";
+    let params = json!({"body":format!("token {token}"),"sourceTag":format!("source {token}"),"speaker":speaker});
     let request_id = Uuid::now_v7();
     let remember = request("memory.remember", params, request_id);
     let saved = returned(
@@ -692,7 +721,7 @@ fn remember_redacts_and_retries_and_get_preserves_utf8() {
             .unwrap()
             .contains(token)
     );
-    assert_eq!(redacted["attributes"]["speaker"], token);
+    assert_eq!(redacted["attributes"]["speaker"], speaker);
     assert_eq!(exported["items"][1]["body"], boundary_body);
 }
 
@@ -1889,14 +1918,22 @@ fn log_scopes_remain_readable_and_reject_live_knowledge_writes() {
 }
 
 #[test]
-fn admin_purge_period_requires_exact_milliseconds() {
+fn admin_purge_and_usage_periods_require_exact_milliseconds() {
+    assert!(records::purge_period(&json!({})).unwrap().is_some());
+    assert_eq!(
+        records::time(&json!("9999-12-31T23:59:59.999Z")).unwrap(),
+        Some(253_402_300_799_999)
+    );
+    assert!(records::time(&json!("9999-12-31T23:59:59-01:00")).is_err());
     for key in ["from", "to"] {
         for fraction in ["000", "123", "123000"] {
             let period = json!({(key):format!("2026-01-01T00:00:00.{fraction}Z")});
             assert!(records::purge_period(&period).unwrap().is_some());
+            assert!(work::usage_period(&json!({"period":period})).is_ok());
         }
         let period = json!({(key):"2026-01-01T00:00:00.0005Z"});
         assert!(records::purge_period(&period).is_err());
+        assert!(work::usage_period(&json!({"period":period})).is_err());
     }
 }
 
@@ -2800,7 +2837,7 @@ fn persona_scope_names_never_grant_work_access_or_capture() {
     );
     config::save(&paths.root.join("config.json"), &config).unwrap();
     assert!(
-        capture_queue::build_policy(core, &config, &[])
+        capture_queue::build_policy(core, &config)
             .unwrap()
             .scopes
             .is_empty()
@@ -2883,12 +2920,9 @@ fn psynive_prefix_allows_work_and_paired_logs() {
             json!({"scopeId":id,"name":name}),
         );
         assert_eq!(updated["logScopeId"], log["scopeId"]);
-        let policy = capture_queue::build_policy(
-            dispatcher.core().unwrap(),
-            &dispatcher.config().unwrap(),
-            &[],
-        )
-        .unwrap();
+        let policy =
+            capture_queue::build_policy(dispatcher.core().unwrap(), &dispatcher.config().unwrap())
+                .unwrap();
         assert!(policy.scopes[0].allow_capture);
     }
     let mut session = scoped(
@@ -2994,7 +3028,7 @@ fn committed_persona_turn_never_enters_work_and_releases_core() {
         },
     );
     assert!(
-        capture_queue::build_policy(core, &config, &[])
+        capture_queue::build_policy(core, &config)
             .unwrap()
             .scopes
             .is_empty()

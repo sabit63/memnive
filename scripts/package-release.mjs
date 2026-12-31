@@ -177,8 +177,10 @@ export const archiveName = (version, target) =>
   `memnive-${version}-${target}.tar.gz`;
 
 export function verifyArchiveSize(path) {
+  const stat = lstatSync(path);
+  assert.ok(stat.isFile(), "release archive must be a regular file: " + path);
   assert.ok(
-    lstatSync(path).size <= 256 * 1024 * 1024,
+    stat.size <= 256 * 1024 * 1024,
     `release archive exceeds the 256 MiB installer limit: ${path}`,
   );
 }
@@ -305,6 +307,7 @@ export function packageArchive({ binary, desktop, output, preview = false }) {
     );
     verifyArchiveSize(join(stage, archive));
     renameSync(join(stage, archive), join(output, archive));
+    verifyArchiveSize(join(output, archive));
     return archive;
   } finally {
     rmSync(stage, { recursive: true, force: true });

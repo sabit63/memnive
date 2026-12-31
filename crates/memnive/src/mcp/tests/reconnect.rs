@@ -155,6 +155,36 @@ async fn frames_read_while_waiting_are_processed_in_order_including_partial_line
 }
 
 #[tokio::test]
+async fn malformed_worker_error_after_send_only_allows_replayable_reads() {
+    let home = tempfile::tempdir().unwrap();
+    for (method, retryable) in [
+        ("memory.remember", false),
+        ("memory.forget", false),
+        ("memory.search", true),
+    ] {
+        for error in [
+            json!({"code":-32000,"message":"missing data"}),
+            json!({"code":-32000,"message":"bad data","data":{"retryable":true}}),
+        ] {
+            let (mut mcp, mut peer) = connected(home.path());
+            let respond = async {
+                let request = receive(&mut peer).await;
+                assert_eq!(request["method"], method);
+                let reply = json!({"jsonrpc":"2.0","id":request["id"],"error":error});
+                peer.write_all(&encode_frame(&reply).unwrap())
+                    .await
+                    .unwrap();
+            };
+            let (result, ()) = tokio::join!(mcp.worker(method, json!({}), ID), respond);
+            let failure = result.unwrap_err();
+            assert_eq!(failure["error"]["code"], "WORKER_UNAVAILABLE");
+            assert_eq!(failure["error"]["retryable"], retryable, "{method}");
+            assert!(mcp.client.is_none());
+        }
+    }
+}
+
+#[tokio::test]
 async fn reconnect_hello_rejection_retains_the_worker_failure_in_tool_output() {
     let home = tempfile::tempdir().unwrap();
     for (code, reason, retryable) in [

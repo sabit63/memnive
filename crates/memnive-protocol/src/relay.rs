@@ -163,8 +163,20 @@ wire! {
         Export { after: Option<i64> },
         Environments { ids: Vec<String> },
         Register { environments: Vec<Environment> },
-        Import { rows: Vec<Row> },
+        Import {
+            rows: Vec<Row>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            destination: Option<UploadDestination>,
+        },
         History { rows: Vec<Row>, next: Option<String> },
+    }
+
+    #[derive(Clone, Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    pub struct UploadDestination {
+        pub scope_id: String,
+        pub allow_generation: bool,
+        pub allow_embedding: bool,
     }
 
     #[derive(Serialize, Deserialize)]

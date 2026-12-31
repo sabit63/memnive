@@ -248,6 +248,15 @@ pub(in crate::worker) fn failure(status: &Value) -> DispatchError {
     e
 }
 
+fn transfer_failure(error: &io::Error) -> DispatchError {
+    let kind = super::snapshot::Download::upstream_kind(error).unwrap_or_else(|| error.kind());
+    failure(&status(match kind {
+        io::ErrorKind::Unsupported => "incompatible",
+        io::ErrorKind::PermissionDenied => "rejected",
+        _ => "unreachable",
+    }))
+}
+
 pub(in crate::worker) fn local(request: &Value) -> bool {
     let (method, input) = operation(request);
     methods::route(method) == Some(Route::Local)
@@ -979,6 +988,20 @@ fn valid_response(request: &Value, method: &str, value: &Value) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn transfer_handshake_preserves_non_retryable_failures() {
+        for (kind, expected, retryable) in [
+            (io::ErrorKind::Unsupported, "RelayIncompatible", false),
+            (io::ErrorKind::PermissionDenied, "RelayRejected", false),
+            (io::ErrorKind::NotConnected, "UpstreamUnavailable", true),
+        ] {
+            let error = crate::worker::relay::snapshot::channel::upstream_error(kind, invalid());
+            let failure = transfer_failure(&error);
+            assert_eq!(failure.values.unwrap()["kind"], expected);
+            assert_eq!(failure.retryable, retryable);
+        }
+    }
 
     #[test]
     fn uncertain_writes_follow_execution_mode_and_dry_run() {

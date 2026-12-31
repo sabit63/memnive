@@ -70,13 +70,21 @@ if ($Help) {
     if (!$Tag.StartsWith('v', [StringComparison]::Ordinal)) { Fail 'Invalid release tag; expected vX.Y.Z.' 64 }
     return NormalizeVersion $Tag
   }
+  function Check-Asset([string]$Path, [long]$Limit) {
+    $Item = Get-Item -LiteralPath $Path -Force
+    if ($Item -isnot [IO.FileInfo] -or ($Item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+      Fail "Release asset must be a regular file: $Path"
+    }
+    if ($Item.Length -gt $Limit) { Fail "Release asset exceeds the size limit: $Path" }
+  }
   function Fetch([string]$Name) {
     $Destination = Join-Path $Stage $Name
     $Limit = if ($Name -eq 'SHA256SUMS') { 1MB } else { 256MB }
     if ($ReleaseDirectory) {
       $Source = Join-Path $ReleaseDirectory $Name
-      if ((Get-Item -LiteralPath $Source).Length -gt $Limit) { Fail "Release asset exceeds the size limit: $Name" }
+      Check-Asset $Source $Limit
       Copy-Item -LiteralPath $Source -Destination $Destination
+      Check-Asset $Destination $Limit
     }
     else {
       $Uri = [uri]"https://github.com/$Repository/releases/download/v$Version/$Name"

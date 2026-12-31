@@ -6,6 +6,35 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[cfg(feature = "cli")]
+#[derive(Serialize, PartialEq, Eq)]
+pub(crate) struct DirectorySnapshot {
+    pub(crate) path: PathBuf,
+    identity: Option<(u64, u64)>,
+}
+
+#[cfg(feature = "cli")]
+impl DirectorySnapshot {
+    pub(crate) fn capture(root: &Path) -> io::Result<Option<Self>> {
+        match crate::release::real_directory(root) {
+            Ok(()) => (),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e),
+        }
+        let path = root.canonicalize()?;
+        let mut options = std::fs::OpenOptions::new();
+        options.read(true);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_BACKUP_SEMANTICS;
+            options.custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+        }
+        let identity = super::file_identity(&options.open(&path)?)?;
+        Ok(Some(Self { path, identity }))
+    }
+}
+
 const LOCATION: &str = ".memnive/location.v1.json";
 
 #[derive(Deserialize, Serialize)]

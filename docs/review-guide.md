@@ -140,28 +140,32 @@ git grep -n --untracked 'admin\.persona\.belief\.delete' -- contracts/src crates
 
 左が変わっていたら、右も変わっているか、変えなくてよい理由があるかを確かめます。
 
-| 変わったもの                                       | 揃って変わるはずのもの                                                                                                                                                                                                             |
-| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `contracts/src` の定義                             | `contracts/generated` の生成物、`registry.ts` の登録、Rust 側の検証（Worker の操作は `memnive-protocol/src/contract.rs`、MCP の tool は `mcp/contracts.rs`、Dashboard は `contract_validation.rs`）、その型を使う Dashboard の画面 |
-| 中継の契約に入るもの                               | 契約ハッシュの期待値（`crates/memnive/tests/relay_contract.rs`）。下の「中継の契約ハッシュ」を参照                                                                                                                                 |
-| Worker の操作の追加・削除                          | `methods.rs` の `operations!`（名前順に並べる）、契約、`dispatcher` の振り分け、最小の入力（`worker/operation_inputs.json`）、その操作を呼ぶ入口                                                                                   |
-| CLI の引数（`cli_args.rs`）                        | ヘルプ、`docs/user-guide.md` と `README.md` のコマンドの説明                                                                                                                                                                       |
-| MCP の tool・action                                | tool の契約と説明、`docs/mcp-interface-and-search.md`、同じ操作を呼ぶ `memnive tool`。tool の名前を変えたら、Hook が保存・忘却の呼出しを見分ける名前（`hook.rs`・`hook/`）と、設定に書く matcher（`integration`）                  |
-| 保存の基準の文面（`lib.rs` の `save_criteria!`）   | 同じ文面を使う 4 か所（MCP の指示、導入する利用指示、保存の SKILL、Hook の促し）                                                                                                                                                   |
-| Dashboard の封筒・操作                             | `contracts/src/dashboard.ts`、`crates/memnive/src/dashboard/requests.rs`、画面の API クライアント。HTTP と Desktop の両方の入口                                                                                                    |
-| Desktop のコマンド                                 | 画面からの呼出し（`packages/dashboard/src/desktop.tsx`）、実装と登録（`memnive-desktop/src/main.rs`）、宣言（`memnive-desktop/build.rs`）、許可（`capabilities/dashboard.json`）。許可が広すぎないかも見ます                       |
-| Dashboard の資産の作り方（`build.mjs`）            | HTTP 用の `dist` と Desktop 用の `dist-desktop`、埋め込み（`crates/memnive/build.rs`）、Desktop の CSP（`tauri.conf.json`）                                                                                                        |
-| Hook の入力・出力                                  | 4 つのホスト（Codex・Claude Code・Gemini CLI・Antigravity CLI）の受け取る側（`hook.rs`・`hook/`・`cli_personal.rs`）と、設定を書く側（`integration`）。ホストごとのテスト                                                          |
-| エージェントの設定の書き方                         | 足す処理だけでなく、既にある設定の判定・更新・削除・復元                                                                                                                                                                           |
-| 同梱の SKILL（`integration/skills.rs`・`skills/`） | `docs/mcp-interface-and-search.md` の「SKILL」、`docs/user-guide.md` の説明。SKILL の数と名前                                                                                                                                      |
-| `crates/history-guest`・`rust-toolchain.toml`      | `crates/memnive/assets/history-parser.wasm`                                                                                                                                                                                        |
-| `memnive-core` の rev                              | `psynive-core` の rev（同じ `memnive-core` を指すもの）と `Cargo.lock`。食い違うと `memnive-core` が 2 つビルドされます。手元用の `[patch]` が残っていないことも見ます                                                             |
-| 配布物の形（アーカイブの中身・manifest・checksum） | 作る側（`scripts/package-release.mjs`）と、読む側（`crates/memnive/src/release.rs`、`install.sh`、`install.ps1`）                                                                                                                  |
-| `install.sh`                                       | `install.ps1` の対応する処理、`test/release/installer.test.mjs`                                                                                                                                                                    |
-| 片方の OS の処理（`platform/unix.rs` など）        | もう一方の OS の処理                                                                                                                                                                                                               |
-| 新しいテストファイル                               | Rust の統合テストは `integration.rs` か `release.rs` の片方に `mod`。Node のテストは `scripts/test-groups.mjs` への登録か、登録済みのテストファイルからの `import`                                                                 |
-| 版（ルートの `Cargo.toml` の `version`）           | `Cargo.lock`。版を書く場所はここだけです                                                                                                                                                                                           |
-| 画面の配置・CSS                                    | 実画面での確認。JSDOM のテストでは配置を確かめられません                                                                                                                                                                           |
+| 変わったもの                                                     | 揃って変わるはずのもの                                                                                                                                                                                                             |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `contracts/src` の定義                                           | `contracts/generated` の生成物、`registry.ts` の登録、Rust 側の検証（Worker の操作は `memnive-protocol/src/contract.rs`、MCP の tool は `mcp/contracts.rs`、Dashboard は `contract_validation.rs`）、その型を使う Dashboard の画面 |
+| 中継の契約に入るもの                                             | 契約ハッシュの期待値（`crates/memnive/tests/relay_contract.rs`）。下の「中継の契約ハッシュ」を参照                                                                                                                                 |
+| Worker の操作の追加・削除                                        | `methods.rs` の `operations!`（名前順に並べる）、契約、`dispatcher` の振り分け、最小の入力（`worker/operation_inputs.json`）、その操作を呼ぶ入口                                                                                   |
+| CLI の引数（`cli_args.rs`）                                      | ヘルプ、`docs/user-guide.md` と `README.md` のコマンドの説明                                                                                                                                                                       |
+| MCP の tool・action                                              | tool の契約と説明、`docs/mcp-interface-and-search.md`、同じ操作を呼ぶ `memnive tool`。tool の名前を変えたら、Hook が保存・忘却の呼出しを見分ける名前（`hook.rs`・`hook/`）と、設定に書く matcher（`integration`）                  |
+| 保存の基準の文面（`lib.rs` の `save_criteria!`）                 | 同じ文面を使う 4 か所（MCP の指示、導入する利用指示、保存の SKILL、Hook の促し）                                                                                                                                                   |
+| Dashboard の封筒・操作                                           | `contracts/src/dashboard.ts`、`crates/memnive/src/dashboard/requests.rs`、画面の API クライアント。HTTP と Desktop の両方の入口、管理要求・応答のスキーマを含む中継の契約ハッシュ                                                  |
+| Desktop のコマンド                                               | 画面からの呼出し（`packages/dashboard/src/desktop.tsx`）、実装と登録（`memnive-desktop/src/main.rs`）、宣言（`memnive-desktop/build.rs`）、許可（`capabilities/dashboard.json`）。許可が広すぎないかも見ます                       |
+| Dashboard の資産の作り方（`build.mjs`）                          | HTTP 用の `dist` と Desktop 用の `dist-desktop`、埋め込み（`crates/memnive/build.rs`）、Desktop の CSP（`tauri.conf.json`）                                                                                                        |
+| 人格の分岐（`admin.persona.fork`）                               | `persona fork`・`fork-source`、`memnive-fork-persona`、下見と確定の世代・ダイジェスト、コピーする記憶の公開範囲と復旧                                                                                                              |
+| 学んだ考えの削除（`admin.persona.belief.delete`）                | `persona belief delete` と Dashboard の **Beliefs**。依存先の下見、状態の版と人格の世代、削除履歴                                                                                                                                  |
+| 学びの方向（`persona.direction.*`・`admin.persona.direction.*`） | CLI・Dashboard・MCP、Hook の保存カウントの除外、Seed と文脈の上限、通常のまとめ処理の送信説明                                                                                                                                      |
+| 技術作業の指示（`admin.persona.work-boundary`）                  | CLI と Dashboard の切替え、`inventory`・`inspect`、Hook の文脈、分岐・削除・バックアップと復元                                                                                                                                     |
+| Hook の入力・出力                                                | 4 つのホスト（Codex・Claude Code・Gemini CLI・Antigravity CLI）の受け取る側（`hook.rs`・`hook/`・`cli_personal.rs`）と、設定を書く側（`integration`）。ホストごとのテスト                                                          |
+| エージェントの設定の書き方                                       | 足す処理だけでなく、既にある設定の判定・更新・削除・復元                                                                                                                                                                           |
+| 同梱の SKILL（`integration/skills.rs`・`skills/`）               | `docs/mcp-interface-and-search.md` の「SKILL」、`docs/user-guide.md` の説明。SKILL の数と名前                                                                                                                                      |
+| `crates/history-guest`・`rust-toolchain.toml`                    | `crates/memnive/assets/history-parser.wasm`                                                                                                                                                                                        |
+| `memnive-core` の rev                                            | `psynive-core` の rev（同じ `memnive-core` を指すもの）と `Cargo.lock`。食い違うと `memnive-core` が 2 つビルドされます。手元用の `[patch]` が残っていないことも見ます                                                             |
+| 配布物の形（アーカイブの中身・manifest・checksum）               | 作る側（`scripts/package-release.mjs`）と、読む側（`crates/memnive/src/release.rs`、`install.sh`、`install.ps1`）                                                                                                                  |
+| `install.sh`                                                     | `install.ps1` の対応する処理、`test/release/installer.test.mjs`                                                                                                                                                                    |
+| 片方の OS の処理（`platform/unix.rs` など）                      | もう一方の OS の処理                                                                                                                                                                                                               |
+| 新しいテストファイル                                             | Rust の統合テストは `integration.rs` か `release.rs` の片方に `mod`。Node のテストは `scripts/test-groups.mjs` への登録か、登録済みのテストファイルからの `import`                                                                 |
+| 版（ルートの `Cargo.toml` の `version`）                         | `Cargo.lock`。版を書く場所はここだけです                                                                                                                                                                                           |
+| 画面の配置・CSS                                                  | 実画面での確認。JSDOM のテストでは配置を確かめられません                                                                                                                                                                           |
 
 ### 中継の契約ハッシュ
 
@@ -169,6 +173,7 @@ git grep -n --untracked 'admin\.persona\.belief\.delete' -- contracts/src crates
 
 - 中継に載る操作の入出力スキーマ（説明文を含む）
 - 中継のフレームの定義と `system.hello`
+- Dashboard 管理操作の要求・応答の封筒（`contracts/generated/dashboard/` の `admin-request.schema.v1.json` と `admin-response.schema.v1.json`）
 - Environment 行・Memory 行の形式
 - 共通の結果・エラーのスキーマ
 
@@ -176,7 +181,7 @@ git grep -n --untracked 'admin\.persona\.belief\.delete' -- contracts/src crates
 
 ### 走らないテストファイル
 
-`crates/memnive/tests/` には、`integration`・`release` のどちらでもなく、`src` から `#[path]` や `include!` で読み込んで lib・bin の単体テストとして走るファイルがあります（[開発ガイドの表](development.md#影響するテストを選ぶ)）。どこからも読み込まれないテストファイルは、エラーにならず、走らないままになります。新しいテストファイルは、走らせた結果にそのテスト名が出ることまで確かめます。
+`crates/memnive/tests/` には、`integration`・`release` のどちらでもなく、`src` から `#[path]` や `include!` で読み込んで lib・bin の単体テストとして走るファイルがあります（[開発ガイドの表](development.md#影響するテストを選ぶ)）。`node --test test/runtime/test-runner.test.mjs` で、登録済みの入口からたどれない Node・Rust のテストファイルを検出します。新しいテストファイルは、走らせた結果にそのテスト名が出ることまで確かめます。
 
 ## 6. 影響が大きい場所を重点的に読む
 
@@ -259,6 +264,10 @@ cargo test --locked -p memnive --all-features <引数>
 | Worker                              | `--lib worker::`（テスト名でさらに絞れます）                                            |                                                                                                                               |
 | 操作の追加・削除                    | `--lib permitted_operations_have_dispatch_routes_and_valid_minimum_inputs`              | `cargo test --locked -p memnive-protocol`                                                                                     |
 | 人格の保存・忘却・復元              | `--lib persona_turns::`                                                                 |                                                                                                                               |
+| 人格の分岐                          | `--lib persona_fork::`                                                                  | `memnive-fork-persona` の下見と確定                                                                                           |
+| 学んだ考えの削除                    | `--lib persona_belief::`                                                                | `test/dashboard/persona.test.tsx`                                                                                             |
+| 学びの方向                          | `--lib direction_`、`--lib persona_fork::`                                              | `test/dashboard/persona-direction.test.tsx`                                                                                   |
+| 技術作業の指示（`work-boundary`）   | `--lib work_boundary_`                                                                  | `test/dashboard/persona.test.tsx`                                                                                             |
 | MCP                                 | `--lib mcp::`、`--bin memnive cli_mcp::`、`--test integration cli_tool::`               |                                                                                                                               |
 | Hook                                | `--lib hook::`、`--bin memnive cli_personal::`、`--test integration claude_code_hook::` | `agy_hook::`・`gemini_hook::` も `claude_code_hook::` と同じ形                                                                |
 | エージェントの設定の書き換え        | `--lib integration::`                                                                   |                                                                                                                               |
@@ -279,7 +288,7 @@ cargo test --locked -p memnive --all-features <引数>
 検査が通った範囲と、変更が影響する範囲は別です。次の場合は、通っても確かめたことになりません。
 
 - **0 件で通る。** テスト名の絞り込みが何にも当たらないと、`cargo test` は 0 件で成功します。結果の件数を見ます。
-- **飛ばされる。** `test/runtime/rust-mcp.test.mjs` と `test/release/rust-release.test.mjs` は、`MEMNIVE_RUST_TEST_BINARY` がないと試験を飛ばします。`node --test` で直接走らせるときは、実行ファイルの絶対パスを指定します。`node scripts/run-test-group.mjs` 経由なら `target/debug/memnive` が入ります。
+- **飛ばされる。** `test/runtime/cli-output.test.mjs`・`test/runtime/rust-mcp.test.mjs`・`test/release/rust-release.test.mjs` は、`MEMNIVE_RUST_TEST_BINARY` がないと試験を飛ばします。`node --test` で直接走らせるときは、実行ファイルの絶対パスを指定します。`node scripts/run-test-group.mjs` 経由なら `target/debug/memnive` が入ります。
 - **実行ファイルが古い。** `cargo build -p memnive` は lib しか作りません。実行ファイルを使う試験の前に、`pnpm run build:runtime:dev` で作り直します。画面の資産は実行ファイルに埋め込むので、画面を変えたら `pnpm run build` からやり直します。
 - **feature の組合せ。** `crates/memnive` は `default = []` です。Desktop は `dashboard-client` だけで `memnive` を使い、`cli` は `mcp-http` を含みません。`--all-features` で通っても、feature を外したときだけコンパイルされる分岐と、未使用の警告は見えません。feature の境界（`#[cfg(feature = …)]`）に触れる変更では、その組合せでも `cargo clippy` を走らせます。
 - **もう一方の OS。** macOS・Linux の検査は `#[cfg(windows)]` のコードをコンパイルしません。CI（`ci.yml`）は手動で起動する Ubuntu と Windows の検査で、PR を作っても自動では走りません。OS ごとの分岐に触れる変更は、CI か実機で確かめます。確かめられないときは、両側の分岐を読み、片側でしか使わない `mut`・`use`・関数がないかを探して、未確認として報告します。

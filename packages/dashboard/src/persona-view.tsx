@@ -85,12 +85,16 @@ export function PersonaView({
   const refreshed = useRef(refresh);
   const deferred = useRef(false);
   const readAgain = useEffectEvent(() => {
-    // What went wrong with the save that was waited for stays on screen.
-    if (!deferred.current) setNotice(undefined);
+    // How the save that was waited for ended stays on screen: the notice of
+    // what went wrong, and the details, where a change of the learning
+    // direction shows its outcome. The save has read again what it changed,
+    // and the next refresh reads the details again.
+    const waited = deferred.current;
     deferred.current = false;
+    if (!waited) setNotice(undefined);
     void run(async (signal) => {
       const next = await inventory(api, signal);
-      setEpoch((count) => count + 1);
+      if (!waited) setEpoch((count) => count + 1);
       return next;
     }, true);
   });

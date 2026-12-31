@@ -488,37 +488,43 @@
           "sequence": 18
         },
         {
+          "type": "count",
+          "name": "records",
+          "amount": 1,
+          "sequence": 19
+        },
+        {
           "type": "issue",
           "reason": "TURN_INCOMPLETE",
-          "sequence": 19
+          "sequence": 20
         },
         {
           "type": "count",
           "name": "eligibleFiles",
           "amount": 1,
-          "sequence": 20
+          "sequence": 21
         },
         {
           "type": "count",
           "name": "bytes",
-          "amount": 749,
-          "sequence": 21
+          "amount": 871,
+          "sequence": 22
         },
         {
           "type": "count",
           "name": "processedFiles",
           "amount": 1,
-          "sequence": 22
+          "sequence": 23
         },
         {
           "type": "count",
           "name": "processedBytes",
-          "amount": 749,
-          "sequence": 23
+          "amount": 871,
+          "sequence": 24
         },
         {
           "type": "done",
-          "sequence": 24
+          "sequence": 25
         }
       ]
     },

@@ -81,10 +81,7 @@ impl CoreDispatcher<'_> {
     fn write_capture_policy(&self, core: &Core) -> io::Result<()> {
         let config = capture_config(self.paths)?;
         let store = Store::for_home(&self.paths.home)?;
-        // Without a readable policy every epoch is new, which drops what is pending
-        // instead of saving it against a switch nobody can check.
-        let previous = store.policy().map_or_else(|_| Vec::new(), |p| p.scopes);
-        store.publish(&build_policy(core, &config, &previous)?)
+        store.publish(&build_policy(core, &config)?)
     }
 
     pub(in crate::worker) fn start_capture(&self) -> io::Result<(mpsc::Sender<()>, CaptureWork)> {
@@ -217,11 +214,7 @@ impl CoreDispatcher<'_> {
     }
 }
 
-pub(super) fn build_policy(
-    core: &Core,
-    config: &config::Config,
-    previous: &[PolicyScope],
-) -> io::Result<Policy> {
+pub(super) fn build_policy(core: &Core, config: &config::Config) -> io::Result<Policy> {
     let scopes = core
         .list_scopes(&Cancel::new())
         .map_err(io::Error::other)?
@@ -230,31 +223,22 @@ pub(super) fn build_policy(
         .filter(|scope| config.scope_permission(scope.id).is_log())
         .map(|scope| {
             let id = uuid::Uuid::from_bytes(*scope.id.as_bytes());
-            let allow_capture = config.scope_permission(scope.id).captures();
-            // An epoch lasts until the log is switched, so turning it back on
-            // does not revive conversations that were pending when it went off.
-            let epoch = config.scope_permission(scope.id).capture_epoch.map_or_else(
-                || {
-                    previous
-                        .iter()
-                        .find(|p| p.scope.id == id && p.allow_capture == allow_capture)
-                        .map_or_else(
-                            || uuid::Uuid::now_v7().to_string(),
-                            |p| p.scope.epoch.clone(),
-                        )
-                },
-                |id| id.to_string(),
-            );
-            PolicyScope {
+            let permission = config.scope_permission(scope.id);
+            let allow_capture = permission.captures();
+            let epoch = permission
+                .capture_epoch
+                .ok_or_else(|| io::Error::other("Missing capture epoch"))?
+                .to_string();
+            Ok(PolicyScope {
                 allow_capture,
                 scope: Scope {
                     id,
                     name: scope.name,
                     epoch,
                 },
-            }
+            })
         })
-        .collect();
+        .collect::<io::Result<_>>()?;
     Ok(Policy {
         persona_generation: None,
         scopes,
@@ -269,41 +253,26 @@ pub(in crate::worker) fn reconcile_epochs(paths: &PlatformPaths, server: bool) -
     if !config
         .scope_permissions
         .values()
-        .any(|p| p.is_log() && p.capture_epoch.is_some() != server)
+        .any(|p| p.is_log() && p.capture_epoch.is_none())
     {
         return Ok(());
     }
     let store = Store::for_home(&paths.home)?;
-    let mut policy = store.policy().unwrap_or(Policy {
-        persona_generation: None,
-        scopes: Vec::new(),
-    });
+    // Migrate older standalone configurations once, preserving pending captures
+    // only when the signed policy agrees with the stored permission.
+    let previous = store.policy().map_or_else(|_| Vec::new(), |p| p.scopes);
     for (id, permission) in &mut config.scope_permissions {
-        if !permission.is_log() {
-            continue;
-        }
-        let scope = policy
-            .scopes
-            .iter_mut()
-            .find(|s| s.scope.id.to_string() == *id);
-        if server {
-            let enabled = permission.captures();
-            permission.capture_epoch.get_or_insert_with(|| {
-                scope
-                    .filter(|s| s.allow_capture == enabled)
+        if permission.is_log() && permission.capture_epoch.is_none() {
+            permission.capture_epoch = Some(
+                previous
+                    .iter()
+                    .find(|s| {
+                        s.scope.id.to_string() == *id && s.allow_capture == permission.captures()
+                    })
                     .and_then(|s| s.scope.epoch.parse().ok())
-                    .unwrap_or_else(uuid::Uuid::now_v7)
-            });
-        } else if let Some(epoch) = permission.capture_epoch.take()
-            && let Some(scope) = scope
-        {
-            scope.scope.epoch = epoch.to_string();
-            scope.allow_capture = permission.captures();
+                    .unwrap_or_else(uuid::Uuid::now_v7),
+            );
         }
-    }
-    // Publish the standalone copy first so an interrupted transition can be repeated.
-    if !server {
-        store.publish(&policy)?;
     }
     config::prepare_save(&paths.root.join("config.json"), &config)
         .and_then(config::PreparedConfig::commit)
@@ -573,7 +542,7 @@ pub(super) fn deliver(
     if !permission.captures()
         || permission
             .capture_epoch
-            .is_some_and(|epoch| epoch.to_string() != admitted_scope.epoch)
+            .is_none_or(|epoch| epoch.to_string() != admitted_scope.epoch)
     {
         return stop_locked("CAPTURE_PERMISSION_REVOKED");
     }
@@ -912,7 +881,7 @@ mod tests {
         config.scope_permissions.insert(
             id.to_string(),
             config::ScopePermission {
-                capture_epoch: None,
+                capture_epoch: Some(uuid::Uuid::from_bytes(*id.as_bytes())),
                 allow_capture: true,
                 log_of: Some(core.create_scope("main", &[], &[], &Cancel::new()).unwrap()),
                 allow_generation: false,

@@ -78,8 +78,7 @@ impl BackupV2 {
         config.persona_embedding = saved.persona_embedding;
         config.persona_work_boundary = saved.persona_work_boundary;
         config.scope_permissions = saved.scope_permissions;
-        let policy = swap::restored_policy(&core, &mut config, d.registry.is_some())
-            .map_err(|e| disk(&e))?;
+        let policy = swap::restored_policy(&core, &mut config).map_err(|e| disk(&e))?;
         let value = config.value();
         let path = new.join("config.json");
         let config =

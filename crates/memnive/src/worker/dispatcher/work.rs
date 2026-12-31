@@ -7,7 +7,6 @@ use crate::{
     worker::work::{Capability, Kind},
     worker_logs,
 };
-use chrono::DateTime;
 use memnive_core::{LlmUsageSummary, Period, ScopeId, Stage, TargetId};
 use serde_json::{Value, json};
 
@@ -166,10 +165,11 @@ impl CoreDispatcher<'_> {
 }
 
 pub(super) fn usage_period(input: &Value) -> DispatchResult<Period> {
-    if !crate::api::valid_period(&input["period"]) {
-        return Err(invalid("Invalid usage period"));
-    }
-    Ok(records::period(&input["period"])?.unwrap_or_default())
+    input
+        .get("period")
+        .map(records::exact_period)
+        .transpose()
+        .map(Option::unwrap_or_default)
 }
 
 pub(super) fn usage_bounds(input: &Value) -> DispatchResult<Vec<i64>> {
@@ -178,11 +178,7 @@ pub(super) fn usage_bounds(input: &Value) -> DispatchResult<Vec<i64>> {
         .as_array()
         .expect("validated bounds")
         .iter()
-        .map(|value| {
-            DateTime::parse_from_rfc3339(value.as_str().expect("validated timestamp"))
-                .map(|date| date.timestamp_millis())
-                .map_err(|_| invalid("Invalid usage bound"))
-        })
+        .map(|value| crate::api::exact_millis(value).ok_or_else(|| invalid("Invalid usage bound")))
         .collect::<Result<Vec<_>, _>>()?;
     if !bounds_ms.is_sorted_by(|left, right| left < right) {
         return Err(invalid("Usage bounds must be strictly increasing"));

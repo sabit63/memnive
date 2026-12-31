@@ -1231,13 +1231,14 @@ mod tests {
             destination.metadata().unwrap().len(),
             transfer["sizeBytes"].as_u64().unwrap()
         );
+        // The saved export removed its stage, which the page takes as cleaned up.
         let id = transfer["stageId"].as_str().unwrap();
         let stage_path = format!("/api/dashboard/stage/{id}");
         assert_eq!(
             state
                 .request(&stage_path, "DELETE", json!({"schemaVersion":1}), None)
                 .await["status"],
-            200
+            404
         );
         worker.shutdown().await.unwrap();
     }

@@ -326,7 +326,10 @@ impl McpServer {
             }
         };
         if reply.get("error").is_some() {
-            let error = worker_error(&reply, request);
+            let Some(error) = worker_error(&reply, request) else {
+                self.client = None;
+                return Err(transport_failure(request, method, true));
+            };
             if transitioning(&error) {
                 self.client = None;
             }

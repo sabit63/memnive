@@ -1019,6 +1019,12 @@ async fn a_dashboard_does_not_serve_a_stage_that_another_dashboard_issued() {
     let refused = get_with_cookie(other_address, &uri, &other_session.cookie).await;
     assert_eq!(refused.status, 404);
     assert_eq!(refused.body, b"Stage not found");
+    let delete = other_session
+        .post(other_address, &uri, r#"{"schemaVersion":1}"#)
+        .replacen("POST", "DELETE", 1);
+    let refused = request(other_address, &delete).await;
+    assert_eq!(refused.status, 404);
+    assert_eq!(refused.body, b"Stage not found");
     assert!(path.is_file());
 
     // The refusal did not use the stage up for the Dashboard that issued it.

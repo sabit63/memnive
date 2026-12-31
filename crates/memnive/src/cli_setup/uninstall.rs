@@ -129,7 +129,7 @@ async fn uninstall(
         )
         .into());
     }
-    let paths = plan.confirmed_paths()?;
+    plan.confirmed_paths()?;
     let records = host_setup::integrations(home)?;
     let mut mismatches = records
         .iter()
@@ -189,12 +189,13 @@ async fn uninstall(
             Choice::Keep => {}
             Choice::Delete => {
                 options.purge = true;
-                plan = host_setup::UninstallFiles::plan(home, &installer_env, true)?;
-                if plan.root != paths.root {
+                let purge = host_setup::UninstallFiles::plan(home, &installer_env, true)?;
+                if !plan.same_location(&purge) {
                     return Err(Error::state(
                         "The data directory changed during review. Nothing was removed.",
                     ));
                 }
+                plan = purge;
             }
         }
     }
@@ -304,8 +305,8 @@ async fn uninstall(
     }
     released?;
     if options.purge {
-        remove_purged_dir(&paths.root.join("run"), &paths)?;
-        remove_purged_dir(&paths.root, &paths)?;
+        remove_purged_dir(&plan.verified_root()?.join("run"), &paths)?;
+        remove_purged_dir(plan.verified_root()?, &paths)?;
         plan.purge_location(&paths)?;
     }
     locked.remove_empty_runtime_dirs();

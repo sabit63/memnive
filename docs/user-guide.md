@@ -339,7 +339,7 @@ Codex・Claude Code・Gemini CLI・Antigravity CLI の連携は、次のコマ�
 | **Codex**           | `$memnive-recall 前回のリリース手順` | `~/.agents/skills`                               | 自動で読み込みます。一覧に出なければ Codex を再起動します |
 | **Antigravity CLI** | `/memnive-recall 前回のリリース手順` | `~/.gemini/config/skills`（App と共有）          | `/skills reload` の後か、新しい会話から                   |
 
-- 同じ場所に、人格を作る SKILL `memnive-create-persona` と、既存の人格を元に分岐する SKILL `memnive-fork-persona` も入ります。使い方は [AI と話しながら人格を作る](#ai-と話しながら人格を作る) を参照してください。
+- 同じ場所に、[AI と話しながら人格を作る](#ai-と話しながら人格を作る) `memnive-create-persona` と、[既存の人格から分岐する](#既存の人格から分岐する) `memnive-fork-persona` も入ります。
 - 記憶のための 5 つの SKILL は、最初にそのディレクトリで記憶が使えるかを確かめ、使えないときは `memnive init` を案内して止まります（`memnive init` の終わりに、接続済みエージェントで使える SKILL の呼び方が表示されます）。
 - Gemini CLI には SKILL を入れませんが、Codex 用の `~/.agents/skills` も読みます。Codex に SKILL を入れていると、Gemini CLI ではエージェントが自分の判断で使える SKILL として見えます（使う前に許可が求められます）。
 - 初回の導入や追加でも、同じ場所にある同名のファイル（自作の `memnive-recall/SKILL.md` など）を上書きします。自作の SKILL は別のフォルダに移しておいてください。`memnive install`、`memnive install --refresh`、`memnive update` は、登録済みの SKILL の変更や欠落を現在の定義に戻し、連携記録も更新します。
@@ -518,7 +518,7 @@ memnive persona unset --directory ./private
 
 #### 技術作業では人格の影響を言い回しに限る
 
-コードレビューなどで、人格の口調を保ちながら、作業範囲や指摘内容、重大度、根拠、不確実な点、失敗については証拠に基づいて判断するよう AI に伝える設定です。他の AI に作業を任せるときや、結果をまとめるときも含みます。人格ごとに設定でき、既定はオフです。設定のためにモデルを呼び出すことはありません。
+コードレビューなどで、人格の口調を保ちながら、作業範囲や指摘内容、重大度、根拠、不確実な点、失敗については証拠に基づいて判断するよう AI に伝える設定です。他の AI に作業を任せるときや、結果をまとめるときも含みます。人格ごとに設定でき、既定はオフです。Dashboard の **Persona** → **Personas** でも、対象の人格の **Work boundary** を切り替え、下見して確定できます。設定のためにモデルを呼び出すことはありません。
 
 ```sh
 memnive persona work-boundary on mira --dry-run  # 文脈に収まるか確認
@@ -531,7 +531,25 @@ memnive persona work-boundary off mira           # 今後の追加を止める
 
 オンにすると、最初の発言にも会話の続きにも同じ指示を 1 行加えます。切り替えた次のターンでは、人格の文脈全体を送り直します。**オフにしても、それまでに渡した指示はエージェントの会話履歴に残ります。** その指示を含めずに作業するには、新しい会話を始めてください。
 
-`persona list` と `persona inspect` の `workBoundary` で設定を、`persona context` で実際の文章を確認できます。Seed が長くて指示が収まらない場合、`on` は設定を変えずに終了します。手動で設定した場合など、文脈を組み立てるときに収まらなければ指示の 1 行だけを省き、`memnive persona inspect mira --json` の `context.skipReasons` に `workBoundaryOmitted` を記録します。上限に近い Seed では、全体を渡すターンで指示を省いても、会話の続きでは空きが増えて指示が入ることがあります。
+`persona list` と `persona inspect` の `workBoundary` で設定を、`persona context` で実際の文章を確認できます。Seed と有効な学びの方向が長くて指示が収まらない場合、`on` は設定を変えずに終了します。手動で設定した場合など、文脈を組み立てるときに収まらなければ指示の 1 行だけを省き、`memnive persona inspect mira --json` の `context.skipReasons` に `workBoundaryOmitted` を記録します。上限に近い Seed では、全体を渡すターンで指示を省いても、会話の続きでは空きが増えて指示が入ることがあります。
+
+#### 学びの方向を変える
+
+どんな経験から何を学んでほしいかを、人格ごとに記せます。Seed の `learning_direction` が初期値です。方向を変えても Seed と学びのオン・オフは変わりません。**学びがオンなら、通常のまとめ処理で有効な方向も生成モデルに送ります。**
+
+単独のマシンかサーバーで、Dashboard の **Persona** → **Beliefs** → **Learning direction** を開きます。**Save override** は上書き、**Clear** は Seed の指定も含めて無効化、**Reset to seed** は初期値に戻す操作です。Seed に指定がなければ、戻したあとの方向はありません。
+
+CLI でも同じ操作ができます。次の例はそれぞれ独立した操作です。
+
+```sh
+memnive persona direction show --persona mira --json
+memnive persona direction set "失敗から次の確認方法を学ぶ" --persona mira
+memnive persona direction set --file ./direction.txt --persona mira
+memnive persona direction clear --persona mira
+memnive persona direction reset --persona mira
+```
+
+`--persona` を省くと現在地で有効な人格が対象です。本文は 1〜2,000 文字で、空白だけの文や NUL は使えません。Seed と技術作業の指示を合わせて Hook の文脈に収めてください。ファイルは UTF-8 で用意します。変更は即時です。確認した状態にだけ適用するには、`show` の `data.stateVersion` を `--version` に指定します。競合したら読み直してください。会話中に[エージェントに変更を明示的に頼む](mcp-interface-and-search.md#学びの方向の読取りと変更)こともできます。
 
 #### 人格が学んだ考えを削除する
 
@@ -572,6 +590,33 @@ memnive persona create mira --seed ./new.seed.json
 - `memnive persona recover --discard-remote-save`: 端末からの保存待ち記録を `.invalid` ファイルへ退避します（24 時間後に自動削除）。忘却や次の保存が進まないときに使います。
 
 破棄オプションは 1 回に 1 つだけ指定します（`--yes` で確認省略、`--json` で JSON 出力）。
+
+#### 既存の人格から分岐する
+
+単独のマシンかサーバーで、編集した Seed と選んだ記憶から別の ID の人格を作れます。元の人格と現在の選択は変わりません。**片方で忘れても、もう片方にコピーした内容は残ります。**
+
+AI と進めるなら、Claude Code・Antigravity CLI では `/memnive-fork-persona`、Codex では `$memnive-fork-persona` と呼びます。資料が今の会話や記憶に残ることがあるため、[この SKILL](mcp-interface-and-search.md#memnive-fork-persona) は保存先を確認し、読む範囲の承認を待ちます。下見の承認と作成後の切替えの承認は別です。
+
+CLI では、まず必要な資料を確認します。`fork-source` は `notes`（覚え書き）、`backgrounds`（背景）、`conversations`（会話）を 1 ページずつ返します。続きは `data.nextCursor` を `--cursor` に渡します。
+
+```sh
+memnive persona inspect mira --json
+memnive persona fork-source mira notes --json
+memnive persona fork-source mira backgrounds --json
+memnive persona fork mira sora --seed ./sora.seed.json --notes all --backgrounds none --dry-run --json
+```
+
+- `--notes` と `--backgrounds` は別々に `none`（既定）、`all`、またはコピーする `inputId` のカンマ区切りを指定します。背景の公開範囲は引き継ぎます。会話、根拠、学んだ考えは直接コピーせず、価値観は新しい Seed の初期値から始まります。
+- `--direction-policy effective`（既定）は元の上書きや明示的な無効化を引き継ぎ、それ以外は新しい Seed に従います。`new-seed` は常に新しい Seed に従い、`none` は方向を無効にします。技術作業の指示を付ける場合は `--work-boundary` を指定します。
+- `--additional-notes FILE` には文字列の配列、`--additional-backgrounds FILE` には背景の配列を指定できます。**分岐時の追加背景**は `partner_id` を省くと非公開です。書き出し対象の共通の背景には `"partner_id": null` と `--allow-global-additional-backgrounds` を指定し、下見の値を使って確定します。
+- 下見で件数、公開範囲、学びの方向、Hook の文脈に収まる量を確認します。学びと背景の埋め込みはオフで始まります。埋め込みをオンにすると非公開の背景も Vector の Provider に送ります。
+
+上の例を確定するには、`GENERATION` と `DIGEST` をそれぞれ下見の `data.expectedSourceGeneration` と `data.expectedSnapshotDigest` に置き換えます。競合したら下見からやり直してください。
+
+```sh
+memnive persona fork mira sora --seed ./sora.seed.json --notes all --backgrounds none --yes --expected-source-generation GENERATION --expected-snapshot-digest DIGEST --json
+memnive persona inspect sora --json
+```
 
 #### AI と話しながら人格を作る
 
@@ -636,7 +681,7 @@ memnive persona context mira                        # Hook が渡す人格の文
 ```
 
 - **ファイルの形**は JSON の配列です。要素には `text`（1〜1,048,576 文字）を書きます。`partner_id` と `occurred_at`（Unix epoch の `1970-01-01T00:00:00Z` 以降の RFC 3339 日時）は省けます。ほかの欄、`null`、同じ欄の重複は拒否します。`partner_id` に書けるのは `memnive-user`（利用者との間のこと）だけで、省くと誰に対しても共通の背景になります。同じ範囲・同じ本文・同じ日時の要素は 1 件にまとめます。
-- **取り込めるのは作るときだけ**です。あとから足す、一覧する、消す操作はありません。背景を直したいときは、別の ID で作るか、[前の人格を削除して同じ ID で作り直します](#人格を削除して同じ-id-で作り直す)。Seed と背景の合計は、8 MiB に収めてください。超えると、何も書き込まずに拒否します。
+- **取り込めるのは作るときだけ**です。あとから個別に追加・削除はできません。内容は `memnive persona fork-source mira backgrounds --json` で確認できます。背景を直したいときは、別の ID で作るか、[前の人格を削除して同じ ID で作り直します](#人格を削除して同じ-id-で作り直す)。Seed と背景の合計は、8 MiB に収めてください。超えると、何も書き込まずに拒否します。
 - **`--dry-run`** は、背景の要素の数（`backgroundInputCount`）、重複をまとめたあとの件数（`backgroundCount`）、Seed と背景の合計のバイト数（`totalBytes`）を表示し、何も書き込みません。形の誤りは、`background[3]` のように、0 から数えた位置で示します。背景の本文は、エラーにもログにも出しません。
 - **途中で止まったとき**は、同じ Seed と背景でもう一度 `create` を実行すると、続きから完成します。背景は重なりません。完成するまで、その人格は一覧に出ず、選べません。
 - **`persona inspect`** は、Seed、背景の件数（`backgroundCount`）、埋め込みを待つ件数（`pendingEmbeddings`）と失敗した件数（`failedEmbeddings`）を表示します。待つ件数が 100 件を超えて数えきれないときは、`pendingAtLeast` が `true` になります。`--query` を付けると、問いに当たった背景ごとに、原文の ID、先頭 80 文字、点検した文脈に入るかどうか（`included`）を表示します。選んでいない人格も点検できます。問いは Hook と同じ方法で秘密情報をマスクし、発言として記録しません。
@@ -645,7 +690,7 @@ memnive persona context mira                        # Hook が渡す人格の文
   - **続きを試す**には、空の問いで全体を渡した直後の短縮ターンを試す `--follow-up` か、先に試す問いを順に指定する `--prior-query`（最大 20 回）のどちらかを使います。後者では定期再送の設定も効きます。たとえば同じ問いを繰り返すと、引用済みの箇所が省かれるかを確かめられます。`--follow-up`、`--prior-query`、`--directory` は、どれか 1 つを付けるだけで Hook の再現になります。
   - **結果の見方**。最後の問いの内訳は `context`、`--prior-query` で指定した各回の内訳は `priorTurns` に出ます。`full` は全体を組んだかどうか、`skipReasons` は省略や検索の失敗などの理由です。引用の欄では、採用した件数（`included`）、枠不足などで省いた件数（`omitted`）、重複で除いた件数（`deduped`）を分けて表示します。
   - **Hook の再現は全体で 5 秒まで**です。先の問いの分や Provider の待ち時間も含み、時間を超えると `CANCELLED` で終了します。背景の埋め込みが使える場合は、先の問いも含めて再現前に Provider に送ります。
-- **`persona context`** は、新しい会話の最初の発言として、Hook がエージェントへ渡す文章のうち、人格の部分（名前、話し方、特性、価値観、信念、覚え書き）だけをそのまま出力します。引用（過去の会話、記憶、背景）は含みません。ID を省くと、このフォルダーで有効な人格（`persona status` の Effective）を使います。`--json` を付けると、`personaId` と `text` を返します。
+- **`persona context`** は、新しい会話の最初の発言として、Hook がエージェントへ渡す文章のうち、人格の部分（名前、話し方、特性、価値観、信念、学びの方向、覚え書き）だけをそのまま出力します。引用（過去の会話、記憶、背景）は含みません。ID を省くと、このフォルダーで有効な人格（`persona status` の Effective）を使います。`--json` を付けると、`personaId` と `text` を返します。
 - **文脈に入る量**は、語が一致した背景、語が一致した過去の発言、意味で当たった追加の背景の順に、合わせて 768 UTF-16 コード単位までです。長い背景は一致語の周辺を、一致語がない場合は先頭と末尾を、合計 512 UTF-16 コード単位以内で引用します。長い資料は、話題ごとに短い要素へ分けると当たりやすくなります。
 
 **人格の種をバックアップして別の ID で作る**
@@ -715,7 +760,7 @@ memnive persona learning retry mira         # 止まった記録を消してや�
 memnive persona learning off mira           # 学びを止め、古い本文を片づける
 ```
 
-- **送り先と費用**は、生成用に選んだ Provider とモデルで決まります。作業の送信許可とは別に、その人格との会話と考えを送り、モデルの利用料がかかります。生成用の Provider を選び直したり、提供元を変えたりすると、学びも新しい送り先で続きます。
+- **送り先と費用**は、生成用に選んだ Provider とモデルで決まります。作業の送信許可とは別に、その人格との全ディレクトリの会話と考えを送ります。通常のまとめ処理では、有効な学びの方向（`learning_direction`）があればそれも送ります。モデルの利用料がかかります。生成用の Provider を選び直したり、提供元を変えたりすると、学びも新しい送り先で続きます。
 - **学び始める時刻**は、その人格との最後の発言か応答から `waitHours`（既定は 1 時間）が過ぎたときです。すべてのディレクトリと会話を通して数えます。人格のあるマシンでは、応答のない発言も控えが残っている間は数えます。つないでいる端末からの会話はサーバーに届いた組だけを数えます。別の人格の会話は待ちません。`0` なら待たずに始めます。
 - **学びが止まったとき**は、`status` で理由を確認します。Provider や鍵がなければ設定してください。内省の失敗が続いたときや、入力を拒まれたときは `retry` でやり直せます。まとめる手順の入力が上限を超えたときも理由に出ます。`retry` ではまとめる手順も試しますが、会話の待ち時間と認証の停止はそのままです。
 - **オフにすると**、学びを待っていた古い会話の本文も片づけます。すでに送った 1 回分は結果を確かめてから片づけます。学んだ考えは残ります。人格や控えを読めないときも、学びはオフにできます。片づけに失敗したときは、次の保存や Worker の起動時などにやり直します。`memnive persona off` で人格の指定を外しても、学びの設定は変わりません。
@@ -755,7 +800,7 @@ memnive persona learning off mira           # 学びを止め、古い本文を�
 - エージェントが同じ発言を 2 回渡しても、片方を忘れたあとで、もう片方が保存されることはありません。手元の自動保存がこれを覚えているのは、そのターンを最後に保存してから 24 時間ほどです。それを過ぎてから残りの片方を保存する場合（Worker を 1 日以上止めていたときなど）は、忘れた発言が保存されることがあります。
 - 元の人格が見つからない場合は、プレビューで知らせます。確認すると作業の原文だけを消します。権限不足や DB の破損などで人格を開けない場合は、プレビューを中止し、作業の原文を残します。
 - 同じ人格と話し続けると、学び始める時刻も後ろにずれます。応答が届くまでに待ち時間を超えると、ほかの会話を先に学ぶことがあります。
-- サーバーにつないでいる端末では、人格の作成、点検、ホームの既定の選択と解除、学び・背景の埋め込み・`work-boundary` の設定はできません。サーバーで操作してください。
+- サーバーにつないでいる端末では、人格の作成・分岐・点検、ホームの既定の選択と解除、CLI・Dashboard からの学びの方向の変更、学び・背景の埋め込み・`work-boundary` の設定はできません。サーバーで操作してください。
 - v0.1.1 へ戻すと人格専用の Scope を区別できません。人格の指定を外しても原文は残ります。[ロールバックと中断からの復旧](#ロールバックと中断からの復旧)を参照してください。
 
 ### Scope（記憶グループ）の使い分け
@@ -795,7 +840,7 @@ memnive dashboard             # Desktop アプリを起動
 memnive dashboard --http      # ローカル HTTP サーバーを起動し、表示された URL をブラウザで開く
 ```
 
-表示された URL は最初に開いたブラウザでだけ使えます。別のブラウザで開くときやブラウザを閉じた後は、コマンドを起動し直してください。
+HTTP の起動 URL は使い切りです。開くとリダイレクト先の URL の末尾（`#k=…`）から CSRF 秘密値を受け取り、アドレスバーから取り除きます。秘密値はタブごとの `sessionStorage` に保存され、同じタブで再読み込みできます。保存が制限されている場合は再読み込みで失われます。別のタブやブラウザで開くときや、タブを閉じた後は、`memnive dashboard --http` を起動し直してください。
 
 Desktop アプリは、`memnive install` が作ったアプリ一覧のショートカット（macOS の Spotlight や Launchpad、Windows のスタートメニューなど）からも開けます。
 
@@ -808,8 +853,8 @@ Desktop アプリは、`memnive install` が作ったアプリ一覧のショー
 | **Records**  | 語句・種類・期間を指定して記録を新しい順に一覧し、選んだ記録の本文や根拠を確認します                                                                                                                                                                                                          |
 | **Graph**    | 知識グラフに検索結果の順位を表示します。結果から詳細を開き、前後の結果へ移れます。スライダーで過去時点の関係もたどれます（検索は常に最新データで実行されます）                                                                                                                                |
 | **Usage**    | 7・30・90 日の期間を選び、入力・出力トークン数と呼び出し回数、日別のグラフ、ステージ・モデル別の内訳を確認します                                                                                                                                                                              |
-| **Scope**    | Scope の一覧から対象を選び、Knowledge・Log ごとの送信許可、知識の作り直し、Entity の再比較、JSONL の書き出し、履歴の取込み、データや Scope の削除を行います                                                                                                                                   |
-| **Persona**  | 作った人格の Seed、会話・覚え書き・背景、学んだ考えと根拠、価値観と変化の履歴を読みます。問いを入力して応答に入る文脈を確認し、人格ごとに学びと背景の埋め込みのオン・オフを切り替えられます。**Use** では、既定の人格とディレクトリごとの人格を選びます                                       |
+| **Scope**    | Scope の一覧から対象を選び、Knowledge・Log ごとの送信許可、知識の作り直し、Entity の再比較、JSONL の書き出し、履歴の取込み、データや Scope の削除を行います。**All records** は下見と名前または ID の入力が必要です                                                                           |
+| **Persona**  | 人格の Seed・記憶・考え・根拠・変化の履歴と、応答に入る文脈を確認します。学び・背景の埋め込み・**Work boundary** の切替え、**Learning direction** の変更、**Usage** の確認ができます。**Use** では既定とディレクトリごとの人格を選びます                                                      |
 | **Settings** | Vector（Embedding）と AI（生成）の Provider を設定します                                                                                                                                                                                                                                      |
 | **Backups**  | ローカルでは DB とすべての人格を一緒に保存し、復元前に人格や許可の変更を確認できます                                                                                                                                                                                                          |
 
@@ -855,6 +900,8 @@ Scope で生成を許可すると、その Scope に保存した Memory から *
 
 - **Memories** と **Beliefs** で長い本文の続きを見るには、**Load more text** を押します。応答には、人格の文脈を渡せたときは **Persona**、渡せなかったときは **Host** と表示します。
 - **Beliefs** の **Direct support** と **Direct counter** は、その考えを直接支持する発言と反証する発言の件数です。考えを開くと、まとめの元になった考えの分も含めて、根拠を 20 件ずつ読めます。続きは **Load more** で読みます。
+- **Beliefs** の **Learning direction** で[学びの方向](#学びの方向を変える)を確認・変更できます。**Work boundary** は[技術作業での人格の影響](#技術作業では人格の影響を言い回しに限る)を言い回しに限るスイッチです。
+- **Usage** タブには、開いている人格の記録全期間の使用量をステージ・モデル別に表示します（`admin.persona.usage.show`）。
 - **Inspector** で問いを入力して **Run** を押すと、問いの秘密情報をマスクし、新しい会話の最初の発言としてエージェントに渡す文章と内訳を表示します。
 - **Vector** で背景の埋め込みを、**Learning (use AI)** で学びを切り替えます。確認画面には、Vector なら送り先・モデル・背景の件数が、Learning ならモデルと学び待ちの件数が出ます。確認するとすぐに反映されます。**Unavailable** の人格では、どちらもオフにすることだけができます。
 
@@ -1198,7 +1245,9 @@ Memory を残したまま、Scope の知識（Topic・Claim・Entity）だけを
 memnive admin knowledge delete --scope archive
 ```
 
-確定には現在の Scope 名を入力します。非対話環境では `--confirm archive` で確定できます。生成の許可を On に戻すと、残っている Memory から知識を作り直します。Dashboard では **Scope** 画面の **Delete** にある **Delete data** で **Knowledge only** を選ぶと同じ操作になります（**All records** は Scope の中身をすべて消します）。
+確定には現在の Scope 名を入力します。非対話環境では `--confirm archive` で確定できます。生成の許可を On に戻すと、残っている Memory から知識を作り直します。Dashboard では **Scope** 画面の **Delete** にある **Delete data** で **Knowledge only** を選ぶと同じ操作になります。
+
+**All records** は選択した Scope 内の全記録を消します。選ぶと `admin.data.purge` の下見（`dryRun: true`）が走ります。原文用の Scope では **Records** の件数を確認してください。知識用では **Not counted** と表示されます。下見に成功したら、表示された Scope 名（空白だけ、制御文字や改行を含む場合は Scope ID）を正確に入力して確定します。Scope 自体、バックアップ、人格に保存した会話は残ります。
 
 ### 原文用の Scope の古い会話を消す
 

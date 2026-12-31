@@ -10,12 +10,16 @@ pub(crate) fn validate_command_or_session(operation: &str, input: &Value) -> Dis
             && input["sourceTag"]
                 .as_str()
                 .is_some_and(|source| crate::capture::validate_tool_source(source).is_err()))
-        || !nonnegative_timestamp(input.get("occurredAt"))
-        || !nonnegative_timestamp(input["confirmation"].get("issuedAt"))
+        || (operation == "memory.remember"
+            && input["speaker"]
+                .as_str()
+                .is_some_and(crate::redaction::contains_secret))
+        || !valid_timestamp(input.get("occurredAt"))
+        || !valid_timestamp(input["confirmation"].get("issuedAt"))
         || input["targets"].as_array().is_some_and(|targets| {
             targets
                 .iter()
-                .any(|target| !nonnegative_timestamp(target["ref"].get("knownAt")))
+                .any(|target| !valid_timestamp(target["ref"].get("knownAt")))
         })
     {
         return Err(invalid());
@@ -29,10 +33,10 @@ pub(crate) fn validate(operation: &str, input: &Value) -> DispatchResult<()> {
     }
     let conditions = &input["conditions"];
     let validity = &conditions["validity"];
-    if !nonnegative_timestamp(input.get("knownAt"))
-        || !nonnegative_timestamp(input["entity"]["ref"].get("knownAt"))
-        || !nonnegative_timestamp(input["target"]["ref"].get("knownAt"))
-        || !nonnegative_timestamp(conditions["relatedTo"]["ref"].get("knownAt"))
+    if !valid_timestamp(input.get("knownAt"))
+        || !valid_timestamp(input["entity"]["ref"].get("knownAt"))
+        || !valid_timestamp(input["target"]["ref"].get("knownAt"))
+        || !valid_timestamp(conditions["relatedTo"]["ref"].get("knownAt"))
         || !super::valid_period(&input["period"])
         || !super::valid_period(&conditions["occurredPeriod"])
         || !super::valid_period(&validity["range"])
@@ -51,8 +55,8 @@ pub(crate) fn validate(operation: &str, input: &Value) -> DispatchResult<()> {
     Ok(())
 }
 
-fn nonnegative_timestamp(value: Option<&Value>) -> bool {
-    value.is_none_or(|value| super::timestamp(value).is_some_and(|at| at >= 0))
+fn valid_timestamp(value: Option<&Value>) -> bool {
+    value.is_none_or(|value| super::timestamp(value).is_some())
 }
 
 fn invalid() -> DispatchError {
@@ -182,6 +186,7 @@ mod tests {
     fn writes_check_dates_and_text() {
         for input in [
             json!({"body":"input","occurredAt":"1969-12-31T23:59:59Z"}),
+            json!({"body":"input","occurredAt":"9999-12-31T23:59:59-01:00"}),
             json!({"body":"x\u{0}y"}),
         ] {
             assert_eq!(

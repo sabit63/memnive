@@ -3,12 +3,7 @@ use super::{adapters, agent::Agent, mcp_config};
 use crate::{platform::persona::PersonaSelection, providers::codex_app_server::Session};
 use regex::Regex;
 use serde_json::{Value, json};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    path::Path,
-    sync::LazyLock,
-    time::Duration,
-};
+use std::{collections::BTreeSet, path::Path, sync::LazyLock, time::Duration};
 use tokio::sync::watch;
 const EVENTS: [&str; 4] = ["userPromptSubmit", "stop", "preToolUse", "postToolUse"];
 
@@ -111,7 +106,7 @@ async fn list(
 pub(super) async fn hooks(
     files: &Files,
     record: &Value,
-    snapshots: &BTreeMap<String, Option<String>>,
+    snapshots: &super::Snapshots,
     applied: &mut Vec<super::Applied>,
     changes: &mut Vec<Change>,
     signal: watch::Receiver<bool>,
@@ -130,7 +125,7 @@ pub(super) async fn hooks(
         .iter()
         .rev()
         .find(|c| c.locator == locator)
-        .map_or(snapshots[locator].as_deref(), |change| {
+        .map_or(snapshots.contents[locator].as_deref(), |change| {
             change.replacement.as_deref()
         })
         .ok_or_else(|| Error::io("Codex user config is missing"))?
@@ -179,15 +174,22 @@ pub(super) async fn hooks(
         if content == before {
             return Ok(hashes);
         }
-        let path = files.resolve_file(locator)?;
-        if files.read(locator)?.as_deref() != Some(&before) {
+        let expected = snapshots.expected(locator, applied, changes);
+        let (target, current) = files.snapshot(locator)?;
+        if &target != expected || current.as_deref() != Some(&before) {
             return Err(Error::modified(id, locator, "hook"));
         }
         before_trust_write(&hashes)?;
-        files.write_checked(locator, &path, Some(&before), Some(&content))?;
+        let target = files.write_checked(
+            locator,
+            &target,
+            Some(&before),
+            Some(&content),
+            snapshots.targets[locator].state.as_ref(),
+        )?;
         applied.push(super::Applied {
             index: changes.len(),
-            path,
+            target,
         });
         changes.push(Change {
             component: "hook".into(),

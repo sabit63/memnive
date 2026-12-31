@@ -38,11 +38,15 @@ mod claude;
 pub(super) const MAX_EXPANDED_BYTES: u64 = 128 * 1024 * 1024;
 const MAX_PROJECTED_BYTES: usize = 48 * 1024 * 1024;
 const MAX_OUTPUT_BYTES: usize = 32 * 1024 * 1024;
+const MAX_ZSTD_WINDOW: usize = 8 * 1024 * 1024;
+const MAX_DISCOVERY_BYTES: usize = 16 * 1024 * 1024;
+const MAX_DISCOVERY_ENTRIES: usize = 100_000;
+const MAX_DISCOVERY_DEPTH: usize = 64;
 const PREFETCH_BYTES: usize = 256 * 1024 * 1024;
 // Reserve the worst case before scheduling, through replay. Expanded input is
 // streamed. Later jobs cannot consume the first job's reservation and stall it.
-pub(super) const READ_AHEAD_FILES: usize =
-    PREFETCH_BYTES / (MAX_PROJECTED_BYTES + MAX_OUTPUT_BYTES);
+pub(super) const READ_AHEAD_FILES: usize = (PREFETCH_BYTES - MAX_DISCOVERY_BYTES)
+    / (MAX_PROJECTED_BYTES + MAX_OUTPUT_BYTES + MAX_ZSTD_WINDOW);
 const _: () = assert!(READ_AHEAD_FILES > 0);
 
 struct Budget(usize);
@@ -254,15 +258,37 @@ fn history_directory(path: &Path) -> Result<fs::ReadDir> {
     fs::read_dir(path).map_err(|error| io(&error))
 }
 
+#[derive(Default)]
+struct Discovery {
+    files: Vec<PathBuf>,
+    entries: usize,
+    path_bytes: usize,
+}
+
+impl Discovery {
+    // Charge before sorting, including directories and non-history entries.
+    fn charge(&mut self, path: &Path) -> Result<()> {
+        self.entries += 1;
+        self.path_bytes += path.as_os_str().len();
+        if self.entries > MAX_DISCOVERY_ENTRIES || self.path_bytes > MAX_DISCOVERY_BYTES {
+            return Err(fail("CONVERSATION_TOO_LARGE"));
+        }
+        Ok(())
+    }
+}
+
 fn discover(
     path: &Path,
     agent: CaptureAgent,
     depth: usize,
-    files: &mut Vec<PathBuf>,
+    discovery: &mut Discovery,
     check: &impl Fn() -> Result<()>,
     send: &mut impl FnMut(Value) -> Result<()>,
 ) -> Result<()> {
     check()?;
+    if depth > MAX_DISCOVERY_DEPTH {
+        return Err(fail("CONVERSATION_TOO_LARGE"));
+    }
     let entries = history_directory(path);
     let entries = if depth == 0 {
         entries?
@@ -275,6 +301,7 @@ fn discover(
     for entry in entries {
         check()?;
         if let Some(entry) = discovery_entry(entry.map_err(|e| io(&e)), send)? {
+            discovery.charge(&entry.path())?;
             sorted.push(entry);
         }
     }
@@ -298,13 +325,13 @@ fn discover(
         };
         if stat.is_dir() && !stat.file_type().is_symlink() {
             if agent == CaptureAgent::Codex || depth == 0 {
-                discover(&path, agent, depth + 1, files, check, send)?;
+                discover(&path, agent, depth + 1, discovery, check, send)?;
             }
         } else if agent == CaptureAgent::Codex
             || (depth == 1 && path.extension().is_some_and(|e| e == "jsonl"))
             || (depth == 0 && stat.file_type().is_symlink())
         {
-            files.push(path);
+            discovery.files.push(path);
         }
     }
     Ok(())
@@ -317,6 +344,7 @@ enum FilePart {
 
 struct HistoryFile {
     handle: File,
+    agent: CaptureAgent,
     compressed: bool,
     length: u64,
 }
@@ -350,6 +378,7 @@ impl HistoryFile {
         }
         Ok(Self {
             handle,
+            agent,
             compressed,
             length: stat.len(),
         })
@@ -373,7 +402,7 @@ impl HistoryFile {
             let _ = consume(prefix)?;
             return Ok(());
         }
-        let mut decoder = self.compressed.then(FrameDecoder::new);
+        let mut decoder = self.compressed.then(zstd_decoder);
         let mut buffer = [0; 64 * 1024];
         let mut remaining = limit.unwrap_or(u64::MAX);
         while remaining > 0 {
@@ -397,6 +426,12 @@ impl HistoryFile {
         }
         Ok(())
     }
+}
+
+fn zstd_decoder() -> FrameDecoder {
+    let mut decoder = FrameDecoder::new();
+    decoder.set_max_window_size(MAX_ZSTD_WINDOW as u64);
+    decoder
 }
 
 fn next_zstd_frame(
@@ -439,14 +474,14 @@ fn zstd_first_line(
     check: &impl Fn() -> Result<()>,
 ) -> Result<Vec<u8>> {
     let mut line = Vec::new();
-    let mut decoder = FrameDecoder::new();
+    let mut decoder = zstd_decoder();
     loop {
         check()?;
         let frame_start = source.stream_position().map_err(|e| io(&e))?;
         let mut blocks = 1;
         loop {
             if !next_zstd_frame(&mut decoder, source, check)? {
-                return Err(fail("FILE_INVALID"));
+                return Ok(line);
             }
             let mut finished = false;
             for _ in 0..blocks {
@@ -570,6 +605,18 @@ fn scan_lines(
         observe_bytes(through_newline, tail);
         Ok(Continue(()))
     })?;
+    // A Codex writer can leave a complete JSON record without a final LF.
+    // A partial append must stay outside both the projection and its MAC.
+    if file.agent == CaptureAgent::Codex
+        && offset > complete
+        && !oversized
+        && std::str::from_utf8(&line).is_ok()
+        && serde_json::from_slice::<serde::de::IgnoredAny>(&line).is_ok()
+    {
+        check()?;
+        let _ = accept(Some(&line), offset)?;
+        complete = offset;
+    }
     Ok(complete)
 }
 
@@ -909,8 +956,9 @@ pub(super) fn read_inner(
             |_| {},
         );
     };
-    let mut files = Vec::new();
-    discover(&root, agent, 0, &mut files, &check, &mut send)?;
+    let mut discovery = Discovery::default();
+    discover(&root, agent, 0, &mut discovery, &check, &mut send)?;
+    let files = discovery.files;
     let parser = HistoryParser::new().map_err(|_| fail("READER_FAILED"))?;
     let reader = FileReader {
         input,
@@ -1283,6 +1331,7 @@ fn hashed_lines(
     }
     let mut hash = prefix_mac(&input.keys.fingerprint);
     let mut complete_hash = hash.clone();
+    let mut hashed = 0;
     // Compressed lengths are unrelated to the number of decoded bytes.
     let limit = (!file.compressed).then_some(file.length);
     let bytes = scan_lines(
@@ -1291,6 +1340,7 @@ fn hashed_lines(
         limit,
         check,
         |through_newline, tail| {
+            hashed += (through_newline.len() + tail.len()) as u64;
             if !through_newline.is_empty() {
                 hash.update(through_newline);
                 complete_hash.clone_from(&hash);
@@ -1302,7 +1352,10 @@ fn hashed_lines(
     Ok(FilePrefix {
         part,
         bytes,
-        mac: complete_hash.finalize().into_bytes().into(),
+        mac: (if hashed == bytes { hash } else { complete_hash })
+            .finalize()
+            .into_bytes()
+            .into(),
     })
 }
 
@@ -1570,6 +1623,37 @@ mod budget_tests {
         )
         .unwrap();
         assert_eq!(chunks, 5000);
+    }
+
+    #[test]
+    fn discovery_limits_apply_before_sorting_or_recursing() {
+        let mut discovery = Discovery {
+            entries: MAX_DISCOVERY_ENTRIES,
+            ..Default::default()
+        };
+        let path = Path::new("test.jsonl");
+        assert_eq!(
+            discovery.charge(path).unwrap_err(),
+            "CONVERSATION_TOO_LARGE"
+        );
+        discovery.entries = 0;
+        discovery.path_bytes = MAX_DISCOVERY_BYTES;
+        assert_eq!(
+            discovery.charge(path).unwrap_err(),
+            "CONVERSATION_TOO_LARGE"
+        );
+        assert_eq!(
+            discover(
+                path,
+                CaptureAgent::Codex,
+                MAX_DISCOVERY_DEPTH + 1,
+                &mut discovery,
+                &|| Ok(()),
+                &mut |_| Ok(())
+            )
+            .unwrap_err(),
+            "CONVERSATION_TOO_LARGE"
+        );
     }
 
     #[test]

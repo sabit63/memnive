@@ -15,7 +15,6 @@ import {
   CountSchema,
   EnvironmentSchema,
   MemoryTextSchema,
-  PeriodSchema,
   ScopeNameSchema,
   StageSchema,
 } from "./core-records.js";
@@ -89,8 +88,14 @@ export const UsageRowSchema = z.strictObject({
   reasoningOutputTokens: CountSchema,
 });
 
+const exactBound = Rfc3339Schema.and(MillisecondBoundSchema);
+export const UsagePeriodSchema = z.strictObject({
+  from: exactBound.optional(),
+  to: exactBound.optional(),
+});
+
 export const UsageBoundsSchema = z
-  .array(MillisecondBoundSchema)
+  .array(exactBound)
   .min(2)
   .max(367)
   .describe("Strictly increasing interval edges in whole milliseconds.");
@@ -254,7 +259,7 @@ export const scopeOperations = {
     }),
   },
   "admin.usage.show": {
-    input: ScopeIdInputSchema.extend({ period: PeriodSchema.optional() }),
+    input: ScopeIdInputSchema.extend({ period: UsagePeriodSchema.optional() }),
     output: z.strictObject({
       items: z.array(UsageRowSchema),
     }),

@@ -26,7 +26,7 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     io,
     path::{Path, PathBuf},
-    sync::{Arc, OnceLock, mpsc},
+    sync::{Arc, Mutex, OnceLock, mpsc},
     time::Duration,
 };
 mod scan;
@@ -152,6 +152,7 @@ pub(in crate::worker) struct ReadPlan {
 
 struct Snapshot {
     local_generation: Option<[u8; 16]>,
+    deletions: u64,
     revision: i64,
     cancel: Cancel,
     targets: BTreeSet<ScopeId>,
@@ -162,13 +163,16 @@ type ScopeCounts = BTreeMap<ScopeId, Counts>;
 pub(in crate::worker) struct DbRequest {
     snapshot: Arc<Snapshot>,
     batch: ImportBatch,
-    counts: ScopeCounts,
-    reply: mpsc::Sender<DispatchResult<ScopeCounts>>,
+    counts: Arc<Mutex<ScopeCounts>>,
+    reply: mpsc::Sender<DispatchResult<()>>,
 }
 
 impl Snapshot {
     fn core<'a>(&self, dispatcher: &'a CoreDispatcher<'_>) -> DispatchResult<&'a Core> {
         self.cancel.check()?;
+        if self.deletions != dispatcher.work.deletions() {
+            return Err(conflict("Data was deleted during history import"));
+        }
         let core = dispatcher.core()?;
         if !matches!(&dispatcher.storage, Storage::Available { generation, .. } if Some(*generation) == self.local_generation)
         {
@@ -204,15 +208,12 @@ impl DbRequest {
     }
 
     pub(in crate::worker) fn execute(self, dispatcher: &CoreDispatcher<'_>) {
-        let core = self.snapshot.core(dispatcher);
+        // Automatic forget runs off the dispatcher thread. Keep it out between
+        // checking the deletion counter and committing this file.
+        let _delivery = dispatcher.work.lock_capture_delivery();
+        let mut counts = self.counts.lock().expect("history file counts");
         let cancel = &self.snapshot.cancel;
-        let Self {
-            batch,
-            mut counts,
-            reply,
-            ..
-        } = self;
-        let result = core.and_then(|core| {
+        let result = self.snapshot.core(dispatcher).and_then(|core| {
             let config = dispatcher.config()?;
             if config.revision != self.snapshot.revision {
                 return Err(conflict("Configuration revision changed"));
@@ -223,13 +224,12 @@ impl DbRequest {
                     validate_target(*scope, &scopes, &config)?;
                 }
             }
-            let saved = batch.save(core, cancel, &mut counts);
+            let saved = self.batch.save(core, cancel, &mut counts);
             // An agy event can fail after an earlier event was saved.
             dispatcher.work.wake_lanes();
-            saved?;
-            Ok(counts)
+            saved
         });
-        let _ = reply.send(result);
+        let _ = self.reply.send(result);
     }
 }
 
@@ -238,23 +238,35 @@ impl ReadPlan {
         &self,
         post: &mut impl FnMut(DbRequest) -> DispatchResult<()>,
         batch: ImportBatch,
-        counts: ScopeCounts,
-    ) -> DispatchResult<ScopeCounts> {
+        counts: &mut ScopeCounts,
+    ) -> DispatchResult<()> {
         self.snapshot.cancel.check()?;
+        let file = Arc::new(Mutex::new(ScopeCounts::new()));
         let (reply, receive) = mpsc::channel();
         post(DbRequest {
             snapshot: Arc::clone(&self.snapshot),
             batch,
-            counts,
+            counts: Arc::clone(&file),
             reply,
         })?;
-        loop {
+        let result = loop {
             match receive.recv_timeout(Duration::from_millis(50)) {
-                Ok(result) => return result,
-                Err(mpsc::RecvTimeoutError::Timeout) => self.snapshot.cancel.check()?,
-                Err(mpsc::RecvTimeoutError::Disconnected) => return Err(DispatchError::internal()),
+                Ok(result) => break result,
+                Err(mpsc::RecvTimeoutError::Timeout) if !self.snapshot.cancel.is_cancelled() => {
+                    continue;
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    break Err(memnive_core::Error::Cancelled.into());
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => break Err(DispatchError::internal()),
             }
+        };
+        // Cancellation may abandon a queued request, but must wait for an
+        // in-flight file so earlier committed events are included in the reply.
+        for (&scope, count) in file.lock().expect("history file counts").iter() {
+            counts.entry(scope).or_default().merge(&count.0);
         }
+        result
     }
 
     fn prepare(
@@ -526,11 +538,12 @@ pub(super) fn remote(
         snapshot: Arc::new(Snapshot {
             targets: BTreeSet::new(),
             local_generation: None,
+            deletions: 0,
             revision,
             cancel: cancel.clone(),
         }),
     };
-    plan.run_with(|batch, mut counts| {
+    plan.run_with(|batch, counts| {
         let zone = crate::worker::relay::time_zone()
             .map_err(|message| DispatchError::new("FAILED_PRECONDITION", -32002, message))?;
         let encode = |save: &SaveInput| {
@@ -564,7 +577,7 @@ pub(super) fn remote(
                 Some(String::from_utf8(event.next_key).expect("ASCII history key")),
             )?;
         }
-        Ok(counts)
+        Ok(())
     })
 }
 impl CoreDispatcher<'_> {
@@ -573,6 +586,7 @@ impl CoreDispatcher<'_> {
         method: &str,
         input: &Value,
     ) -> DispatchResult<ReadPlan> {
+        let deletions = self.work.deletions();
         let environment = self.process_environment()?;
         let apply = method == "admin.history.import";
         let directory = input["directory"].as_str().map(PathBuf::from);
@@ -626,6 +640,7 @@ impl CoreDispatcher<'_> {
             snapshot: Arc::new(Snapshot {
                 targets,
                 local_generation: Some(*generation),
+                deletions,
                 revision: config.revision,
                 cancel: self.cancel.clone(),
             }),
@@ -651,7 +666,7 @@ impl ReadPlan {
 
     fn run_with(
         &self,
-        mut save: impl FnMut(ImportBatch, ScopeCounts) -> DispatchResult<ScopeCounts>,
+        mut save: impl FnMut(ImportBatch, &mut ScopeCounts) -> DispatchResult<()>,
     ) -> DispatchResult {
         self.snapshot.cancel.check()?;
         let directory = self
@@ -666,19 +681,17 @@ impl ReadPlan {
             let mut statuses = Vec::new();
             for (agent, root) in &self.sources {
                 let mut saved = false;
-                let mut committed = saved_count(&counts);
                 let source = self
                     .prepare(*agent, root.clone(), directory.as_deref(), |file| {
-                        counts = save(file, std::mem::take(&mut counts))?;
-                        committed = saved_count(&counts);
+                        save(file, &mut counts)?;
                         saved = true;
                         Ok(())
                     })
-                    .map_err(|error| partial_import(error, committed))?;
+                    .map_err(|error| partial_import(error, &counts))?;
                 // Even empty imports must validate the snapshot and target scopes.
                 if !saved {
-                    counts = save(ImportBatch::default(), counts)
-                        .map_err(|error| partial_import(error, committed))?;
+                    save(ImportBatch::default(), &mut counts)
+                        .map_err(|error| partial_import(error, &counts))?;
                 }
                 statuses.push(source.status);
             }
@@ -739,15 +752,17 @@ impl ReadPlan {
     }
 }
 
-fn saved_count(counts: &ScopeCounts) -> usize {
-    counts.values().map(|count| count.0.saved).sum()
-}
-
-fn partial_import(mut error: DispatchError, saved: usize) -> DispatchError {
-    if saved > 0 {
+fn partial_import(mut error: DispatchError, counts: &ScopeCounts) -> DispatchError {
+    let mut total = Counts::default();
+    for count in counts.values() {
+        total.merge(&count.0);
+    }
+    let total = total.0;
+    let rows = total.saved + total.duplicates + total.conflicts + total.invalid;
+    if rows > 0 {
         let values = error.values.get_or_insert_with(|| Box::new(json!({})));
-        values["partial"] = json!(true);
-        values["saved"] = json!(saved);
+        values["confirmedRows"] = json!(rows);
+        values["confirmedSaved"] = json!(total.saved);
     }
     error
 }
@@ -916,6 +931,7 @@ mod tests {
             ("pair", "INVALID_ARGUMENT"),
             ("revision", "CONFLICT"),
             ("generation", "CONFLICT"),
+            ("deletion", "CONFLICT"),
         ] {
             let root = tempfile::tempdir().unwrap();
             let paths = PlatformPaths::for_home(root.path()).unwrap();
@@ -982,6 +998,7 @@ mod tests {
                 &mut |request| {
                     match change {
                         "cancel" => token.cancel(),
+                        "deletion" => drop(dispatcher.work.record_deletion()),
                         "scope" => {
                             dispatcher
                                 .core()
@@ -1013,10 +1030,10 @@ mod tests {
                     Ok(())
                 },
                 batch,
-                BTreeMap::new(),
+                &mut ScopeCounts::new(),
             );
             assert_eq!(
-                result.err().expect("stale work must be rejected").code,
+                result.expect_err("stale work must be rejected").code,
                 code,
                 "{change}"
             );
@@ -1081,9 +1098,12 @@ mod tests {
                 batch.save(&core, &cancel, &mut counts)
             },
         );
-        let error = partial_import(result.err().unwrap(), saved_count(&counts));
+        let error = partial_import(result.err().unwrap(), &counts);
         assert_eq!(error.code, "CONFLICT");
-        assert_eq!(*error.values.unwrap(), json!({"partial":true,"saved":1}));
+        assert_eq!(
+            *error.values.unwrap(),
+            json!({"confirmedRows":1,"confirmedSaved":1})
+        );
         assert_eq!(calls, 2);
         assert_eq!(
             core.export_memories(scope, 10, None, &cancel)

@@ -94,7 +94,7 @@ static QUOTED_PROSE_VALUE: LazyLock<Regex> = LazyLock::new(|| {
         .expect("the built-in quoted prose value pattern is a valid regex")
 });
 static BARE_FIELD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?m)^(?:(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)=|[ \t]*([A-Za-z0-9_.-]+):[ \t]+)([^\s"']\S*)[ \t]*\r?$"#)
+    Regex::new(r#"(?m)^(?:(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)=|[ \t]*([A-Za-z0-9_.-]+):[ \t]+)([^\s"']\S*)(?:[ \t]+#[^\r\n]*)?[ \t]*\r?$"#)
         .expect("the built-in single-line assignment pattern is a valid regex")
 });
 static API: LazyLock<Regex> = LazyLock::new(|| {
@@ -780,6 +780,8 @@ mod tests {
             ("export API_KEY=", "abc123", ""),
             ("TOKEN=", "s,3;m&4", ""),
             ("token=", "hello", ""),
+            ("TOKEN=", "abc123", " # dev"),
+            ("export TOKEN=", "abc#123", "\t# dev\r\nnext: public"),
             ("api-key: ", "tiny.a:b", ""),
             ("password: ", "hunter2", ""),
             ("password: ", "str", ""),

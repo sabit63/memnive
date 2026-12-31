@@ -24,13 +24,14 @@ impl IntegrationRequest {
         self,
         signal: tokio::sync::watch::Receiver<bool>,
     ) -> DispatchResult {
-        let records = integration::catalog::read(&self.catalog)?;
+        let (records, catalog_before) = integration::catalog::snapshot(&self.catalog)?;
         let outcome = integration::run(
             integration::Input {
                 operation: self.method.clone(),
                 request: self.id,
                 input: self.input,
                 records,
+                catalog_before,
                 catalog: self.catalog,
                 files: self.files,
                 now: chrono::Utc::now().timestamp_millis(),

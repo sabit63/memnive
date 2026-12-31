@@ -205,6 +205,54 @@ fn deliver_capture(
     )
 }
 
+#[test]
+fn standalone_revocation_survives_failed_policy_publication() {
+    let (_home, paths) = home();
+    let (mut dispatcher, scope, store) = archive_store(&paths);
+    let mut admin = cli(&mut dispatcher, "global-admin");
+    let entry = queue_capture(
+        &store,
+        &paths,
+        "archive",
+        "session",
+        "turn",
+        user("revoked"),
+    );
+    let policy = paths.root.join("capture/policy.json");
+    let stale = policy.with_extension("stale");
+    fs::rename(&policy, &stale).unwrap();
+    fs::create_dir(&policy).unwrap();
+    let epoch = |d: &CoreDispatcher<'_>| {
+        d.config()
+            .unwrap()
+            .scope_permission(scope)
+            .capture_epoch
+            .unwrap()
+    };
+    let mut previous = epoch(&dispatcher);
+    for enabled in [false, true] {
+        dispatcher.call(
+            &mut admin,
+            "admin.scope.update",
+            json!({"scopeId":scope.to_string(),"allowCapture":enabled}),
+        );
+        assert!(dispatcher.work.lock().capture.policy_failed);
+        assert_ne!(epoch(&dispatcher), previous);
+        previous = epoch(&dispatcher);
+    }
+    fs::remove_dir(&policy).unwrap();
+    fs::rename(stale, &policy).unwrap();
+    capture_queue::reconcile_epochs(&paths, false).unwrap();
+    deliver_capture(&dispatcher, &store, &entry, true).unwrap();
+    assert!(!store.has_pending().unwrap());
+    assert!(memories(&dispatcher, scope).is_empty());
+    dispatcher.publish_capture();
+    assert_eq!(
+        store.policy().unwrap().scopes[0].scope.epoch,
+        previous.to_string()
+    );
+}
+
 fn archive_store(paths: &PlatformPaths) -> (CoreDispatcher<'_>, ScopeId, Store) {
     let mut dispatcher = open(paths);
     let scope = create_log(&mut dispatcher, "archive");
@@ -1188,6 +1236,55 @@ fn history_lists_session_headers_and_reads_only_mapped_groups() {
         json!([{"source":"codex","found":false,"issues":{"SOURCE_MISSING":1}}])
     );
     assert_eq!(missing["rows"], json!([]));
+}
+
+#[test]
+fn history_import_reports_one_commit_after_purge_or_cancellation_between_files() {
+    for cancel in [false, true] {
+        let (_home, paths) = home();
+        let mut dispatcher = open(&paths);
+        let root = paths.home.join("history");
+        fs::create_dir(&root).unwrap();
+        for id in ["first", "second"] {
+            history_file(&root, id, &paths.home, &["2000-01-01T00:00:00Z"]);
+        }
+        let scope = create_log(&mut dispatcher, "logs");
+        let mut admin = cli(&mut dispatcher, "global-admin");
+        let mut input = json!({"version":3,"sources":["codex"],"roots":{"codex":root}});
+        let scan = history_scan(&mut dispatcher, &mut admin, input.clone());
+        let key = scan["rows"][0]["groups"][0]["key"].as_str().unwrap();
+        input["mappings"] = json!({(key):scope.to_string()});
+        input["expectedConfigRevision"] = scan["configRevision"].clone();
+        let plan = dispatcher
+            .prepare_history("admin.history.import", &input)
+            .unwrap();
+        let mut first = true;
+        let error = plan
+            .run(|request| {
+                request.execute(&dispatcher);
+                if first {
+                    first = false;
+                    assert_eq!(memories(&dispatcher, scope).len(), 1);
+                    if cancel {
+                        dispatcher.cancel.cancel();
+                        return Ok(());
+                    }
+                    dispatcher.call(
+                        &mut admin,
+                        "admin.data.purge",
+                        json!({"scopeId":scope.to_string(),"confirmedScopeId":scope.to_string()}),
+                    );
+                }
+                Ok(())
+            })
+            .unwrap_err();
+        assert_eq!(error.code, if cancel { "CANCELLED" } else { "CONFLICT" });
+        assert_eq!(
+            *error.values.unwrap(),
+            json!({"confirmedRows":1,"confirmedSaved":1})
+        );
+        assert_eq!(memories(&dispatcher, scope).len(), usize::from(cancel));
+    }
 }
 
 #[test]
@@ -2767,6 +2864,48 @@ fn history_combines_agents_and_imports_only_the_selected_group() {
     );
     let only = history_scan(&mut dispatcher, &mut admin, agy_only);
     assert_eq!(only["rows"][0]["suggestion"]["reason"], "disabled");
+}
+
+#[test]
+fn agy_import_reports_committed_events_when_a_later_event_fails() {
+    use crate::history::{agy_conversation, agy_step, write_steps};
+    let (_home, paths) = home();
+    let root = paths.home.join("synthetic-agy");
+    let log = agy_conversation(
+        &root,
+        "conversation",
+        &json!([url::Url::from_file_path(&paths.home).unwrap().as_str()]),
+        "",
+    );
+    write_steps(
+        &log,
+        &[
+            agy_step(0, "USER_INPUT", "question"),
+            agy_step(1, "PLANNER_RESPONSE", "reply"),
+            agy_step(2, "USER_INPUT", "pending"),
+        ],
+    );
+    let mut dispatcher = open(&paths);
+    let scope = create_log(&mut dispatcher, "archive");
+    let mut admin = cli(&mut dispatcher, "global-admin");
+    let mut input = json!({"version":3,"sources":["agy"],"roots":{"agy":root}});
+    let scan = history_scan(&mut dispatcher, &mut admin, input.clone());
+    let key = scan["rows"][0]["groups"][0]["key"].as_str().unwrap();
+    input["mappings"] = json!({(key):scope.to_string()});
+    input["expectedConfigRevision"] = scan["configRevision"].clone();
+    rusqlite::Connection::open(&paths.database)
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER fail_second BEFORE INSERT ON memory_input
+         WHEN EXISTS (SELECT 1 FROM memory_input)
+         BEGIN SELECT RAISE(ABORT, 'interrupted'); END;",
+        )
+        .unwrap();
+    let reply = dispatcher.send(&mut admin, "admin.history.import", input);
+    let values = &reply["error"]["data"]["values"];
+    assert_eq!(values["confirmedRows"], 1, "{reply}");
+    assert_eq!(values["confirmedSaved"], 1);
+    assert_eq!(memories(&dispatcher, scope).len(), 1);
 }
 
 #[test]

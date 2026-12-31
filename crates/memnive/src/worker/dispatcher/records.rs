@@ -101,7 +101,11 @@ pub(super) fn date(timestamp: i64) -> Value {
 pub(super) fn time(value: &Value) -> DispatchResult<Option<i64>> {
     value
         .as_str()
-        .map(|_| crate::api::timestamp(value).ok_or_else(|| invalid("Invalid timestamp")))
+        .map(|_| {
+            crate::api::timestamp(value)
+                .filter(|millis| crate::api::UTC_MILLIS.contains(millis))
+                .ok_or_else(|| invalid("Invalid timestamp"))
+        })
         .transpose()
 }
 
@@ -121,18 +125,23 @@ pub(super) fn purge_period(value: &Value) -> DispatchResult<Option<Period>> {
     if value.is_null() {
         return Ok(None);
     }
+    let period = exact_period(value)?;
+    Ok(Some(period))
+}
+
+pub(super) fn exact_period(value: &Value) -> DispatchResult<Period> {
     let bound = |key: &str| {
         value
             .get(key)
-            .map(|v| crate::api::exact_millis(v).ok_or_else(|| invalid("Invalid purge timestamp")))
+            .map(|v| crate::api::exact_millis(v).ok_or_else(|| invalid("Invalid period timestamp")))
             .transpose()
     };
     let from = bound("from")?;
     let to = bound("to")?;
     if !value.is_object() || from.zip(to).is_some_and(|(from, to)| from >= to) {
-        return Err(invalid("Invalid purge period"));
+        return Err(invalid("Invalid period"));
     }
-    Ok(Some(Period { from, to }))
+    Ok(Period { from, to })
 }
 
 pub(super) fn time_range(value: &Value) -> DispatchResult<SearchTimeRange> {

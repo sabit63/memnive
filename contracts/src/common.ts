@@ -37,7 +37,18 @@ export const Rfc3339Schema = z
   .string()
   .regex(
     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/u,
-  );
+  )
+  .check((context) => {
+    // JSON Schema cannot normalize offsets. Rust repeats this check at ingress.
+    const millis = Date.parse(context.value);
+    if (!(millis >= 0 && millis <= 253_402_300_799_999)) {
+      context.issues.push({
+        code: "custom",
+        input: context.value,
+        message: "UTC timestamp outside 1970–9999",
+      });
+    }
+  });
 
 // Extra fractional digits are exact milliseconds only when they are zero.
 export const MillisecondBoundSchema = z.iso

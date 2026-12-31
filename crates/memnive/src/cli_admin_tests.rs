@@ -1411,8 +1411,35 @@ fn history_import_config_conflict_requests_another_scan() {
     assert_ne!(status, 0);
     assert_eq!(
         issues[0]["message"],
-        "Configuration changed. Run history scan again and review the mappings."
+        "Data or configuration changed. Run history scan again and review the mappings."
     );
+}
+
+#[test]
+fn history_import_reports_committed_counts_in_human_and_json_errors() {
+    let counts = json!({"confirmedRows":4,"confirmedSaved":3});
+    for code in ["CONFLICT", "CANCELLED"] {
+        let reply = json!({"jsonrpc":"2.0","id":"id","error":{"code":-32009,"message":"Interrupted","data":{"code":code,"retryable":false,"values":counts}}});
+        let (data, issues, status) = interpret_reply("admin.history.import", &reply).unwrap();
+        assert_ne!(status, 0);
+        let output = |json| {
+            render(
+                "history import",
+                "request",
+                &data,
+                &issues,
+                json,
+                "error",
+                "now",
+            )
+            .0
+        };
+        assert!(output(false).contains("Confirmed 4 rows processed, 3 saved."));
+        assert_eq!(
+            serde_json::from_str::<Value>(&output(true)).unwrap()["data"],
+            counts
+        );
+    }
 }
 
 fn human_output(command: &str, data: &Value) -> String {

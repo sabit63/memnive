@@ -170,21 +170,24 @@ pub(super) fn edit_hook_groups(
                 groups.insert(at + index, input(value));
             }
         } else if removed_at.is_some() && groups.elements().is_empty() {
-            remove_empty(property.into());
+            remove_empty(property.into(), &mut preserved);
         }
     }
     for (event, groups) in fresh {
         hooks.append(&event, input(groups));
     }
     if hooks.properties().is_empty() {
-        remove_empty(object.get("hooks").expect("edited hooks property").into());
+        remove_empty(
+            object.get("hooks").expect("edited hooks property").into(),
+            &mut preserved,
+        );
     }
     Ok(preserved)
 }
 
 // An otherwise empty JSONC container may still hold the user's comments.
 // CST removal also consumes adjacent comments on the same line.
-fn remove_empty(node: CstNode) {
+fn remove_empty(node: CstNode, preserved: &mut String) {
     fn commented(node: &CstNode) -> bool {
         node.is_comment() || node.children().iter().any(commented)
     }
@@ -195,7 +198,7 @@ fn remove_empty(node: CstNode) {
             .take_while(|n| n.is_whitespace() || n.is_comment() || n.is_comma())
             .any(|n| n.is_comment())
     {
-        node.remove();
+        remove_item(node, preserved);
     }
 }
 

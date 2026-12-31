@@ -88,7 +88,7 @@ fn failure(method: &str, error: &Value, source: ErrorSource) -> Option<AdminRepl
     {
         "Review the Scope and its paired log again with memnive admin scope delete <SCOPE> --dry-run.".to_owned()
     } else if method == "admin.history.import" && code == "CONFLICT" {
-        "Configuration changed. Run history scan again and review the mappings.".to_owned()
+        "Data or configuration changed. Run history scan again and review the mappings.".to_owned()
     } else if let Some(message) = import {
         message.to_owned()
     } else if method == "admin.persona.select" && code == "CONFLICT" {
@@ -267,13 +267,16 @@ fn failure(method: &str, error: &Value, source: ErrorSource) -> Option<AdminRepl
     {
         issue["details"] = details.clone();
     }
+    let mut data = Value::Null;
     if matches!(method, "admin.history.import" | "admin.data.import")
         && let Some(rows) = error["values"]["confirmedRows"].as_u64()
         && let Some(saved) = error["values"]["confirmedSaved"].as_u64()
+        && saved <= rows
     {
         issue["message"] = json!(format!(
             "{message} Confirmed {rows} rows processed, {saved} saved."
         ));
+        data = json!({"confirmedRows":rows,"confirmedSaved":saved});
     }
     let status = if error["retryable"] == true {
         75
@@ -282,7 +285,7 @@ fn failure(method: &str, error: &Value, source: ErrorSource) -> Option<AdminRepl
     } else {
         2
     };
-    Some((Value::Null, vec![issue], status))
+    Some((data, vec![issue], status))
 }
 
 fn import_message(reason: &str) -> Option<&'static str> {

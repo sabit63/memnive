@@ -352,20 +352,26 @@ fn codex_zstd_invalid_files_allow_the_next_history_to_be_read() {
     let rows = codex_history(Some("codex-tui"));
     let frame = compress_history(&jsonl(rows));
     let mut oversized_window = frame.clone();
-    // The window descriptor follows the frame descriptor; exponent 18 requests 256 MiB.
-    oversized_window[5] = 18 << 3;
+    // The window descriptor follows the frame descriptor; exponent 14 requests 16 MiB.
+    oversized_window[5] = 14 << 3;
+    // A valid header must not let a later frame bypass the body limit.
+    let [header, start, prompt, end] = codex_history(None);
+    let mut body = compress_history(&jsonl([start, prompt, end]));
+    body[5] = 14 << 3;
+    let oversized_body = [compress_history(&jsonl([header])), body].concat();
     for (name, data) in [
         ("a-invalid.jsonl.zst", b"not a frame".as_slice()),
         ("b-truncated.jsonl.zst", &frame[..frame.len() / 2]),
         ("c-window.jsonl.zst", oversized_window.as_slice()),
         ("d-other.zst", frame.as_slice()),
+        ("e-body.jsonl.zst", oversized_body.as_slice()),
     ] {
         fs::write(root.path().join(name), data).unwrap();
     }
     fs::write(root.path().join("rollout-healthy.jsonl.zst"), frame).unwrap();
     let output = turn_output(root.path());
     let issues: Vec<_> = output.iter().filter_map(|m| m["reason"].as_str()).collect();
-    assert_eq!(issues, ["FILE_INVALID"; 4]);
+    assert_eq!(issues, ["FILE_INVALID"; 5]);
     assert!(
         output
             .iter()
@@ -613,6 +619,34 @@ fn forget_turn_messages_are_skipped_in_import() {
     assert_eq!(groups, ["/forgotten"]);
     assert_eq!(events, 1);
     assert_eq!(chunks, ["kept message"]);
+}
+
+#[test]
+fn codex_final_forget_without_lf_is_included_in_the_verified_prefix() {
+    let text = jsonl([
+        session("/project"),
+        started("safe"),
+        user("safe"),
+        complete("safe", COMPLETED),
+        started("private"),
+        user("private"),
+        complete("private", COMPLETED),
+        completed_call("session", "private", "memnive", "memory_forget"),
+    ]);
+    let text = text.trim_end();
+    for (name, bytes) in [
+        ("a.jsonl", text.as_bytes().to_vec()),
+        ("a.jsonl.zst", compress_history(text)),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join(name), bytes).unwrap();
+        let output = turn_output(root.path());
+        let chunks: Vec<_> = output
+            .iter()
+            .filter_map(|m| m["chunk"]["content"].as_str())
+            .collect();
+        assert_eq!(chunks, ["safe"], "{output:?}");
+    }
 }
 
 #[test]
@@ -1448,7 +1482,7 @@ fn parallel_history_replays_partial_output_before_parser_errors() {
                 },
                 |message| {
                     if message["name"] == "files" {
-                        // In parallel each of the three files starts on a fresh thread.
+                        // The first two files start on separate parser threads.
                         CHECKS.set(0);
                     }
                     messages.push(message);
@@ -1482,7 +1516,7 @@ fn parallel_history_replays_partial_output_before_parser_errors() {
             messages.len()
         };
         assert_eq!(messages[end - 1]["name"], "records");
-        let parallel = run(3);
+        let parallel = run(reader::READ_AHEAD_FILES.min(3));
         assert_eq!(parallel.1, serial.1);
         assert_eq!(per_file_output(&parallel.0), per_file_output(&serial.0));
     }
@@ -2458,6 +2492,32 @@ fn agy_finishes_only_closed_turns_and_uses_the_last_version_of_each_step() {
     ] {
         assert!(!root.join(sidecar).exists());
     }
+}
+
+#[test]
+fn agy_response_update_preserves_same_step_forget() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let log = agy_conversation(root, "session", &workspace_uri(root), "");
+    let mut forget = agy_step(1, "PLANNER_RESPONSE", "");
+    forget["tool_calls"] = json!([{"name":"call_mcp_tool","args":{"ServerName":"memnive","ToolName":"memory_forget"}}]);
+    write_steps(
+        &log,
+        &[
+            agy_step(0, "USER_INPUT", "private"),
+            forget,
+            agy_step(1, "PLANNER_RESPONSE", "response only"),
+            agy_step(2, "USER_INPUT", "safe"),
+            agy_step(3, "PLANNER_RESPONSE", "answer"),
+            agy_step(4, "USER_INPUT", "next"),
+        ],
+    );
+    let output = read_agy(root, |_| {}).unwrap();
+    let chunks: Vec<_> = output
+        .iter()
+        .filter_map(|m| m["chunk"]["content"].as_str())
+        .collect();
+    assert_eq!(chunks, ["safe", "answer"]);
 }
 
 /// The kept branch overwrites the forget call of an abandoned turn but not its

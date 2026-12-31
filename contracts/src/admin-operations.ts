@@ -12,7 +12,6 @@ import { z } from "zod";
 import {
   EmptyInputSchema,
   HexSha256Schema,
-  MillisecondBoundSchema,
   PageInputV1Schema,
   PersonaIdSchema,
   PersonaGenerationSchema,
@@ -33,7 +32,6 @@ import {
   CountSchema,
   EnvironmentSchema,
   MemoryAttributesSchema,
-  PeriodSchema,
   ScopeNameSchema,
   MemoryRecordSchema,
   StageSchema,
@@ -49,6 +47,7 @@ import {
   ScopeIdInputSchema,
   UsageRowSchema,
   UsageBoundsSchema,
+  UsagePeriodSchema,
 } from "./scope-operations.js";
 import { MemniveConfigV1Schema } from "./documents.js";
 import { MemoryCodeValueSchema, MemoryDateSchema } from "./memory-types.js";
@@ -314,11 +313,10 @@ const DataImportInputSchema = z.strictObject({
   scopeMappings: z.record(CoreIdSchema, CoreIdSchema),
   dryRun: z.boolean().meta({ default: false }).optional(),
 });
-const purgeBound = Rfc3339Schema.and(MillisecondBoundSchema).optional();
 const DataPurgeInputSchema = ScopeIdInputSchema.extend({
   confirmedScopeId: CoreIdSchema,
   confirmedName: ScopeNameSchema.optional(),
-  period: z.strictObject({ from: purgeBound, to: purgeBound }).optional(),
+  period: UsagePeriodSchema.optional(),
   dryRun: z.boolean().meta({ default: false }).optional(),
 });
 const DataExportOutputSchema = ScopeIdInputSchema.extend({
@@ -601,7 +599,9 @@ export const adminOperationSchemas = {
     }),
   },
   "admin.persona.usage.show": {
-    input: PersonaBindingSchema.extend({ period: PeriodSchema.optional() }),
+    input: PersonaBindingSchema.extend({
+      period: UsagePeriodSchema.optional(),
+    }),
     output: z.strictObject({ items: z.array(PersonaUsageRowSchema) }),
   },
   "admin.persona.usage.intervals": {

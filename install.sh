@@ -93,11 +93,17 @@ umask 077
 STAGE=$(mktemp -d "${TMPDIR:-/tmp}/memnive-binary.XXXXXXXX") || fail 'could not create a temporary directory'
 trap 'rm -rf "$STAGE"' EXIT HUP INT TERM
 MAX_ASSET_BYTES=268435456
+check_asset() {
+  [ -f "$1" ] || fail "could not find release asset: $1"
+  [ ! -L "$1" ] || fail "release asset must be a regular file: $1"
+  [ "$(wc -c < "$1")" -le "$MAX_ASSET_BYTES" ] || fail "release asset exceeds the size limit: $1"
+}
 fetch() {
   if [ -n "$RELEASE_DIRECTORY" ]; then
     command -v wc >/dev/null 2>&1 || fail 'wc is required for --release-directory'
-    [ "$(wc -c < "$RELEASE_DIRECTORY/$1")" -le "$MAX_ASSET_BYTES" ] || fail "release asset exceeds the size limit: $1"
+    check_asset "$RELEASE_DIRECTORY/$1"
     cp "$RELEASE_DIRECTORY/$1" "$STAGE/$1" || fail "could not copy release asset: $1"
+    check_asset "$STAGE/$1"
   else
     curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --connect-timeout 15 --max-time 300 --max-filesize "$MAX_ASSET_BYTES" --output "$STAGE/$1" "https://github.com/$REPOSITORY/releases/download/v$VERSION/$1" || fail "could not download release asset: $1; check the version and network, then retry"
   fi

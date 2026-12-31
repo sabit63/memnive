@@ -1,5 +1,6 @@
 //! Resolve Agent configuration files and atomically replace their contents.
 use super::{Error, Result};
+use crate::platform::FileState;
 use std::{
     fs,
     io::Write,
@@ -70,7 +71,12 @@ fn new_file_path(path: &Path) -> Result<PathBuf> {
 
 // Only rollback may recreate a missing link target. Check the entire chain
 // against the previously resolved file, including just before publication.
-pub(super) fn restore_link_target(link: &Path, applied: &Path, text: &str) -> Result<()> {
+pub(super) fn restore_link_target(
+    link: &Path,
+    applied: &Path,
+    text: &str,
+    original: Option<&FileState>,
+) -> Result<()> {
     let verify = || {
         let mut path = link.to_owned();
         for _ in 0..40 {
@@ -93,7 +99,7 @@ pub(super) fn restore_link_target(link: &Path, applied: &Path, text: &str) -> Re
         Err(Error::io("rollback link target changed"))
     };
     verify()?;
-    replace(applied, text, verify)
+    replace(applied, text, original, verify).map(drop)
 }
 
 pub(super) fn resolve(path: &Path, allow_link: bool) -> Result<PathBuf> {
@@ -132,7 +138,12 @@ pub(super) fn resolve(path: &Path, allow_link: bool) -> Result<PathBuf> {
     Ok(target)
 }
 
-pub(super) fn replace(path: &Path, text: &str, verify: impl FnOnce() -> Result<()>) -> Result<()> {
+pub(super) fn replace(
+    path: &Path,
+    text: &str,
+    original: Option<&FileState>,
+    verify: impl FnOnce() -> Result<()>,
+) -> Result<FileState> {
     let parent = path
         .parent()
         .ok_or_else(|| Error::io("invalid integration path"))?;
@@ -146,28 +157,25 @@ pub(super) fn replace(path: &Path, text: &str, verify: impl FnOnce() -> Result<(
     options.create(parent).map_err(Error::io)?;
     let parent = crate::platform::long_path(parent).map_err(Error::io)?;
     #[cfg(unix)]
-    let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(Error::io)?;
+    let mut temp = {
+        use std::os::unix::fs::PermissionsExt;
+        tempfile::Builder::new()
+            .permissions(fs::Permissions::from_mode(0o600))
+            .tempfile_in(parent)
+            .map_err(Error::io)?
+    };
     // The replacement keeps the temp file's owner. Name the user explicitly
     // so elevation and token default groups cannot change it.
     #[cfg(windows)]
     let mut temp = tempfile::Builder::new()
         .make_in(parent, crate::platform::windows::create_integration_file)
         .map_err(Error::io)?;
-    #[cfg(unix)]
-    match fs::metadata(path) {
-        Ok(metadata) => temp
-            .as_file()
-            .set_permissions(metadata.permissions())
-            .map_err(Error::io)?,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(Error::io(e)),
-    }
     temp.write_all(text.as_bytes()).map_err(Error::io)?;
-    temp.as_file().sync_all().map_err(Error::io)?;
     verify()?;
+    let written = FileState::prepare_replacement(temp.as_file(), original).map_err(Error::io)?;
     temp.persist(crate::platform::long_path(path).map_err(Error::io)?)
         .map_err(Error::io)?;
-    Ok(())
+    Ok(written)
 }
 
 #[cfg(all(test, windows))]
@@ -178,7 +186,7 @@ fn replacement_inherits_the_directory_acl() {
     ensure_private_directory(home.path()).unwrap();
     let path = home.path().join("config.toml");
     crate::platform::open_private_file(&path, true).unwrap();
-    replace(&path, "new", || Ok(())).unwrap();
+    replace(&path, "new", None, || Ok(())).unwrap();
     assert_eq!(
         fs::read_to_string(resolve(&path, true).unwrap()).unwrap(),
         "new"
@@ -250,7 +258,7 @@ fn linked_configuration_updates_the_owned_target_and_keeps_the_link() {
     assert!(resolve(&link, false).is_err());
     let target = resolve(&link, true).unwrap();
     assert_eq!(target, path.canonicalize().unwrap());
-    replace(&target, "new", || Ok(())).unwrap();
+    replace(&target, "new", None, || Ok(())).unwrap();
     assert_eq!(fs::read_to_string(&link).unwrap(), "new");
     assert!(link.is_symlink());
     fs::remove_file(target).unwrap();
@@ -329,22 +337,33 @@ mod tests {
             managed: String::new(),
         };
         assert!(change.replacement.is_none());
-        let path = files.resolve_file(locator).unwrap();
-        files
-            .write_checked(locator, &path, Some(old), change.replacement.as_deref())
+        let snapshots = files.read_all(vec![locator.into()]).unwrap();
+        let before = &snapshots.targets[locator];
+        let path = &before.path;
+        let target_after = files
+            .write_checked(
+                locator,
+                before,
+                Some(old),
+                change.replacement.as_deref(),
+                before.state.as_ref(),
+            )
             .unwrap();
         assert!(!target.exists());
         let other = home.path().join("other.json");
         fs::remove_file(&config).unwrap();
         symlink(&other, &config).unwrap();
-        assert!(restore_link_target(&config, &path, old).is_err());
+        assert!(restore_link_target(&config, path, old, before.state.as_ref()).is_err());
         assert!(!other.exists());
         fs::remove_file(&config).unwrap();
         symlink("../dotfiles.json", &config).unwrap();
         rollback(
             &files,
-            &[Applied { index: 0, path }],
-            &BTreeMap::from([(locator.into(), Some(old.into()))]),
+            &[Applied {
+                index: 0,
+                target: target_after,
+            }],
+            &snapshots,
             &[change],
         )
         .await
@@ -354,6 +373,84 @@ mod tests {
             Path::new("../dotfiles.json")
         );
         assert_eq!(fs::read_to_string(target).unwrap(), old);
+    }
+
+    #[test]
+    fn replacement_stays_private_until_conflicts_are_checked() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        fs::write(&path, "secret").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
+        let (_, state) = FileState::read(&path).unwrap().unwrap();
+        fs::remove_file(&path).unwrap();
+        let result = replace(&path, "secret", Some(&state), || {
+            let staged = fs::read_dir(dir.path()).unwrap().next().unwrap().unwrap();
+            assert_eq!(staged.metadata().unwrap().mode() & 0o777, 0o600);
+            assert_eq!(fs::read(staged.path()).unwrap(), b"secret");
+            Err(Error::io("conflict"))
+        });
+        assert!(result.is_err());
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[tokio::test]
+    async fn apply_and_rollback_reject_retargeted_links_and_identical_replacements() {
+        use crate::integration::{Applied, Change, apply, rollback, test_support::claude_task};
+        let home = tempfile::tempdir().unwrap();
+        let mut task = claude_task(home.path());
+        task.operation = "admin.integration.update".into();
+        let files = &task.files;
+        let locator = "user:.gemini/settings.json";
+        let link = files.path(locator).unwrap();
+        fs::create_dir_all(link.parent().unwrap()).unwrap();
+        let a = home.path().join("a");
+        let b = home.path().join("b");
+        fs::write(&a, "before").unwrap();
+        fs::write(&b, "before").unwrap();
+        symlink(&a, &link).unwrap();
+        let snapshots = files.read_all(vec![locator.into()]).unwrap();
+        let mut changes = vec![Change {
+            locator: locator.into(),
+            component: "hook".into(),
+            action: "update".into(),
+            expected: Some("before".into()),
+            replacement: Some("after".into()),
+            managed: String::new(),
+        }];
+        let (_sender, signal) = tokio::sync::watch::channel(false);
+        fs::remove_file(&link).unwrap();
+        symlink(&b, &link).unwrap();
+        assert!(
+            apply(&task, "id", &mut [], &mut changes, &snapshots, &signal)
+                .await
+                .is_err()
+        );
+        assert_eq!(fs::read(&b).unwrap(), b"before");
+        fs::remove_file(&link).unwrap();
+        symlink(&a, &link).unwrap();
+        fs::rename(&a, home.path().join("original")).unwrap();
+        fs::write(&a, "before").unwrap();
+        assert!(
+            apply(&task, "id", &mut [], &mut changes, &snapshots, &signal)
+                .await
+                .is_err()
+        );
+        assert_eq!(fs::read(&a).unwrap(), b"before");
+
+        let snapshots = files.read_all(vec![locator.into()]).unwrap();
+        files.write(locator, Some("after")).unwrap();
+        let applied = [Applied {
+            index: 0,
+            target: files.snapshot(locator).unwrap().0,
+        }];
+        fs::rename(&a, home.path().join("published")).unwrap();
+        fs::write(&a, "after").unwrap();
+        assert!(
+            rollback(files, &applied, &snapshots, &changes)
+                .await
+                .is_err()
+        );
+        assert_eq!(fs::read(&a).unwrap(), b"after");
     }
 
     #[test]
@@ -368,11 +465,17 @@ mod tests {
         fs::write(&a, "before").unwrap();
         fs::write(&b, "before").unwrap();
         symlink(&a, &link).unwrap();
-        let path = files.resolve_file(locator).unwrap();
+        let (target, _) = files.snapshot(locator).unwrap();
         fs::write(&a, "edited").unwrap();
         assert!(
             files
-                .write_checked(locator, &path, Some("before"), Some("new"))
+                .write_checked(
+                    locator,
+                    &target,
+                    Some("before"),
+                    Some("new"),
+                    target.state.as_ref()
+                )
                 .is_err()
         );
         assert_eq!(fs::read_to_string(&a).unwrap(), "edited");
@@ -381,7 +484,13 @@ mod tests {
         symlink(&b, &link).unwrap();
         assert!(
             files
-                .write_checked(locator, &path, Some("before"), Some("new"))
+                .write_checked(
+                    locator,
+                    &target,
+                    Some("before"),
+                    Some("new"),
+                    target.state.as_ref()
+                )
                 .is_err()
         );
         assert_eq!(fs::read_to_string(a).unwrap(), "before");

@@ -127,6 +127,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn gemini_keeps_comments_before_a_comma_after_empty_hook_containers() {
+        let group = r#"[{"hooks":[{"command":"memnive __hook --host gemini --connection id"}]}]"#;
+        for text in [
+            format!("{{\"hooks\":{{\"BeforeAgent\":{group}\n// keep\n,\"Other\":[]}}}}"),
+            format!("{{\"hooks\":{{\"BeforeAgent\":{group}}}\n// keep\n,\"theme\":\"dark\"}}"),
+        ] {
+            let removed = remove(&text, "id").unwrap();
+            assert_eq!(removed.matches("// keep").count(), 1, "{removed}");
+            assert_eq!(extract(&removed, "id").unwrap(), None);
+        }
+    }
+
+    #[test]
     fn gemini_keeps_inline_comments_before_owned_groups_and_commands() {
         let text = r#"{"hooks":{"BeforeAgent":[/* group */ {"hooks":[{"command":"memnive __hook --host gemini --connection id"}]}, {"hooks":[{"command":"other"}, /* command */ {"command":"memnive __hook --host gemini --connection id"}]}]}}"#;
         let removed = remove(text, "id").unwrap();

@@ -118,6 +118,11 @@ impl WorkerIpcClient {
         if reply["jsonrpc"] != "2.0"
             || reply["id"] != request_id
             || reply.get("result").is_some() == reply.get("error").is_some()
+            || reply.get("error").is_some_and(|error| {
+                !error["code"].is_i64()
+                    || !error["message"].is_string()
+                    || !error["data"].is_object()
+            })
         {
             return Err(invalid());
         }

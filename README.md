@@ -133,11 +133,13 @@ memnive persona delete mira --dry-run       # 退避先と削除対象を確認�
 - 詳しい運用や優先順位は [ユーザーガイド「人格と話す」](docs/user-guide.md#人格と話すmemnive-persona) を参照してください。
 
 <details>
-<summary><code>memnive persona status --json</code> の出力と人格作成 Skill の停止条件</summary>
+<summary><code>memnive persona status --json</code> の出力と人格作成 Skill の事前確認</summary>
 
 `memnive persona status --json` の `data` には、`MEMNIVE_PERSONA` を反映した選択（`selected`）、現在地で有効な手元の人格（`effective`）、理由（`reason`）、ディレクトリの有効状態（`directoryEnabled`）、選択の出所（`source`）、効いている指定のディレクトリ（`personaDirectory`）、人格 ID を明示した連携（`explicitIntegrations`）が出ます。
 
-[人格作成 Skill](docs/user-guide.md#ai-と話しながら人格を作る) は `directoryEnabled` が `true` で、かつ（`effective` が `null` 以外、または `explicitIntegrations` が空でない）ときに停止します。確認に失敗した場合、必要な項目が欠けた場合、`reason` が `remote` の場合も停止します。解除するには、ホームの既定を `memnive persona off` で外し、ディレクトリの指定を `memnive persona unset --directory <PATH>` で消す（または `memnive persona off --directory <PATH>` で止める）ほか、環境変数を解除し、連携別の指定を `memnive install --agent <agent> --inherit-persona` で外して状態を再確認し、新しい会話で呼び直してください。
+[人格作成 Skill](docs/user-guide.md#ai-と話しながら人格を作る) は、状態確認に失敗した場合、必要な項目が欠けた場合、`reason` が `remote` の場合に停止します。`directoryEnabled` が `true` なら、今のホストに合う `explicitIntegrations` の指定を優先し、なければ `effective` を使います。他のホストの指定だけなら確認は不要です。
+
+人格が働く可能性があれば、候補の ID を挙げ、会話の保存先と応答への影響を説明します。資料を扱う前に、そのまま続けるか、新しい会話でやり直すかを作者が選びます。続行する場合は元の人格の口調や視点を持ち込みません。やり直す場合は、人格だけを止める `memnive persona off --directory <PATH>` や作業の記憶も止める `memnive uninit` などを案内し、設定を再確認します。
 
 </details>
 
@@ -148,9 +150,12 @@ memnive dashboard             # Tauri デスクトップアプリを開く
 memnive dashboard --http      # ローカル HTTP サーバーを起動し、表示された URL をブラウザで開く
 ```
 
-表示された URL は最初に開いたブラウザでだけ使えます。別のブラウザで開くときやブラウザを閉じた後は、コマンドを起動し直してください。
+HTTP の起動 URL は使い切りです。CSRF 秘密値はタブごとの `sessionStorage` に保存され、同じタブなら再読み込みできます。別のタブやブラウザで開くときや、タブを閉じた後はコマンドを起動し直してください。
 
-**Overview** で状態診断・バックグラウンド処理・端末の接続管理、**Sessions** で会話ごとのやり取り、**Records** で記録の一覧と詳細、**Graph** で知識グラフと検索結果、**Usage** で Scope と人格の AI 使用量を確認できます。**Scope** では送信許可・JSONL 書き出し・過去履歴の取込み・削除、**Persona** では人格の記憶の閲覧・学びと背景の埋め込みの切替え・使う人格の選択、**Settings** では Provider の設定、**Backups** ではローカル DB と全人格の一体バックアップの作成・復元を行います。
+**Overview** で状態診断・バックグラウンド処理・端末の接続管理、**Sessions** で会話ごとのやり取り、**Records** で記録の一覧と詳細、**Graph** で知識グラフと検索結果、**Usage** で Scope と人格の AI 使用量を確認できます。**Settings** では Provider の設定、**Backups** ではローカル DB と全人格の一体バックアップの作成・復元を行います。
+
+- **Scope** では送信許可・JSONL 書き出し・過去履歴の取込み・削除を行います。**All records** は下見の件数（未集計なら **Not counted**）を確認し、指定された Scope 名または ID を入力して確定します。
+- **Persona** では記憶を閲覧し、使う人格を選びます。学び・背景の埋め込み・技術作業での影響を言い回しに限る **Work boundary** を切り替えられます。**Beliefs** の **Learning direction** で学びの方向を変更でき、**Usage** タブでその人格の全期間の使用量を確認できます。学びがオンなら通常のまとめ処理で有効な方向も生成モデルに送ります。
 
 サイドバーの Scope 選択は全画面で共通ですが、**Persona**・**Settings**・**Backups** は絞り込みの対象外です。接続表示の横の **Refresh** で現在の画面を再読み込みできます。
 
@@ -226,6 +231,7 @@ v0.1.1 から更新すると、登録済みの連携も自動で更新されま�
 | [ユーザーガイド](docs/user-guide.md)                               | 導入、日常の使い方、Dashboard、モデル設定、過去履歴の取込み、バックアップ、更新・復旧、トラブルシューティング           |
 | [MCP インターフェースと検索仕様](docs/mcp-interface-and-search.md) | MCP 公開ツール（`memory_read` / `memory_write` / `memory_forget` / `memory_admin`）、検索条件、忘却フロー、エラーコード |
 | [ベンチマーク](benchmarks/README.md)                               | 日本語合成コーパスでのローカル検索・知識グラフ＋意味検索の測定結果と再現手順                                            |
+| [レビューの手順](docs/review-guide.md)                             | 対で確認する変更、層の境界、影響範囲に応じたテストの選び方                                                              |
 | [開発ガイド](docs/development.md)                                  | 開発環境、ビルド、コード構成、共有契約（`contracts/`）、テスト・CI                                                      |
 | [人格・Relay・Hook の内部仕様](docs/persona-internals.md)          | 人格の解決、文脈、保存、Relay、忘却、学び、管理 IPC                                                                     |
 | [リリースの手順](docs/release.md)                                  | 版を上げてから、4 つの対象の実行ファイルを作り、GitHub Release で公開するまで                                           |

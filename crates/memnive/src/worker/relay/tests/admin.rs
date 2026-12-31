@@ -478,6 +478,27 @@ async fn history(
         1
     );
     let (mut proxy, mut upstream) = intercept(admin).await;
+    let purge = async {
+        pass(&mut proxy, &mut upstream).await;
+        call(
+            local,
+            "admin.data.purge",
+            json!({"scopeId":log["scopeId"],"confirmedScopeId":log["scopeId"]}),
+        )
+        .await;
+        pass(&mut proxy, &mut upstream).await;
+    };
+    let (failed, ()) = tokio::join!(
+        admin.request(request("admin.history.import", input.clone())),
+        purge
+    );
+    assert_eq!(failed.unwrap().value["error"]["data"]["code"], "CONFLICT");
+    // Only a fresh import may restore the deleted history.
+    assert_eq!(
+        call(admin, "admin.history.import", input.clone()).await["scopes"][0]["saved"],
+        1
+    );
+    let (mut proxy, mut upstream) = intercept(admin).await;
     let change = async {
         pass(&mut proxy, &mut upstream).await;
         call(

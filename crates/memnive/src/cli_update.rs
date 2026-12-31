@@ -742,7 +742,7 @@ mod tests {
                 json!({Uuid::new_v4().to_string():{
                     "logOf":Uuid::new_v4(), "captureEpoch":Uuid::new_v4()
                 }}),
-                "memnive worker start",
+                "memnive worker stop",
             ),
         ] {
             check(

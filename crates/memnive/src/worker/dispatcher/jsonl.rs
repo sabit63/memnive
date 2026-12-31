@@ -374,7 +374,10 @@ pub(super) fn import(
                     .iter()
                     .map(|(id, save)| transfer::row(save, id.to_string())),
                 |rows| {
-                    let TransferReply::Imported { outcomes } = call(Transfer::Import { rows })?
+                    let TransferReply::Imported { outcomes } = call(Transfer::Import {
+                        rows,
+                        destination: None,
+                    })?
                     else {
                         return Err(DispatchError::internal());
                     };
@@ -457,6 +460,32 @@ impl CoreDispatcher<'_> {
             .values()
             .map(id)
             .collect();
+        // Uploads carry the reviewed destination. Hold its permissions stable
+        // through save_rows, including when a transfer spans multiple batches.
+        let _permissions = if let Transfer::Import {
+            destination: Some(expected),
+            ..
+        } = &action
+        {
+            let guard = self.work.config_snapshot();
+            let scope: ScopeId = expected.scope_id.parse().map_err(|_| denied())?;
+            let permission = self.config()?.scope_permission(scope);
+            if targets.len() != 1
+                || !targets.contains(&scope)
+                || !scopes.iter().any(|s| s.id == scope)
+                || permission.allow_generation != expected.allow_generation
+                || permission.allow_embedding != expected.allow_embedding
+            {
+                let mut error = conflict("Upload destination changed");
+                error.values = Some(Box::new(
+                    json!({"confirmedSaved":connection.upload_saved.get()}),
+                ));
+                return Err(error);
+            }
+            Some(guard)
+        } else {
+            None
+        };
         if targets
             .iter()
             .any(|target| !scopes.iter().any(|scope| scope.id == *target))
@@ -485,7 +514,7 @@ impl CoreDispatcher<'_> {
                 result?;
                 Ok(TransferReply::Registered)
             }
-            Transfer::Import { rows } => {
+            Transfer::Import { rows, destination } => {
                 let chunk = rows
                     .into_iter()
                     .map(|row| {
@@ -513,7 +542,13 @@ impl CoreDispatcher<'_> {
                             ImportOutcome::Invalid(error.to_string())
                         }
                     })
-                    .collect();
+                    .collect::<Vec<_>>();
+                if destination.is_some() {
+                    let saved = ImportCounts::from_outcomes(&outcomes).saved;
+                    connection
+                        .upload_saved
+                        .set(connection.upload_saved.get() + saved);
+                }
                 Ok(TransferReply::Imported { outcomes })
             }
             _ => Err(denied()),
@@ -816,6 +851,12 @@ fn map_row(row: Value, mappings: &Map<String, Value>, number: usize) -> Dispatch
         )
     })?);
     let attributes = &row["attributes"];
+    if attributes["speaker"]
+        .as_str()
+        .is_some_and(crate::redaction::contains_secret)
+    {
+        return Err(invalid_row(number, "/attributes/speaker"));
+    }
     let occurred_at = records::time(&attributes["occurredAt"])
         .map_err(|_| invalid_row(number, "/attributes/occurredAt"))?;
     let saved_at = records::time(&attributes["savedAt"])
@@ -1003,6 +1044,32 @@ mod tests {
         .unwrap_err();
         assert_eq!(error.reason, Some("JSONL_MEMORY_ROW_INVALID"));
         assert_eq!(error.values.unwrap()["line"], CHUNK_ROWS + 3);
+    }
+
+    #[test]
+    fn import_rejects_secret_speakers_and_out_of_range_dates_before_saving() {
+        for (field, value) in [
+            ("speaker", "sk-aaaaaaaaaaaaa"),
+            ("occurredAt", "9999-12-31T23:59:59-01:00"),
+        ] {
+            let mut row = memory("row");
+            row["attributes"][field] = json!(value);
+            let error = import_rows(
+                &mut Cursor::new(fixture(&[row])),
+                &mappings(),
+                &Cancel::new(),
+                false,
+                &str::to_owned,
+                |_| panic!("invalid file must not register devices"),
+                |_| panic!("invalid file must not save"),
+            )
+            .unwrap_err();
+            assert_eq!(error.reason, Some("JSONL_MEMORY_ROW_INVALID"));
+            assert_eq!(
+                error.values.unwrap()["pointer"],
+                format!("/attributes/{field}")
+            );
+        }
     }
 
     #[test]

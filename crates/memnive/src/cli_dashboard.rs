@@ -41,11 +41,9 @@ pub(super) async fn run(home: &Path, args: Dashboard) -> Result<(), Box<dyn std:
         let parent_pipe = child.stdin.take();
         tokio::select! {
             _ = &mut signal => {
-                drop(parent_pipe);
-                match tokio::time::timeout(std::time::Duration::from_secs(5), child.wait()).await {
-                    Ok(status) => { status?; }
-                    Err(_) => child.kill().await?,
-                }
+                // The handlers stay installed, so this hears only a later signal.
+                let again = super::shutdown_signal()?;
+                stop_desktop(&mut child, parent_pipe, again).await?;
             },
             status = child.wait() => {
                 let status = status?;
@@ -69,4 +67,59 @@ pub(super) async fn run(home: &Path, args: Dashboard) -> Result<(), Box<dyn std:
     }
     server.shutdown().await?;
     Ok(())
+}
+
+/// Closes the pipe, which asks Desktop to exit, and waits for it without a
+/// deadline: it first ends the writes that must not be left half done. Only
+/// `force` kills it.
+async fn stop_desktop(
+    child: &mut tokio::process::Child,
+    parent_pipe: Option<tokio::process::ChildStdin>,
+    force: impl Future<Output = ()>,
+) -> std::io::Result<()> {
+    drop(parent_pipe);
+    eprintln!("Waiting for Memnive Desktop to finish. Press Ctrl-C again to stop it now.");
+    tokio::select! {
+        status = child.wait() => status.map(drop),
+        () = force => child.kill().await,
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::stop_desktop;
+    use std::{future, process::Stdio};
+
+    fn desktop(script: &str, argument: &std::path::Path) -> tokio::process::Child {
+        tokio::process::Command::new("/bin/sh")
+            .args(["-c", script])
+            .arg(argument)
+            .stdin(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_shutdown_waits_for_desktop_until_a_second_signal_kills_it() {
+        let home = tempfile::tempdir().unwrap();
+        let finished = home.path().join("finished");
+        // Like Desktop, this exits only once its pipe closes and its write ends.
+        let mut child = desktop("cat >/dev/null; sleep 0.3; : >\"$0\"", &finished);
+        let parent_pipe = child.stdin.take();
+        assert!(parent_pipe.is_some());
+        stop_desktop(&mut child, parent_pipe, future::pending())
+            .await
+            .unwrap();
+        assert!(finished.exists());
+        assert!(child.try_wait().unwrap().unwrap().success());
+
+        // One that does not end is left running until the second signal.
+        let mut child = desktop("exec sleep 600", &finished);
+        let parent_pipe = child.stdin.take();
+        stop_desktop(&mut child, parent_pipe, future::ready(()))
+            .await
+            .unwrap();
+        assert!(!child.try_wait().unwrap().unwrap().success());
+    }
 }

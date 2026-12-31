@@ -706,9 +706,26 @@ test("purge bounds must be exact milliseconds", () => {
         to: "2026-01-01T00:00:00.123Z",
       }),
       purge({ to: "2026-01-01T00:00:00.123000+01:00" }),
+      purge({}),
     ],
     [purge({ from: fractional }), purge({ to: fractional })],
   );
+});
+
+test("usage periods require whole milliseconds for work and persona scopes", () => {
+  for (const [method, target] of [
+    ["admin.usage.show", { scopeId: id }],
+    ["admin.persona.usage.show", { personaId: "mira" }],
+  ]) {
+    const input = (period) => ({ ...target, period });
+    const fraction = "2026-01-01T00:00:00.0001Z";
+    check(
+      method,
+      "input",
+      [input({ from: "2026-01-01T00:00:00.123000Z" })],
+      [input({ from: fraction }), input({ to: fraction })],
+    );
+  }
 });
 
 test("interval usage requires bounds and identifies each aggregation group", () => {

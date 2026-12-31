@@ -9,7 +9,7 @@ use crate::{
         toml::{self, END, START, directory_block},
     },
     keys::{FINGERPRINT_KEY, MemoryKeyStore, REDACTION_KEY},
-    platform::{self, PlatformPaths},
+    platform::{self, FileState, PlatformPaths},
 };
 use memnive_protocol::access::MemoryAccess;
 use serde_json::{Value, json};
@@ -223,39 +223,26 @@ fn regular(path: &Path) -> io::Result<Option<String>> {
     }
 }
 
-fn create_memory_settings_temp(
-    path: &Path,
-) -> io::Result<(tempfile::NamedTempFile, Option<fs::Permissions>)> {
-    let builder = tempfile::Builder::new();
-    #[cfg(unix)]
-    let (builder, permissions) = {
-        use std::os::unix::fs::PermissionsExt;
-        let permissions = match fs::symlink_metadata(path) {
-            Ok(metadata) if metadata.is_file() => Some(metadata.permissions()),
-            Ok(_) => return Err(invalid("Expected a regular settings file.")),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
-            Err(error) => return Err(error),
-        };
-        let mut builder = builder;
-        let mode = if permissions.is_some() { 0o600 } else { 0o666 };
-        builder.permissions(fs::Permissions::from_mode(mode));
-        (builder, permissions)
-    };
-    #[cfg(windows)]
-    let permissions = None;
-    let temporary = builder.tempfile_in(platform::long_path(path.parent().unwrap())?)?;
-    #[cfg(windows)]
-    platform::open_private_file(temporary.path(), false)?;
-    Ok((temporary, permissions))
+fn settings_snapshot(path: &Path) -> io::Result<Option<(String, FileState)>> {
+    FileState::read(path)?
+        .map(|(bytes, state)| {
+            let text = String::from_utf8(bytes).map_err(|e| invalid(e.to_string()))?;
+            Ok((text, state))
+        })
+        .transpose()
 }
 
 fn stage_memory_settings(path: &Path, content: &str) -> io::Result<tempfile::NamedTempFile> {
-    let (mut temporary, permissions) = create_memory_settings_temp(path)?;
-    temporary.write_all(content.as_bytes())?;
-    if let Some(permissions) = permissions {
-        temporary.as_file().set_permissions(permissions)?;
+    let builder = &mut tempfile::Builder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(fs::Permissions::from_mode(0o600));
     }
-    temporary.as_file().sync_all()?;
+    let mut temporary = builder.tempfile_in(platform::long_path(path.parent().unwrap())?)?;
+    #[cfg(windows)]
+    platform::open_private_file(temporary.path(), false)?;
+    temporary.write_all(content.as_bytes())?;
     Ok(temporary)
 }
 
@@ -263,6 +250,8 @@ pub struct MemorySettings {
     pub path: PathBuf,
     pub configured: bool,
     before: Option<String>,
+    original: Option<FileState>,
+    written: std::sync::OnceLock<FileState>,
 }
 impl MemorySettings {
     /// Check ownership before the CLI can create a Scope.
@@ -275,7 +264,7 @@ impl MemorySettings {
             Err(e) => return Err(e),
         }
         let path = folder.join("config.toml");
-        let before = regular(&path)?;
+        let (before, original) = settings_snapshot(&path)?.unzip();
         let denied = MemoryAccess {
             read_scopes: vec![],
             write_scopes: vec![],
@@ -288,6 +277,8 @@ impl MemorySettings {
             path,
             configured,
             before,
+            original,
+            written: Default::default(),
         })
     }
     pub fn write(&self, enabled: bool, access: &MemoryAccess) -> io::Result<()> {
@@ -303,19 +294,37 @@ impl MemorySettings {
             }
             builder.create(folder)?;
         }
-        self.replace_if_current(self.before.as_deref(), Some(&content))
+        let state = self.replace_if_current(
+            self.before.as_deref(),
+            self.original.as_ref(),
+            Some(&content),
+        )?;
+        self.written
+            .set(state.expect("written settings file"))
+            .map_err(|_| invalid("Settings already written."))
     }
 
     pub fn restore(&self, enabled: bool, access: &MemoryAccess) -> io::Result<()> {
         let written =
             render_memory_settings(self.before.as_deref().unwrap_or(""), enabled, access)?;
-        self.replace_if_current(Some(&written), self.before.as_deref())
+        let state = self
+            .written
+            .get()
+            .ok_or_else(|| invalid("Settings were not written."))?;
+        self.replace_if_current(Some(&written), Some(state), self.before.as_deref())
+            .map(drop)
     }
 
-    fn replace_if_current(&self, expected: Option<&str>, content: Option<&str>) -> io::Result<()> {
+    fn replace_if_current(
+        &self,
+        expected: Option<&str>,
+        state: Option<&FileState>,
+        content: Option<&str>,
+    ) -> io::Result<Option<FileState>> {
         crate::release::real_directory(self.path.parent().expect("settings directory"))?;
         let verify = || {
-            if regular(&self.path)?.as_deref() == expected {
+            let (current, actual) = settings_snapshot(&self.path)?.unzip();
+            if current.as_deref() == expected && actual.as_ref() == state {
                 Ok(())
             } else {
                 Err(invalid(
@@ -324,22 +333,27 @@ impl MemorySettings {
             }
         };
         verify()?;
-        if let Some(content) = content {
+        let replacement = if let Some(content) = content {
             let temporary = stage_memory_settings(&self.path, content)?;
             verify()?;
+            let replacement =
+                FileState::prepare_replacement(temporary.as_file(), self.original.as_ref())?;
             temporary
                 .persist(crate::platform::long_path(&self.path)?)
                 .map_err(|e| e.error)?;
+            Some(replacement)
         } else {
             fs::remove_file(&self.path)?;
-        }
-        if regular(&self.path)?.as_deref() != content {
+            None
+        };
+        let (current, actual) = settings_snapshot(&self.path)?.unzip();
+        if current.as_deref() != content || actual != replacement {
             return Err(io::Error::other("MCP settings could not be verified."));
         }
-        Ok(())
+        Ok(replacement)
     }
 }
-fn codex_directory_settings(directory: &Path) -> io::Result<Option<String>> {
+fn codex_directory_settings(directory: &Path) -> io::Result<Option<(String, FileState)>> {
     for path in [directory.to_owned(), directory.join(".codex")] {
         match crate::release::real_directory(&path) {
             Ok(()) => (),
@@ -354,15 +368,16 @@ fn codex_directory_settings(directory: &Path) -> io::Result<Option<String>> {
             "The recorded directory now resolves to another location.",
         ));
     }
-    regular(&directory.join(".codex/config.toml"))
+    settings_snapshot(&directory.join(".codex/config.toml"))
 }
 
 /// Remove only the directory block, preserving unrelated Codex settings.
 pub fn remove_memory_settings(directory: &Path) -> io::Result<()> {
-    let Some(before) = codex_directory_settings(directory)? else {
+    let Some(snapshot) = codex_directory_settings(directory)? else {
         return Ok(());
     };
-    let Some((span, document)) = directory_block(&before)? else {
+    let (before, original) = &snapshot;
+    let Some((span, document)) = directory_block(before)? else {
         return Ok(());
     };
     let prefix = &before[..span.start];
@@ -384,7 +399,7 @@ pub fn remove_memory_settings(directory: &Path) -> io::Result<()> {
     toml::check_block_edit(&document, span, &retained, &path.to_string_lossy())
         .map_err(|error| directory_block_edit_error(&error))?;
     let temporary = stage_memory_settings(&path, &content)?;
-    if codex_directory_settings(directory)?.as_deref() != Some(&before) {
+    if codex_directory_settings(directory)?.as_ref() != Some(&snapshot) {
         return Err(invalid(
             "MCP settings changed during removal; retry uninstall.",
         ));
@@ -392,6 +407,7 @@ pub fn remove_memory_settings(directory: &Path) -> io::Result<()> {
     if content.is_empty() {
         fs::remove_file(&path)?;
     } else {
+        FileState::prepare_replacement(temporary.as_file(), Some(original))?;
         temporary
             .persist(crate::platform::long_path(&path)?)
             .map_err(|e| e.error)?;
@@ -478,7 +494,7 @@ pub fn downgrade_blocker(paths: &PlatformPaths) -> io::Result<Option<&'static st
         })
     {
         return Ok(Some(
-            "Run memnive worker start in standalone mode to clear captureEpoch from scopePermissions.",
+            "Run memnive worker stop, back up config.json and remove captureEpoch from scopePermissions.",
         ));
     }
     if stored_settings(paths, "directories.v1.json")?
@@ -581,7 +597,8 @@ async fn run_integration(
     operation: &str,
     input: Value,
 ) -> io::Result<Value> {
-    let records = integration::catalog::read(catalog).map_err(|error| invalid(error.message))?;
+    let (records, catalog_before) =
+        integration::catalog::snapshot(catalog).map_err(|error| invalid(error.message))?;
     let (_sender, signal) = tokio::sync::watch::channel(false);
     let outcome = integration::run(
         integration::Input {
@@ -589,6 +606,7 @@ async fn run_integration(
             request: uuid::Uuid::now_v7(),
             input,
             records,
+            catalog_before,
             catalog: catalog.into(),
             files,
             now: 0,
@@ -614,6 +632,7 @@ pub struct UninstallFiles {
     cargo_receipts: Option<(String, String, Vec<&'static str>)>,
     integrations_before: Vec<Value>,
     location_before: Option<String>,
+    directory_before: Option<platform::DirectorySnapshot>,
     runtime: crate::release::Paths,
 }
 
@@ -676,11 +695,7 @@ impl UninstallFiles {
         let paths = PlatformPaths::for_home(home)?;
         let location_before = paths.location_snapshot()?;
         let root = paths.root;
-        match crate::release::real_directory(&root) {
-            Ok(()) => (),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => (),
-            Err(e) => return Err(e),
-        }
+        let directory_before = platform::DirectorySnapshot::capture(&root)?;
         let runtime = crate::release::Paths::new(home, env)?;
         let native = runtime.uninstall_files()?;
         #[cfg(windows)]
@@ -743,7 +758,9 @@ impl UninstallFiles {
             // replaced by a link) must not block uninstall. It stays listed, so
             // the removal reports it and keeps it recorded.
             if codex_directory_settings(&directory).map_or(true, |text| {
-                text.is_some_and(|text| directory_block(&text).map_or(true, |span| span.is_some()))
+                text.is_some_and(|(text, _)| {
+                    directory_block(&text).map_or(true, |span| span.is_some())
+                })
             }) {
                 codex_directories.push(directory);
             }
@@ -762,6 +779,7 @@ impl UninstallFiles {
             cargo_receipts,
             integrations_before: integrations(home)?,
             location_before,
+            directory_before,
             runtime,
         })
     }
@@ -781,15 +799,36 @@ impl UninstallFiles {
     }
     pub fn review_sha256(&self) -> String {
         crate::encoding::sha256_hex(crate::canonical::canonical_bytes(&json!({
-            "root":self.root,"location":self.location_before,"removals":self.removals,"userPath":self.user_path,"retained":self.retained,"codexDirectories":self.codex_directories,
+            "root":self.root,"directory":self.directory_before,"location":self.location_before,"removals":self.removals,"userPath":self.user_path,"retained":self.retained,"codexDirectories":self.codex_directories,
             "receipt":self.receipt_before,"shim":self.shim_before,"cargo":self.cargo_receipts,"integrations":self.integrations_before
         })))
     }
+    pub fn same_location(&self, other: &Self) -> bool {
+        self.root == other.root
+            && self.location_before == other.location_before
+            && self.directory_before == other.directory_before
+    }
+
+    // After staging, keys and the database have moved, so for_home cannot
+    // validate a separate location. Check the pinned directory directly.
+    pub fn verified_root(&self) -> io::Result<&Path> {
+        if self.directory_before.is_some()
+            && platform::DirectorySnapshot::capture(&self.root)? != self.directory_before
+        {
+            return Err(invalid("The data directory changed during review."));
+        }
+        Ok(self
+            .directory_before
+            .as_ref()
+            .map_or(&self.root, |dir| &dir.path))
+    }
+
     pub fn confirmed_paths(&self) -> io::Result<PlatformPaths> {
         let paths = PlatformPaths::for_home(&self.home)?;
         if paths.root != self.root || paths.location_snapshot()? != self.location_before {
             return Err(invalid("The data directory changed during review."));
         }
+        self.verified_root()?;
         Ok(paths)
     }
 
@@ -799,7 +838,7 @@ impl UninstallFiles {
                 "The Worker lease belongs to another data directory.",
             ));
         }
-        Ok(())
+        self.confirmed_paths().map(drop)
     }
 
     pub fn purge_location(&self, paths: &PlatformPaths) -> io::Result<()> {
@@ -808,9 +847,13 @@ impl UninstallFiles {
 
     /// Acquire before changing Agent settings, stopping the Worker, or deleting files.
     pub fn lock(&self) -> io::Result<LockedUninstall<'_>> {
+        let lock = self.runtime.lock()?;
+        if platform::DirectorySnapshot::capture(&self.root)? != self.directory_before {
+            return Err(invalid("The data directory changed during review."));
+        }
         Ok(LockedUninstall {
             plan: self,
-            _lock: self.runtime.lock()?,
+            _lock: lock,
             moved: Vec::new(),
         })
     }
@@ -856,13 +899,15 @@ impl LockedUninstall<'_> {
     /// The caller holds the stopped Worker's lease through deletion.
     pub fn stage(&mut self, executable: &Path, purge: bool) -> io::Result<()> {
         self.plan.check_removal(executable)?;
-        self.plan.confirmed_paths()?;
         if self.plan.owned.contains(&self.plan.runtime.versions) {
             self.plan.runtime.check_data_root(&self.plan.root)?;
         }
+        self.plan.confirmed_paths()?;
         let mut targets = self.plan.owned.clone();
-        if purge {
-            let root = &self.plan.root;
+        // The lease can create a previously absent root. Never stage data
+        // that did not have a directory identity at confirmation.
+        if purge && let Some(directory) = &self.plan.directory_before {
+            let root = &directory.path;
             for (directory, keep) in [(root.clone(), "run"), (root.join("run"), "worker.lock")] {
                 crate::release::real_directory(&directory)?;
                 for entry in fs::read_dir(&directory)? {
@@ -873,6 +918,7 @@ impl LockedUninstall<'_> {
                 }
             }
         }
+        self.plan.confirmed_paths()?;
         for source in targets {
             let destination = source.with_file_name(format!(
                 "{}.remove-{}",
@@ -914,7 +960,7 @@ impl LockedUninstall<'_> {
             home: self.plan.home.clone(),
             environment: environment.clone(),
         };
-        let original = self.plan.root.join("integrations.v1.json");
+        let original = self.plan.verified_root()?.join("integrations.v1.json");
         let catalog = self
             .moved
             .iter()
@@ -966,6 +1012,7 @@ impl LockedUninstall<'_> {
                 });
             }
         }
+        self.plan.verified_root()?;
         for (source, destination) in &self.moved {
             if source == &self.plan.runtime.versions {
                 crate::release::check_runtime_removal(destination, &self.plan.root)?;
@@ -1148,6 +1195,49 @@ mod tests {
         assert!(b.database.exists());
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn purge_rejects_retargeted_ancestor_and_replaced_directory() {
+        use std::os::unix::fs::symlink;
+        let home = tempfile::tempdir().unwrap();
+        let a = home.path().join("a");
+        let b = home.path().join("b");
+        let alias = home.path().join("link");
+        for parent in [&a, &b] {
+            fs::create_dir(parent).unwrap();
+            let data = PlatformPaths::for_home(parent).unwrap();
+            platform::ensure_private_directory(&data.root).unwrap();
+            fs::create_dir(data.root.join("keys")).unwrap();
+            fs::create_dir(data.database.parent().unwrap()).unwrap();
+            fs::write(&data.database, b"keep").unwrap();
+        }
+        symlink(&a, &alias).unwrap();
+        let (paths, _) = PlatformPaths::for_install(home.path(), Some(&alias)).unwrap();
+        paths.save_location().unwrap();
+        let plan = UninstallFiles::plan(home.path(), &BTreeMap::new(), true).unwrap();
+        let mut locked = plan.lock().unwrap();
+        let lease = platform::WorkerLease::acquire(&paths).unwrap();
+        fs::remove_file(&alias).unwrap();
+        symlink(&b, &alias).unwrap();
+        assert_eq!(paths.location_snapshot().unwrap(), plan.location_before);
+        assert!(plan.confirmed_paths().is_err());
+        assert!(plan.verify_worker(&lease).is_err());
+        assert!(locked.stage(Path::new("unused"), true).is_err());
+        assert_ne!(
+            plan.review_sha256(),
+            UninstallFiles::plan(home.path(), &BTreeMap::new(), true)
+                .unwrap()
+                .review_sha256()
+        );
+        fs::remove_file(&alias).unwrap();
+        symlink(&a, &alias).unwrap();
+        drop(lease);
+        fs::rename(a.join(".memnive"), a.join("old")).unwrap();
+        fs::rename(b.join(".memnive"), a.join(".memnive")).unwrap();
+        assert!(plan.confirmed_paths().is_err());
+        assert_eq!(fs::read(paths.database).unwrap(), b"keep");
+    }
+
     #[test]
     fn cargo_searches_and_passes_only_absolute_path_entries() {
         let temp = tempfile::tempdir().unwrap();
@@ -1205,12 +1295,27 @@ mod tests {
         fs::write(&path, "secret = true").unwrap();
         fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
         let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
-        let (empty, _) = create_memory_settings_temp(&path).unwrap();
+        let empty = stage_memory_settings(&path, "").unwrap();
         assert_eq!(mode(empty.path()), 0o600);
+        fs::remove_file(&path).unwrap();
         let staged = stage_memory_settings(&path, "secret = false").unwrap();
         assert_eq!(mode(staged.path()), 0o600);
         staged.persist(&path).unwrap();
         assert_eq!(mode(&path), 0o600);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn settings_reject_identical_text_in_a_replacement_file() {
+        let home = tempfile::tempdir().unwrap();
+        fs::create_dir(home.path().join(".codex")).unwrap();
+        let path = home.path().join(".codex/config.toml");
+        fs::write(&path, "secret = true").unwrap();
+        let plan = MemorySettings::prepare(home.path()).unwrap();
+        fs::rename(&path, path.with_extension("old")).unwrap();
+        fs::write(&path, "secret = true").unwrap();
+        assert!(plan.write(true, &MemoryAccess::default()).is_err());
+        assert_eq!(fs::read_to_string(path).unwrap(), "secret = true");
     }
 
     #[cfg(unix)]
@@ -1245,7 +1350,7 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn codex_project_settings_use_public_modes_on_creation() {
+    fn codex_project_settings_are_private_on_creation() {
         use std::os::unix::fs::PermissionsExt;
 
         const UMASK_ENV: &str = "MEMNIVE_TEST_PUBLIC_MODES_UMASK";
@@ -1269,7 +1374,7 @@ mod tests {
             let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
             assert_eq!(
                 (mode(&settings.path), mode(settings.path.parent().unwrap())),
-                (0o666 & !mask, 0o777 & !mask)
+                (0o600 & !mask, 0o777 & !mask)
             );
             return;
         }
@@ -1278,7 +1383,7 @@ mod tests {
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args([
                     "--exact",
-                    "host_setup::tests::codex_project_settings_use_public_modes_on_creation",
+                    "host_setup::tests::codex_project_settings_are_private_on_creation",
                 ])
                 .env(UMASK_ENV, format!("{mask:o}"))
                 .output()

@@ -9,6 +9,7 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  symlinkSync,
   truncateSync,
   writeFileSync,
 } from "node:fs";
@@ -30,6 +31,12 @@ test("finished release archives may reach the 256 MiB installer limit", (t) => {
   writeFileSync(archive, "");
   truncateSync(archive, limit);
   verifyArchiveSize(archive);
+  assert.throws(() => verifyArchiveSize(directory), /regular file/u);
+  if (process.platform !== "win32") {
+    const link = join(directory, "link.tar.gz");
+    symlinkSync(archive, link);
+    assert.throws(() => verifyArchiveSize(link), /regular file/u);
+  }
   truncateSync(archive, limit + 1);
   assert.throws(() => verifyArchiveSize(archive), /256 MiB installer limit/u);
 });

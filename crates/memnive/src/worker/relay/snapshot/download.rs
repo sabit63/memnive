@@ -130,7 +130,6 @@ fn prepare(
         &db,
         permissions,
         ReplacementSource::Snapshot,
-        false,
     )?;
     if let Some(database) = record_for {
         let core = Core::open(db).map_err(io::Error::other)?;

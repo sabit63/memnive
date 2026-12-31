@@ -146,10 +146,11 @@ export class DashboardApi {
   #destructive = 0;
   readonly #destructiveListeners = new Set<(running: boolean) => void>();
 
+  /** The secret the server accepted for the session, as its answer names it.
+   *  It stays the same for as long as that server runs. */
   #csrfToken = "";
   #applicationVersion: string | undefined;
   #heartbeat: Promise<void> | undefined;
-  #renewal: Promise<string> | undefined;
   #connection: WorkerConnection | undefined;
   readonly #connectionListeners = new Set<
     (connection: WorkerConnection) => void
@@ -233,25 +234,18 @@ export class DashboardApi {
     request: WithoutVersion<DashboardRemoteRequestV1>,
   ): Promise<DashboardRemoteStateV1> {
     if (!this.#csrfToken) await this.#readSession();
-    const send = () =>
-      this.#fetch(
-        "/api/dashboard/remote",
-        {
-          method: "POST",
-          headers: this.#jsonHeaders(),
-          body: JSON.stringify({
-            ...request,
-            schemaVersion: 1,
-          } satisfies DashboardRemoteRequestV1),
-        },
-        "network",
-      );
-    const token = this.#csrfToken;
-    let response = await send();
-    if (await refusedCsrf(response)) {
-      if (token === this.#csrfToken) await this.#readSession();
-      response = await send();
-    }
+    const response = await this.#fetch(
+      "/api/dashboard/remote",
+      {
+        method: "POST",
+        headers: this.#jsonHeaders(),
+        body: JSON.stringify({
+          ...request,
+          schemaVersion: 1,
+        } satisfies DashboardRemoteRequestV1),
+      },
+      "network",
+    );
     const body = await readResponseBody(response);
     if (!response.ok) throw responseError(response.status, body);
     const parsed = DashboardRemoteStateV1Schema.safeParse(body);
@@ -275,51 +269,25 @@ export class DashboardApi {
   }
 
   async #sendHeartbeat(): Promise<void> {
-    // A refused token is read again once. A restarted Dashboard server also
-    // refuses this page's launch secret, which reports the session as lost.
-    for (const renewed of [false, true]) {
-      if (!this.#csrfToken) await this.#readSession();
-      const sent = this.#csrfToken;
-      const response = await this.#fetch(
-        "/api/heartbeat",
-        {
-          method: "POST",
-          headers: this.#jsonHeaders(),
-          body: JSON.stringify({
-            schemaVersion: 1,
-          } satisfies DashboardVersionV1),
-        },
+    if (!this.#csrfToken) await this.#readSession();
+    const response = await this.#fetch(
+      "/api/heartbeat",
+      {
+        method: "POST",
+        headers: this.#jsonHeaders(),
+        body: JSON.stringify({
+          schemaVersion: 1,
+        } satisfies DashboardVersionV1),
+      },
+      "network",
+    );
+    if (!response.ok) {
+      throw new DashboardApiError(
         "network",
+        "Dashboard heartbeat failed",
+        response.status,
       );
-      if (response.ok) return;
-      if (renewed || !(await refusedCsrf(response))) {
-        throw new DashboardApiError(
-          "network",
-          "Dashboard heartbeat failed",
-          response.status,
-        );
-      }
-      // Keep a token that another request read meanwhile.
-      if (this.#csrfToken === sent) this.#csrfToken = "";
     }
-  }
-
-  /**
-   * The token to send again after `refused` was refused. Requests refused
-   * together share one renewal, and a token read since `refused` is kept.
-   */
-  #renewCsrf(refused: string): Promise<string> {
-    if (this.#csrfToken !== "" && this.#csrfToken !== refused) {
-      return Promise.resolve(this.#csrfToken);
-    }
-    this.#renewal ??= (async () => {
-      this.#csrfToken = "";
-      await this.heartbeat();
-      return this.#csrfToken;
-    })().finally(() => {
-      this.#renewal = undefined;
-    });
-    return this.#renewal;
   }
 
   #readSession(): Promise<void> {
@@ -609,8 +577,9 @@ export class DashboardApi {
    * The Dashboard server answers 503 only when it cannot reach the Worker,
    * and 504 when the Worker did not answer in time. It answers 412 and 429
    * without asking the Worker, so these say nothing about the connection.
-   * It refuses an outdated CSRF token without asking the Worker, so the
-   * request is sent again once if the session still yields a token.
+   * A restarted server refuses this page's secret without asking the Worker
+   * either. The session yields the same secret for as long as the server
+   * runs, so only a new launch reaches the Worker again.
    */
   async #workerFetch(
     input: RequestInfo | URL,
@@ -618,29 +587,18 @@ export class DashboardApi {
     kind: DashboardApiErrorKind,
   ): Promise<Response> {
     let response: Response;
-    let refused = false;
     try {
       response = await this.#fetch(input, init, kind);
-      if (await refusedCsrf(response)) {
-        const headers = init.headers as Record<string, string>;
-        const token = await this.#renewCsrf(headers["x-memnive-csrf"] ?? "");
-        response = await this.#fetch(
-          input,
-          { ...init, headers: { ...headers, "x-memnive-csrf": token } },
-          kind,
-        );
-        refused = await refusedCsrf(response);
-      }
     } catch (error: unknown) {
-      // A cancelled request says nothing about the Worker, and neither does
-      // a CSRF renewal that a busy Dashboard refused.
-      if (init.signal?.aborted !== true && !isBusy(error))
-        this.#reportConnection("error");
+      // A cancelled request says nothing about the Worker.
+      if (init.signal?.aborted !== true) this.#reportConnection("error");
       throw error;
     }
     if (response.status === 412 || response.status === 429) return response;
     this.#reportConnection(
-      refused || [401, 503, 504].includes(response.status) ? "error" : "ready",
+      [401, 503, 504].includes(response.status) || (await refusedCsrf(response))
+        ? "error"
+        : "ready",
     );
     return response;
   }
@@ -656,7 +614,7 @@ function isBusy(error: unknown): boolean {
   return error instanceof DashboardApiError && error.status === 429;
 }
 
-/** The Dashboard server's answer to a missing or outdated CSRF token. */
+/** The Dashboard server's answer to a secret that is not its own. */
 async function refusedCsrf(response: Response): Promise<boolean> {
   if (response.status !== 403) return false;
   const text = await response

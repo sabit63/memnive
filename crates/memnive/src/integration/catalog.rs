@@ -7,6 +7,11 @@ use std::{collections::BTreeSet, io::Read, path::Path};
 use super::{agent::Agent, skills};
 
 pub(crate) fn read(path: &Path) -> DispatchResult<Vec<Value>> {
+    snapshot(path).map(|(records, _)| records)
+}
+
+/// Keep exactly the bytes we parsed, including whitespace and absence.
+pub(crate) fn snapshot(path: &Path) -> DispatchResult<(Vec<Value>, Option<Vec<u8>>)> {
     let failure = |cause: String| DispatchError {
         message: format!("Integration inventory '{}': {cause}", path.display()).into(),
         ..DispatchError::internal()
@@ -17,7 +22,7 @@ pub(crate) fn read(path: &Path) -> DispatchResult<Vec<Value>> {
     }
     let mut file = match read_private_file(path) {
         Ok(file) => file,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((Vec::new(), None)),
         Err(e) => {
             return Err(failure(format!(
                 "cannot open private file ({}): {e}",
@@ -57,7 +62,7 @@ pub(crate) fn read(path: &Path) -> DispatchResult<Vec<Value>> {
             return Err(schema_error());
         }
     }
-    Ok(records.clone())
+    Ok((records.clone(), Some(text.into_bytes())))
 }
 
 fn keys(value: &Value, allowed: &[&str]) -> bool {

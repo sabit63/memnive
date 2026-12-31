@@ -1037,13 +1037,13 @@ fn bundle_restore_normalizes_capture_epochs_without_restart() {
         );
         d.call(&mut admin, RESTORE, confirm_bundle(&plan));
         let epoch = d.config().unwrap().scope_permissions[&log.to_string()].capture_epoch;
-        assert_eq!(epoch.is_some(), server);
+        let epoch = epoch.expect("both modes persist the restored capture epoch");
+        if let Some(original) = original {
+            assert_eq!(epoch, original);
+        }
         let policy = store.policy().unwrap();
         assert_eq!(policy.scopes[0].scope.id, log);
-        assert_eq!(
-            policy.scopes[0].scope.epoch,
-            epoch.or(original).unwrap().to_string()
-        );
+        assert_eq!(policy.scopes[0].scope.epoch, epoch.to_string());
         if server {
             let (_signal, peer) = terminal_peer();
             let reply = d

@@ -375,7 +375,6 @@ impl CoreDispatcher<'_> {
                     &path,
                     permissions,
                     ReplacementSource::V1(&backup.persona_scopes),
-                    self.registry.is_some(),
                 )
             })
             .transpose()
@@ -1247,7 +1246,6 @@ mod tests {
             &source,
             swap::permissions(&source, &saved.sha256).unwrap().unwrap(),
             ReplacementSource::V1(&saved.persona_scopes),
-            false,
         )
         .unwrap();
         prepare_aside(&paths, saved.backup_id).unwrap();

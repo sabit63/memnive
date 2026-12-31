@@ -307,16 +307,17 @@ impl SystemConnection {
     pub fn close_stages(&self) {
         self.stages.close();
     }
-    /// Removes a stage. A stage that was already downloaded or removed is not an error.
+    /// Removes a stage. One that was already downloaded or removed is not found.
     pub fn remove_stage(&self, id: &str) -> Result<(), Failure> {
+        self.check_stage_owner(id)?;
         self.staging()
             .remove(id)
             .map_err(|error| Failure::stage_io(&error))?;
         self.stages.forget(id);
         Ok(())
     }
-    /// Dashboards share the staging directory. Each one serves only its own stages.
-    #[cfg(feature = "dashboard-http")]
+    /// Dashboards share the staging directory. Each one serves, saves and
+    /// removes only its own stages.
     fn check_stage_owner(&self, id: &str) -> Result<(), Failure> {
         if self.stages.owns(id) {
             Ok(())
@@ -353,6 +354,7 @@ impl SystemConnection {
         }
         let store = self.staging().clone();
         let id = transfer["stageId"].as_str().ok_or_else(invalid)?;
+        self.check_stage_owner(id)?;
         let stage_id = id.to_owned();
         let (file, size, hash) = tokio::task::spawn_blocking(move || {
             let mut file = store.open(&stage_id)?;
@@ -585,6 +587,7 @@ mod tests {
         let file = crate::platform::open_private_file(&path, true).unwrap();
         file.set_len(bytes).unwrap();
         drop(file);
+        client.stages.track(&id);
         let descriptor = store.download(&id).unwrap();
         let mut invalid = descriptor.clone();
         invalid["sha256"] = json!("0".repeat(64));
@@ -643,19 +646,48 @@ mod tests {
     }
 
     #[test]
-    fn stage_removal_is_idempotent_and_reports_failed_files() {
+    fn stage_removal_forgets_missing_files_and_reports_failed_ones() {
         let home = tempfile::tempdir().unwrap();
         let paths = PlatformPaths::for_home(home.path()).unwrap();
         paths.prepare_run_directory().unwrap();
         let client = SystemConnection::new(paths, PathBuf::new());
         let (id, path) = client.staging().reserve().unwrap();
+        client.stages.track(&id);
+        // The file can be gone already, as after the Worker's cleanup.
         client.remove_stage(&id).unwrap();
+        assert_eq!(client.remove_stage(&id).unwrap_err().status, 404);
+        assert_eq!(client.remove_stage("invalid").unwrap_err().status, 404);
+        client.stages.track(&id);
         std::fs::create_dir(&path).unwrap();
         assert_eq!(client.remove_stage(&id).unwrap_err().status, 500);
         assert_eq!(
             Failure::stage_io(&io::ErrorKind::PermissionDenied.into()).status,
             500
         );
+    }
+
+    #[tokio::test]
+    async fn another_dashboards_stage_is_neither_removed_nor_exported() {
+        let home = tempfile::tempdir().unwrap();
+        let paths = PlatformPaths::for_home(home.path()).unwrap();
+        paths.prepare_run_directory().unwrap();
+        let issuer = SystemConnection::new(paths.clone(), PathBuf::new());
+        let other = SystemConnection::new(paths, PathBuf::new());
+        let (id, path) = issuer.staging().reserve().unwrap();
+        crate::platform::open_private_file(&path, true).unwrap();
+        issuer.stages.track(&id);
+        let descriptor = issuer.staging().download(&id).unwrap();
+
+        assert_eq!(other.remove_stage(&id).unwrap_err().status, 404);
+        assert_eq!(
+            other.export_file(&descriptor).await.unwrap_err().status,
+            404
+        );
+        assert!(path.is_file());
+        // The refusals left the stage to the Dashboard that issued it.
+        issuer.export_file(&descriptor).await.unwrap();
+        issuer.remove_stage(&id).unwrap();
+        assert!(!path.exists());
     }
 
     #[cfg(feature = "dashboard-http")]

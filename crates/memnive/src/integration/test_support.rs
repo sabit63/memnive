@@ -153,6 +153,7 @@ pub(crate) fn claude_task(home: &std::path::Path) -> super::Input {
         request: uuid::Uuid::now_v7(),
         input: json!({"adapterId":"claude-code","components":["mcp","hook","instructions"]}),
         records: vec![],
+        catalog_before: None,
         catalog: home.join("data/integrations.v1.json"),
         files: super::Files {
             home: home.into(),

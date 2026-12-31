@@ -133,11 +133,7 @@ impl CoreDispatcher<'_> {
                 .iter()
                 .find(|s| s.scope.id == scope && s.allow_capture)
                 .and_then(|s| s.scope.epoch.parse().ok())
-                .filter(|epoch| {
-                    permission
-                        .capture_epoch
-                        .is_none_or(|expected| expected == *epoch)
-                })
+                .filter(|epoch| permission.capture_epoch == Some(*epoch))
         }))
     }
 

@@ -152,12 +152,14 @@ impl Request<'_> {
                 mapping::SelectionError::Invalid => CHANGED,
                 mapping::SelectionError::Unusable => Failure("DESTINATION_UNUSABLE"),
             })?;
-        let mut ledger = online::map_scopes(self.paths, &mut session, previous, plan)
+        let (mut ledger, confirmed) = online::map_scopes(self.paths, &mut session, previous, plan)
             .await
             .map_err(transfer_error)?;
         session.set_progress(progress);
         let mut report = Report::default();
-        let result = session.send(&mut ledger, &local, &mut report).await;
+        let result = session
+            .send(&mut ledger, &local, &confirmed, &mut report)
+            .await;
         sent.set(report.may_have_sent);
         result.map_err(transfer_error)?;
         let rejected = if report.rejected == 0 {

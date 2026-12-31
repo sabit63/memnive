@@ -39,6 +39,7 @@ fn codex_listing_task(home: &std::path::Path) -> Input {
         request: Uuid::now_v7(),
         input: json!({}),
         records: vec![record],
+        catalog_before: None,
         catalog: home.join("integrations.v1.json"),
         files,
         now: 0,
@@ -155,6 +156,7 @@ async fn emitted_cursor_fetches_the_next_integration_page() {
         request: Uuid::now_v7(),
         input: json!({"limit": 1}),
         records: records.into(),
+        catalog_before: None,
         catalog: home.path().join("integrations.v1.json"),
         files: Files {
             home: home.path().into(),

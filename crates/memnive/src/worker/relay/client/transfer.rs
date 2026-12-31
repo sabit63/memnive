@@ -68,10 +68,11 @@ impl Progress {
 
     fn record(&mut self, action: &Transfer, reply: &TransferReply) -> Option<()> {
         match (action, reply) {
-            (Transfer::Import { rows }, TransferReply::Imported { outcomes }) => self.acknowledge(
-                rows.len(),
-                std::iter::once(ImportCounts::from_outcomes(outcomes)),
-            ),
+            (Transfer::Import { rows, .. }, TransferReply::Imported { outcomes }) => self
+                .acknowledge(
+                    rows.len(),
+                    std::iter::once(ImportCounts::from_outcomes(outcomes)),
+                ),
             (Transfer::History { rows, .. }, TransferReply::Stored { counts }) => {
                 self.acknowledge(rows.len(), counts.values().copied())
             }
@@ -212,8 +213,10 @@ impl Link {
         } else {
             None
         };
-        let Ok(Ok(mut stream)) = timeout(HANDSHAKE, self.transfer_stream()).await else {
-            return error_reply(request, unavailable(), false);
+        let mut stream = match timeout(HANDSHAKE, self.transfer_stream()).await {
+            Ok(Ok(stream)) => stream,
+            Ok(Err(error)) => return error_reply(request, super::transfer_failure(&error), false),
+            Err(_) => return error_reply(request, unavailable(), false),
         };
         let (tx, mut rx) = mpsc::channel(1);
         let cancel = Cancel::new();

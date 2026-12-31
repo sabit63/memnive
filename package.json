@@ -25,7 +25,7 @@
     "format:check": "prettier --check .",
     "lint": "pnpm run lint:js && pnpm run lint:ts",
     "lint:js": "eslint eslint.config.js scripts packages/dashboard/build.mjs test benchmarks",
-    "lint:rust": "cargo fmt --all -- --check && cargo clippy --locked --workspace --all-targets --all-features -- -D warnings && cargo clippy --locked -p memnive-history-guest --target wasm32-unknown-unknown -- -D warnings && cargo clippy --locked -p memnive-desktop -- -D warnings && cargo clippy --locked -p memnive --features cli --bin memnive -- -D warnings",
+    "lint:rust": "cargo fmt --all -- --check && cargo clippy --locked --workspace --all-targets --all-features -- -D warnings && cargo clippy --locked -p memnive-history-guest --target wasm32-unknown-unknown -- -D warnings && cargo clippy --locked -p memnive-desktop --all-targets -- -D warnings && cargo clippy --locked -p memnive --features cli --bin memnive -- -D warnings",
     "lint:ts": "oxlint --type-aware --disable-unicorn-plugin --deny-warnings contracts packages test --ignore-pattern=test/**/*.mjs",
     "typecheck": "pnpm run contracts:build && pnpm --filter @memnive/dashboard run typecheck",
     "typecheck:dashboard": "pnpm --filter @memnive/dashboard run typecheck",
@@ -48,7 +48,7 @@
     "release:assets": "node scripts/package-release.mjs",
     "release:gate": "pnpm run check:history-guest && pnpm run build:desktop && pnpm run format:check && pnpm run lint && pnpm run lint:rust && pnpm run schema:check && pnpm test && pnpm run coverage:gate",
     "ci": "pnpm run release:gate",
-    "lint:fix": "eslint --fix eslint.config.js scripts packages/dashboard/build.mjs test && oxlint --type-aware --disable-unicorn-plugin --fix contracts packages test --ignore-pattern=test/**/*.mjs",
+    "lint:fix": "eslint --fix eslint.config.js scripts packages/dashboard/build.mjs test benchmarks && oxlint --type-aware --disable-unicorn-plugin --fix contracts packages test --ignore-pattern=test/**/*.mjs",
     "test:runtime": "cargo test --locked -p memnive -p memnive-protocol --all-features && node scripts/run-test-group.mjs runtime"
   },
   "devDependencies": {
