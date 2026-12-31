@@ -33,7 +33,7 @@ Memnive の MCP サーバーと、連携する Hook・SKILL の仕様をまと�
 - **トランスポート**: JSON-RPC 2.0 を stdio で送受信します。1 メッセージは LF で終端した UTF-8 の JSON 1 つで、上限は 8 MiB です。要求は受け取った順に処理します。`--http` を付けると、stdio の代わりに [Streamable HTTP](#streamable-http) で待ち受けます。
 - **プロトコル版（`initialize`）**: `protocolVersion` に `2025-11-25` または `2025-06-18` を指定すると提示した版が返ります。それ以外の文字列には対応する最新版の `2025-11-25` を返し、継続可否はクライアントが判断します。省略した場合や、数値・`null` など文字列以外を渡した場合は JSON-RPC の引数エラー `-32602` を返します。
 - **機能と初期化手順**: 初期化で通知する機能は `tools` のみです。`notifications/initialized` の後に `tools/list` と `tools/call` を使用します。`resources/list` と `resources/templates/list` を直接呼ぶと、いずれも空の一覧が返ります。
-- **スキーマと引数一覧**: `tools/list` は各 tool の `inputSchema` を返し、書込み・忘却・管理の tool には `outputSchema` も返します。`memory_read` の説明には入力契約から生成した action 別の引数一覧があり、必須・任意の引数、組み合わせ条件、`cursor` で続きを呼べる action と引数を確認できます。
+- **スキーマと引数一覧**: `tools/list` は各 tool の `inputSchema` を返し、書込み・忘却・管理の tool には `outputSchema` も返します。[`memory_read` の説明](../crates/memnive/src/mcp/tools/read_description.rs)には[発言時期に応じた検索条件の選び方](#話題と発言時期から経緯をたどる)と、入力契約から生成した action 別の引数一覧があり、必須・任意の引数、組み合わせ条件、`cursor` で続きを呼べる action と引数を確認できます。
 
 ### データの保存先
 
@@ -144,6 +144,37 @@ CUI でも `memnive tool list` と `memnive tool call <tool_name> [--json <JSON>
 - 識別子や発言は `{"action":"find","words":"ORBIT-782"}` のように探します。原文が必要な分だけ Memory の `ref` を `get` に渡します。発言に絞る場合は `"kinds":["memory"]` を指定します。
 
 根拠がそろったら照会を終えます。完全な識別子を `find` で探して該当なしなら、新しい手掛かりや入力の誤りがない限り、不足分だけを利用者に確認します。提案への返答や検索結果の原文を確かめる追加照会は必要に応じて行います。利用できない場合は、依頼なしに初期化や権限の拡張をしません。
+
+#### 話題と発言時期から経緯をたどる
+
+**話した期間が確かなとき**や、毎年の会費のように**繰り返す話題で対象の時期が分かるとき**は、`search` または `find` の `observedPeriod` で発言時期を絞ります。開始日時の `from` を含み、終了日時の `to` は含みません。
+
+たとえば「2024 年 7 月に話した山吹会の年会費の経緯」を調べるには、7 月 1 日から 8 月 1 日の直前までを指定します。`search` に `timeline: true` を付けると、上位候補をページ内で時系列に並べます。
+
+```json
+{
+  "action": "search",
+  "query": "山吹会 年会費",
+  "observedPeriod": {
+    "from": "2024-07-01T00:00:00Z",
+    "to": "2024-08-01T00:00:00Z"
+  },
+  "timeline": true
+}
+```
+
+**「2025 年 8 月ごろだったと思う」のように時期が曖昧なとき**は、`search` の `nearTime` で目安の日時に近い記録を優先します。前後の月も候補に残せます。`observedPeriod` を併用すると、その期間外の記録は対象から外れます。
+
+```json
+{
+  "action": "search",
+  "query": "遠雷 機材 運搬",
+  "nearTime": "2025-08-15T00:00:00+09:00",
+  "timeline": true
+}
+```
+
+日時には日付・時刻・タイムゾーンを含む RFC 3339 形式を使います。`Z` は UTC、`+09:00` は日本標準時のオフセットです。発言時期とは別に、その時点までに**記録済み**の内容に絞るには `knownAt`、Claim の**適用期間**を指定するには `validPeriod` を使います。
 
 ### action 一覧
 

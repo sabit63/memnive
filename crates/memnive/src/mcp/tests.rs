@@ -71,6 +71,40 @@ fn normal_instructions_keep_scope_and_forget_safeguards() {
 }
 
 #[test]
+fn memory_read_explains_when_to_filter_or_prefer_nearby_records() {
+    for (http, persona, contract) in [
+        (false, false, "memory_read"),
+        (true, false, "memory_read"),
+        (false, true, "memory_read_persona"),
+        (true, true, "memory_read_http"),
+    ] {
+        let listed = super::tools::tools(false, http, persona);
+        let description = listed["tools"][0]["description"].as_str().unwrap();
+        let (intro, _) = description.split_once("\n\n").unwrap();
+        assert_eq!(intro.contains("use persona_context"), http && persona);
+        assert!(intro.contains("recurring topics with a known period"));
+        assert!(intro.contains("for approximate dates, prefer nearTime on search"));
+        assert!(!intro.contains("retry without it"));
+        let (_, example) = intro
+            .split_once("observedPeriod on search/find, e.g. ")
+            .unwrap();
+        let (period, _) = example
+            .split_once(". Use full RFC 3339 timestamps.")
+            .unwrap();
+        let period: Value = serde_json::from_str(period).unwrap();
+        for args in [
+            json!({"action":"search","query":"通知","observedPeriod":period}),
+            json!({"action":"find","words":["通知"],"observedPeriod":period}),
+        ] {
+            assert!(
+                super::contracts::valid(contract, &args),
+                "{contract}: {args}"
+            );
+        }
+    }
+}
+
+#[test]
 fn memory_read_description_lists_arguments_by_action() {
     let listed = super::tools::tools(false, false, false);
     let description = listed["tools"][0]["description"].as_str().unwrap();

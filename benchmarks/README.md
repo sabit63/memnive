@@ -2,6 +2,8 @@
 
 Memnive 本体の**知識グラフ生成（Claim / Topic / Entity）**と **`memory_read` の検索・抽出品質**を直接測るベンチマークです。外部エージェント役に小規模モデルを挟まず、`memnive-core` の正式な生成設定で構築した索引に対して MCP SDK から直接クエリを実行し、抽出した知識グラフ全文と `memory_read` 応答全文を保存して評価します。
 
+自然言語の依頼からエージェントが自分で検索条件や追加照会を選ぶ場合は、[MCP の運用方針と Codex による探索試験](mcp-recall/README.md) を参照してください。
+
 ## 構成
 
 | ファイル・ディレクトリ                 | 役割                                                                                                      |
@@ -46,7 +48,7 @@ Memnive 本体の**知識グラフ生成（Claim / Topic / Entity）**と **`mem
 - `defaultSearch`・`timelineSearch`・`memorySearch`・`searchThenSources`: 短い話題名（`query`）
 - `promptSearch`: 依頼の全文（`prompt`）
 - `paraphraseSearch`: 原文に出てこない言い換え（`paraphrase`）
-- `recent`・`recentAll`: 検索語なし（既定の 10 会話と 100 会話）
+- `recent`・`recentAll`: 短い話題名（`query`）で直近の会話を検索（既定の 10 会話と 100 会話）
 
 列の意味は次のとおりです。
 
