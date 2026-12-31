@@ -631,7 +631,7 @@ fn metadata(
     };
     if originator
         .as_deref()
-        .is_some_and(crate::hook::delegated_codex_originator)
+        .is_some_and(crate::host::delegated_codex_originator)
     {
         return Err(fail("CHILD_TASK"));
     }

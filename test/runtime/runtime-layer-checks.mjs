@@ -171,12 +171,19 @@ export function workerLayerViolations(sources, file) {
   return [...new Set(violations)];
 }
 
-export function moduleDependencyViolations(sources, file, modules) {
+export function moduleDependencyViolations(
+  sources,
+  file,
+  modules,
+  { includeMember = false } = {},
+) {
   return layerViolations(sources, file, (path) => {
     const parts = path.map((part) => part.replace(/\.rs$/u, ""));
     const module = modules.find((name) =>
       path[0] === "crate" ? parts[1] === name : parts.includes(name),
     );
+    if (module && includeMember && parts[0] === "crate" && parts.length > 2)
+      return parts.slice(0, 3).join("::");
     return module && `crate::${module}`;
   });
 }

@@ -83,8 +83,8 @@ impl CoreDispatcher<'_> {
         let mut connection = Connection {
             peer,
             external_session: input["externalSessionId"].as_str().map(str::to_owned),
-            persona_mcp: crate::hook::Host::persona_mcp(input),
-            tool_client: crate::hook::Host::is_tool_client(&input["client"]),
+            persona_mcp: crate::host::Host::persona_mcp(input),
+            tool_client: crate::host::Host::is_tool_client(&input["client"]),
             project_path: input["projectPath"].as_str().map(str::to_owned),
             ..Connection::default()
         };

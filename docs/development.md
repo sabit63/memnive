@@ -51,9 +51,9 @@ cargo check --locked -p memnive --features cli,dashboard-http,mcp-http --bin mem
 
 ### プロファイル
 
-`dev`プロファイルは`debug = 0`でデバッグ情報を生成しません。`cargo test`も同じ設定を使います。依存crateのうち、`sha2`と、履歴parserのWasmを実行する`wasmi`・`wasmi_collections`・`wasmi_core`・`wasmi_ir`は`opt-level = 3`で最適化します（最適化しないと、1 MiBの発言の読取りに数分かかるためです）。
+`dev`プロファイルは`debug = "line-tables-only"`で、バックトレースにソースの行を出すための情報だけを生成します。`cargo test`が使う`test`プロファイルは`debug = 0`で、デバッグ情報を生成しません。依存crateのうち、`sha2`と、履歴parserのWasmを実行する`wasmi`・`wasmi_collections`・`wasmi_core`・`wasmi_ir`は`opt-level = 3`で最適化します（最適化しないと、1 MiBの発言の読取りに数分かかるためです）。
 
-ソース行付きのバックトレースやデバッガでの変数確認が要るときは、`dev-debug`プロファイルを使います。完全なデバッグ情報を生成し、`split-debuginfo = "packed"`で1つにまとめます（macOSでは`.dSYM`）。この2つの設定は`dev-debug`だけにあります。出力先は`target/dev-debug/memnive`です。
+デバッガでの変数確認など、完全なデバッグ情報が要るときは、`dev-debug`プロファイルを使います。完全なデバッグ情報を生成し、`split-debuginfo = "packed"`で1つにまとめます（macOSでは`.dSYM`）。この2つの設定は`dev-debug`だけにあります。出力先は`target/dev-debug/memnive`です。
 
 ```sh
 cargo build --locked -p memnive --features cli,dashboard-http,mcp-http --bin memnive --profile dev-debug
@@ -212,7 +212,7 @@ cargo test --locked -p memnive --all-features --test integration claude_code_hoo
 cargo test --locked -p memnive --all-features --test release cli_setup:: -- --test-threads=1
 ```
 
-`crates/memnive`の統合テストは、`integration`と`release`の2つのテストターゲットにまとめています（`Cargo.toml`の`autotests = false`）。`crates/memnive/tests/`のファイルの多くは`integration.rs`か`release.rs`の`mod`として読み込まれるので、`claude_code_hook::`のようにファイル名で絞れます。`release`は配布するバイナリの検証に使う`cli_setup`・`cli_worker`・`cli_worker_windows`・`worker_ipc`・`dashboard_http`の5モジュールです。`integration`は`agy_hook`・`claude_code_hook`・`gemini_hook`・`cli_maintenance`・`cli_memory_export`・`cli_setup_persona_template`・`ipc`・`ipc_client`・`keys`・`worker`・`worker_admin`・`worker_idle`・`access_redaction_canonical`を読み込みます。
+`crates/memnive`の統合テストは、`integration`と`release`の2つのテストターゲットにまとめています（`Cargo.toml`の`autotests = false`）。`crates/memnive/tests/`のファイルの多くは`integration.rs`か`release.rs`の`mod`として読み込まれるので、`claude_code_hook::`のようにファイル名で絞れます。`release`は配布するバイナリの検証に使う`cli_setup`・`cli_worker`・`cli_worker_windows`・`worker_ipc`・`dashboard_http`の5モジュールです。`integration`は`agy_hook`・`claude_code_hook`・`gemini_hook`・`cli_maintenance`・`cli_memory_export`・`cli_setup_persona_template`・`cli_tool`・`ipc`・`ipc_client`・`keys`・`worker`・`worker_admin`・`worker_idle`・`access_redaction_canonical`を読み込みます。
 
 次のファイルは、内部の型を使うため、`src`から`#[path]`か`include!`で読み込み、ライブラリ（`--lib`）またはバイナリ（`--bin memnive`）の単体テストとして実行します。`--test integration`や`--test release`では実行されません。
 

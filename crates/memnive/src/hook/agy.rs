@@ -1,3 +1,4 @@
+use super::gemini::{FORGET, PSY_FORGET, PSY_SEARCH, WRITE};
 use super::{CaptureEvent, CaptureKind, Content, Host, Record, Rejection};
 use crate::history::{
     HistoryParser, MAX_CONVERSATION_BYTES,
@@ -7,6 +8,8 @@ use crate::integration::mcp_config::NAME;
 use memnive_protocol::contract::optional_integer;
 use serde_json::Value;
 use std::{fs::OpenOptions, io::Read, path::Path};
+
+pub(crate) const CALL_MCP_TOOL: &str = "call_mcp_tool";
 
 enum Action {
     Prompt,
@@ -47,19 +50,10 @@ pub(super) fn normalize(input: &Value) -> Result<Option<CaptureEvent<'_>>, Rejec
                 call["args"]["ServerName"].as_str(),
                 call["args"]["ToolName"].as_str(),
             ) {
-                (
-                    Some(
-                        "mcp_memnive_memory_forget"
-                        | "mcp_psynive_forget_search"
-                        | "mcp_psynive_forget",
-                    ),
-                    _,
-                    _,
-                )
-                | (Some("call_mcp_tool"), Some("psynive"), Some("forget_search" | "forget"))
-                | (Some("call_mcp_tool"), Some(NAME), Some("memory_forget")) => Action::Forget,
-                (Some("mcp_memnive_memory_write"), _, _)
-                | (Some("call_mcp_tool"), Some(NAME), Some("memory_write"))
+                (Some(FORGET | PSY_SEARCH | PSY_FORGET), _, _)
+                | (Some(CALL_MCP_TOOL), Some("psynive"), Some("forget_search" | "forget"))
+                | (Some(CALL_MCP_TOOL), Some(NAME), Some("memory_forget")) => Action::Forget,
+                (Some(WRITE), _, _) | (Some(CALL_MCP_TOOL), Some(NAME), Some("memory_write"))
                     if event == "PostToolUse" && super::input::no_tool_error(input) =>
                 {
                     let args = &call["args"];

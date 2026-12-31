@@ -9,7 +9,7 @@ Memnive の MCP サーバーと、連携する Hook・SKILL の仕様をまと�
 | [`http.rs`](../crates/memnive/src/mcp/http.rs)             | `HttpServer` が Streamable HTTP の待受け・認証・セッションを管理    |
 | [`mod.rs`](../crates/memnive/src/mcp/mod.rs)               | `McpServer` が接続時の権限と Antigravity CLI の会話ごとの権限を解決 |
 | [`hook.rs`](../crates/memnive/src/hook.rs)                 | `capture_event` と `CaptureOutput::json` が入力と出力を処理         |
-| [`skills.rs`](../crates/memnive/src/integration/skills.rs) | `files` と `checked` が 6 つの SKILL の配置内容を定義・検証         |
+| [`skills.rs`](../crates/memnive/src/integration/skills.rs) | `files` と `checked` が 7 つの SKILL の配置内容を定義・検証         |
 
 ## 目次
 
@@ -512,7 +512,7 @@ Hook が標準出力へ返す JSON の項目は次のとおりです。
 
 ## SKILL
 
-会話中の自発的な検索・保存はエージェントの判断に委ねられますが、決まった手順で MCP tool を確実に実行したい場面向けに、`memnive install`（`skills` コンポーネント、`mcp` が前提）が、記憶のための 5 つの SKILL と、人格を作る SKILL（[`memnive-create-persona`](#memnive-create-persona-character-or-materials)）を配置します。日常での使い方や導入管理は [ユーザーガイドの「SKILL で記憶を確実に使う」](user-guide.md#skill-で記憶を確実に使う) を参照してください。
+会話中の自発的な検索・保存はエージェントの判断に委ねられますが、決まった手順で MCP tool を確実に実行したい場面向けに、`memnive install`（`skills` コンポーネント、`mcp` が前提）が、記憶のための 5 つの SKILL と、人格を作る SKILL（[`memnive-create-persona`](#memnive-create-persona-character-or-materials)）、手元の人格を元に別の人格を作る SKILL（`memnive-fork-persona`）を配置します。日常での使い方や導入管理は [ユーザーガイドの「SKILL で記憶を確実に使う」](user-guide.md#skill-で記憶を確実に使う) を参照してください。
 
 ### 5 つの SKILL と MCP tool の呼び出し手順
 

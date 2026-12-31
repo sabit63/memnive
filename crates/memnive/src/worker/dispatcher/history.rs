@@ -373,9 +373,9 @@ fn settings_reader(home: &Path, mut environment: BTreeMap<String, String>) -> Re
     // A real project still needs Codex's merged settings. Use the selected
     // profile for its user layer, respecting an explicit CODEX_HOME.
     if let Some(home) = home.to_str() {
-        crate::integration::set_variable(&mut environment, "HOME", home.to_owned());
+        crate::platform::set_variable(&mut environment, "HOME", home.to_owned());
         #[cfg(windows)]
-        crate::integration::set_variable(&mut environment, "USERPROFILE", home.to_owned());
+        crate::platform::set_variable(&mut environment, "USERPROFILE", home.to_owned());
     }
     Box::new(move |directory, timeout| {
         let runtime = tokio::runtime::Handle::try_current().map_err(io::Error::other)?;

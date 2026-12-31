@@ -39,6 +39,7 @@ pub mod encoding;
 mod error;
 mod history;
 pub mod hook;
+mod host;
 #[cfg(feature = "cli")]
 pub mod host_setup;
 #[cfg(any(feature = "dashboard-http", feature = "mcp-http"))]

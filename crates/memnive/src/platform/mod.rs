@@ -1,5 +1,7 @@
 //! Local paths and process-lifetime ownership.
 pub mod capture_since;
+mod commands;
+pub(crate) use commands::{command_from_path, set_variable, variable};
 pub(crate) mod config;
 pub mod directories;
 mod location;

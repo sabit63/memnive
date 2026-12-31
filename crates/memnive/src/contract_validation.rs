@@ -82,6 +82,26 @@ pub(crate) mod dashboard {
                 .is_valid(value)
         }
 
+        pub(crate) fn valid_remote_output(value: &Value) -> bool {
+            static OUTPUT: OnceLock<Validator> = OnceLock::new();
+            OUTPUT
+                .get_or_init(|| {
+                    let fields =
+                        &Self::RemoteState.checks().schema["properties"]["job"]["properties"];
+                    // Only these child fields become part of the public job.
+                    compile(serde_json::json!({
+                        "type": "object",
+                        "properties": {
+                            "progress": fields["progress"],
+                            "plan": fields["plan"],
+                            "rejected": fields["rejected"],
+                            "failure": {"anyOf": [fields["failure"], {"const": "CANCELLED"}]}
+                        }
+                    }))
+                })
+                .is_valid(value)
+        }
+
         pub(crate) fn valid_worker_reason(value: &Value) -> bool {
             static WORKER_REASON: OnceLock<Validator> = OnceLock::new();
             Self::valid_error_field(&WORKER_REASON, "workerReason", value)

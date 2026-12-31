@@ -13,7 +13,7 @@ impl McpServer {
     ) -> Result<Value, Value> {
         let action = input["action"]
             .as_str()
-            .and_then(|a| a.strip_prefix("persona_direction_"))
+            .and_then(crate::host::direction_action)
             .expect("validated direction action");
         let mut params = json!({
             "action":action,

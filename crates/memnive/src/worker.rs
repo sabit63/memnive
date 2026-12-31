@@ -16,7 +16,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore, oneshot, watch};
 use uuid::Uuid;
 
 mod dispatcher;
-pub(crate) use dispatcher::{backups::recover_replacement, persona_query};
+pub(crate) use dispatcher::backups::recover_replacement;
 mod environment;
 mod ipc_server;
 mod jobs;

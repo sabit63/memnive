@@ -26,7 +26,7 @@ pub struct RemotePrompt {
 
 impl RemotePrompt {
     pub fn input(&self) -> serde_json::Value {
-        serde_json::json!({"turnKey":self.key,"remote":{"attempt":self.attempt,"query":crate::worker::persona_query(self.masked())}})
+        serde_json::json!({"turnKey":self.key,"remote":{"attempt":self.attempt,"query":crate::host::persona_query(self.masked())}})
     }
 
     pub fn masked(&self) -> &str {

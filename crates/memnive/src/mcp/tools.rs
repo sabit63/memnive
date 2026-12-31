@@ -179,19 +179,13 @@ impl McpServer {
             });
         // A wrapper may still have a persona action queued after grants change.
         if !persona
-            && matches!(
-                call,
-                Some(
-                    ("memory_read", "persona_context" | "persona_direction")
-                        | (
-                            "memory_write",
-                            "persona_turn"
-                                | "persona_direction_set"
-                                | "persona_direction_clear"
-                                | "persona_direction_reset"
-                        )
-                )
-            )
+            && match call {
+                Some(("memory_read", "persona_context" | "persona_direction")) => true,
+                Some(("memory_write", action)) => {
+                    action == "persona_turn" || crate::host::direction_action(action).is_some()
+                }
+                _ => false,
+            }
         {
             if session["diagnostics"].as_array().is_some_and(|items| {
                 items
@@ -259,14 +253,10 @@ impl McpServer {
                     self.capture(&input, &request).await
                 }
                 "memory_write"
-                    if matches!(
-                        input["action"].as_str(),
-                        Some(
-                            "persona_direction_set"
-                                | "persona_direction_clear"
-                                | "persona_direction_reset"
-                        )
-                    ) =>
+                    if input["action"]
+                        .as_str()
+                        .and_then(crate::host::direction_action)
+                        .is_some() =>
                 {
                     self.write_direction(&input, &request).await
                 }

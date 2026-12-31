@@ -13,7 +13,7 @@ pub(super) fn external_config_roots(
     home: &Path,
     environment: &BTreeMap<String, String>,
 ) -> Vec<PathBuf> {
-    use crate::integration::variable;
+    use crate::platform::variable;
     let mut roots = Vec::new();
     let profile = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
     if let Some(path) = variable(environment, profile).map(Path::new)

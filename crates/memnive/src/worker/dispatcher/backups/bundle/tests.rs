@@ -183,7 +183,7 @@ fn persona_creation_removes_only_its_temporary_files_before_bundle_backup() {
 fn bundle_promotes_urgent_forget_before_scanning_the_persona_tree() {
     use crate::{
         capture::{Content, Record},
-        hook::Host,
+        host::Host,
     };
     let (_home, paths) = home();
     let mut d = CoreDispatcher::new(&paths, Storage::open(&paths));

@@ -550,7 +550,7 @@ impl Client {
         use crate::error::DispatchError;
         let deadline = query
             .deadline
-            .min(Instant::now() + crate::hook::PERSONA_CONTEXT_TIMEOUT);
+            .min(Instant::now() + crate::host::PERSONA_CONTEXT_TIMEOUT);
         let reply = tokio::time::timeout_at(deadline.into(), self.query_context(query, deadline))
             .await
             .map_err(DispatchError::internal_with_cause)?
@@ -632,7 +632,7 @@ impl Client {
                 identity,
                 persona_id: persona_id.clone(),
                 generation: generation.to_string(),
-                query: crate::worker::dispatcher::persona_query(&text),
+                query: crate::host::persona_query(&text),
                 budget_ms,
             },
         )
@@ -670,7 +670,7 @@ fn valid_persona_context(context: &str) -> bool {
     !context.trim().is_empty()
         && context
             .encode_utf16()
-            .nth(crate::hook::persona_context_limit())
+            .nth(crate::host::persona_context_limit())
             .is_none()
 }
 

@@ -23,10 +23,9 @@ pub(crate) mod test_support;
 pub(crate) mod toml;
 mod trust;
 use crate::platform::persona::PersonaSelection;
+use crate::platform::{set_variable, variable};
 use adapters::{Change, hash};
 use agent::Agent;
-#[cfg(not(windows))]
-pub(crate) use host_cli::command_from_path;
 use host_cli::{agy_version, change_mcp, claude_version, codex_version};
 use serde_json::{Value, json};
 use std::{
@@ -143,42 +142,6 @@ type Snapshots = BTreeMap<String, Option<String>>;
 pub(crate) struct Files {
     pub home: PathBuf,
     pub environment: BTreeMap<String, String>,
-}
-/// Looks a variable up as the platform does. Windows names are
-/// case-insensitive, and a shell started from Explorer passes PATH as `Path`.
-pub(crate) fn variable<'a>(
-    environment: &'a BTreeMap<String, String>,
-    name: &str,
-) -> Option<&'a str> {
-    if !cfg!(windows) {
-        return environment.get(name).map(String::as_str);
-    }
-    let values = environment
-        .iter()
-        .filter(|(key, _)| key.eq_ignore_ascii_case(name))
-        .map(|(_, value)| value.as_str())
-        .collect::<Vec<_>>();
-    if values.len() < 2 {
-        return values.first().copied();
-    }
-    // Several spellings: Windows uses the first one in the environment block,
-    // an order the map no longer has. The map holds this process's environment,
-    // and this process's own lookup still follows that order.
-    let current = std::env::var(name).ok();
-    values
-        .iter()
-        .find(|value| current.as_deref() == Some(**value))
-        .or(values.first())
-        .copied()
-}
-/// Sets a variable so that `variable` reads this value back. On Windows the
-/// other spellings of the name are removed first, which would otherwise be
-/// chosen by this process's own lookup.
-pub(crate) fn set_variable(environment: &mut BTreeMap<String, String>, name: &str, value: String) {
-    if cfg!(windows) {
-        environment.retain(|key, _| !key.eq_ignore_ascii_case(name));
-    }
-    environment.insert(name.to_owned(), value);
 }
 /// The base is needed only for a relative override; an unavailable working
 /// directory must not prevent using an absolute override or the caller's default.

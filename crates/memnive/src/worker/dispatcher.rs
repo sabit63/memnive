@@ -49,7 +49,6 @@ pub(super) mod setup;
 pub(super) mod transfer;
 mod work;
 mod write;
-pub(crate) use persona::context::persona_query;
 pub(super) use persona::search;
 pub(super) use write::protect;
 #[cfg(feature = "cli")]
@@ -343,36 +342,43 @@ impl<'a> CoreDispatcher<'a> {
             .get(hello["connectionId"].as_str().expect("validated hello"))
             .ok_or_else(DispatchError::internal)?;
         // The authenticated origin stays on the connection across requests.
-        if method.starts_with("admin.persona.") || method == "persona.context" {
-            if connection.peer.is_some() && method != "admin.persona.inventory" {
+        if let Some(access) = methods::persona_access(method) {
+            use methods::PersonaAccess;
+            if connection.peer.is_some() && access != PersonaAccess::Inventory {
                 return Err(denied());
             }
             let terminal = matches!(self.context, relay::Context::Terminal { .. });
-            if method == "persona.context" && terminal {
-                let (Some(session), Some(project)) =
-                    (&connection.external_session, &connection.project_path)
-                else {
-                    return Err(denied());
-                };
-                let query = crate::capture::Store::for_home(&self.paths.home)
-                    .and_then(|store| store.remote_query(input, session, project))
-                    .map_err(DispatchError::internal_with_cause)?;
-                if let Some(query) = query {
-                    self.deferred = Some(BackgroundRequest::PersonaContext(query));
-                    return Ok(Value::Null);
-                }
-                return Self::operation_result(method, &json!({"context":null}), request_id);
-            }
             if terminal {
-                if method != "admin.persona.inventory"
-                    && !(method == "admin.persona.select" && input["directory"].is_string())
-                {
-                    return Err(denied());
+                match access {
+                    PersonaAccess::Inventory => {}
+                    PersonaAccess::DirectorySelection if input["directory"].is_string() => {}
+                    PersonaAccess::DirectorySelection | PersonaAccess::LocalOnly => {
+                        return Err(denied());
+                    }
+                    PersonaAccess::Context => {
+                        let (Some(session), Some(project)) =
+                            (&connection.external_session, &connection.project_path)
+                        else {
+                            return Err(denied());
+                        };
+                        let query = crate::capture::Store::for_home(&self.paths.home)
+                            .and_then(|store| store.remote_query(input, session, project))
+                            .map_err(DispatchError::internal_with_cause)?;
+                        if let Some(query) = query {
+                            self.deferred = Some(BackgroundRequest::PersonaContext(query));
+                            return Ok(Value::Null);
+                        }
+                        return Self::operation_result(
+                            method,
+                            &json!({"context":null}),
+                            request_id,
+                        );
+                    }
                 }
             } else {
                 self.require_local_personas()?;
             }
-            if method == "persona.context" && input.get("remote").is_some() {
+            if access == PersonaAccess::Context && input.get("remote").is_some() {
                 return Err(denied());
             }
         }
@@ -394,7 +400,7 @@ impl<'a> CoreDispatcher<'a> {
             "memory.capture" => self.capture(input, connection)?,
             "persona.context" | "persona.http-context" | "admin.persona.inspect" => {
                 let mut search =
-                    search::Search::new(Instant::now() + crate::hook::PERSONA_CONTEXT_TIMEOUT);
+                    search::Search::new(Instant::now() + crate::host::PERSONA_CONTEXT_TIMEOUT);
                 // Mask before excerpting, and retain only the masked query for a deferred search.
                 let mut input = std::borrow::Cow::Borrowed(input);
                 if method == "admin.persona.inspect"
@@ -815,10 +821,11 @@ impl Dispatcher for CoreDispatcher<'_> {
 }
 
 pub(super) fn handles(method: &str) -> bool {
-    matches!(
-        methods::route(method),
-        Some(methods::Route::Local | methods::Route::Upstream | methods::Route::Both)
-    )
+    use methods::Route;
+    match methods::route(method) {
+        Some(Route::Local | Route::Upstream | Route::Both) => true,
+        Some(Route::Envelope) | None => false,
+    }
 }
 
 fn wakes_lanes(method: &str, value: &Value) -> bool {

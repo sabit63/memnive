@@ -220,7 +220,7 @@ impl CoreDispatcher<'_> {
                 // Prioritize the inspected query if the provider budget runs out.
                 let history = prior.into_iter().flatten().filter_map(Value::as_str);
                 for prompt in query.into_iter().chain(history) {
-                    let text = context::persona_query(prompt);
+                    let text = crate::host::persona_query(prompt);
                     if !text.trim().is_empty() && !texts.contains(&text) {
                         texts.push(text);
                     }

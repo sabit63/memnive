@@ -9,14 +9,30 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  truncateSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
-import { verifyArchiveManifest } from "../../scripts/package-release.mjs";
+import {
+  verifyArchiveManifest,
+  verifyArchiveSize,
+} from "../../scripts/package-release.mjs";
 
 const root = resolve(import.meta.dirname, "../..");
+
+test("finished release archives may reach the 256 MiB installer limit", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "archive-size-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const archive = join(directory, "release.tar.gz");
+  const limit = 256 * 1024 * 1024;
+  writeFileSync(archive, "");
+  truncateSync(archive, limit);
+  verifyArchiveSize(archive);
+  truncateSync(archive, limit + 1);
+  assert.throws(() => verifyArchiveSize(archive), /256 MiB installer limit/u);
+});
 
 test("each archive must match the requested build and only its own target", () => {
   const target = "linux-x64";

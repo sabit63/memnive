@@ -27,6 +27,11 @@ async function sourceFiles(directory, extension) {
 }
 
 const acyclicRules = [
+  [/^worker(?:\/|\.rs$)/u, ["hook", "integration"]],
+  [/^platform(?:\/|\.rs$)/u, ["integration"]],
+  [/^(?:scope_host|history)(?:\/|\.rs$)/u, ["hook"]],
+  [/^host(?:\/|\.rs$)/u, ["hook", "worker", "integration", "capture"]],
+  [/^capture(?:\/|\.rs$)/u, ["worker"], { includeMember: true }],
   [
     /^ipc\/client\.rs$/u,
     ["worker", "platform", "keys", "providers", "worker_logs"],
@@ -37,17 +42,63 @@ const acyclicRules = [
   [/^release(?:\/|\.rs$)/u, ["host_setup"]],
 ];
 
+// Keep remaining edges visible. Removing one requires deleting its entry.
+const existingDependencies = new Map([
+  // Capture reads WorkerSettings. Switch recovery also finishes backup journals.
+  ["capture.rs", ["crate::worker::WorkerSettings"]],
+  ["capture/persona.rs", ["crate::worker::WorkerSettings"]],
+  ["capture/remote_persona.rs", ["crate::worker::WorkerSettings"]],
+  [
+    "capture/switch.rs",
+    ["crate::worker::WorkerSettings", "crate::worker::recover_replacement"],
+  ],
+  ["capture/urgent.rs", ["crate::worker::WorkerSettings"]],
+  // Legacy Codex settings, integration inventory and setup.
+  ["platform/directories.rs", ["crate::integration"]],
+  ["worker/dispatcher/admin.rs", ["crate::integration"]],
+  ["worker/relay/capture.rs", ["crate::integration"]],
+  ["worker/dispatcher/setup.rs", ["crate::integration"]],
+  ["worker/dispatcher/setup_tests.rs", ["crate::integration"]],
+  // Tests exercise real Hook events.
+  ["worker/dispatcher/persona/creation.rs", ["crate::hook"]],
+  ["worker/dispatcher/persona_embedding_tests.rs", ["crate::hook"]],
+  ["worker/dispatcher/persona_learning_tests.rs", ["crate::hook"]],
+  ["worker/dispatcher/tests.rs", ["crate::hook"]],
+  ["worker/relay/tests/capture.rs", ["crate::hook"]],
+  ["worker/relay/tests/persona.rs", ["crate::hook"]],
+]);
+
 function acyclicViolations(sources, file) {
   const rule = acyclicRules.find(([pattern]) => pattern.test(file));
-  return rule ? moduleDependencyViolations(sources, file, rule[1]) : [];
+  return rule
+    ? moduleDependencyViolations(sources, file, rule[1], rule[2])
+    : [];
 }
 
 const sourcesOnDisk = runtimeSources();
 
-test("lower modules do not depend on their consumers, keeping module dependencies acyclic", async () => {
+test("lower modules introduce no new dependencies on their consumers", async () => {
   const sources = await sourcesOnDisk;
-  for (const file of sources.keys())
-    assert.deepEqual(acyclicViolations(sources, file), [], file);
+  for (const file of new Set([
+    ...sources.keys(),
+    ...existingDependencies.keys(),
+  ])) {
+    assert.ok(sources.has(file), file);
+    const allowed = existingDependencies.get(file) ?? [];
+    assert.deepEqual(acyclicViolations(sources, file).sort(), allowed, file);
+  }
+});
+
+test("capture settings do not exempt other Worker helpers", () => {
+  const file = "capture/remote_persona.rs";
+  const sources = new Map([
+    ["lib.rs", "pub use worker::WorkerSettings;"],
+    [file, "use crate::{WorkerSettings, worker::persona_query};"],
+  ]);
+  assert.deepEqual(acyclicViolations(sources, file).sort(), [
+    "crate::worker::WorkerSettings",
+    "crate::worker::persona_query",
+  ]);
 });
 
 test("IPC client rejects Worker and local storage dependencies", () => {

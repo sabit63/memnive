@@ -10,6 +10,7 @@ import {
   realpath,
   rm,
   symlink,
+  truncate,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -663,6 +664,29 @@ fi
       stdout: "",
       log: commands.slice(0, 2),
     });
+  },
+);
+
+test(
+  "Unix rejects oversized local archives before checksum verification",
+  { skip: windows },
+  async () => {
+    const work = await mkdtemp(join(temporary, "local-size-"));
+    const archive = join(
+      work,
+      `memnive-0.1.0-${process.platform}-${process.arch}.tar.gz`,
+    );
+    await writeFile(join(work, "SHA256SUMS"), "");
+    await writeFile(archive, "");
+    await truncate(archive, 256 * 1024 * 1024 + 1);
+    const result = await invoke(
+      configurations[0],
+      ["--version", "0.1.0", "--release-directory", work],
+      process.env,
+      join(temporary, "install.sh"),
+    );
+    assert.notEqual(result.code, 0);
+    assert.match(result.stderr, /release asset exceeds the size limit/u);
   },
 );
 

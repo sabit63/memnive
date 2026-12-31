@@ -39,10 +39,10 @@ pub(super) fn text(value: &Value, min: usize, max: usize) -> Result<&str, Reject
 
 // Editing growth guidance does not save a memory or reset the save nudge.
 pub(super) fn direction_write(arguments: &Value) -> bool {
-    matches!(
-        arguments["action"].as_str(),
-        Some("persona_direction_set" | "persona_direction_clear" | "persona_direction_reset")
-    )
+    arguments["action"]
+        .as_str()
+        .and_then(crate::host::direction_action)
+        .is_some()
 }
 
 pub(super) fn no_tool_error(value: &Value) -> bool {

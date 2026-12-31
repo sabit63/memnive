@@ -4,10 +4,10 @@ use super::{
     session::{Delivery, History, MAX_QUOTES},
 };
 use crate::encoding::memory_ref_str;
-use crate::hook::{
-    BACKGROUND_GUIDE, CONVERSATION_GUIDE, ContextMetrics, HOST_LIMIT,
+use crate::host::{
+    BACKGROUND_GUIDE, CONVERSATION_GUIDE, ContextMetrics, HOST_LIMIT, bytes, excerpt,
     metrics::{Quotes, Sections, SkipReason},
-    omitted_notes, persona_context_limit,
+    omitted_notes, persona_context_limit, persona_query, units,
 };
 use memnive_core::{InputId, SemanticSearch};
 use psynive_core::{
@@ -33,7 +33,6 @@ const EARLIER_LIMIT: usize = 1_280;
 const BELIEF_LIMIT: usize = 2_048;
 const SEARCH_LIMIT: usize = 768;
 const QUOTE_LIMIT: usize = 512;
-pub(in crate::worker::dispatcher) const QUERY_LIMIT: usize = 2_048;
 /// Lexical retrieval runs first. Semantic retrieval may use all the time left
 /// in this shared search budget before the Hook's 1,250 ms deadline.
 pub(in crate::worker::dispatcher) const SEARCH_TIME: Duration = Duration::from_millis(1_000);
@@ -131,10 +130,6 @@ pub(super) fn with_time_limit<T>(
         flag.cancel();
     }
     operation(&flag)
-}
-
-fn units(text: &str) -> usize {
-    text.encode_utf16().count()
 }
 
 fn budget() -> usize {
@@ -396,26 +391,6 @@ fn pack_notes<'a>(
     persona_end
 }
 
-fn bytes(chars: impl Iterator<Item = char>, mut left: usize) -> usize {
-    chars
-        .map_while(|c| {
-            left = left.checked_sub(c.len_utf16())?;
-            Some(c.len_utf8())
-        })
-        .sum::<usize>()
-}
-
-fn excerpt(text: &str, limit: usize) -> String {
-    if text.encode_utf16().nth(limit).is_none() {
-        return text.to_owned();
-    }
-    const GAP: &str = " […] ";
-    let available = limit - units(GAP);
-    let head = bytes(text.chars(), available / 2);
-    let tail = bytes(text.chars().rev(), available - available / 2);
-    format!("{}{GAP}{}", &text[..head], &text[text.len() - tail..])
-}
-
 const MAX_TERMS: usize = 32;
 const BEFORE: &str = "[…] ";
 const AFTER: &str = " […]";
@@ -661,10 +636,6 @@ fn belief_text(belief: &ContextBelief) -> String {
     }
     let _ = write!(out, ": {}", belief.statement);
     out
-}
-
-pub(crate) fn persona_query(prompt: &str) -> String {
-    excerpt(prompt, QUERY_LIMIT)
 }
 
 #[derive(Clone, Copy)]

@@ -128,7 +128,7 @@ impl Client {
         let params = &request["params"];
         // Check the original adapter before turning inheritance into an explicit ID.
         let mut wire = request.clone();
-        if crate::hook::Host::persona_mcp(params)
+        if crate::host::Host::persona_mcp(params)
             && params
                 .get("personaSelection")
                 .is_none_or(|s| s["mode"] == "inherit")
@@ -442,7 +442,7 @@ impl Link {
         let envelope = method == "dashboard.admin.execute.v1";
         let (method, original) = operation(request);
         let persona_enabled = if let Some(hello) = &self.hello
-            && crate::hook::Host::persona_mcp(&hello.request["params"])
+            && crate::host::Host::persona_mcp(&hello.request["params"])
             && let Some(project) = hello.request["params"]["projectPath"].as_str()
             && std::path::Path::new(project).is_absolute()
         {

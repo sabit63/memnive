@@ -36,7 +36,17 @@ enum Attribute {
     Diagnostic,
 }
 
+/// Access to local persona operations when the Worker is a relay terminal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PersonaAccess {
+    LocalOnly,
+    Inventory,
+    DirectorySelection,
+    Context,
+}
+
 struct Policy {
+    persona: Option<PersonaAccess>,
     route: Route,
     relay_write: RelayWrite,
     attributes: &'static [Attribute],
@@ -46,17 +56,20 @@ struct Policy {
 // connections using the scope-denial error text for non-Hook clients.
 // Replay is opt-in. A Dashboard revision check is independent of relay writes.
 macro_rules! operations {
-    ($(($name:literal, $clients:expr, $errors:expr, $route:ident, $write:ident $(, $attr:ident)*)),* $(,)?) => {
+    ($(($name:literal, $clients:expr, $errors:expr, $route:ident, $write:ident $(, $attr:ident)* $(; $persona:ident)?)),* $(,)?) => {
         /// Sorted method names, client grants (CLI, MCP, Dashboard, Hook) and the
         /// scope-denial mask. Bits 1, 2 and 4 represent scoped, system-read and
         /// global-admin connections. Prefer [permission] for a single lookup.
         pub const PERMISSIONS: &[(&str, [u8; 4], u8)] = &[$(($name, $clients, $errors)),*];
         const POLICIES: &[Policy] = &[$(Policy {
+            persona: operations!(@persona $($persona)?),
             route: Route::$route,
             relay_write: RelayWrite::$write,
             attributes: &[$(Attribute::$attr),*],
         }),*];
     };
+    (@persona) => { None };
+    (@persona $access:ident) => { Some(PersonaAccess::$access) };
 }
 
 operations! {
@@ -85,30 +98,30 @@ operations! {
     ("admin.knowledge.rebuild", [G, 0, S, 0], G | S | R, Upstream, Execute, Revision, NoDeadline),
     ("admin.knowledge.rejudge", [G, 0, S, 0], G | S | R, Upstream, Execute, Revision, NoDeadline),
     ("admin.knowledge.sessions", [G, 0, S | R, 0], G | S | R, Upstream, Never, Replay, NoDeadline),
-    ("admin.persona.belief.delete", [G, 0, G, 0], G | S, Local, Never, RevisionUnlessDryRun, NoDeadline),
-    ("admin.persona.conversations", [G, 0, G, 0], G | S, Local, Never, Replay),
-    ("admin.persona.create", [G, 0, 0, 0], G | S, Local, Never),
-    ("admin.persona.delete", [G, 0, G, 0], G | S, Local, Never, RevisionUnlessDryRun, NoDeadline),
-    ("admin.persona.direction.show", [G, 0, G, 0], G | S, Local, Never, Replay),
-    ("admin.persona.direction.update", [G, 0, G, 0], G | S, Local, Always, Revision),
-    ("admin.persona.discard", [G, 0, 0, 0], G | S, Local, Never, NoDeadline),
-    ("admin.persona.embedding", [G, 0, G, 0], G | S, Local, Always, RevisionUnlessDryRun, PersonaToggle),
-    ("admin.persona.evidence", [0, 0, G, 0], G | S, Local, Never, Replay),
-    ("admin.persona.export", [G, 0, 0, 0], G | S, Local, Never),
-    ("admin.persona.fork", [G, 0, 0, 0], G | S, Local, Never, NoDeadline),
-    ("admin.persona.history", [0, 0, G, 0], G | S, Local, Never, Replay),
-    ("admin.persona.inspect", [G, 0, G, 0], G | S, Local, Never, Replay),
-    ("admin.persona.inventory", [G, 0, R, 0], G | S, Both, Never, Replay),
-    ("admin.persona.learning", [G, 0, G, 0], G | S, Local, Always, RevisionUnlessDryRun, PersonaToggle),
-    ("admin.persona.memories", [G, 0, G, 0], G | S, Local, Never, Replay),
-    ("admin.persona.memory", [0, 0, G, 0], G | S, Local, Never, Replay),
-    ("admin.persona.recover", [G, 0, 0, 0], G | S, Local, Never),
-    ("admin.persona.seed", [0, 0, G, 0], G | S, Local, Never, Replay),
-    ("admin.persona.select", [G, 0, G, 0], G | S, Local, Always, Revision),
-    ("admin.persona.state", [G, 0, G, 0], G | S, Local, Never, Replay),
-    ("admin.persona.usage.intervals", [G, 0, R, 0], G | S, Local, Never, Replay),
-    ("admin.persona.usage.show", [G, 0, R, 0], G | S, Local, Never, Replay),
-    ("admin.persona.work-boundary", [G, 0, G, 0], G | S, Local, Always, RevisionUnlessDryRun, PersonaToggle),
+    ("admin.persona.belief.delete", [G, 0, G, 0], G | S, Local, Never, RevisionUnlessDryRun, NoDeadline; LocalOnly),
+    ("admin.persona.conversations", [G, 0, G, 0], G | S, Local, Never, Replay; LocalOnly),
+    ("admin.persona.create", [G, 0, 0, 0], G | S, Local, Never; LocalOnly),
+    ("admin.persona.delete", [G, 0, G, 0], G | S, Local, Never, RevisionUnlessDryRun, NoDeadline; LocalOnly),
+    ("admin.persona.direction.show", [G, 0, G, 0], G | S, Local, Never, Replay; LocalOnly),
+    ("admin.persona.direction.update", [G, 0, G, 0], G | S, Local, Always, Revision; LocalOnly),
+    ("admin.persona.discard", [G, 0, 0, 0], G | S, Local, Never, NoDeadline; LocalOnly),
+    ("admin.persona.embedding", [G, 0, G, 0], G | S, Local, Always, RevisionUnlessDryRun, PersonaToggle; LocalOnly),
+    ("admin.persona.evidence", [0, 0, G, 0], G | S, Local, Never, Replay; LocalOnly),
+    ("admin.persona.export", [G, 0, 0, 0], G | S, Local, Never; LocalOnly),
+    ("admin.persona.fork", [G, 0, 0, 0], G | S, Local, Never, NoDeadline; LocalOnly),
+    ("admin.persona.history", [0, 0, G, 0], G | S, Local, Never, Replay; LocalOnly),
+    ("admin.persona.inspect", [G, 0, G, 0], G | S, Local, Never, Replay; LocalOnly),
+    ("admin.persona.inventory", [G, 0, R, 0], G | S, Both, Never, Replay; Inventory),
+    ("admin.persona.learning", [G, 0, G, 0], G | S, Local, Always, RevisionUnlessDryRun, PersonaToggle; LocalOnly),
+    ("admin.persona.memories", [G, 0, G, 0], G | S, Local, Never, Replay; LocalOnly),
+    ("admin.persona.memory", [0, 0, G, 0], G | S, Local, Never, Replay; LocalOnly),
+    ("admin.persona.recover", [G, 0, 0, 0], G | S, Local, Never; LocalOnly),
+    ("admin.persona.seed", [0, 0, G, 0], G | S, Local, Never, Replay; LocalOnly),
+    ("admin.persona.select", [G, 0, G, 0], G | S, Local, Always, Revision; DirectorySelection),
+    ("admin.persona.state", [G, 0, G, 0], G | S, Local, Never, Replay; LocalOnly),
+    ("admin.persona.usage.intervals", [G, 0, R, 0], G | S, Local, Never, Replay; LocalOnly),
+    ("admin.persona.usage.show", [G, 0, R, 0], G | S, Local, Never, Replay; LocalOnly),
+    ("admin.persona.work-boundary", [G, 0, G, 0], G | S, Local, Always, RevisionUnlessDryRun, PersonaToggle; LocalOnly),
     ("admin.provider.add", [G, 0, G, 0], G, Both, Always, Revision, WakeLanes),
     ("admin.provider.credential.check", [G, 0, G, 0], G, Upstream, Never, Replay),
     ("admin.provider.credentials", [G, 0, G, 0], G, Upstream, Never, Replay),
@@ -148,7 +161,7 @@ operations! {
     ("memory.remembered", [S, S, 0, 0], 0, Upstream, Never, Replay, MemoryRead),
     ("memory.search", [S | R, S, S | R, 0], 0, Both, Never, Replay, MemoryRead),
     ("memory.sources", [S | R, S, S | R, 0], 0, Upstream, Never, Replay, MemoryRead),
-    ("persona.context", [0, 0, 0, S], 0, Local, Never),
+    ("persona.context", [0, 0, 0, S], 0, Local, Never; Context),
     ("persona.direction.show", [0, S, 0, 0], 0, Upstream, Never, Replay),
     ("persona.direction.update", [0, S, 0, 0], 0, Upstream, Always),
     ("persona.http-context", [0, S, 0, 0], 0, Upstream, Never),
@@ -190,6 +203,11 @@ pub fn relay_enabled(method: &str) -> bool {
 /// Look up the routing policy, returning `None` for unknown methods.
 pub fn route(method: &str) -> Option<Route> {
     Some(POLICIES[index(method)?].route)
+}
+
+/// Returns the local persona access policy, if this operation requires one.
+pub fn persona_access(method: &str) -> Option<PersonaAccess> {
+    POLICIES[index(method)?].persona
 }
 
 fn has(method: &str, attribute: Attribute) -> bool {
@@ -308,6 +326,21 @@ pub fn permission(method: &str, connection: &str, client: &str) -> Permission {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn local_persona_operations_have_explicit_access() {
+        use super::{PersonaAccess::*, persona_access};
+        for &(method, ..) in super::PERMISSIONS {
+            let expected = match method {
+                "admin.persona.inventory" => Some(Inventory),
+                "admin.persona.select" => Some(DirectorySelection),
+                "persona.context" => Some(Context),
+                _ if method.starts_with("admin.persona.") => Some(LocalOnly),
+                _ => None,
+            };
+            assert_eq!(persona_access(method), expected, "{method}");
+        }
+    }
 
     #[test]
     fn persona_fork_requires_local_cli_global_admin() {

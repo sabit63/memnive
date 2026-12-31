@@ -293,16 +293,13 @@ impl CoreDispatcher<'_> {
                     || persona_id
                         .as_deref()
                         .is_some_and(|id| !platform::persona::valid_id(id))
-                    || query
-                        .encode_utf16()
-                        .nth(super::persona::context::QUERY_LIMIT)
-                        .is_some()
+                    || query.encode_utf16().nth(crate::host::QUERY_LIMIT).is_some()
                 {
                     return Ok(Reply::Invalid);
                 }
                 let deadline = received
                     + std::time::Duration::from_millis(budget_ms)
-                        .min(crate::hook::PERSONA_CONTEXT_TIMEOUT);
+                        .min(crate::host::PERSONA_CONTEXT_TIMEOUT);
                 let key = turn_key(device, &turn);
                 let session = session_key(device, &identity);
                 let request = Remote {

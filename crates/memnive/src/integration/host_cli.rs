@@ -24,25 +24,11 @@ fn system_root() -> Option<PathBuf> {
         .map(PathBuf::from)
         .filter(|root| root.is_absolute())
 }
-/// Resolve the executable and restrict the PATH seen by its child processes.
-pub(crate) fn command_from_path(
-    path: &str,
-    candidates: &[&str],
-) -> Option<tokio::process::Command> {
-    let executable = crate::platform::find_program(path.as_ref(), candidates)?;
-    let mut command = tokio::process::Command::new(executable);
-    command.env_clear().env(
-        "PATH",
-        crate::platform::absolute_path_entries(path.as_ref()),
-    );
-    Some(command)
-}
-
 fn host_command(files: &Files, name: &str, candidates: &[&str]) -> Result<tokio::process::Command> {
     let path = files
         .variable("PATH")
         .ok_or_else(|| Error::io(format!("{name} CLI PATH is unavailable")))?;
-    let mut command = command_from_path(path, candidates)
+    let mut command = crate::platform::command_from_path(path, candidates)
         .ok_or_else(|| Error::io(format!("{name} CLI was not found in the configured PATH")))?;
     command
         .env("HOME", &files.home)

@@ -115,7 +115,7 @@ impl Search {
 }
 
 fn margin() -> Duration {
-    crate::hook::PERSONA_CONTEXT_TIMEOUT.saturating_sub(context::SEARCH_TIME)
+    crate::host::PERSONA_CONTEXT_TIMEOUT.saturating_sub(context::SEARCH_TIME)
 }
 
 // Queueing and provider work share one deadline. The blocking call owns its

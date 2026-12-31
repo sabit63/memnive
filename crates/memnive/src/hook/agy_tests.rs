@@ -258,19 +258,6 @@ fn tool_events_filter_server_tool_and_write_errors() {
             })
         ));
     }
-    for tool in ["forget", "forget_search"] {
-        for call in [
-            json!({"name":format!("mcp_psynive_{tool}")}),
-            json!({"name":"call_mcp_tool","args":{"ServerName":"psynive","ToolName":tool}}),
-        ] {
-            let mut event = input.clone();
-            event["toolCall"] = call;
-            assert!(matches!(
-                normalize(&event).unwrap().unwrap().kind,
-                CaptureKind::Forget(_)
-            ));
-        }
-    }
     input["error"] = json!("");
     input["toolCall"]["args"]["ToolName"] = json!("memory_write");
     fs::remove_file(temp.path().join("transcript_full.jsonl")).unwrap();
@@ -278,6 +265,39 @@ fn tool_events_filter_server_tool_and_write_errors() {
         normalize(&input).unwrap().unwrap().kind,
         CaptureKind::Write
     ));
+}
+
+#[test]
+fn host_and_embedded_guest_agree_on_forget_calls() {
+    let temp = tempfile::tempdir().unwrap();
+    let log = temp.path().join("transcript_full.jsonl");
+    let mut input = event(temp.path(), "PreToolUse");
+    for (server, tool, expected) in [
+        ("memnive", "memory_forget", true),
+        ("psynive", "forget", true),
+        ("psynive", "forget_search", true),
+        ("memnive", "memory_write", false),
+        ("other", "memory_forget", false),
+        ("memnive", "forget", false),
+        ("psynive", "memory_forget", false),
+    ] {
+        for call in [
+            json!({"name":format!("mcp_{server}_{tool}")}),
+            json!({"name":"call_mcp_tool","args":{"ServerName":server,"ToolName":tool}}),
+        ] {
+            let mut step = agy_step(1, "PLANNER_RESPONSE", "tool call");
+            step["tool_calls"] = json!([call]);
+            write_steps(&log, &[agy_step(0, "USER_INPUT", "question"), step]);
+            input["toolCall"] = call;
+            let host = matches!(
+                normalize(&input).unwrap().map(|event| event.kind),
+                Some(CaptureKind::Forget(_))
+            );
+            let (_, _, _, guest) = last_turn(&log, None).unwrap();
+            assert_eq!(host, expected, "{input}");
+            assert_eq!(guest, host, "{input}");
+        }
+    }
 }
 
 #[test]

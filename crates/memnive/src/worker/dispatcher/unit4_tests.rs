@@ -755,7 +755,7 @@ fn marked_retry_recovers_the_saved_input_before_the_first_sweep() {
 }
 
 fn check_interrupted_save(sweep_first: bool) {
-    use crate::hook::Host;
+    use crate::host::Host;
 
     for host in [Host::Codex, Host::ClaudeCode, Host::Agy] {
         let (_home, paths) = home();

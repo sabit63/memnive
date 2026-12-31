@@ -176,7 +176,15 @@ const noticesName = "third-party-notices.json";
 export const archiveName = (version, target) =>
   `memnive-${version}-${target}.tar.gz`;
 
+export function verifyArchiveSize(path) {
+  assert.ok(
+    lstatSync(path).size <= 256 * 1024 * 1024,
+    `release archive exceeds the 256 MiB installer limit: ${path}`,
+  );
+}
+
 export function readArchiveManifest(directory, name) {
+  verifyArchiveSize(join(directory, name));
   return JSON.parse(
     execFileSync("tar", ["-xOzf", name, manifestName], { cwd: directory }),
   );
@@ -295,6 +303,7 @@ export function packageArchive({ binary, desktop, output, preview = false }) {
         env: { ...process.env, COPYFILE_DISABLE: "1" },
       },
     );
+    verifyArchiveSize(join(stage, archive));
     renameSync(join(stage, archive), join(output, archive));
     return archive;
   } finally {

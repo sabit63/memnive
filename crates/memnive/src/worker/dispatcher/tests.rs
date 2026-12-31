@@ -180,9 +180,10 @@ fn permitted_operations_have_dispatch_routes_and_valid_minimum_inputs() {
     let inputs: Value = serde_json::from_str(include_str!("../operation_inputs.json")).unwrap();
     assert_eq!(inputs.as_object().unwrap().len(), PERMISSIONS.len() + 1);
     for &(method, ..) in PERMISSIONS {
-        assert!(
-            handles(method) || method == "dashboard.admin.execute.v1",
-            "no dispatch route for {method}"
+        assert_eq!(
+            handles(method),
+            method != "dashboard.admin.execute.v1",
+            "unexpected dispatch route for {method}"
         );
         let input = inputs
             .get(method)

@@ -1,5 +1,9 @@
 //! Antigravity owns a top-level group for each Hook provider.
 use super::{Change, Error, Result, adapters, json_settings, mcp_config::NAME};
+use crate::hook::{
+    CALL_MCP_TOOL,
+    gemini::{FORGET, PSY_FORGET, PSY_SEARCH, WRITE},
+};
 use crate::platform::persona::PersonaSelection;
 use serde_json::{Value, json};
 
@@ -10,8 +14,8 @@ fn definition(id: &str, selection: &PersonaSelection) -> Value {
     json!({
         "PreInvocation":[command],
         "Stop":[command],
-        "PreToolUse":[{"matcher":"^(?:call_mcp_tool|mcp_memnive_memory_forget|mcp_psynive_forget_search|mcp_psynive_forget)$","hooks":[command]}],
-        "PostToolUse":[{"matcher":"^(?:call_mcp_tool|mcp_memnive_memory_forget|mcp_memnive_memory_write|mcp_psynive_forget_search|mcp_psynive_forget)$","hooks":[command]}]
+        "PreToolUse":[{"matcher":format!("^(?:{CALL_MCP_TOOL}|{FORGET}|{PSY_SEARCH}|{PSY_FORGET})$"),"hooks":[command]}],
+        "PostToolUse":[{"matcher":format!("^(?:{CALL_MCP_TOOL}|{FORGET}|{WRITE}|{PSY_SEARCH}|{PSY_FORGET})$"),"hooks":[command]}]
     })
 }
 

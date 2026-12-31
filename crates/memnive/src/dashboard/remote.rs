@@ -262,7 +262,10 @@ impl SystemConnection {
                 } else if result["failure"] == "CANCELLED" || running && result["mode"].is_string()
                 {
                     *slot = None;
-                } else if !running && let Some(expected) = result["expected"].as_str() {
+                } else if !running
+                    && result.get("plan").is_some()
+                    && let Some(expected) = result["expected"].as_str()
+                {
                     job.state = "planned";
                     job.expected = Some(expected.to_owned());
                     job.plan = Some(result["plan"].clone());
@@ -323,8 +326,14 @@ async fn child(
     }
     let read = async {
         let mut result = Value::Null;
+        let mut invalid = false;
         while let Some(line) = lines.next_line().await? {
             let message: Value = serde_json::from_str(&line)?;
+            // Drain malformed output through child exit without publishing it to status.
+            invalid |= !Contract::valid_remote_output(&message);
+            if invalid {
+                continue;
+            }
             if let Some(progress) = message.get("progress") {
                 if let Some(jobs) = jobs.upgrade()
                     && let Some(job) = jobs.lock().await.as_mut().filter(|job| job.id == id)
@@ -336,7 +345,7 @@ async fn child(
             }
         }
         child.wait().await?;
-        Ok(result)
+        Ok(if invalid { Value::Null } else { result })
     };
     tokio::pin!(read);
     tokio::select! {
@@ -345,5 +354,46 @@ async fn child(
             drop(pipe);
             read.await
         }
+    }
+}
+
+#[cfg(all(test, unix))]
+#[tokio::test]
+async fn malformed_child_output_leaves_status_readable() {
+    use std::{fs, os::unix::fs::PermissionsExt};
+    for output in [
+        r#"{"mode":"online","rejected":[]}"#,
+        r#"{"failure":"UNKNOWN"}"#,
+        r#"{"progress":{"stage":"bad"}}
+{"mode":"online"}"#,
+        r#"{"expected":"key","plan":{}}"#,
+        r#"{"expected":"key"}"#,
+    ] {
+        let home = tempfile::tempdir().unwrap();
+        let executable = home.path().join("child");
+        fs::write(
+            &executable,
+            format!(
+                "#!/bin/sh\ncase $4 in join) read -r line ;; esac\nprintf '%s\\n' '{output}'\n"
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
+        let system =
+            SystemConnection::new(PlatformPaths::for_home(home.path()).unwrap(), executable);
+        let request = if output.contains("expected") {
+            json!({"action":"plan","operation":"serve","port":1234})
+        } else {
+            json!({"action":"join","port":1234,"host":"localhost","code":"test"})
+        };
+        let finished = system.remote.finished.notified();
+        system.remote(&request, ()).await.unwrap();
+        finished.await;
+        let status = system
+            .remote(&json!({"action":"status"}), ())
+            .await
+            .unwrap();
+        assert_eq!(status["job"]["state"], "failed", "{output}");
+        assert_eq!(status["job"]["failure"], "FAILED", "{output}");
     }
 }

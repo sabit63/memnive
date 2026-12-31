@@ -50,7 +50,7 @@ pub(crate) fn unix_command(
     environment: &BTreeMap<String, String>,
 ) -> std::io::Result<Command> {
     let paths = environment.get("PATH").map_or("", String::as_str);
-    let mut command = crate::integration::command_from_path(paths, &[name]).ok_or_else(|| {
+    let mut command = crate::platform::command_from_path(paths, &[name]).ok_or_else(|| {
         std::io::Error::new(
             std::io::ErrorKind::NotFound,
             format!("{name} is not in an absolute PATH entry"),
