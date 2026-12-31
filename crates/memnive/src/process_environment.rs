@@ -47,6 +47,28 @@ pub fn read() -> Result<BTreeMap<String, String>, InvalidEnvironment> {
     collect(std::env::vars_os())
 }
 
+/// Override a CLI wait only in a debug test subprocess.
+#[cfg(feature = "cli")]
+#[doc(hidden)]
+pub fn internal_test_timeout(name: &str) -> Option<std::time::Duration> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    test_timeout_ms(
+        std::env::var("NODE_ENV").ok().as_deref(),
+        std::env::var(name).ok().as_deref(),
+    )
+    .map(std::time::Duration::from_millis)
+}
+
+#[cfg(feature = "cli")]
+fn test_timeout_ms(node_env: Option<&str>, value: Option<&str>) -> Option<u64> {
+    if node_env != Some("test") {
+        return None;
+    }
+    value?.parse().ok().filter(|ms| (1..=60_000).contains(ms))
+}
+
 pub(crate) fn collect(
     entries: impl IntoIterator<Item = (OsString, OsString)>,
 ) -> Result<BTreeMap<String, String>, InvalidEnvironment> {
@@ -111,6 +133,23 @@ pub(crate) fn invalid_value() -> OsString {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "cli")]
+    #[test]
+    fn timeout_overrides_require_test_mode_and_bounded_milliseconds() {
+        for mode in [None, Some("production"), Some("TEST")] {
+            assert_eq!(test_timeout_ms(mode, Some("500")), None);
+        }
+        for value in [None, Some("0"), Some("60001"), Some("-1"), Some("bad")] {
+            assert_eq!(test_timeout_ms(Some("test"), value), None);
+        }
+        for ms in [1, 300, 500, 60_000] {
+            assert_eq!(
+                test_timeout_ms(Some("test"), Some(&ms.to_string())),
+                Some(ms)
+            );
+        }
+    }
 
     #[test]
     fn invalid_required_values_report_only_the_name() {

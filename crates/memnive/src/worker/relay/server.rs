@@ -16,7 +16,7 @@ use std::{
     io,
     sync::{Arc, Mutex},
     task::Poll,
-    time::Instant,
+    time::{Duration, Instant},
 };
 use tokio::{
     io::AsyncReadExt,
@@ -325,7 +325,7 @@ async fn session(
                     generation: frame.generation,
                     action: Box::new(frame.action),
                 };
-                if !dispatch(stream, connection, frame.request, context).await? {
+                if !dispatch(stream, connection, frame.request, context, HEARTBEAT).await? {
                     break;
                 }
                 continue;
@@ -376,6 +376,15 @@ async fn execute(
     connection: &mut WorkerConnection,
     frame: Operation,
 ) -> crate::Result<bool> {
+    execute_with_heartbeat(stream, connection, frame, HEARTBEAT).await
+}
+
+async fn execute_with_heartbeat(
+    stream: &mut impl Stream,
+    connection: &mut WorkerConnection,
+    frame: Operation,
+    heartbeat: Duration,
+) -> crate::Result<bool> {
     let Operation {
         request,
         time_zone,
@@ -398,6 +407,7 @@ async fn execute(
             time_zone,
             persona_enabled,
         },
+        heartbeat,
     )
     .await
 }
@@ -407,6 +417,7 @@ async fn dispatch(
     connection: &mut WorkerConnection,
     request: Value,
     context: super::Context,
+    heartbeat: Duration,
 ) -> crate::Result<bool> {
     let long = methods::waits_without_deadline(super::client::operation(&request).0);
     let request_id = request["requestId"].clone();
@@ -418,7 +429,7 @@ async fn dispatch(
             // The relay is sequential. EOF or another frame abandons this request.
             _ = stream.read(&mut byte) => return Ok(false),
             result = &mut work => break result?,
-            _ = sleep(HEARTBEAT), if long => {
+            _ = sleep(heartbeat), if long => {
                 timeout(HEARTBEAT, send(stream, &Reply::Alive)).await.map_err(|_| invalid())??;
             }
             _ = sleep(REQUEST), if !long => return Err(invalid().into()),
@@ -556,20 +567,23 @@ mod tests {
 
     #[tokio::test]
     async fn long_requests_signal_liveness_while_dispatch_is_blocked() {
+        let heartbeat = Duration::from_millis(100);
         let (sender, commands) = mpsc::channel();
         let client = WorkerClient::new(sender);
         let mut connection = client.connect().await.unwrap();
         let (mut local, mut remote) = tokio::io::duplex(4096);
         let task = tokio::spawn(async move {
-            execute(&mut remote,&mut connection,Operation { persona_enabled: false,time_zone: None,request:json!({"jsonrpc":"2.0","method":"dashboard.admin.execute.v1","params":{"operation":"admin.backup.create"},"id":1,"requestId":Uuid::now_v7()})}).await
+            let frame = Operation {
+                persona_enabled: false,
+                time_zone: None,
+                request: json!({"jsonrpc":"2.0","method":"dashboard.admin.execute.v1","params":{"operation":"admin.backup.create"},"id":1,"requestId":Uuid::now_v7()}),
+            };
+            execute_with_heartbeat(&mut remote, &mut connection, frame, heartbeat).await
         });
-        let signal: Reply = timeout(
-            HEARTBEAT + std::time::Duration::from_secs(3),
-            read(&mut local, 4096),
-        )
-        .await
-        .unwrap()
-        .unwrap();
+        let signal: Reply = timeout(heartbeat + Duration::from_secs(3), read(&mut local, 4096))
+            .await
+            .unwrap()
+            .unwrap();
         assert!(matches!(signal, Reply::Alive));
         assert!(matches!(commands.try_recv().unwrap(), Command::Open { .. }));
         let Command::Request { reply, .. } = commands.try_recv().unwrap() else {
@@ -582,9 +596,13 @@ mod tests {
             }))
             .unwrap();
         assert!(task.await.unwrap().unwrap());
-        assert!(matches!(
-            read(&mut local, 4096).await.unwrap(),
-            Reply::Response { .. }
-        ));
+        let (value, closed) = loop {
+            match read(&mut local, 4096).await.unwrap() {
+                Reply::Alive => continue,
+                Reply::Response { value, closed } => break (value, closed),
+            }
+        };
+        assert_eq!(value, json!({"id": 1}));
+        assert!(!closed);
     }
 }

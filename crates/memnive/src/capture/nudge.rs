@@ -356,6 +356,7 @@ mod tests {
         assert!(!store.root.join("nudge.json").exists());
 
         let (home, store) = fixture();
+        let store = store.with_lock_timeout(std::time::Duration::from_millis(50));
         count_three(&store);
         let path = store.root.join("nudge.json");
         let full = fs::read(&path).unwrap();

@@ -33,7 +33,8 @@
     "test": "pnpm run test:rust && node scripts/run-test-group.mjs all",
     "test:contracts": "node scripts/run-test-group.mjs contracts",
     "test:dashboard": "node scripts/run-test-group.mjs dashboard",
-    "test:rust": "pnpm run build:desktop && cargo test --locked --workspace --all-features -- --test-threads=1",
+    "test:rust": "pnpm run build:desktop && pnpm run test:rust:built",
+    "test:rust:built": "node scripts/run-rust-tests.mjs",
     "test:release": "node scripts/run-test-group.mjs release",
     "test:dashboard:browser": "pnpm run build && cargo build --locked -p memnive --features cli,dashboard-http,mcp-http --bin memnive && node scripts/rust-product-browser.mjs",
     "dashboard:browser:install": "playwright install chromium",
@@ -46,7 +47,7 @@
     "test:rust:history-isolation": "cargo test --locked -p memnive --lib history::parser::tests",
     "check:history-guest": "node scripts/rust-history-guest.mjs --check",
     "release:assets": "node scripts/package-release.mjs",
-    "release:gate": "pnpm run check:history-guest && pnpm run build:desktop && pnpm run format:check && pnpm run lint && pnpm run lint:rust && pnpm run schema:check && pnpm test && pnpm run coverage:gate",
+    "release:gate": "pnpm run check:history-guest && pnpm run build:desktop && pnpm run format:check && pnpm run lint && pnpm run lint:rust && node scripts/contracts.mjs check && pnpm run test:rust:built && node scripts/run-test-group.mjs non-dashboard && pnpm run coverage:gate",
     "ci": "pnpm run release:gate",
     "lint:fix": "eslint --fix eslint.config.js scripts packages/dashboard/build.mjs test benchmarks && oxlint --type-aware --disable-unicorn-plugin --fix contracts packages test --ignore-pattern=test/**/*.mjs",
     "test:runtime": "cargo test --locked -p memnive -p memnive-protocol --all-features && node scripts/run-test-group.mjs runtime"

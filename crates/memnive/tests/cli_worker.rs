@@ -983,8 +983,16 @@ fn remote_join_and_leave_keep_pending_captures_until_explicit_discard() {
         let log = created["data"]["access"]["captureScope"].as_str().unwrap();
         run(&["admin", "scope", "update", log, "--name", "archive"]);
     };
+    // Only the deliberately held captures should hit the stall timeout.
+    let stalled = |args: &[&str]| {
+        let mut command = home_command(terminal.path(), args);
+        command
+            .env("NODE_ENV", "test")
+            .env("MEMNIVE_INTERNAL_DRAIN_TIMEOUT_MS", "500");
+        command
+    };
     let blocked = |args: &[&str]| {
-        let result = admin_output(home_command(terminal.path(), args).stdin(Stdio::null()), 78);
+        let result = admin_output(stalled(args).stdin(Stdio::null()), 78);
         assert_eq!(result["issues"][0]["category"], "FAILED_PRECONDITION");
         assert!(
             result["issues"][0]["message"]
@@ -1028,6 +1036,7 @@ fn remote_join_and_leave_keep_pending_captures_until_explicit_discard() {
     create_log(&server);
     create_log(&terminal);
     hold();
+    // Keep the default drain window here so the Worker has full time to attempt delivery.
     let mut child = home_command(terminal.path(), &join)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -1047,6 +1056,7 @@ fn remote_join_and_leave_keep_pending_captures_until_explicit_discard() {
         String::from_utf8_lossy(&output.stdout)
     );
     assert!(String::from_utf8_lossy(&output.stdout).contains("1 pending capture"));
+    assert_eq!(pending(), 1);
     let registered = memnive::WorkerSettings::read(&paths).unwrap().unwrap();
     assert!(registered.registration().is_some() && !registered.is_client());
     std::fs::remove_file(&directories).unwrap();
@@ -1100,10 +1110,7 @@ fn remote_join_and_leave_keep_pending_captures_until_explicit_discard() {
             .unwrap()
             .is_client()
     );
-    admin_output(
-        home_command(terminal.path(), &offline).arg("--keep-pending"),
-        0,
-    );
+    admin_output(stalled(&offline).arg("--keep-pending"), 0);
     assert_eq!(pending(), 0);
     status("offline");
     stop_worker(terminal.path());
@@ -1130,10 +1137,7 @@ fn remote_join_and_leave_keep_pending_captures_until_explicit_discard() {
     admin_output(&mut home_command(terminal.path(), &online), 0);
     status("online");
     assert_eq!(pending(), 1);
-    admin_output(
-        home_command(terminal.path(), &offline).arg("--keep-pending"),
-        0,
-    );
+    admin_output(stalled(&offline).arg("--keep-pending"), 0);
     let blocked = admin_output(
         &mut home_command(terminal.path(), &["remote", "leave", "--yes", "--json"]),
         78,

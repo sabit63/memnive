@@ -253,7 +253,9 @@ fn rejection_counts_saturate_and_reading_rejects_oversized_or_invalid_files() {
 #[test]
 fn rejection_writes_require_the_capture_lock() {
     let home = tempfile::tempdir().unwrap();
-    let store = Store::for_home(home.path()).unwrap();
+    let store = Store::for_home(home.path())
+        .unwrap()
+        .with_lock_timeout(Duration::from_millis(50));
     let lock = store.lock().unwrap();
     assert_eq!(
         store

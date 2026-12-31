@@ -377,7 +377,12 @@ async fn apply_mcp(
     } else {
         vec!["mcp", "remove", "memnive", "--scope", "user"]
     };
-    let result = claude_output(files, &args, 20, signal).await;
+    let seconds = 20;
+    #[cfg(test)]
+    let seconds = super::test_support::CLAUDE_MCP_TIMEOUT_SECS
+        .try_with(|&timeout| timeout)
+        .unwrap_or(seconds);
+    let result = claude_output(files, &args, seconds, signal).await;
     // Even timeout, cancellation, spawn errors, and non-zero exits require a
     // readback. The subprocess can have committed before it was interrupted.
     let actual = files.read(adapters::CLAUDE_MCP)?;

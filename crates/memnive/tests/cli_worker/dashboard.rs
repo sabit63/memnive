@@ -357,6 +357,19 @@ async fn offline_plan_needs_neither_a_worker_nor_a_server() {
     assert!(!client.paths.worker_lock.exists());
 }
 
+// Scope the override to this home's CLI children without mutating the test process.
+fn remote_wrapper(paths: &PlatformPaths, variable: &str, ms: u64) -> std::path::PathBuf {
+    let wrapper = paths.home.join("remote-wrapper");
+    let binary = env!("CARGO_BIN_EXE_memnive").replace('\'', "'\\''");
+    fs::write(
+        &wrapper,
+        format!("#!/bin/sh\nexport NODE_ENV=test {variable}={ms}\nexec '{binary}' \"$@\"\n"),
+    )
+    .unwrap();
+    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o700)).unwrap();
+    wrapper
+}
+
 #[tokio::test]
 async fn unreachable_upstream_allows_offline_with_new_pending_captures() {
     use memnive::capture::{Content, PermissionSource, Record, Store};
@@ -366,7 +379,8 @@ async fn unreachable_upstream_allows_offline_with_new_pending_captures() {
         memnive::host_setup::bootstrap(dir.path()).unwrap();
     }
     let paths = PlatformPaths::for_home(home.path()).unwrap();
-    let client = SystemConnection::new(paths.clone(), env!("CARGO_BIN_EXE_memnive").into());
+    let wrapper = remote_wrapper(&paths, "MEMNIVE_INTERNAL_DRAIN_TIMEOUT_MS", 500);
+    let client = SystemConnection::new(paths.clone(), wrapper.clone());
     let port = std::net::TcpListener::bind(("127.0.0.1", 0))
         .unwrap()
         .local_addr()
@@ -409,7 +423,7 @@ async fn unreachable_upstream_allows_offline_with_new_pending_captures() {
     let connected = run(&client, &online).await;
     assert_eq!(connected["mode"], "online", "{connected}");
     assert!(connected.get("job").is_none(), "{connected}");
-    let second = SystemConnection::new(paths.clone(), env!("CARGO_BIN_EXE_memnive").into());
+    let second = SystemConnection::new(paths.clone(), wrapper);
     let download = download_plan(&second).await;
     stop_worker(server.path());
     let planned = plan(&client, "offline").await;

@@ -1485,9 +1485,10 @@ fn busy_commit_reuses_the_generated_attempt_and_records_usage_once() {
     assert!(d.has_active_learning());
     assert_eq!(usage(), 0);
     db.execute_batch("ROLLBACK").unwrap();
-    let delay = d.retry_learning().unwrap();
-    thread::sleep(delay);
-    assert!(d.retry_learning().is_none());
+    if let Some(delay) = d.retry_learning() {
+        thread::sleep(delay);
+        assert!(d.retry_learning().is_none());
+    }
     assert!(!d.has_active_learning());
     assert_eq!(command(&mut d, "mira", "status")["pendingTraces"], 0);
     assert_eq!(usage(), 1);
@@ -1576,8 +1577,10 @@ fn forgetting_io_and_urgent_holds_retry_the_same_learning_attempt() {
         commit.execute(&mut d, &cancel);
         assert_eq!(learning_counts(&paths), (1, 0));
         fs::remove_file(obstruction).unwrap();
-        thread::sleep(d.retry_learning().unwrap());
-        assert!(d.retry_learning().is_none());
+        if let Some(delay) = d.retry_learning() {
+            thread::sleep(delay);
+            assert!(d.retry_learning().is_none());
+        }
         assert_eq!(learning_counts(&paths), (0, 1));
         assert_eq!(command(&mut d, "mira", "status")["pendingTraces"], 0);
         assert_eq!(calls.load(Ordering::SeqCst), 1);

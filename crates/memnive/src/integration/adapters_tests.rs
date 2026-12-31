@@ -2082,17 +2082,41 @@ async fn claude_direct_conflicts_version_and_disabled_warning() {
 }
 #[tokio::test]
 async fn claude_direct_timeout_before_and_after_add() {
+    use super::super::test_support::CLAUDE_MCP_TIMEOUT_SECS;
+
+    // Allow time for the Windows cmd shim to start Node and write the config.
+    let seconds = 5;
     for (mode, success) in [("timeout_add_before", false), ("timeout_add_after", true)] {
         let home = tempfile::tempdir().unwrap();
         let mut task = direct_claude_task(home.path());
         std::fs::write(home.path().join("mode"), mode).unwrap();
-        let result = direct_execute(&mut task).await;
+        let started = std::time::Instant::now();
+        let result = CLAUDE_MCP_TIMEOUT_SECS
+            .scope(seconds, direct_execute(&mut task))
+            .await;
+        let elapsed = started.elapsed();
+        assert!(elapsed >= std::time::Duration::from_secs(seconds));
+        assert!(elapsed < std::time::Duration::from_secs(20));
+        assert_eq!(
+            std::fs::read_to_string(home.path().join("waiting")).unwrap(),
+            if success { "after" } else { "before" }
+        );
         assert_eq!(result.is_ok(), success, "{mode}: {result:?}");
         assert_eq!(
             task.files.read(CLAUDE_MCP).unwrap().is_some(),
             success,
             "{mode}"
         );
+        let path = home.path().join(".claude.json");
+        if success {
+            let config: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+            assert_eq!(config["mcpServers"]["memnive"], claude_entry());
+        } else {
+            let error = result.unwrap_err();
+            assert_eq!(error.reason, "INTEGRATION_APPLY_FAILED");
+            assert_eq!(error.details["exitCode"], Value::Null);
+            assert!(!path.exists());
+        }
     }
 }
 #[test]

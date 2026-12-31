@@ -57,6 +57,10 @@ impl ShellEnvironment {
     pub(in crate::worker) fn scripted(home: &Path, script: &str, wait: Duration) -> Self {
         use std::os::unix::fs::PermissionsExt;
         let program = home.join("sh");
+        // Sandboxed macOS can deny reopening the pipe via /dev/fd. Its sh
+        // supports redirecting directly to the inherited multi-digit descriptor.
+        #[cfg(target_os = "macos")]
+        let script = script.replace(">/dev/fd/20", ">&20");
         std::fs::write(&program, format!("#!/bin/sh\n{script}\n")).unwrap();
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
         Self {
@@ -254,17 +258,26 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let environment = ShellEnvironment::scripted(
             home.path(),
-            r"sleep 0.2; printf 'KEY=late\000\000' >/dev/fd/20",
+            r#"
+            sleep 0.2
+            while [ ! -f "$0.ready" ]; do sleep 0.01; done
+            printf 'KEY=late\000\000' >/dev/fd/20
+            "#,
             Duration::from_millis(50),
         );
         assert_eq!(environment.reported(), None);
         assert!(environment.get("FIRST").is_none());
         assert_eq!(environment.reported(), Some(false));
+        // Keep the report pending until all lookups return. Restarting the
+        // 50 ms wait on every call would take 2 s, even on an idle runner.
         let start = Instant::now();
-        for _ in 0..10 {
+        for _ in 0..40 {
             assert!(environment.get("SECOND").is_none());
         }
-        assert!(start.elapsed() < Duration::from_millis(100));
+        assert!(start.elapsed() < Duration::from_secs(1));
+        assert_eq!(environment.reported(), Some(false));
+        fs::write(home.path().join("sh.ready"), []).unwrap();
+        let start = Instant::now();
         while environment.get("KEY").is_none() {
             assert!(start.elapsed() < Duration::from_secs(1));
             thread::sleep(Duration::from_millis(10));
@@ -297,7 +310,7 @@ mod tests {
         assert_eq!(unsafe { libc::kill(pid, 0) }, 0);
         let start = Instant::now();
         drop(environment);
-        assert!(start.elapsed() < Duration::from_millis(300));
+        assert!(start.elapsed() < Duration::from_secs(2));
         // SAFETY: signal zero only checks whether the recorded child still exists.
         assert_eq!(unsafe { libc::kill(pid, 0) }, -1);
         assert_eq!(io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));

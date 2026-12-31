@@ -808,6 +808,7 @@ fn check_interrupted_save(sweep_first: bool) {
     for host in [Host::Codex, Host::ClaudeCode, Host::Agy] {
         let (_home, paths) = home();
         let (dispatcher, scope, store) = archive_store(&paths);
+        let store = store.with_lock_timeout(Duration::from_millis(50));
         let grant = MemoryAccess {
             read_scopes: vec!["archive".into()],
             capture_scope: Some("archive".into()),

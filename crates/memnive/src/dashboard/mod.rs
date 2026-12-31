@@ -100,20 +100,32 @@ pub struct DashboardServer {
 impl DashboardServer {
     /// Bind only IPv4 loopback. Port zero asks the OS for an available port.
     pub async fn start(options: DashboardOptions) -> io::Result<Self> {
-        Self::start_inner(options, None).await
+        Self::start_inner(options, None, None).await
     }
     /// Connect to the local Worker, starting it on demand for an initialized home.
     pub async fn connect_worker(
         options: DashboardOptions,
         paths: crate::platform::PlatformPaths,
     ) -> io::Result<Self> {
-        Self::start_inner(options, Some(paths)).await
+        Self::start_inner(options, Some(paths), None).await
+    }
+    /// Override the reconnect interval for a single integration-test server.
+    #[doc(hidden)]
+    pub async fn connect_worker_with_interval(
+        options: DashboardOptions,
+        paths: crate::platform::PlatformPaths,
+        interval: Duration,
+    ) -> io::Result<Self> {
+        Self::start_inner(options, Some(paths), Some(interval)).await
     }
     async fn start_inner(
         options: DashboardOptions,
         paths: Option<crate::platform::PlatformPaths>,
+        reconnect_interval: Option<Duration>,
     ) -> io::Result<Self> {
         if options.idle_timeout.is_zero()
+            || reconnect_interval
+                .is_some_and(|d| d.is_zero() || Instant::now().checked_add(d).is_none())
             || options.request_timeout.is_zero()
             || Instant::now().checked_add(options.idle_timeout).is_none()
             || Instant::now()
@@ -129,7 +141,12 @@ impl DashboardServer {
         let worker = match paths {
             // Cold startup uses the same readiness deadline as the CLI.
             Some(paths) => {
-                Some(worker::SystemConnection::connect(paths, std::env::current_exe()?).await?)
+                let mut worker =
+                    worker::SystemConnection::connect(paths, std::env::current_exe()?).await?;
+                if let Some(interval) = reconnect_interval {
+                    worker.reconnect_interval = interval;
+                }
+                Some(worker)
             }
             None => None,
         };

@@ -335,7 +335,11 @@ impl<'a> Upload<'a> {
                     sleep(std::time::Duration::from_millis(100)).await;
                 }
                 // Give the in-flight batch a chance to acknowledge before disconnecting.
-                sleep(std::time::Duration::from_secs(5)).await;
+                let grace = crate::process_environment::internal_test_timeout(
+                    "MEMNIVE_INTERNAL_UPLOAD_CANCEL_GRACE_MS",
+                )
+                .unwrap_or(std::time::Duration::from_secs(5));
+                sleep(grace).await;
             } => Err(io::Error::other("Transfer cancelled.")),
         }
         .map_err(channel::transport)?;

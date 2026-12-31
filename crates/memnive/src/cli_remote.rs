@@ -115,6 +115,9 @@ async fn drain(home: &Path, store: &Store) -> Result<Switch> {
     }
     drop(initial);
     let _client = cli_worker::connect_admin(home).await.ok();
+    let stall_timeout =
+        memnive::process_environment::internal_test_timeout("MEMNIVE_INTERNAL_DRAIN_TIMEOUT_MS")
+            .unwrap_or(Duration::from_secs(5));
     let mut previous = u64::MAX;
     let mut changed = Instant::now();
     loop {
@@ -124,7 +127,7 @@ async fn drain(home: &Path, store: &Store) -> Result<Switch> {
             changed = Instant::now();
             previous = count;
         }
-        if count == 0 || changed.elapsed() >= Duration::from_secs(5) {
+        if count == 0 || changed.elapsed() >= stall_timeout {
             return Ok(store.prepare_switch()?);
         }
         sleep(Duration::from_millis(100)).await;
