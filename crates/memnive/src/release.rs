@@ -1045,8 +1045,8 @@ impl Paths {
         fault("after_receipt")?;
         Ok(())
     }
-    /// An unfinished activation always restores the exact prior command and receipt.
-    pub fn restore(&self, j: &Journal) -> io::Result<()> {
+    /// Check the command and target before recovery can change Worker state.
+    pub fn verify_restore(&self, j: &Journal) -> io::Result<()> {
         let current = self.snapshot()?;
         if current != j.command_before && current.as_ref() != Some(&j.after.current.command) {
             return Err(invalid("Command ownership changed during recovery."));
@@ -1058,6 +1058,11 @@ impl Paths {
         if let Some(slot) = target {
             self.verify_slot(slot)?;
         }
+        Ok(())
+    }
+    /// Recheck after Worker shutdown before publishing the prior command and receipt.
+    pub fn restore(&self, j: &Journal) -> io::Result<()> {
+        self.verify_restore(j)?;
         self.publish_command(j.command_before.as_ref())?;
         match &j.before {
             Some(r) => atomic(&self.receipt, &serde_json::to_vec(r)?, false)?,

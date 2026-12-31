@@ -170,9 +170,6 @@ pub(in crate::worker) struct DbRequest {
 impl Snapshot {
     fn core<'a>(&self, dispatcher: &'a CoreDispatcher<'_>) -> DispatchResult<&'a Core> {
         self.cancel.check()?;
-        if self.deletions != dispatcher.work.deletions() {
-            return Err(conflict("Data was deleted during history import"));
-        }
         let core = dispatcher.core()?;
         if !matches!(&dispatcher.storage, Storage::Available { generation, .. } if Some(*generation) == self.local_generation)
         {
@@ -208,27 +205,27 @@ impl DbRequest {
     }
 
     pub(in crate::worker) fn execute(self, dispatcher: &CoreDispatcher<'_>) {
-        // Automatic forget runs off the dispatcher thread. Keep it out between
-        // checking the deletion counter and committing this file.
-        let _delivery = dispatcher.work.lock_capture_delivery();
-        let mut counts = self.counts.lock().expect("history file counts");
         let cancel = &self.snapshot.cancel;
-        let result = self.snapshot.core(dispatcher).and_then(|core| {
-            let config = dispatcher.config()?;
-            if config.revision != self.snapshot.revision {
-                return Err(conflict("Configuration revision changed"));
-            }
-            if !self.snapshot.targets.is_empty() {
-                let scopes = core.list_scopes(cancel)?;
-                for scope in &self.snapshot.targets {
-                    validate_target(*scope, &scopes, &config)?;
+        let result = dispatcher
+            .lock_import(self.snapshot.deletions)
+            .and_then(|_delivery| {
+                let mut counts = self.counts.lock().expect("history file counts");
+                let core = self.snapshot.core(dispatcher)?;
+                let config = dispatcher.config()?;
+                if config.revision != self.snapshot.revision {
+                    return Err(conflict("Configuration revision changed"));
                 }
-            }
-            let saved = self.batch.save(core, cancel, &mut counts);
-            // An agy event can fail after an earlier event was saved.
-            dispatcher.work.wake_lanes();
-            saved
-        });
+                if !self.snapshot.targets.is_empty() {
+                    let scopes = core.list_scopes(cancel)?;
+                    for scope in &self.snapshot.targets {
+                        validate_target(*scope, &scopes, &config)?;
+                    }
+                }
+                let saved = self.batch.save(core, cancel, &mut counts);
+                // An agy event can fail after an earlier event was saved.
+                dispatcher.work.wake_lanes();
+                saved
+            });
         let _ = self.reply.send(result);
     }
 }

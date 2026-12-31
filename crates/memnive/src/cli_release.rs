@@ -260,12 +260,33 @@ async fn start(paths: &Paths, slot: &Slot) -> io::Result<()> {
     }
     Ok(())
 }
+fn prepare_recovery(paths: &Paths, reviewed: &Journal) -> Result<WorkerLease> {
+    let lock = lock_runtime(paths)?;
+    let runtime_error = |error| runtime_error(&error, Some(paths));
+    let pending = paths.pending().map_err(runtime_error)?;
+    if serde_json::to_value(pending).map_err(io::Error::other)?
+        != serde_json::to_value(reviewed).map_err(io::Error::other)?
+    {
+        return Err(Error::state(
+            "Recovery state changed. Run memnive update --recover again to review and confirm.",
+        ));
+    }
+    paths.verify_restore(reviewed).map_err(runtime_error)?;
+    if let Some(before) = &reviewed.before
+        && release::compare_versions(&before.current.version, &reviewed.after.current.version)
+            .is_lt()
+    {
+        super::cli_update::require_standalone(&paths.home, Some(&before.current.version))?;
+        memnive::WorkerSettings::invalidate_database_id(
+            &memnive::platform::PlatformPaths::for_home(&paths.home)?,
+        )?;
+    }
+    Ok(lock)
+}
+
 async fn restore(paths: &Paths, journal: &Journal, was_running: bool) -> Result<()> {
     let runtime_error = |error| runtime_error(&error, Some(paths));
     let previous = journal.restore_slot();
-    if let Some(slot) = previous {
-        paths.verify_slot(slot).map_err(runtime_error)?;
-    }
     let (mut lease, _) = cli_setup::stopped_worker(&paths.home).await?;
     let restored = paths.restore(journal);
     lease.release().map_err(runtime_error)?;
@@ -372,20 +393,7 @@ async fn execute(home: &Path, command: &Runtime, warnings: &mut Vec<Value>) -> R
         )? {
             return Ok(json!({"outcome":"cancelled"}));
         }
-        let _lock = lock_runtime(&paths)?;
-        let journal = paths
-            .pending()
-            .map_err(runtime_error)?
-            .ok_or_else(|| Error::state("Recovery state changed; run memnive status."))?;
-        if let Some(before) = &journal.before
-            && release::compare_versions(&before.current.version, &journal.after.current.version)
-                .is_lt()
-        {
-            super::cli_update::require_standalone(home, Some(&before.current.version))?;
-            memnive::WorkerSettings::invalidate_database_id(
-                &memnive::platform::PlatformPaths::for_home(home)?,
-            )?;
-        }
+        let _lock = prepare_recovery(&paths, &journal)?;
         restore(&paths, &journal, journal.was_running).await?;
         let receipt = paths.load().map_err(runtime_error)?;
         if let Some(active) = &receipt {
@@ -623,7 +631,10 @@ async fn execute(home: &Path, command: &Runtime, warnings: &mut Vec<Value>) -> R
         &journal,
         was_running,
         async |slot| start(&paths, slot).await,
-        async |restart| restore(&paths, &journal, restart).await,
+        async |restart| {
+            paths.verify_restore(&journal).map_err(runtime_error)?;
+            restore(&paths, &journal, restart).await
+        },
     )
     .await?;
     paths.finish().map_err(runtime_error)?;
@@ -638,8 +649,68 @@ async fn execute(home: &Path, command: &Runtime, warnings: &mut Vec<Value>) -> R
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    pub(crate) fn receipt(paths: &Paths, id: &str, version: &str) -> Receipt {
+        Receipt {
+            schema_version: 2,
+            target: release::target(),
+            repository: "synthetic/memnive".into(),
+            runtime: paths.versions.clone(),
+            shim: paths.shim.clone(),
+            current: Slot {
+                release_id: id.into(),
+                version: version.into(),
+                command: paths.command(id).unwrap(),
+            },
+            previous: None,
+        }
+    }
+
+    #[test]
+    fn recovery_rejects_a_replaced_journal_and_preserves_database_id_on_validation_failure() {
+        use std::fs;
+        let home = tempfile::tempdir().unwrap();
+        let paths = Paths::new(home.path(), &Default::default()).unwrap();
+        memnive::host_setup::bootstrap(home.path()).unwrap();
+        let id = home.path().join(".memnive/worker-database-id.v1.json");
+        let old = serde_json::to_vec(&uuid::Uuid::new_v4()).unwrap();
+        fs::write(&id, &old).unwrap();
+        #[cfg(windows)]
+        crate::test_private::protect(&id);
+        let lock = paths.lock().unwrap();
+        let before = receipt(&paths, &"1".repeat(64), "0.2.5");
+        let dir = paths.versions.join(&before.current.release_id);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(release::MANIFEST), "corrupt").unwrap();
+        let mut journal = Journal {
+            schema_version: 2,
+            command_before: Some(before.current.command.clone()),
+            before: Some(before),
+            after: receipt(&paths, &"2".repeat(64), "0.2.6"),
+            was_running: false,
+        };
+        fs::create_dir_all(paths.shim.parent().unwrap()).unwrap();
+        let release::CommandFile::File(command) = &journal.after.current.command;
+        fs::write(&paths.shim, command).unwrap();
+        paths.begin(&journal).unwrap();
+        let reviewed = paths.pending().unwrap().unwrap();
+        paths.finish().unwrap();
+        journal.was_running = true;
+        paths.begin(&journal).unwrap();
+        drop(lock);
+        let check = |reviewed: &Journal, expected: &str| {
+            let error = prepare_recovery(&paths, reviewed).err().unwrap();
+            assert!(error.message.contains(expected), "{}", error.message);
+            assert_eq!(fs::read(&id).unwrap(), old);
+            assert!(paths.journal.exists());
+        };
+        check(&reviewed, "Recovery state changed");
+        check(&journal, "manifest is invalid");
+        fs::write(&paths.shim, "other").unwrap();
+        check(&journal, "Command ownership changed");
+    }
 
     #[test]
     fn runtime_switch_retargets_existing_dashboard_shortcut() {

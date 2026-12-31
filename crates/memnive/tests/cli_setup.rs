@@ -2033,6 +2033,8 @@ async fn local_update_rejects_unknown_versions_and_protects_downgrades() {
     ] {
         if has_token {
             write_private_fixture(&token, b"unused");
+        } else {
+            let _ = fs::remove_file(&token);
         }
         write_private_fixture(&id, &old);
         fs::write(&paths.receipt, &receipt).unwrap();
@@ -2056,21 +2058,33 @@ async fn local_update_rejects_unknown_versions_and_protects_downgrades() {
             status,
         );
         assert_eq!(output["data"]["outcome"], outcome);
-        let warning = output["issues"]
-            .as_array()
-            .unwrap()
+        let issues = output["issues"].as_array().unwrap();
+        let warning = issues
             .iter()
             .find(|issue| issue["code"] == "MCP_HTTP_RESTART_REQUIRED");
-        assert_eq!(warning.is_some(), activated, "{output}");
+        assert_eq!(warning.is_some(), activated && has_token, "{output}");
         if let Some(issue) = warning {
             assert_eq!(issue["severity"], "warning");
-            let message = issue["message"].as_str().unwrap();
-            assert!(message.contains("If `serve --http` is running"));
-            assert_eq!(
-                message.contains("Integration refresh was skipped"),
-                status != 0
+            assert!(
+                issue["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("If `serve --http` is running")
             );
-            assert_eq!(message.contains("`memnive install`"), status != 0);
+        }
+        let skipped = issues
+            .iter()
+            .find(|issue| issue["code"] == "INTEGRATION_REFRESH_SKIPPED");
+        assert_eq!(skipped.is_some(), activated && status != 0, "{output}");
+        if let Some(issue) = skipped {
+            assert_eq!(issue["severity"], "warning");
+            assert!(
+                issue["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Integration refresh was skipped")
+            );
+            assert_eq!(issue["remediationCommand"], "memnive install");
         }
         let observed = fs::read(checkout.join("observed")).unwrap();
         assert_ne!(observed, old);

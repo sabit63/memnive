@@ -40,12 +40,14 @@ pub(crate) use windows::{
     read_private_sqlite_file, validate_private_directory,
 };
 
-/// Identity from the handle used for the read, including the original Unix mode.
+/// Identity from the handle used for the read, including its access permissions.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct FileState {
     identity: Option<(u64, u64)>,
     #[cfg(unix)]
     permissions: std::fs::Permissions,
+    #[cfg(windows)]
+    dacl: windows::FileDacl,
 }
 
 impl FileState {
@@ -86,9 +88,18 @@ impl FileState {
             file.set_permissions(state.permissions.clone())?;
         }
         #[cfg(windows)]
-        let _ = original;
+        if let Some(state) = original {
+            state.dacl.apply(file)?;
+        }
         file.sync_all()?;
-        Self::capture(file)
+        let written = Self::capture(file)?;
+        #[cfg(windows)]
+        if original.is_some_and(|state| state.dacl != written.dacl) {
+            return Err(io::Error::other(
+                "Could not preserve the settings file DACL.",
+            ));
+        }
+        Ok(written)
     }
 
     fn capture(file: &std::fs::File) -> io::Result<Self> {
@@ -110,6 +121,8 @@ impl FileState {
             identity: file_identity(file)?,
             #[cfg(unix)]
             permissions: metadata.permissions(),
+            #[cfg(windows)]
+            dacl: windows::FileDacl::read(file)?,
         })
     }
 }

@@ -319,9 +319,19 @@ impl Connection {
 
     pub(super) fn session(
         &self,
-        capture: bool,
+        dispatcher: &CoreDispatcher<'_>,
         access: DispatchResult<Option<super::persona::PersonaScopes>>,
-    ) -> Value {
+    ) -> DispatchResult {
+        // Only the IDs granted at hello survive. A replacement with the same
+        // name belongs to a new connection, even if the old grant is cached.
+        let scopes = if self.read.is_empty() && self.write.is_empty() {
+            Vec::new()
+        } else {
+            dispatcher.work_scopes()?
+        };
+        let current = |grant: &Scope| scopes.iter().find(|scope| scope.id == grant.id);
+        let mut writes = self.write.iter().filter_map(current).peekable();
+        let capture = self.capture_scope.as_ref().and_then(current);
         let mut diagnostics = self.diagnostics.clone();
         let persona = access.unwrap_or_else(|_| {
             if !diagnostics
@@ -339,26 +349,22 @@ impl Connection {
         let extra = persona.map_or(&[][..], |p| p.readable.as_slice());
         let notes = persona.and_then(|p| extra.iter().find(|s| s.id == p.notes));
         let mut result = json!({
-            "readScopes": self.read.iter().chain(extra).map(scope_summary).collect::<Vec<_>>(),
-            "writeScopes": self.write.iter().chain(notes).map(scope_summary).collect::<Vec<_>>(),
-            "capture": capture,
-            "readOnly": self.write.is_empty() && self.capture_scope.is_none() && notes.is_none(),
+            "readScopes": self.read.iter().filter_map(current).chain(extra).map(scope_summary).collect::<Vec<_>>(),
+            "writeScopes": writes.clone().chain(notes).map(scope_summary).collect::<Vec<_>>(),
+            "capture": capture.is_some() && dispatcher.captures(self)?,
+            "readOnly": writes.peek().is_none() && capture.is_none() && notes.is_none(),
             "diagnostics": diagnostics,
         });
-        if let Some(scope) = self
-            .write
-            .iter()
-            .find(|scope| Some(scope.id) == self.default)
-        {
+        if let Some(scope) = writes.find(|scope| Some(scope.id) == self.default) {
             result["writeScope"] = scope_summary(scope);
         }
-        if let Some(scope) = &self.capture_scope {
+        if let Some(scope) = capture {
             result["captureScope"] = scope_summary(scope);
         }
         if let Some(scope) = persona.and_then(|p| p.conversation.as_ref()) {
             result["personaConversation"] = scope_summary(scope);
         }
-        result
+        Ok(result)
     }
 }
 

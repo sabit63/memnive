@@ -650,6 +650,31 @@ fn codex_final_forget_without_lf_is_included_in_the_verified_prefix() {
 }
 
 #[test]
+fn codex_oversized_final_forget_rejects_the_entire_file() {
+    let mut call = completed_call("session", "private", "memnive", "memory_forget");
+    call["padding"] = Value::String("x".repeat(parser::MAX_RECORD_BYTES));
+    let text = jsonl([
+        session("/project"),
+        started("private"),
+        user("private"),
+        complete("private", COMPLETED),
+        call,
+    ]);
+    for body in [text.as_str(), text.trim_end()] {
+        for (name, bytes) in [
+            ("a.jsonl", body.as_bytes().to_vec()),
+            ("a.jsonl.zst", compress_history(body)),
+        ] {
+            let root = tempfile::tempdir().unwrap();
+            fs::write(root.path().join(name), bytes).unwrap();
+            let output = turn_output(root.path());
+            assert_eq!(output.len(), 1, "{name}: {output:?}");
+            assert_eq!(output[0]["reason"], "FILE_INVALID", "{name}: {output:?}");
+        }
+    }
+}
+
+#[test]
 fn codex_forget_without_thread_or_turn_excludes_only_the_matching_turn() {
     for missing in ["thread_id", "turn_id", "both"] {
         let root = tempfile::tempdir().unwrap();
@@ -704,7 +729,7 @@ fn codex_unattributed_forget_outside_a_turn_holds_the_file() {
 }
 
 #[test]
-fn unreadable_lines_exclude_only_the_open_codex_and_claude_turns() {
+fn unreadable_lines_exclude_open_turns_and_oversized_codex_records_hold_the_file() {
     for line in [
         "{invalid".to_owned(),
         "x".repeat(parser::MAX_RECORD_BYTES + 1),
@@ -733,7 +758,14 @@ fn unreadable_lines_exclude_only_the_open_codex_and_claude_turns() {
         ]));
         fs::write(project.join("session.jsonl"), text).unwrap();
         let claude = claude_output(temp.path(), Default::default());
-        for output in [codex, claude] {
+        let mut outputs = vec![claude];
+        if line.len() > parser::MAX_RECORD_BYTES {
+            assert_eq!(codex.len(), 1);
+            assert_eq!(codex[0]["reason"], "FILE_INVALID");
+        } else {
+            outputs.push(codex);
+        }
+        for output in outputs {
             let chunks: Vec<_> = output
                 .iter()
                 .filter_map(|m| m["chunk"]["content"].as_str())

@@ -180,6 +180,23 @@ fn execute(
     Ok(())
 }
 
+// The SDK commits forgotten_input before removing originals from Core.
+// A generic SDK error alone cannot distinguish a rollback from failed cleanup.
+fn markers_committed(dir: &std::path::Path, ids: &[InputId]) -> rusqlite::Result<bool> {
+    let db = rusqlite::Connection::open_with_flags(
+        dir.join("persona.db"),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )?;
+    let snapshot = db.unchecked_transaction()?;
+    let mut marker = snapshot.prepare("SELECT 1 FROM forgotten_input WHERE input_id = ?")?;
+    for id in ids {
+        if !marker.exists([id])? {
+            return Ok(false);
+        }
+    }
+    Ok(!ids.is_empty())
+}
+
 impl super::PersonaAccess {
     pub(in crate::worker::dispatcher) fn conversation_plan(
         &self,
@@ -237,7 +254,7 @@ impl super::PersonaAccess {
         dispatcher: &CoreDispatcher<'_>,
         ids: &[InputId],
         plan: Plan,
-    ) -> DispatchResult<()> {
+    ) -> DispatchResult<Option<&'static str>> {
         let Direct { turns, preview, .. } = plan.direct.expect("direct plan");
         if turns.is_none() {
             dispatcher.cancel.check()?;
@@ -246,12 +263,20 @@ impl super::PersonaAccess {
         }
         // A direct forget can commit tombstones before Core cleanup fails.
         // It has no work-scope ticket to wake the Worker.
-        execute(&self.persona, ids, &preview)
-            .inspect_err(|_| dispatcher.schedule_new_persona_retry())?;
+        if let Err(error) = execute(&self.persona, ids, &preview) {
+            dispatcher.schedule_new_persona_retry();
+            if dispatcher
+                .inspection_directory(&self.binding.persona_id)
+                .is_ok_and(|dir| matches!(markers_committed(&dir, ids), Ok(true)))
+            {
+                return Ok(Some("Persona deletion"));
+            }
+            return Err(error);
+        }
         if turns.is_some() {
             dispatcher.release_persona(&self.binding.persona_id);
         }
-        Ok(())
+        Ok(None)
     }
 }
 

@@ -2297,6 +2297,55 @@ mod queue_tests {
     }
 
     #[test]
+    fn switch_keeps_only_scopes_enabled_at_admission_and_destination() {
+        let home = tempfile::tempdir().unwrap();
+        let (local, remote, online, _) = switch_fixture(home.path());
+        let scope = |name: &str, allow_capture| PolicyScope {
+            scope: Scope {
+                id: Uuid::now_v7(),
+                name: name.into(),
+                epoch: Uuid::new_v4().to_string(),
+            },
+            allow_capture,
+        };
+        local
+            .publish(&Policy {
+                persona_generation: None,
+                scopes: vec![scope("a", true), scope("b", false)],
+            })
+            .unwrap();
+        let a = scope("a", true);
+        local
+            .stage_policy(
+                online.registration().unwrap(),
+                &Policy {
+                    persona_generation: Some(Uuid::new_v4()),
+                    scopes: vec![a.clone(), scope("b", true), scope("new", true)],
+                },
+            )
+            .unwrap();
+        let snapshot = local.prepare_switch().unwrap();
+        local
+            .enqueue_deferred_codex(&sample_record(
+                home.path(),
+                Content::User {
+                    content: "prompt".into(),
+                },
+            ))
+            .unwrap();
+        local
+            .change_destination(&online.offline(), Some(&online), &snapshot, false)
+            .unwrap();
+        drop(snapshot);
+        let moved = remote.next(&mut None).unwrap().unwrap();
+        let Destination::AwaitingSettings(policy) = moved.scope else {
+            panic!("settings still unavailable")
+        };
+        assert!(policy.scopes == [a]);
+        assert!(policy.persona_generation.is_none());
+    }
+
+    #[test]
     fn switch_moves_a_burst_in_order() {
         let home = tempfile::tempdir().unwrap();
         let (local, remote, online, _) = switch_fixture(home.path());

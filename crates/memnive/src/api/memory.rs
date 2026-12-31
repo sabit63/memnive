@@ -56,9 +56,7 @@ pub(crate) fn validate(operation: &str, input: &Value) -> DispatchResult<()> {
 }
 
 fn valid_timestamp(value: Option<&Value>) -> bool {
-    value.is_none_or(|value| {
-        super::timestamp(value).is_some_and(|millis| super::UTC_MILLIS.contains(&millis))
-    })
+    value.is_none_or(|value| super::utc_timestamp(value).is_some())
 }
 
 fn invalid() -> DispatchError {
@@ -153,6 +151,11 @@ mod tests {
         assert!(validate("memory.find", &json!({"cursor":"find:{}"})).is_err());
         let negative = "1969-12-31T23:59:59Z";
         for (method, input) in [
+            ("memory.find", json!({"period":{"from":negative}})),
+            (
+                "memory.find",
+                json!({"period":{"to":"1970-01-01T00:00:00+01:00"}}),
+            ),
             ("profile.list", json!({"knownAt":negative})),
             ("profile.history", json!({"knownAt":negative})),
             (

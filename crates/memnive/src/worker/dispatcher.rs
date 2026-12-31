@@ -461,7 +461,7 @@ impl<'a> CoreDispatcher<'a> {
                 } else {
                     self.work_persona_read_access(connection, persona::Inspection::Session)
                 };
-                connection.session(self.captures(connection)?, persona)
+                connection.session(self, persona)?
             }
             "memory.search"
             | "memory.find"

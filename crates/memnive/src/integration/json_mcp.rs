@@ -140,13 +140,19 @@ impl Config {
                 .object_value_or_create(SERVERS)
                 .ok_or_else(|| self.invalid("Could not create mcpServers."))?,
         };
+        let mut preserved = String::new();
         match servers.get(mcp_config::NAME) {
-            Some(entry) => entry.set_value(self.entry(selection)),
+            Some(entry) => {
+                if let Some(value) = entry.value() {
+                    super::json_settings::preserve_comments(&value, &mut preserved);
+                }
+                entry.set_value(self.entry(selection));
+            }
             None => {
                 servers.append(mcp_config::NAME, self.entry(selection));
             }
         }
-        let next = root.to_string();
+        let next = format!("{preserved}{root}");
         let owned = self
             .extract(&next)?
             .ok_or_else(|| self.invalid("Could not read back the added entry."))?;
@@ -240,6 +246,23 @@ mod tests {
         }
         let (installed, _) = AGY.write(None, &Default::default()).unwrap();
         assert_eq!(AGY.remove(&installed).unwrap(), "{}\n");
+    }
+
+    #[test]
+    fn gemini_preserves_comments_inside_replaced_and_removed_entries() {
+        let text = r#"{"mcpServers":{"memnive": /* note */ {
+            // command
+            "command":"old", "args":[/* argument */ "old"]
+        }}}"#;
+        let (updated, owned) = GEMINI.write(Some(text), &Default::default()).unwrap();
+        assert_eq!(GEMINI.extract(&updated).unwrap(), Some(owned));
+        let removed = GEMINI.remove(text).unwrap();
+        assert_eq!(GEMINI.extract(&removed).unwrap(), None);
+        for edited in [updated, removed] {
+            for comment in ["/* note */", "// command", "/* argument */"] {
+                assert_eq!(edited.matches(comment).count(), 1, "{edited}");
+            }
+        }
     }
 
     #[test]

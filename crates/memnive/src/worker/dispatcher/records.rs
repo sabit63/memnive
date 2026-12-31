@@ -101,11 +101,7 @@ pub(super) fn date(timestamp: i64) -> Value {
 pub(super) fn time(value: &Value) -> DispatchResult<Option<i64>> {
     value
         .as_str()
-        .map(|_| {
-            crate::api::timestamp(value)
-                .filter(|millis| crate::api::UTC_MILLIS.contains(millis))
-                .ok_or_else(|| invalid("Invalid timestamp"))
-        })
+        .map(|_| crate::api::utc_timestamp(value).ok_or_else(|| invalid("Invalid timestamp")))
         .transpose()
 }
 
@@ -126,6 +122,9 @@ pub(super) fn purge_period(value: &Value) -> DispatchResult<Option<Period>> {
         return Ok(None);
     }
     let period = exact_period(value)?;
+    if period.from.is_none() && period.to.is_none() {
+        return Err(invalid("Purge period requires from or to"));
+    }
     Ok(Some(period))
 }
 

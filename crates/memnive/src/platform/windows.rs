@@ -266,7 +266,7 @@ impl OwnerSecurity {
 }
 impl Drop for OwnerSecurity {
     fn drop(&mut self) {
-        // SAFETY: ConvertStringSecurityDescriptor allocated this with LocalAlloc.
+        // SAFETY: The Win32 security APIs used here return descriptors freed by LocalFree.
         unsafe {
             LocalFree(self.0);
         }
@@ -321,9 +321,105 @@ pub(crate) fn create_private_file(path: &Path) -> io::Result<fs::File> {
     create_file(path, &OwnerSecurity::with_rights(false, "FA")?)
 }
 
-/// Pin TokenUser even when elevated, but inherit the agent directory's DACL.
-pub(crate) fn create_integration_file(path: &Path) -> io::Result<fs::File> {
-    create_file(path, &OwnerSecurity::for_user(|sid| format!("O:{sid}"))?)
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct FileDacl {
+    // ACLs are DWORD-aligned and contain no pointers.
+    words: Vec<u32>,
+    protected: bool,
+}
+
+impl FileDacl {
+    pub(crate) fn read(file: &fs::File) -> io::Result<Self> {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Security::{
+            Authorization::{GetSecurityInfo, SE_FILE_OBJECT},
+            GetSecurityDescriptorControl, IsValidAcl, SE_DACL_PROTECTED,
+        };
+        let mut acl = ptr::null_mut();
+        let mut descriptor = ptr::null_mut();
+        // SAFETY: file stays open and the returned descriptor owns the ACL.
+        let status = unsafe {
+            GetSecurityInfo(
+                file.as_raw_handle(),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION,
+                ptr::null_mut(),
+                ptr::null_mut(),
+                &mut acl,
+                ptr::null_mut(),
+                &mut descriptor,
+            )
+        };
+        if status != 0 {
+            return Err(io::Error::from_raw_os_error(status as i32));
+        }
+        let descriptor = OwnerSecurity(descriptor);
+        let mut control = 0;
+        let mut revision = 0;
+        // SAFETY: GetSecurityInfo returned a live descriptor and writable outputs are local.
+        if unsafe { GetSecurityDescriptorControl(descriptor.0, &mut control, &mut revision) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: The non-null ACL belongs to descriptor, retained through the copy.
+        let words = unsafe {
+            if acl.is_null() || IsValidAcl(acl) == 0 || !(*acl).AclSize.is_multiple_of(4) {
+                return Err(io::Error::other("Missing or invalid settings file DACL."));
+            }
+            std::slice::from_raw_parts(acl.cast::<u32>(), usize::from((*acl).AclSize) / 4).to_vec()
+        };
+        Ok(Self {
+            words,
+            protected: control & SE_DACL_PROTECTED != 0,
+        })
+    }
+
+    pub(super) fn apply(&self, file: &fs::File) -> io::Result<()> {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::{
+            Foundation::INVALID_HANDLE_VALUE,
+            Security::{
+                Authorization::{SE_FILE_OBJECT, SetSecurityInfo},
+                UNPROTECTED_DACL_SECURITY_INFORMATION,
+            },
+            Storage::FileSystem::{
+                FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, ReOpenFile, WRITE_DAC,
+            },
+        };
+        // SAFETY: Reopen the same live temporary file for WRITE_DAC without resolving its name.
+        let handle = unsafe {
+            ReOpenFile(
+                file.as_raw_handle(),
+                WRITE_DAC,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                0,
+            )
+        };
+        if handle == INVALID_HANDLE_VALUE {
+            return Err(io::Error::last_os_error());
+        }
+        let handle = Handle(handle);
+        let protection = if self.protected {
+            PROTECTED_DACL_SECURITY_INFORMATION
+        } else {
+            UNPROTECTED_DACL_SECURITY_INFORMATION
+        };
+        // SAFETY: handle remains open and words holds an aligned copy of the validated ACL.
+        let status = unsafe {
+            SetSecurityInfo(
+                handle.0,
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION | protection,
+                ptr::null_mut(),
+                ptr::null_mut(),
+                self.words.as_ptr().cast(),
+                ptr::null(),
+            )
+        };
+        if status != 0 {
+            return Err(io::Error::from_raw_os_error(status as i32));
+        }
+        Ok(())
+    }
 }
 
 fn create_file(path: &Path, descriptor: &OwnerSecurity) -> io::Result<fs::File> {

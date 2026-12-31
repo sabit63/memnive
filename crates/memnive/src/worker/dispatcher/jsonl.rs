@@ -453,6 +453,15 @@ impl CoreDispatcher<'_> {
         if !connection.global_admin {
             return Err(denied());
         }
+        let with_progress = |mut error: DispatchError| {
+            error.values = Some(Box::new(
+                json!({"confirmedSaved":connection.upload_saved.get()}),
+            ));
+            error
+        };
+        let _delivery = self
+            .lock_import(connection.deletions_at_open)
+            .map_err(with_progress)?;
         let scopes = self.work_scopes()?;
         let targets: BTreeSet<ScopeId> = input["scopeMappings"]
             .as_object()
@@ -476,11 +485,7 @@ impl CoreDispatcher<'_> {
                 || permission.allow_generation != expected.allow_generation
                 || permission.allow_embedding != expected.allow_embedding
             {
-                let mut error = conflict("Upload destination changed");
-                error.values = Some(Box::new(
-                    json!({"confirmedSaved":connection.upload_saved.get()}),
-                ));
-                return Err(error);
+                return Err(with_progress(conflict("Upload destination changed")));
             }
             Some(guard)
         } else {
@@ -514,7 +519,7 @@ impl CoreDispatcher<'_> {
                 result?;
                 Ok(TransferReply::Registered)
             }
-            Transfer::Import { rows, destination } => {
+            Transfer::Import { rows, .. } => {
                 let chunk = rows
                     .into_iter()
                     .map(|row| {
@@ -543,12 +548,10 @@ impl CoreDispatcher<'_> {
                         }
                     })
                     .collect::<Vec<_>>();
-                if destination.is_some() {
-                    let saved = ImportCounts::from_outcomes(&outcomes).saved;
-                    connection
-                        .upload_saved
-                        .set(connection.upload_saved.get() + saved);
-                }
+                let saved = ImportCounts::from_outcomes(&outcomes).saved;
+                connection
+                    .upload_saved
+                    .set(connection.upload_saved.get() + saved);
                 Ok(TransferReply::Imported { outcomes })
             }
             _ => Err(denied()),

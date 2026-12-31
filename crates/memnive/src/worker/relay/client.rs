@@ -293,6 +293,11 @@ impl Link {
     }
 
     #[cfg(test)]
+    pub(super) fn set_test_hello(&mut self, hello: Hello) {
+        self.hello = Some(hello);
+    }
+
+    #[cfg(test)]
     pub(super) fn attach(&mut self, stream: impl Stream + 'static) {
         self.stream = Some(Box::new(stream));
     }
@@ -531,6 +536,7 @@ impl Link {
         }
         let requires_zone = methods::relay_requires_time_zone(method);
         if requires_zone
+            || (method == "persona.direction.update" && input.get("statement").is_some())
             || (matches!(method, "memory.find" | "memory.search")
                 && original.get("sourceTag").is_some())
         {

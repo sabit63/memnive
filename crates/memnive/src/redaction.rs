@@ -94,7 +94,7 @@ static QUOTED_PROSE_VALUE: LazyLock<Regex> = LazyLock::new(|| {
         .expect("the built-in quoted prose value pattern is a valid regex")
 });
 static BARE_FIELD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?m)^(?:(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)=|[ \t]*([A-Za-z0-9_.-]+):[ \t]+)([^\s"']\S*)(?:[ \t]+#[^\r\n]*)?[ \t]*\r?$"#)
+    Regex::new(r#"(?m)^[ \t]*(?:(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)=|([A-Za-z0-9_.-]+):[ \t]+)([^\s"']\S*)(?:[ \t]+#[^\r\n]*)?[ \t]*\r?$"#)
         .expect("the built-in single-line assignment pattern is a valid regex")
 });
 static API: LazyLock<Regex> = LazyLock::new(|| {
@@ -561,8 +561,14 @@ fn add_field_matches<'a>(
             .or_else(|| field.get(2))
             .expect("field name matched");
         let secret = field.get(3).expect("bare value matched");
-        let word = secret.as_str();
-        if sensitive_key(name.as_str())
+        // A trailing shell terminator belongs to the assignment, not the value.
+        let word = if field.get(1).is_some() {
+            secret.as_str().strip_suffix(';').unwrap_or(secret.as_str())
+        } else {
+            secret.as_str()
+        };
+        if !word.is_empty()
+            && sensitive_key(name.as_str())
             && !(field.get(1).is_some() && word.starts_with(['=', '>']))
             && !word.ends_with([',', ';'])
         {
@@ -570,7 +576,7 @@ fn add_field_matches<'a>(
                 matches,
                 value,
                 secret.start(),
-                secret.end(),
+                secret.start() + word.len(),
                 "structured",
                 protected,
             );
@@ -781,6 +787,9 @@ mod tests {
             ("TOKEN=", "s,3;m&4", ""),
             ("token=", "hello", ""),
             ("TOKEN=", "abc123", " # dev"),
+            ("  TOKEN=", "abc123", " # dev"),
+            ("  export TOKEN=", "abc123", " # dev"),
+            ("TOKEN=", "abc123", "; # dev"),
             ("export TOKEN=", "abc#123", "\t# dev\r\nnext: public"),
             ("api-key: ", "tiny.a:b", ""),
             ("password: ", "hunter2", ""),
@@ -801,6 +810,7 @@ mod tests {
             (r#"{"nested": {"private.key": ""#, r#"abc\" def"#, r#""}}"#),
         ] {
             let text = format!("{prefix}{secret}{suffix}");
+            assert!(super::contains_secret(&text), "{text}");
             let result = redact_text(&text, |_| [8; 32]);
             assert_eq!(result.value, format!("{prefix}{marker}{suffix}"), "{text}");
             assert_eq!(result.counts["structured"], 1);
@@ -857,8 +867,6 @@ mod tests {
     fn only_shell_variable_names_start_unquoted_env_assignments() {
         for source in [
             "self.password=password",
-            "  DB_PASSWORD=hunter2",
-            "\texport API_KEY=abc123",
             "api-key=example",
             "1_PASSWORD=example",
         ] {
@@ -872,6 +880,8 @@ mod tests {
         for (prefix, suffix) in [
             ("DB_PASSWORD=", ""),
             ("_DB2_PASSWORD=", ""),
+            ("  DB_PASSWORD=", ""),
+            ("\texport API_KEY=", ""),
             (r#"self.password=""#, r#"""#),
             ("db.password: ", ""),
         ] {
