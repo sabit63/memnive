@@ -2358,7 +2358,8 @@ void test("Persona changes a picture from a chosen file at once and takes it awa
     personaId: "sky",
     icon: btoa(String.fromCharCode(...bytes)),
   });
-  assert.equal(set!.expectedConfigRevision, 2);
+  // The revision the list was read at, not the latest one.
+  assert.equal(set!.expectedConfigRevision, 3);
   // The list and the heading show what the Worker stored.
   await waitFor(() =>
     assert.deepEqual(pictures(), [
@@ -2366,7 +2367,21 @@ void test("Persona changes a picture from a chosen file at once and takes it awa
       "data:image/png;base64,c3RvcmVk",
     ]),
   );
-  fireEvent.click(menu().getByRole("menuitem", { name: "Remove" }));
+  const opened = menu();
+  // Home and End reach either end of the menu.
+  fireEvent.keyDown(opened.getByRole("menuitem", { name: "Choose image" }), {
+    key: "End",
+  });
+  assert.equal(
+    document.activeElement,
+    opened.getByRole("menuitem", { name: "Remove" }),
+  );
+  fireEvent.keyDown(document.activeElement!, { key: "Home" });
+  assert.equal(
+    document.activeElement,
+    opened.getByRole("menuitem", { name: "Choose image" }),
+  );
+  fireEvent.click(opened.getByRole("menuitem", { name: "Remove" }));
   assert.ok(!screen.queryByRole("menu"));
   await waitFor(() => assert.equal(sent("icon.update").length, 2));
   assert.deepEqual(sent("icon.update")[1]!.input, {
@@ -2374,7 +2389,23 @@ void test("Persona changes a picture from a chosen file at once and takes it awa
     icon: null,
   });
   await waitFor(() => assert.deepEqual(pictures(), []));
+  // Once saved, focus is back on the button that started the change.
+  await waitFor(() =>
+    assert.equal(
+      document.activeElement,
+      screen.getByRole("button", { name: "Edit icon" }),
+    ),
+  );
   assert.ok(!screen.queryByRole("alert"));
+});
+
+void test("Persona closes the icon menu when focus leaves it", async () => {
+  show();
+  await screen.findByText("Profile of sky");
+  const item = menu().getByRole("menuitem", { name: "Choose image" });
+  const elsewhere = screen.getByRole("button", { name: "Seed" });
+  fireEvent.blur(item, { relatedTarget: elsewhere });
+  assert.ok(!screen.queryByRole("menu"));
 });
 
 void test("Persona sends no picture past the size limit", async () => {
@@ -2385,7 +2416,9 @@ void test("Persona sends no picture past the size limit", async () => {
       type: "image/png",
     }),
   );
-  await screen.findByText(/^Use a still PNG, JPEG or WebP up to 3 MiB/);
+  await screen.findByText(
+    /^Use a still PNG, JPEG or WebP up to 3 MiB and 4096 pixels per side\.$/,
+  );
   assert.equal(sent("icon.update").length, 0);
 });
 
@@ -2397,7 +2430,9 @@ void test("Persona names what a picture must be when the Worker refuses it", asy
   );
   await screen.findByText("Profile of sky");
   choose(new File([new Uint8Array([1])], "broken.png", { type: "image/png" }));
-  await screen.findByText(/^Use a still PNG, JPEG or WebP up to 3 MiB/);
+  await screen.findByText(
+    /^Use a still PNG, JPEG or WebP up to 3 MiB and 4096 pixels per side\.$/,
+  );
   assert.equal(sent("icon.update").length, 1);
   assert.deepEqual(pictures(), []);
 });

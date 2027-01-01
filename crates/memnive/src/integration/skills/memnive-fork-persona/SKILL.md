@@ -39,21 +39,28 @@ $d = Join-Path ([IO.Path]::GetTempPath()) ("memnive-persona-" + [guid]::NewGuid(
 ```
 
 - Keep the edited seed and the additions there. Never overwrite a file that is
-  already there, and keep a list of the files you create. Never write into a
-  folder this run did not create. If the folder cannot be created or written,
-  say so and ask the user for a private directory instead.
+  already there, and keep a list of the files you create. Never
+  write into a folder this run did not create, except a private directory the
+  user gives when the folder cannot be created or written. In that directory
+  write only new files, and never delete the directory itself.
 - In step 1, tell the user the path, that the files there hold the material as
   plain text, and that the folder is deleted when they accept the new persona
   or abandon the fork. Do not ask again before deleting.
 - Delete the folder when the user accepts the inspection in step 4 (before
   switching) or clearly abandons the fork. First check that it holds only
   files you created and no links. If it holds anything else, stop and tell the
-  user the path instead of deleting.
+  user the path instead of deleting. In a directory the user gave, delete only
+  the files you created there.
 - Keep the folder while the fork is interrupted, fails, conflicts or is being
   revised, and tell the user its path. The OS may clear temporary folders after
   some days or at restart.
 
 ## 1. Before reading: one message
+
+Turning a persona off does not stop the directory's own memory. Explain once
+in this message that automatic work capture still saves this conversation,
+including material read from the source, wherever enabled. A directory stopped
+with `memnive uninit` keeps it out.
 
 Ask these together. Do not run a preview or read the source before consent.
 
@@ -98,8 +105,8 @@ auto-promote inferred summaries to standing notes. Add notes only on explicit
 request. Use `--additional-notes FILE` for an array of strings and
 `--additional-backgrounds FILE` for an array of objects such as
 `[{"text":"Approved summary","partner_id":"memnive-user"}]`. Omission of
-`partner_id` also means private. Only after explicit approval for export use
-`"partner_id":null` and `--allow-global-additional-backgrounds`.
+`partner_id` also means private. Draft every addition as private and keep
+private guidance out of the seed for the first preview.
 
 Preview with all proposed options, for example
 
@@ -118,17 +125,23 @@ Show these together and ask for explicit approval to fork exactly this.
   changes, value shifts resetting to initial seed levels, both work
   boundaries, `copyIcon` and `sourceIconPresent`, expanded bytes and Hook
   budget (included and omitted notes, belief and search room).
-- As separate items needing their own yes or no: publishing private guidance
-  in the seed, and global (`"partner_id":null`) additional backgrounds.
+- As separate items needing their own yes or no: whether to publish private
+  guidance in the seed, and whether any addition becomes a global
+  (`"partner_id":null`) background.
 - Learning and embedding start off. Warn that enabling embedding later sends
   background text, including private `memnive-user` backgrounds, to the
   configured embedding provider. Explain that forgetting is independent and
   sensitive copies must be removed separately from each persona.
 
 For changes, edit the drafts, preview again and show what changed with the new
-preview. After approval, repeat the identical command replacing `--dry-run`
-with `--yes --expected-source-generation GENERATION
---expected-snapshot-digest DIGEST` using `data.expectedSourceGeneration` and
+preview. If the user approves publishing, only then move that guidance into the
+seed or set those additions to `"partner_id":null` with
+`--allow-global-additional-backgrounds`, preview again and show the change
+before writing.
+
+After approval, repeat the identical command replacing `--dry-run` with
+`--yes --expected-source-generation GENERATION --expected-snapshot-digest
+DIGEST` using `data.expectedSourceGeneration` and
 `data.expectedSnapshotDigest`. On conflict stop and review a new preview.
 For an interrupted import retry only the same approved inputs. If the source
 changed, discuss `memnive persona recover --dry-run` before any cleanup.

@@ -402,6 +402,7 @@ function Details({
           <PersonaIconEditor
             api={api}
             item={item}
+            configRevision={actions.configRevision}
             disabled={actions.busy || owner !== undefined}
             onSaving={actions.onSaving}
             reload={actions.reload}
