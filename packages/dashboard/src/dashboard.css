@@ -4294,7 +4294,12 @@ fieldset:where(.detail-stack, .form-grid) {
   --persona-icon-size: 36px;
 }
 .persona-icon[data-size="large"] {
-  --persona-icon-size: 56px;
+  --persona-icon-size: 48px;
+}
+/* As tall as the kind beside it, so that every row of the table keeps one
+   height. */
+.usage-source .persona-icon {
+  --persona-icon-size: 20px;
 }
 img.persona-icon,
 .persona-icon[data-empty] {
@@ -4315,14 +4320,16 @@ img.persona-icon,
   position: relative;
   flex: none;
   display: inline-grid;
+  /* Room for the button past the corner, kept from the name and the tabs. */
+  margin: 0 4px 4px 0;
 }
 .persona-icon-editor > .persona-icon[data-empty] {
   box-shadow: inset 0 0 0 1px var(--input);
 }
 button.icon-button.persona-icon-edit {
   position: absolute;
-  right: -6px;
-  bottom: -6px;
+  right: -4px;
+  bottom: -4px;
   width: 24px;
   min-width: 24px;
   height: 24px;
@@ -4334,6 +4341,21 @@ button.icon-button.persona-icon-edit {
 button.icon-button.persona-icon-edit svg {
   width: 13px;
   height: 13px;
+}
+/* Drawn small, pressed like any other control. */
+button.icon-button.persona-icon-edit::before {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+/* While a change is saved only the pencil fades: the picture does not show
+   through the button. */
+button.icon-button.persona-icon-edit:disabled {
+  opacity: 1;
+  color: var(--muted-foreground);
+}
+button.icon-button.persona-icon-edit:disabled svg {
+  opacity: 0.5;
 }
 .persona-icon-menu {
   position: absolute;

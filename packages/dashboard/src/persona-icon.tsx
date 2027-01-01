@@ -14,7 +14,12 @@ type Size = "small" | "medium" | "large";
 /** What the Worker accepts before it converts the picture. */
 const MAX_ICON_BYTES = 3 * 1024 * 1024;
 const invalidIcon =
-  "Use a still PNG, JPEG or WebP up to 3 MiB, 4096 pixels per side and 8,000,000 pixels total.";
+  "Use a still PNG, JPEG or WebP up to 3 MiB and 4096 pixels per side.";
+
+/** The persona whose edit button takes focus back once a change it started
+ *  is saved. The list is read again by then and the heading drawn anew, so the
+ *  wish outlives the button that had focus. */
+let returnFocus: string | undefined;
 
 /** A persona's picture, or the persona glyph in its place. The name beside it
  *  says whose it is, so the picture itself has no text. */
@@ -54,12 +59,16 @@ async function readBase64(file: File) {
 export function PersonaIconEditor({
   api,
   item,
+  configRevision,
   disabled,
   onSaving,
   reload,
 }: {
   readonly api: DashboardApi;
   readonly item: Persona;
+  /** The revision the list was read at: a persona deleted and made again
+   *  under the same ID since then refuses the change. */
+  readonly configRevision: number;
   readonly disabled: boolean;
   readonly onSaving: (saving: boolean) => void;
   readonly reload: (message?: string) => void;
@@ -71,6 +80,11 @@ export function PersonaIconEditor({
   const { personaId, icon } = item;
   const locked = disabled || !item.available;
   const shown = open && !locked;
+  useEffect(() => {
+    if (locked || returnFocus !== personaId) return;
+    returnFocus = undefined;
+    edit.current?.focus();
+  }, [locked, personaId]);
   useEffect(() => {
     if (!shown) return;
     menu.current?.querySelector<HTMLButtonElement>("button")?.focus();
@@ -88,14 +102,16 @@ export function PersonaIconEditor({
     if (focus) edit.current?.focus();
   }
   async function save(read: () => Promise<string | null>) {
+    returnFocus = personaId;
     onSaving(true);
     try {
       const next = await read();
       const method = "admin.persona.icon.update";
-      const { result } = await api.invokeWriteAtLatestRevision(method, {
-        personaId,
-        icon: next,
-      });
+      const result = await api.invokeWrite(
+        method,
+        { personaId, icon: next },
+        { expectedConfigRevision: configRevision },
+      );
       const saved = adminOperationSchemas[method].output.safeParse(
         adminResultValue(result),
       );
@@ -144,17 +160,28 @@ export function PersonaIconEditor({
           className="persona-icon-menu"
           role="menu"
           aria-label="Icon"
+          // Leaving it with Tab closes it, as a press elsewhere does.
+          onBlur={(event) => {
+            const next = event.relatedTarget as Node | null;
+            if (!event.currentTarget.contains(next) && next !== edit.current)
+              setOpen(false);
+          }}
           onKeyDown={(event) => {
-            if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-            event.preventDefault();
             const items = [
               ...event.currentTarget.querySelectorAll<HTMLButtonElement>(
                 "button",
               ),
             ];
             const at = items.indexOf(document.activeElement as never);
-            const step = event.key === "ArrowDown" ? 1 : -1;
-            items[(at + step + items.length) % items.length]?.focus();
+            const target = {
+              ArrowDown: (at + 1) % items.length,
+              ArrowUp: (at - 1 + items.length) % items.length,
+              Home: 0,
+              End: items.length - 1,
+            }[event.key];
+            if (target === undefined) return;
+            event.preventDefault();
+            items[target]?.focus();
           }}
         >
           <IconButton
@@ -164,7 +191,8 @@ export function PersonaIconEditor({
             label="Choose image"
             withLabel
             onClick={() => {
-              close();
+              // The file dialog gives focus back to the button when it closes.
+              close(true);
               input.current?.click();
             }}
           />
