@@ -506,6 +506,7 @@ impl<'a> CoreDispatcher<'a> {
             "admin.persona.embedding" => self.persona_embedding(input)?,
             "admin.persona.work-boundary" => self.persona_work_boundary(input)?,
             "admin.persona.export" => self.export_persona(input)?,
+            "admin.persona.icon.update" => self.update_icon(input)?,
             "admin.persona.inventory" => self.list_personas(connection)?,
             "admin.persona.usage.show" => self.persona_usage(input)?,
             "admin.persona.usage.intervals" => self.persona_usage_intervals(input)?,

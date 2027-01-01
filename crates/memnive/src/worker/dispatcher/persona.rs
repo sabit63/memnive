@@ -33,6 +33,7 @@ mod embedding;
 mod forget;
 mod fork;
 mod http;
+mod icon;
 pub(super) mod learning;
 mod read;
 mod recovery;
@@ -417,7 +418,11 @@ impl CoreDispatcher<'_> {
         Ok(())
     }
 
-    fn inspect_seed_name(&self, id: &str, host_scopes: &HashSet<ScopeId>) -> Option<String> {
+    fn inspect_inventory_entry(
+        &self,
+        id: &str,
+        host_scopes: &HashSet<ScopeId>,
+    ) -> Option<(String, Option<String>)> {
         self.check_persona_archive().ok()?;
         let dir = self.inspection_directory(id).ok()?;
         let bindings = SharedPersona::inspect_scope_bindings(&dir).ok()?;
@@ -429,7 +434,10 @@ impl CoreDispatcher<'_> {
         }
         let seed = SharedPersona::inspect_seed(&dir).ok()?;
         check_seed_name(&seed.name).ok()?;
-        Some(seed.name)
+        Some((
+            seed.name,
+            icon::encoded(icon::stored(SharedPersona::inspect_icon(&dir))),
+        ))
     }
 
     fn inspection_directory(&self, id: &str) -> DispatchResult<std::path::PathBuf> {
@@ -479,15 +487,22 @@ impl CoreDispatcher<'_> {
                 continue;
             }
             let binding = PersonaBinding { persona_id };
-            let name = if let Some(scopes) = &host_scopes {
-                self.inspect_seed_name(&binding.persona_id, scopes)
+            let entry = if let Some(scopes) = &host_scopes {
+                self.inspect_inventory_entry(&binding.persona_id, scopes)
             } else {
-                self.with_bound_persona(&binding, |persona, _| Ok(persona.seed()?.name))
-                    .ok()
+                self.with_bound_persona(&binding, |persona, _| {
+                    Ok((
+                        persona.seed()?.name,
+                        icon::encoded(icon::stored(persona.icon())),
+                    ))
+                })
+                .ok()
             };
+            let (name, icon) = entry.unzip();
             personas.push(json!({
                 "personaId":binding.persona_id,
                 "seedName":name,
+                "icon":icon.flatten(),
                 "learningEnabled":config.learns(&binding.persona_id),
                 "embeddingEnabled":config.embeds(&binding.persona_id),
                 "workBoundary":config.work_boundary(&binding.persona_id),

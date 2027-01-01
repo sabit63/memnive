@@ -918,7 +918,20 @@ fn restore_preserves_persona_scopes_and_rotates_home_identities() {
     );
     let config_path = paths.root.join("config.json");
     config::save(&config_path, &config).unwrap();
+    let mut admin = cli(&mut d, "global-admin");
+    let icon = call(
+        &mut d,
+        &mut admin,
+        "admin.persona.icon.update",
+        json!({"personaId":"mira","icon":crate::worker::tests::icon(128)}),
+    );
     let (summary, _) = create(&mut d);
+    call(
+        &mut d,
+        &mut admin,
+        "admin.persona.icon.update",
+        json!({"personaId":"mira","icon":null}),
+    );
     create_persona(&d, "yuki");
     d.initialize_persona("yuki").unwrap();
     let mut current = d.config().unwrap();
@@ -958,6 +971,10 @@ fn restore_preserves_persona_scopes_and_rotates_home_identities() {
     assert_eq!(scopes.len(), 1);
     assert_eq!(scopes[0].id.as_bytes(), notes.as_bytes());
     assert_eq!(d.initialize_persona("mira").unwrap(), notes);
+    let mut admin = cli(&mut d, "global-admin");
+    let inventory = call(&mut d, &mut admin, "admin.persona.inventory", json!({}));
+    assert!(icon["icon"].is_string());
+    assert_eq!(inventory["personas"][0]["icon"], icon["icon"]);
     config.wait_hours = Some(4);
     config.persona_full_context_interval = Some(3);
     config.revision = 22;
