@@ -2554,7 +2554,7 @@ dependencies = [
 [[package]]
 name = "memnive-core"
 version = "0.1.3"
-source = "git+https://github.com/sabit63/memnive-core?rev=2e794802d15fa766162ef69695e8a5812e2171f7#2e794802d15fa766162ef69695e8a5812e2171f7"
+source = "git+https://github.com/sabit63/memnive-core?rev=13df5a188521f1fdcf16c75a0e98cafc97508b58#13df5a188521f1fdcf16c75a0e98cafc97508b58"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -2605,7 +2605,7 @@ dependencies = [
 [[package]]
 name = "memnive-ipadic"
 version = "0.1.3"
-source = "git+https://github.com/sabit63/memnive-core?rev=2e794802d15fa766162ef69695e8a5812e2171f7#2e794802d15fa766162ef69695e8a5812e2171f7"
+source = "git+https://github.com/sabit63/memnive-core?rev=13df5a188521f1fdcf16c75a0e98cafc97508b58#13df5a188521f1fdcf16c75a0e98cafc97508b58"
 dependencies = [
  "flate2",
  "lindera-dictionary",
@@ -3315,7 +3315,7 @@ dependencies = [
 [[package]]
 name = "psynive-core"
 version = "0.1.0"
-source = "git+https://github.com/sabit63/psynive-core?rev=0fa81052d899ed9d827ce06cc0d22749a7ec089e#0fa81052d899ed9d827ce06cc0d22749a7ec089e"
+source = "git+https://github.com/sabit63/psynive-core?rev=975c1f55358ecfbd428c722476e5479fab625bec#975c1f55358ecfbd428c722476e5479fab625bec"
 dependencies = [
  "chrono",
  "memnive-core",

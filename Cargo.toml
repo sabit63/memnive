@@ -12,8 +12,8 @@ publish = false
 
 [workspace.dependencies]
 jsonschema = { version = "=0.67.0", default-features = false }
-memnive-core = { git = "https://github.com/sabit63/memnive-core", rev = "2e794802d15fa766162ef69695e8a5812e2171f7" }
-psynive-core = { git = "https://github.com/sabit63/psynive-core", rev = "0fa81052d899ed9d827ce06cc0d22749a7ec089e" }
+memnive-core = { git = "https://github.com/sabit63/memnive-core", rev = "13df5a188521f1fdcf16c75a0e98cafc97508b58" }
+psynive-core = { git = "https://github.com/sabit63/psynive-core", rev = "975c1f55358ecfbd428c722476e5479fab625bec" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip", "preserve_order"] }
 

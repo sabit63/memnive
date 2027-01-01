@@ -1671,8 +1671,8 @@ async fn reads_replay_the_resolved_time_so_later_writes_stay_out() {
     let rest = read(&mut mcp, follow).await;
     assert!(!ok(&rest).contains("written during the read"));
 
-    // Core's find shows Memories up to the newest row of its first page, so
-    // replaying a split first page after a write reports the change.
+    // Find hides Memories saved after its record time, so replaying a split
+    // first page after a write still reads the same page.
     let result = read(&mut mcp, json!({"action":"find","words":"pulsar","knownAt":"2999-01-01T00:00:00Z","charBudget":1000}),
     )
     .await;
@@ -1681,7 +1681,8 @@ async fn reads_replay_the_resolved_time_so_later_writes_stay_out() {
     let after = json!({"action":"remember","content":"pulsar written after the find"});
     let saved = call(&mut mcp, "memory_write", after).await;
     assert_eq!(saved["isError"], false, "{saved}");
-    error(&read(&mut mcp, follow).await, "SEARCH_CHANGED");
+    let rest = read(&mut mcp, follow).await;
+    assert!(!ok(&rest).contains("written after the find"));
     worker.shutdown().await.unwrap();
 }
 
