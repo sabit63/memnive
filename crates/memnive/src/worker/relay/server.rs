@@ -478,6 +478,7 @@ mod tests {
             "persona.context",
             "admin.persona.direction.show",
             "admin.persona.direction.update",
+            "admin.persona.icon.update",
             "admin.persona.create",
             "admin.persona.fork",
             "admin.persona.discard",

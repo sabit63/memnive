@@ -56,6 +56,18 @@
             "embeddingEnabled": {
               "type": "boolean"
             },
+            "icon": {
+              "anyOf": [
+                {
+                  "maxLength": 131072,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "learningEnabled": {
               "type": "boolean"
             },
@@ -76,6 +88,7 @@
           "required": [
             "personaId",
             "seedName",
+            "icon",
             "learningEnabled",
             "embeddingEnabled",
             "workBoundary",

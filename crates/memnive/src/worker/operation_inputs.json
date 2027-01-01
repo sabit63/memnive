@@ -118,6 +118,7 @@
     "dryRun": false
   },
   "admin.persona.export": { "personaId": "a" },
+  "admin.persona.icon.update": { "personaId": "a", "icon": null },
   "admin.persona.inspect": { "personaId": "a" },
   "admin.persona.inventory": {},
   "admin.persona.usage.intervals": {

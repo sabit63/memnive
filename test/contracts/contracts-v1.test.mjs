@@ -23,6 +23,23 @@ const ajv = new Ajv2020({
 const id = "01234567-89ab-4def-8abc-0123456789ab";
 const requestId = "01900000-0000-7000-8000-000000000001";
 
+test("persona icon updates require an upload or explicit null", () => {
+  const personaId = "mira";
+  const icon = "iVBORw0KGgo=";
+  check(
+    "admin.persona.icon.update",
+    "input",
+    [{ personaId, icon }, { personaId, icon: null, dryRun: true }],
+    [{ personaId }, { personaId, icon: "" }, { personaId, icon: false }],
+  );
+  check(
+    "admin.persona.icon.update",
+    "output",
+    [{ personaId, icon }, { personaId, icon: null }],
+    [{ personaId }, { personaId, icon: "x".repeat(128 * 1024 + 1) }],
+  );
+});
+
 test("capture grants require a readable, separately designated log Scope", () => {
   const grant = {
     readScopes: ["log"],
@@ -900,6 +917,7 @@ test("persona IDs use the same bounds in requests and replies", () => {
   for (const method of [
     "admin.persona.create",
     "admin.persona.fork",
+    "admin.persona.icon.update",
     "admin.persona.embedding",
     "admin.persona.work-boundary",
     "admin.persona.export",
