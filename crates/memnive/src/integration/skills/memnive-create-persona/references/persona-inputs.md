@@ -1,6 +1,6 @@
 # Persona inputs
 
-Write UTF-8 JSON in a private directory. Use the intended conversation
+Write UTF-8 JSON in the drafts folder. Use the intended conversation
 language. Memnive rejects duplicate keys at every level and unknown fields
 except inside `voice`. Omit unused optional fields. Keep citations, evidence IDs,
 unresolved questions and rehearsal replies out of both files.
