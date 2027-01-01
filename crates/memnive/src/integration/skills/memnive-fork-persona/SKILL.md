@@ -116,8 +116,8 @@ Show these together and ask for explicit approval to fork exactly this.
   direction policy.
 - The preview: selected items, additions, private and global counts, direction
   changes, value shifts resetting to initial seed levels, both work
-  boundaries, the icon copy, expanded bytes and Hook budget (included and
-  omitted notes, belief and search room).
+  boundaries, `copyIcon` and `sourceIconPresent`, expanded bytes and Hook
+  budget (included and omitted notes, belief and search room).
 - As separate items needing their own yes or no: publishing private guidance
   in the seed, and global (`"partner_id":null`) additional backgrounds.
 - Learning and embedding start off. Warn that enabling embedding later sends

@@ -227,7 +227,8 @@ Show these together and ask for explicit approval to create exactly this.
   image path.
 - The preview: `backgroundInputCount` (elements in the file),
   `backgroundCount` (after merging duplicates), `totalBytes` (combined file
-  sizes) and the icon summary.
+  sizes) and, with an icon, `icon.sourceFormat`, `icon.sourceBytes` and
+  `icon.storedBytes`.
 - Any tradeoff, rights question or external transfer that needs the author's
   choice.
 
