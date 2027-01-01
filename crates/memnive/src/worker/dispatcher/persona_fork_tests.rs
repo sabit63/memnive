@@ -46,6 +46,68 @@ fn direction(d: &mut CoreDispatcher<'_>, admin: &mut Session, statement: Option<
 }
 
 #[test]
+fn fork_binds_the_copy_choice_and_source_icon_to_the_reviewed_snapshot() {
+    use crate::worker::tests::icon;
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let (_home, paths) = home();
+    let (mut d, mut admin) = admin_worker(&paths, None, None);
+    create_source(&mut d, &mut admin);
+    let update = "admin.persona.icon.update";
+    let default = preview("plain");
+    let missing = d.call(&mut admin, FORK, default.clone());
+    assert_eq!(missing["copyIcon"], false);
+    assert_eq!(missing["sourceIconPresent"], false);
+    assert!(missing["sourceIconSha256"].is_null());
+    let first = d.call(
+        &mut admin,
+        update,
+        json!({"personaId":"source","icon":icon(10)}),
+    );
+    d.expect_error(
+        "CONFLICT",
+        &mut admin,
+        FORK,
+        approved(default.clone(), &missing),
+    );
+    let mut copy = preview("copy");
+    copy["copyIcon"] = json!(true);
+    let plan = d.call(&mut admin, FORK, copy.clone());
+    assert_eq!(plan["copyIcon"], true);
+    assert_eq!(plan["sourceIconPresent"], true);
+    assert_eq!(
+        plan["sourceIconSha256"],
+        crate::encoding::sha256_hex(STANDARD.decode(first["icon"].as_str().unwrap()).unwrap())
+    );
+    d.expect_error(
+        "CONFLICT",
+        &mut admin,
+        FORK,
+        approved(preview("copy"), &plan),
+    );
+    let second = d.call(
+        &mut admin,
+        update,
+        json!({"personaId":"source","icon":icon(240)}),
+    );
+    d.expect_error("CONFLICT", &mut admin, FORK, approved(copy.clone(), &plan));
+    for input in [default, copy] {
+        let plan = d.call(&mut admin, FORK, input.clone());
+        d.call(&mut admin, FORK, approved(input, &plan));
+    }
+    d.call(
+        &mut admin,
+        update,
+        json!({"personaId":"source","icon":null}),
+    );
+    let inventory = d.call(&mut admin, "admin.persona.inventory", json!({}));
+    let entries = inventory["personas"].as_array().unwrap();
+    let entry = |id: &str| entries.iter().find(|p| p["personaId"] == id).unwrap();
+    assert_eq!(entry("copy")["icon"], second["icon"]);
+    assert!(entry("plain")["icon"].is_null());
+    assert!(entry("source")["icon"].is_null());
+}
+
+#[test]
 fn fork_copies_selected_layers_in_save_order_and_replays_partial_import() {
     let (_home, paths) = home();
     let (mut d, mut admin) = admin_worker(&paths, None, None);

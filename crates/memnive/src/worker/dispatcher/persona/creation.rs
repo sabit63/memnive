@@ -94,6 +94,7 @@ struct Import {
     destination: Destination,
     seed: Seed,
     documents: BackgroundsJson,
+    icon: Option<super::icon::Icon>,
     total_bytes: usize,
 }
 
@@ -136,10 +137,19 @@ impl Import {
         }) {
             return Err(background_error(Some(index), true));
         }
-        let mut identity = Value::Array(vec![
+        let icon = input["icon"]
+            .as_str()
+            .map(super::icon::convert)
+            .transpose()?;
+        let mut inputs = vec![
             serde_json::to_value(&seed)?,
             original.map_or(Value::Null, Value::Array),
-        ]);
+        ];
+        // Keep receipts from before icons valid for the same two inputs.
+        if let Some(icon) = &icon {
+            inputs.push(json!(icon.source_sha256));
+        }
+        let mut identity = Value::Array(inputs);
         identity.sort_all_objects();
         let hash = crate::encoding::sha256_hex(serde_json::to_vec(&identity)?);
         let destination = Destination::plan(paths, id, hash, Some(documents.backgrounds.len()))?;
@@ -147,13 +157,23 @@ impl Import {
             destination,
             seed,
             documents,
-            total_bytes: seed_json.len() + source.map_or(0, str::len),
+            total_bytes: seed_json.len()
+                + source.map_or(0, str::len)
+                + icon.as_ref().map_or(0, |i| i.source_bytes),
+            icon,
         })
     }
 
     fn summary(&self, id: &Value) -> Value {
-        json!({"personaId": id, "creationState":self.destination.status(), "backgroundInputCount": self.documents.input_count,
-            "backgroundCount": self.destination.state.background_count, "totalBytes": self.total_bytes})
+        let mut summary = json!({"personaId": id, "creationState":self.destination.status(), "backgroundInputCount": self.documents.input_count,
+            "backgroundCount": self.destination.state.background_count, "totalBytes": self.total_bytes});
+        if let Some(icon) = &self.icon {
+            summary["icon"] = json!({
+                "sourceFormat":icon.source_format, "sourceBytes":icon.source_bytes,
+                "storedBytes":icon.png.len(), "sourceSha256":icon.source_sha256
+            });
+        }
+        summary
     }
 }
 
@@ -300,10 +320,12 @@ impl CoreDispatcher<'_> {
             }
             self.shared_core()?;
             self.begin_persona_creation(id, &import.destination)?;
-            // The intent is already on disk on resume. Both SDK imports can
-            // be repeated after any interruption.
+            // All three writes can be repeated after any interruption.
             self.with_persona(id, true, |persona| {
                 persona.import_seed(&import.seed)?;
+                if let Some(icon) = &import.icon {
+                    persona.set_icon(&icon.png)?;
+                }
                 if !import.documents.backgrounds.is_empty() {
                     persona.record_backgrounds(&import.documents.backgrounds, &self.cancel)?;
                 }
