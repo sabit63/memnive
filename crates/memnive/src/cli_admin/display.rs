@@ -234,6 +234,8 @@ pub(super) fn command_data(command: &str, data: &Value) -> String {
             Some("No Scopes."),
             cursor,
         ),
+        // Only install --refresh reports a list; a plain install reports an object.
+        "install" if data.as_array().is_some_and(Vec::is_empty) => "No Agent integrations.".into(),
         "connect ls" => table(
             ["AGENT", "STATE", "COMPONENTS"],
             items.iter().map(|item| {
