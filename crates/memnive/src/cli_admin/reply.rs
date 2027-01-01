@@ -208,7 +208,7 @@ fn failure(method: &str, error: &Value, source: ErrorSource) -> Option<AdminRepl
         && code == "INVALID_ARGUMENT"
         && error["values"]["kind"] == "InvalidIcon"
     {
-        "Use a still PNG, JPEG or WebP up to 3 MiB, 4096 pixels per side and 8,000,000 pixels total.".to_owned()
+        "Use a still PNG, JPEG or WebP up to 3 MiB and 4096 pixels per side.".to_owned()
     } else if method == "admin.persona.create" && code == "INVALID_ARGUMENT" {
         "Invalid persona ID or seed. Check the ID and seed JSON.".to_owned()
     } else if matches!(

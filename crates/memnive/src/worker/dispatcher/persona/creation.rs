@@ -137,10 +137,11 @@ impl Import {
         }) {
             return Err(background_error(Some(index), true));
         }
-        let icon = input["icon"]
-            .as_str()
-            .map(super::icon::convert)
-            .transpose()?;
+        let icon = match input.get("icon") {
+            None => None,
+            Some(Value::String(encoded)) => Some(super::icon::convert(encoded)?),
+            Some(_) => return Err(super::icon::invalid_icon()),
+        };
         let mut inputs = vec![
             serde_json::to_value(&seed)?,
             original.map_or(Value::Null, Value::Array),

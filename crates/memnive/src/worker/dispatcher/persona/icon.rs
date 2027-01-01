@@ -7,15 +7,16 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use image::{
     ColorType, DynamicImage, ImageDecoder, ImageEncoder, ImageFormat, Limits,
     codecs::{
-        jpeg::JpegDecoder,
         png::{PngDecoder, PngEncoder},
         webp::WebPDecoder,
     },
     imageops::FilterType,
+    metadata::Orientation,
 };
 use serde_json::{Value, json};
 use std::io::Cursor;
 
+const MAX_SIDE: u32 = 4096;
 const SIDE: u32 = 128;
 const MAX_STORED: usize = 96 * 1024;
 const PNG_END: &[u8] = b"\0\0\0\0IEND\xaeB\x60\x82";
@@ -27,10 +28,8 @@ pub(super) struct Icon {
     pub source_format: &'static str,
 }
 
-fn invalid_icon() -> DispatchError {
-    let mut error = invalid(
-        "Use a still PNG, JPEG or WebP up to 3 MiB, 4096 pixels per side and 8,000,000 pixels total.",
-    );
+pub(super) fn invalid_icon() -> DispatchError {
+    let mut error = invalid("Use a still PNG, JPEG or WebP up to 3 MiB and 4096 pixels per side.");
     error.values = Some(Box::new(json!({"kind":"InvalidIcon"})));
     error
 }
@@ -60,41 +59,7 @@ fn check_webp(bytes: &[u8]) -> DispatchResult<()> {
     Ok(())
 }
 
-pub(super) fn convert(encoded: &str) -> DispatchResult<Icon> {
-    if encoded.len() > MAX_ICON_BYTES / 3 * 4 {
-        return Err(invalid_icon());
-    }
-    let bytes = STANDARD.decode(encoded).map_err(|_| invalid_icon())?;
-    let reader = Cursor::new(bytes.as_slice());
-    let mut limits = limits(4096, 64 * 1024 * 1024);
-    let (source_format, mut decoder): (_, Box<dyn ImageDecoder + '_>) =
-        match image::guess_format(&bytes).map_err(|_| invalid_icon())? {
-            ImageFormat::Png if bytes.ends_with(PNG_END) => {
-                let png =
-                    PngDecoder::with_limits(reader, limits.clone()).map_err(|_| invalid_icon())?;
-                if png.is_apng().map_err(|_| invalid_icon())? {
-                    return Err(invalid_icon());
-                }
-                ("png", Box::new(png))
-            }
-            ImageFormat::Jpeg if bytes.ends_with(&[0xff, 0xd9]) => (
-                "jpeg",
-                Box::new(JpegDecoder::new(reader).map_err(|_| invalid_icon())?),
-            ),
-            ImageFormat::WebP => {
-                check_webp(&bytes)?;
-                let webp = WebPDecoder::new(reader).map_err(|_| invalid_icon())?;
-                if webp.has_animation() {
-                    return Err(invalid_icon());
-                }
-                ("webp", Box::new(webp))
-            }
-            _ => return Err(invalid_icon()),
-        };
-    let (w, h) = decoder.dimensions();
-    if w == 0 || h == 0 || u64::from(w) * u64::from(h) > 8_000_000 {
-        return Err(invalid_icon());
-    }
+fn decode(mut decoder: impl ImageDecoder, mut limits: Limits) -> DispatchResult<DynamicImage> {
     limits
         .reserve(decoder.total_bytes())
         .map_err(|_| invalid_icon())?;
@@ -102,11 +67,61 @@ pub(super) fn convert(encoded: &str) -> DispatchResult<Icon> {
     let orientation = decoder.orientation().map_err(|_| invalid_icon())?;
     let mut image = DynamicImage::from_decoder(decoder).map_err(|_| invalid_icon())?;
     image.apply_orientation(orientation);
-    let (w, h) = (image.width(), image.height());
-    let side = w.min(h);
-    let square = image.crop_imm((w - side) / 2, (h - side) / 2, side, side);
-    let pixels = square
-        .resize_exact(SIDE, SIDE, FilterType::Lanczos3)
+    Ok(image)
+}
+
+// The image crate's JPEG wrapper always enables recovery of incomplete scans.
+fn decode_jpeg(bytes: &[u8]) -> DispatchResult<DynamicImage> {
+    use zune_jpeg::{
+        JpegDecoder,
+        zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions},
+    };
+
+    let options = DecoderOptions::default()
+        .set_strict_mode(true)
+        .set_max_width(MAX_SIDE as usize)
+        .set_max_height(MAX_SIDE as usize)
+        .jpeg_set_out_colorspace(ColorSpace::RGB);
+    let mut decoder = JpegDecoder::new_with_options(ZCursor::new(bytes), options);
+    let pixels = decoder.decode().map_err(|_| invalid_icon())?;
+    let (w, h) = decoder.dimensions().ok_or_else(invalid_icon)?;
+    let rgb = image::RgbImage::from_raw(w as u32, h as u32, pixels).ok_or_else(invalid_icon)?;
+    let mut image = DynamicImage::ImageRgb8(rgb);
+    if let Some(orientation) = decoder
+        .exif()
+        .and_then(|data| Orientation::from_exif_chunk(data))
+    {
+        image.apply_orientation(orientation);
+    }
+    Ok(image)
+}
+
+pub(super) fn convert(encoded: &str) -> DispatchResult<Icon> {
+    if encoded.len() > MAX_ICON_BYTES / 3 * 4 {
+        return Err(invalid_icon());
+    }
+    let bytes = STANDARD.decode(encoded).map_err(|_| invalid_icon())?;
+    let reader = Cursor::new(bytes.as_slice());
+    let limits = limits(MAX_SIDE, u64::from(MAX_SIDE).pow(2) * 8);
+    let (source_format, image) = match image::guess_format(&bytes).map_err(|_| invalid_icon())? {
+        ImageFormat::Png => {
+            let png =
+                PngDecoder::with_limits(reader, limits.clone()).map_err(|_| invalid_icon())?;
+            if png.is_apng().map_err(|_| invalid_icon())? {
+                return Err(invalid_icon());
+            }
+            ("png", decode(png, limits)?)
+        }
+        ImageFormat::Jpeg => ("jpeg", decode_jpeg(&bytes)?),
+        ImageFormat::WebP => {
+            check_webp(&bytes)?;
+            let webp = WebPDecoder::new(reader).map_err(|_| invalid_icon())?;
+            ("webp", decode(webp, limits)?)
+        }
+        _ => return Err(invalid_icon()),
+    };
+    let pixels = image
+        .resize_to_fill(SIDE, SIDE, FilterType::Lanczos3)
         .into_rgba8();
     let mut png = Vec::new();
     PngEncoder::new(&mut png)

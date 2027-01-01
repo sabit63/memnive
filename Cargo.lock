@@ -2547,6 +2547,7 @@ dependencies = [
  "wat",
  "windows 0.101.0",
  "windows-sys 0.101.0",
+ "zune-jpeg",
 ]
 
 [[package]]

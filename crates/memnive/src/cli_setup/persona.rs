@@ -69,6 +69,11 @@ fn read_json(path: &Path, kind: &str) -> Result<String> {
     String::from_utf8(bytes).map_err(|_| unreadable())
 }
 
+fn summarize_icon(value: &mut Value) {
+    value["hasIcon"] = json!(value["icon"].is_string());
+    value.as_object_mut().unwrap().remove("icon");
+}
+
 fn read_icon(path: &Path) -> Result<String> {
     use base64::{Engine, engine::general_purpose::STANDARD};
     let mut bytes = Vec::new();
@@ -554,13 +559,11 @@ async fn apply(home: &Path, action: Persona, change: Change) -> Result<Value> {
             }
             let mut inventory = request(home, "admin.persona.inventory", json!({})).await?;
             let mut value = json!({"personas":inventory["personas"].take()});
-            if !change.confirm.json {
-                for entry in value["personas"]
-                    .as_array_mut()
-                    .expect("validated inventory")
-                {
-                    entry.as_object_mut().unwrap().remove("icon");
-                }
+            for entry in value["personas"]
+                .as_array_mut()
+                .expect("validated inventory")
+            {
+                summarize_icon(entry);
             }
             value["personaDirectories"] = inventory["personaDirectories"].take();
             if remote {
@@ -699,10 +702,7 @@ async fn apply(home: &Path, action: Persona, change: Change) -> Result<Value> {
             }
             let input = json!({"personaId":id, "icon":icon, "dryRun":change.dry_run});
             let mut data = request(home, "admin.persona.icon.update", input).await?;
-            if !change.confirm.json {
-                data["hasIcon"] = json!(data["icon"].is_string());
-                data.as_object_mut().unwrap().remove("icon");
-            }
+            summarize_icon(&mut data);
             data["outcome"] = json!(outcome);
             return Ok(data);
         }

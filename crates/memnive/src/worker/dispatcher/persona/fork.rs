@@ -233,6 +233,10 @@ impl CoreDispatcher<'_> {
                 e
             }
         })?;
+        let source_icon_sha256 = source.icon_sha256.clone();
+        if !copy_icon {
+            source.icon_sha256 = None;
+        }
         let generation = source.generation.to_string();
         if apply && generation != expected_generation {
             return Err(changed());
@@ -315,7 +319,7 @@ impl CoreDispatcher<'_> {
             "additionalBackgroundCount":added_backgrounds, "globalBackgroundCount":global,
             "privateBackgroundCount":backgrounds.len()-global,
             "directionPolicy":policy, "sourceDirection":source.direction, "targetDirection":target,
-            "copyIcon":copy_icon, "sourceIconPresent":source.icon.is_some(), "sourceIconSha256":source.icon_sha256,
+            "copyIcon":copy_icon, "sourceIconPresent":source.icon.is_some(), "sourceIconSha256":source_icon_sha256,
             "sourceWorkBoundary":source.boundary, "targetWorkBoundary":boundary,
             "learning":false, "embedding":false, "valueChanges":source.changes, "contextPreview":preview
         });
