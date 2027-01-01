@@ -1222,6 +1222,44 @@ void test("A deletion conflict requires a new preview and confirmation", async (
   assert.equal(previews, 2);
 });
 
+void test("Deleting a Scope with a newline in its name asks for its ID and sends its exact name", async () => {
+  const name = "Sam\nple";
+  const worker = stub(({ operation }) => {
+    if (operation === "admin.scope.list")
+      return { items: [{ ...firstScope, name }, globalScope] };
+    if (operation === "admin.scope.delete.preview")
+      return {
+        scopeId,
+        configRevision: 2,
+        name,
+        references: { directoryPaths: [], pendingSessionIds: [] },
+      };
+    if (operation === "admin.scope.delete") return { status: "completed" };
+    return undefined;
+  });
+  launch(`scope?scope=${scopeId}`, worker);
+  fireEvent.click(await screen.findByText("Delete", { selector: "summary" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Preview scope deletion" }),
+  );
+  const typed = await screen.findByLabelText(
+    `Type the Scope ID ${scopeId} to confirm deletion`,
+  );
+  const remove = screen.getByRole<HTMLButtonElement>("button", {
+    name: "Delete scope and memories",
+  });
+  fireEvent.change(typed, { target: { value: name } });
+  assert.ok(remove.disabled);
+  fireEvent.change(typed, { target: { value: scopeId } });
+  assert.equal(remove.disabled, false);
+  fireEvent.click(remove);
+  await screen.findByText("Scope and its memories deleted.");
+  const deletion = worker.calls.find(
+    ({ operation }) => operation === "admin.scope.delete",
+  );
+  assert.equal(deletion?.input.confirmedName, name);
+});
+
 void test("An unusable Scope deletion preview is an error and cannot be confirmed", async () => {
   const valid = {
     scopeId,
