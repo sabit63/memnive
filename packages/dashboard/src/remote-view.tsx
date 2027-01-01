@@ -329,7 +329,7 @@ export function ConnectionPanel({
     return error ? <ErrorState message={error} onRetry={remote.check} /> : null;
   const actions = available[state.mode];
   return (
-    <section aria-label="Connection">
+    <section className="panel" aria-label="Connection">
       <PanelHeading title={capitalize(state.mode)}>
         {actions.length > 0 && (
           <div className="button-row">
@@ -346,7 +346,8 @@ export function ConnectionPanel({
             {actions.map((operation) => (
               <IconButton
                 key={operation}
-                className="button ghost"
+                className="button secondary"
+                withLabel
                 icon={operations[operation].icon}
                 label={operations[operation].label}
                 disabled={running(state.job)}

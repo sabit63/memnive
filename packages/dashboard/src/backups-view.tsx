@@ -148,87 +148,93 @@ export function BackupsView({
   }
   return (
     <>
-      {warning && <p role="alert">{warning}</p>}
-      {typeof data.backupsError === "string" ? (
-        <ErrorState message={data.backupsError} onRetry={onRetry} />
-      ) : data.backups === undefined ? (
-        <LoadingState message="Loading backups…" />
-      ) : backups.length === 0 ? (
-        <EmptyState title="No backups" />
-      ) : (
-        <div className="table-wrap">
-          <table className="list data-table">
-            <thead>
-              <tr>
-                <th>Created</th>
-                <th>Backup</th>
-                <th>Format</th>
-                <th className="numeric">Size</th>
-                <th aria-label="Restore" />
-                <th aria-label="Delete" />
-              </tr>
-            </thead>
-            <tbody>
-              {backups.map((item, index) => {
-                const backupId = stringValue(item.backupId, "");
-                const unreadable = item.status === "corrupt";
-                const name = unreadable
-                  ? `Unreadable (${backupId})`
-                  : formatDate(item.createdAt);
-                return (
-                  <tr
-                    key={`${backupId}:${index}`}
-                    data-selected={backupId === selectedBackupId}
-                  >
-                    <td className="nowrap">{name}</td>
-                    <td>
-                      {unreadable
-                        ? "—"
-                        : item.kind === "pre-restore"
-                          ? "Pre-restore"
-                          : "Manual"}
-                    </td>
-                    <td>
-                      {unreadable
-                        ? "—"
-                        : item.format === "local-bundle"
-                          ? `Local bundle · ${String(item.personaCount)} ${item.personaCount === 1 ? "persona" : "personas"}`
-                          : item.includesScopePermissions
-                            ? "Database + Scope permissions"
-                            : "Database only"}
-                    </td>
-                    <td className="numeric">
-                      {unreadable ? "—" : formatBytes(item.bytes)}
-                    </td>
-                    <td className="row-action">
-                      {!unreadable && (
-                        <IconButton
-                          className="button ghost"
-                          type="button"
-                          data-action="backup-restore-check"
-                          disabled={busy}
-                          onClick={() => void previewRestore(backupId)}
-                          icon="restore"
-                          label="Restore backup"
-                        />
-                      )}
-                    </td>
-                    <td className="row-action">
-                      <IconButton
-                        className="button ghost destructive"
-                        disabled={busy}
-                        onClick={() => setRemoval({ backupId, name })}
-                        icon="trash"
-                        label="Delete backup"
-                      />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+      {warning && (
+        <p className="notice-card" role="alert">
+          {warning}
+        </p>
       )}
+      <div className="panel">
+        {typeof data.backupsError === "string" ? (
+          <ErrorState message={data.backupsError} onRetry={onRetry} />
+        ) : data.backups === undefined ? (
+          <LoadingState message="Loading backups…" />
+        ) : backups.length === 0 ? (
+          <EmptyState title="No backups" />
+        ) : (
+          <div className="table-wrap">
+            <table className="list data-table stack-table backup-table">
+              <thead>
+                <tr>
+                  <th>Created</th>
+                  <th>Backup</th>
+                  <th>Format</th>
+                  <th className="numeric">Size</th>
+                  <th aria-label="Restore" />
+                  <th aria-label="Delete" />
+                </tr>
+              </thead>
+              <tbody>
+                {backups.map((item, index) => {
+                  const backupId = stringValue(item.backupId, "");
+                  const unreadable = item.status === "corrupt";
+                  const name = unreadable
+                    ? `Unreadable (${backupId})`
+                    : formatDate(item.createdAt);
+                  return (
+                    <tr
+                      key={`${backupId}:${index}`}
+                      data-selected={backupId === selectedBackupId}
+                    >
+                      <td className="break">{name}</td>
+                      <td data-label="Backup">
+                        {unreadable
+                          ? "—"
+                          : item.kind === "pre-restore"
+                            ? "Pre-restore"
+                            : "Manual"}
+                      </td>
+                      <td data-label="Format">
+                        {unreadable
+                          ? "—"
+                          : item.format === "local-bundle"
+                            ? `Local bundle · ${String(item.personaCount)} ${item.personaCount === 1 ? "persona" : "personas"}`
+                            : item.includesScopePermissions
+                              ? "Database + Scope permissions"
+                              : "Database only"}
+                      </td>
+                      <td className="numeric" data-label="Size">
+                        {unreadable ? "—" : formatBytes(item.bytes)}
+                      </td>
+                      <td className="row-action">
+                        {!unreadable && (
+                          <IconButton
+                            className="button ghost"
+                            type="button"
+                            data-action="backup-restore-check"
+                            disabled={busy}
+                            onClick={() => void previewRestore(backupId)}
+                            icon="restore"
+                            label="Restore backup"
+                          />
+                        )}
+                      </td>
+                      <td className="row-action">
+                        <IconButton
+                          className="button ghost destructive"
+                          disabled={busy}
+                          onClick={() => setRemoval({ backupId, name })}
+                          icon="trash"
+                          label="Delete backup"
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
       {confirmation && (
         <ModelDialog
           label="Restore backup?"

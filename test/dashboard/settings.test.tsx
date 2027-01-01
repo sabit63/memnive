@@ -1772,6 +1772,10 @@ const viewSessions = () =>
   );
 const button = (name: string) =>
   dialog().getByRole<HTMLButtonElement>("button", { name });
+function assertCount(action: HTMLElement, count: string) {
+  assert.equal(action.previousElementSibling?.textContent, count);
+  assert.equal(action.getAttribute("aria-description"), count);
+}
 const closeSessions = () => fireEvent.click(button("Close dialog"));
 const rebuildSelected = "Rebuild selected sessions";
 const rebuildAll = "Rebuild all sessions in this Scope";
@@ -1815,7 +1819,7 @@ void test("Sessions append pages, show extraction stages and limit selection to 
   await dialog().findByRole("table", { name: "Conversation sessions" });
   for (const box of sessionBoxes()) fireEvent.click(box);
   dialog().getByText("You can select up to 100 sessions.");
-  assert.equal(button(rebuildSelected).textContent, "100");
+  assertCount(button(rebuildSelected), "100");
   fireEvent.click(button("Load more"));
   await dialog().findByText("failed (contents)");
   assert.equal(sessionBoxes().length, 101);
@@ -1862,17 +1866,17 @@ void test("Sessions open with the outdated ones selected, and the heading's chec
     sessionBoxes().map((box) => box.checked),
     [true, true, false],
   );
-  assert.equal(button(rebuildSelected).textContent, "2");
+  assertCount(button(rebuildSelected), "2");
   assert.ok(!dialog().queryByRole("button", { name: rebuildAll }));
   fireEvent.click(sessionBoxes()[2]!);
-  assert.equal(button(rebuildSelected).textContent, "3");
+  assertCount(button(rebuildSelected), "3");
 
   fireEvent.click(all);
   assert.ok(sessionBoxes().every((box) => box.checked && box.disabled));
-  assert.equal(button(rebuildAll).textContent, "All");
+  assertCount(button(rebuildAll), "All");
   assert.ok(!dialog().queryByRole("button", { name: rebuildSelected }));
   fireEvent.click(all);
-  assert.equal(button(rebuildSelected).textContent, "3");
+  assertCount(button(rebuildSelected), "3");
   fireEvent.click(button(rebuildSelected));
   await dialog().findByRole("button", { name: "Confirm rebuild" });
   assert.deepEqual(worker.sent(rebuildMethod)[0]!.input, {
@@ -2091,7 +2095,7 @@ const rejudgeCalls = (worker: ReturnType<typeof settingsWorker>) =>
 void test("Comparing Entities again sends the previewed confirmation once confirmed", async () => {
   const worker = settingsWorker({ outdated: 3 });
   await launchScope(worker);
-  await waitFor(() => assert.equal(compare().textContent, "12"));
+  await waitFor(() => assertCount(compare(), "12"));
   fireEvent.click(compare());
   const confirm = await compareAgain();
   dialog().getByText("Sample · 12 Entities · AI off");

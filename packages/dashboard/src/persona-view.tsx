@@ -299,7 +299,7 @@ function PersonaPanes({
   });
   return (
     <div
-      className="records-panes persona-panes"
+      className="panel records-panes persona-panes"
       ref={pane.ref}
       style={pane.style}
     >
@@ -321,9 +321,9 @@ function PersonaPanes({
             onClick={() => onSelect(item.personaId)}
           >
             <strong>
-              {item.seedName ?? item.personaId}
+              {item.seedName ?? item.personaId}{" "}
               {item.personaId === current && <Mark>Default</Mark>}
-            </strong>
+            </strong>{" "}
             <small className="muted">
               {item.available ? item.personaId : "Unavailable"}
             </small>

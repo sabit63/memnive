@@ -28,6 +28,9 @@ export function ScopeToolbar({
   }
   return (
     <section className="scope-toolbar" aria-label="Scope selection">
+      <span className="nav-group" aria-hidden="true">
+        Scope views
+      </span>
       <label className="visually-hidden" htmlFor="scope-combobox">
         Scope
       </label>

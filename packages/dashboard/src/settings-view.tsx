@@ -310,6 +310,7 @@ export function SettingsView({
               <IconButton
                 className="button secondary"
                 icon="plus"
+                withLabel
                 label="Add Vector Provider"
                 disabled={waiting}
                 onClick={() => {

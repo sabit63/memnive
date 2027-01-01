@@ -133,7 +133,7 @@ export function PersonaUse({
     );
   };
   return (
-    <div className="table-wrap">
+    <div className="panel table-wrap">
       <table className="list data-table stack-table use-table">
         <thead>
           <tr>

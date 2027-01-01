@@ -1,5 +1,6 @@
 import {
   Component,
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -202,6 +203,7 @@ export function App({
   const [searches] = useState(() => new Map<string, SavedProfileSearch>());
   const [records] = useState(() => new Map<string, SavedRecords>());
   const main = useRef<HTMLElement>(null);
+  const activeTab = useRef<HTMLButtonElement>(null);
   const previous = useRef(view);
   const selectedId = selected || undefined;
   const place = JSON.stringify([view, selected]);
@@ -224,6 +226,11 @@ export function App({
   }, []);
 
   useEffect(() => {
+    // Deep links can open a tab beyond the visible part of the bottom row.
+    activeTab.current?.scrollIntoView?.({
+      block: "nearest",
+      inline: "nearest",
+    });
     if (previous.current !== view) main.current?.focus({ preventScroll: true });
     previous.current = view;
     if (view !== "graph" && view !== "records") {
@@ -542,18 +549,25 @@ export function App({
         />
         <nav className="nav-list" aria-label="Dashboard sections">
           {pages.map((item) => (
-            <IconButton
-              key={item.label}
-              className="nav-button"
-              icon={item.icon}
-              label={item.label}
-              withLabel
-              data-view={item.view}
-              aria-current={item === tab ? "page" : undefined}
-              onClick={() => {
-                window.location.hash = `/${item.view}`;
-              }}
-            />
+            <Fragment key={item.label}>
+              {item.view === "persona" && (
+                <span className="nav-group" aria-hidden="true">
+                  System
+                </span>
+              )}
+              <IconButton
+                ref={item === tab ? activeTab : undefined}
+                className="nav-button"
+                icon={item.icon}
+                label={item.label}
+                withLabel
+                data-view={item.view}
+                aria-current={item === tab ? "page" : undefined}
+                onClick={() => {
+                  window.location.hash = `/${item.view}`;
+                }}
+              />
+            </Fragment>
           ))}
         </nav>
         <div className="connection-bar">
@@ -587,7 +601,7 @@ export function App({
       <main
         ref={main}
         id="main-content"
-        className={`dashboard-main page${selectedDetail || view === "backups" ? " narrow" : ""}`}
+        className={`dashboard-main page${selectedDetail ? " narrow" : ""}`}
         data-view={view}
         tabIndex={-1}
         aria-labelledby="page-title"
@@ -600,7 +614,8 @@ export function App({
               {view === "backups" && (
                 <IconButton
                   icon="databasePlus"
-                  className="button secondary"
+                  className="button"
+                  withLabel
                   label="Create manual backup"
                   disabled={!!busyAction}
                   onClick={() =>

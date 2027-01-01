@@ -68,16 +68,15 @@ export function IconButton({
   readonly label: string;
   /** Show the label beside the icon as well as in its tooltip. */
   readonly withLabel?: boolean;
-  /** A short value shown beside the icon, such as a count; the label still names the button. */
+  /** A value beside the action, also announced as its description. */
   readonly text?: string;
 }) {
-  const shown = text ?? (withLabel ? label : undefined);
-  return (
+  const button = (
     <button
       {...props}
       type={type}
-      className={`${className} icon-button${shown === undefined ? "" : " with-label"}`}
-      aria-description={text}
+      className={`${className} icon-button${withLabel ? " with-label" : ""}`}
+      aria-description={props["aria-description"] ?? text}
       aria-label={label}
       title={label}
     >
@@ -87,7 +86,7 @@ export function IconButton({
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
-        strokeWidth="1.8"
+        strokeWidth="1.5"
         strokeLinecap="round"
         strokeLinejoin="round"
         aria-hidden="true"
@@ -95,7 +94,15 @@ export function IconButton({
       >
         <path d={paths[icon]} />
       </svg>
-      {shown !== undefined && <span aria-hidden="true">{shown}</span>}
+      {withLabel && <span aria-hidden="true">{label}</span>}
     </button>
+  );
+  if (text === undefined) return button;
+  // The value describes the action and is separate from its visible name.
+  return (
+    <span className="count-action">
+      <span aria-hidden="true">{text}</span>
+      {button}
+    </span>
   );
 }

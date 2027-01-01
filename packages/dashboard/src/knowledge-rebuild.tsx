@@ -214,18 +214,15 @@ export function KnowledgeRebuild({
   }
 
   const trigger = (
-    <button
-      type="button"
+    <IconButton
       ref={opener}
-      className="button secondary count-button"
-      aria-label="View sessions"
-      title="View sessions"
+      icon="next"
+      className="button secondary"
+      label="View sessions"
+      text={count}
       disabled={revision === undefined}
       onClick={open}
-    >
-      {count}
-      <span aria-hidden="true">›</span>
-    </button>
+    />
   );
   if (dialog.kind === "closed") return trigger;
 
@@ -307,6 +304,7 @@ export function KnowledgeRebuild({
                 />
                 <IconButton
                   icon="play"
+                  withLabel
                   label={
                     all
                       ? "Rebuild all sessions in this Scope"

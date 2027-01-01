@@ -379,29 +379,21 @@ export function UsageView({
       {days && totals && sum && (
         <>
           <dl className="usage-stats">
-            <div>
+            <div className="card">
               <dt>Input tokens</dt>
               <dd>{sum.inputTokens.toLocaleString()}</dd>
             </div>
-            <div>
+            <div className="card">
               <dt>Output tokens</dt>
               <dd>{sum.outputTokens.toLocaleString()}</dd>
             </div>
-            <div>
+            <div className="card">
               <dt>Calls</dt>
               <dd>{sum.calls.toLocaleString()}</dd>
             </div>
           </dl>
-          <section aria-label="Tokens per day">
-            <PanelHeading title="Tokens per day" />
-            <UsageChart
-              days={days.map((day) => day.from)}
-              series={usageSeries(
-                days,
-                groupBy,
-                (source) => `${kinds[source.kind]} · ${sourceName(source)}`,
-              )}
-            >
+          <section className="panel" aria-label="Tokens per day">
+            <PanelHeading title="Tokens per day">
               <Choice
                 label="Group by"
                 options={groupings.filter(
@@ -410,9 +402,17 @@ export function UsageView({
                 value={groupBy}
                 onChange={setChosen}
               />
-            </UsageChart>
+            </PanelHeading>
+            <UsageChart
+              days={days.map((day) => day.from)}
+              series={usageSeries(
+                days,
+                groupBy,
+                (source) => `${kinds[source.kind]} · ${sourceName(source)}`,
+              )}
+            />
           </section>
-          <section className="usage-breakdown" aria-label="Breakdown">
+          <section className="panel usage-breakdown" aria-label="Breakdown">
             <PanelHeading title="Breakdown" />
             {totals.length === 0 ? (
               <EmptyState

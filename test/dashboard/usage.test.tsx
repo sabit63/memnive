@@ -867,6 +867,11 @@ void test("A chosen kind of source stays chosen in a period that has none of it"
   );
   shown("Scopes");
   totals(0, 0, 0);
+  // A period without tokens has no readout to show over its empty state.
+  chart().getByText("No tokens in this period");
+  fireEvent.focus(dayButton(0));
+  assert.equal(chart().queryByText(dayLabel(0)), null);
+  fireEvent.blur(dayButton(0));
   choose("Show", "Personas");
   totals(20, 10, 3);
   screen.getByRole("rowheader", { name: "Persona mira" });

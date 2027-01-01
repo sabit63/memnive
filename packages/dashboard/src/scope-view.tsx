@@ -258,7 +258,12 @@ export function ScopeView({
     );
   }
   return (
-    <section aria-label="Scopes" ref={panel} tabIndex={-1}>
+    <section
+      className={pair ? "card" : "panel"}
+      aria-label="Scopes"
+      ref={panel}
+      tabIndex={-1}
+    >
       {scopeError && <ErrorState message={scopeError} onRetry={onRetry} />}
       {readError && <ErrorState message={readError} onRetry={reloadSettings} />}
       {writeError && (!selected || writeError.scopeId === selected) && (

@@ -60,8 +60,8 @@ export function OverviewView({
   return (
     <div className="overview-view">
       {children}
-      <section aria-label="Diagnostics">
-        <h2 className="visually-hidden">Diagnostics</h2>
+      <section className="panel" aria-label="Diagnostics">
+        <PanelHeading title="Diagnostics" />
         {diagnostics.loading && (
           <LoadingState
             message="Running diagnostics"
@@ -248,7 +248,7 @@ function ScopedWorkSummary({
     return () => document.removeEventListener("keydown", escape);
   }, [row]);
   return (
-    <section aria-label="Work">
+    <section className="panel" aria-label="Work">
       <PanelHeading title="Work">
         <div className="button-row">
           <div className="seg" role="group" aria-label="Work">
@@ -320,15 +320,15 @@ function ScopedWorkSummary({
                   >
                     <tr>
                       <td>
-                        <button
-                          type="button"
-                          className="state-button"
-                          aria-label="Warnings"
-                          aria-description={state}
-                          title="Warnings"
-                        >
+                        <span className="work-state">
                           <StatusBadge value={state} />
-                        </button>
+                          <IconButton
+                            icon="next"
+                            className="button ghost"
+                            label="Warnings"
+                            aria-description={state}
+                          />
+                        </span>
                       </td>
                       {!scopeId && (
                         <td className="break">

@@ -9,7 +9,11 @@
   --text-min: 12px;
   --text-reading: 16px;
   --list-row: 44px;
-  --panel-pad: 1rem;
+  --panel-pad: 20px;
+  --section-gap: 16px;
+  --pane-gutter: 24px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --selected: color-mix(in oklab, var(--ring) 10%, var(--card));
   --control-height: 32px;
   --compact-height: 1.5rem;
   --radius-control: calc(var(--radius) - 2px);
@@ -78,10 +82,12 @@ h3 {
   line-height: 1.3;
 }
 h1 {
-  font-size: 20px;
+  font-size: 24px;
+  letter-spacing: -0.025em;
 }
 h2 {
-  font-size: 15px;
+  font-size: 16px;
+  letter-spacing: -0.015em;
 }
 h3 {
   font-size: 0.75rem;
@@ -141,7 +147,7 @@ code {
   flex-direction: column;
   gap: 16px;
   height: 100dvh;
-  padding: 16px 12px;
+  padding: 24px 12px 16px;
   border-right: 1px solid var(--sidebar-border);
   background: var(--sidebar);
   color: var(--sidebar-foreground);
@@ -151,8 +157,8 @@ code {
   align-items: center;
   gap: 0.5rem;
   min-height: var(--control-height);
-  padding: 0 0.5rem;
-  font-size: 0.8125rem;
+  padding: 0 12px;
+  font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.04em;
 }
@@ -171,16 +177,14 @@ code {
 }
 .nav-list {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 button.nav-button.icon-button {
   width: 100%;
-  height: auto;
-  min-height: var(--control-height);
-  gap: 0.5rem;
+  min-height: 36px;
+  gap: 12px;
   justify-content: flex-start;
-  padding: 0 0.5rem;
+  padding: 0 12px;
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
@@ -188,64 +192,55 @@ button.nav-button.icon-button {
   font-weight: 500;
 }
 button.nav-button.icon-button svg {
-  width: 1rem;
-  height: 1rem;
+  width: 18px;
+  height: 18px;
 }
-button.nav-button.icon-button:hover {
-  background: color-mix(in oklch, var(--sidebar-accent) 60%, transparent);
-  color: var(--sidebar-foreground);
+@media (hover: hover) and (pointer: fine) {
+  /* Softer than the current page, which stays the strongest row. */
+  button.nav-button.icon-button:hover {
+    background: color-mix(in oklch, var(--sidebar-accent) 55%, transparent);
+    color: var(--sidebar-foreground);
+  }
 }
 button.nav-button.icon-button[aria-current="page"] {
-  background: var(--sidebar-accent);
+  background: color-mix(in oklch, var(--sidebar-ring) 20%, var(--sidebar));
   color: var(--sidebar-accent-foreground);
 }
-
-.nav-button[data-view="persona"] {
-  position: relative;
-  margin-top: 16px;
+.nav-button[aria-current="page"] svg {
+  color: var(--sidebar-ring);
 }
-.nav-button[data-view="persona"]::before {
-  content: "";
-  position: absolute;
-  inset: -9px 8px auto;
-  border-top: 1px solid var(--border);
-}
-/* Overview stands above the Scope selector, a rule between them; the sections
-   the selector applies to follow it. */
-.nav-button[data-view="overview"] {
-  order: 1;
-}
-.scope-toolbar {
-  order: 2;
-}
-.nav-button {
-  order: 3;
-}
-.connection-bar {
-  order: 4;
+.nav-group {
+  display: none;
 }
 @media (min-width: 901px) {
   .dashboard-sidebar {
-    gap: 0;
+    overflow-y: auto;
+    gap: 4px;
   }
   .nav-list {
     display: contents;
   }
   .brand {
+    order: -2;
     margin-bottom: 16px;
   }
+  /* Interleave the selector and the links it applies to on desktop. */
+  .nav-button[data-view="overview"] {
+    order: -1;
+  }
   .scope-toolbar {
-    position: relative;
-    margin-block: 17px 8px;
+    margin-bottom: 4px;
   }
-  .scope-toolbar::before {
-    content: "";
-    position: absolute;
-    inset: -9px 8px auto;
-    border-top: 1px solid var(--border);
+  .nav-group {
+    display: block;
+    margin: 16px 12px 4px;
+    color: var(--muted-foreground);
+    font-size: var(--text-min);
+    font-weight: 500;
   }
-  .nav-button + .nav-button:not([data-view="persona"]) {
-    margin-top: 2px;
+  .connection-bar {
+    border-top: 1px solid var(--sidebar-border);
+    padding-top: 12px;
   }
 }
 .dashboard-main {
@@ -257,7 +252,7 @@ button.nav-button.icon-button[aria-current="page"] {
 .page {
   width: 100%;
   max-width: 1120px;
-  padding: 28px 40px 64px;
+  padding: 24px 32px 32px;
 }
 .page[data-view="graph"],
 .page[data-view="sessions"],
@@ -269,11 +264,20 @@ button.nav-button.icon-button[aria-current="page"] {
 }
 .page-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   min-height: var(--control-height);
-  margin-bottom: 20px;
+  margin-bottom: var(--section-gap);
+}
+#view > .page-header,
+.usage-view .page-header {
+  margin: 0;
+}
+.page-header > .muted {
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
 }
 .connection-bar,
 .connection-status {
@@ -283,7 +287,7 @@ button.nav-button.icon-button[aria-current="page"] {
 }
 .connection-bar {
   margin-top: auto;
-  padding-left: 8px;
+  padding-left: 12px;
   justify-content: space-between;
   font-size: var(--text-small);
 }
@@ -319,6 +323,13 @@ button.nav-button.icon-button[aria-current="page"] {
   margin: 0;
 }
 
+#view,
+.settings-sections,
+.overview-view,
+.usage-view {
+  gap: var(--section-gap);
+}
+
 /* Controls */
 
 .button {
@@ -327,16 +338,41 @@ button.nav-button.icon-button[aria-current="page"] {
   justify-content: center;
   gap: 0.375rem;
   min-height: var(--control-height);
-  padding: 0 0.625rem;
+  padding: 0 12px;
   border: 1px solid var(--primary);
   border-radius: var(--radius-control);
   background: var(--primary);
   color: var(--primary-foreground);
+  font-size: var(--text-small);
   font-weight: 500;
   line-height: 1.2;
 }
-.button:hover:not(:disabled) {
-  background: color-mix(in oklch, var(--primary) 88%, var(--foreground));
+@media (hover: hover) and (pointer: fine) {
+  .button:hover:where(:not(:disabled, .secondary, .ghost, .seg > *)) {
+    background: color-mix(in oklch, var(--primary) 92%, black);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* A control under keyboard focus changes at once, and so does the rest of
+     its group: a keyboard selection also changes the button that just lost
+     selection. Focus elsewhere, such as in a text field, leaves the motion. */
+  :is(.button, .nav-button):not(
+    :focus-visible,
+    :is(.seg, .nav-list):has(:focus-visible) > *
+  ),
+  .count-action:not(:has(> :focus-visible)) {
+    transition-property: background-color, border-color, color, transform;
+    transition-duration: 140ms;
+    transition-timing-function: var(--ease-out);
+  }
+  /* Scale the whole count action so the stretched hit area stays in place. */
+  :is(.button, .nav-button):enabled:active:not(
+      :focus-visible,
+      .count-action > *
+    ),
+  .count-action:has(> :enabled:active):not(:has(> :focus-visible)) {
+    transform: scale(0.98);
+  }
 }
 .button.secondary {
   border-color: var(--border);
@@ -358,9 +394,11 @@ button.nav-button.icon-button[aria-current="page"] {
 .button.ghost.destructive {
   color: var(--destructive);
 }
-.button:is(.secondary, .ghost):hover:not(:disabled) {
-  border-color: var(--input);
-  background: color-mix(in oklch, var(--foreground) 6%, var(--secondary));
+@media (hover: hover) and (pointer: fine) {
+  .button:is(.secondary, .ghost):hover:enabled {
+    border-color: var(--input);
+    background: color-mix(in oklch, var(--foreground) 6%, var(--secondary));
+  }
 }
 .button.danger:hover:not(:disabled) {
   border-color: var(--destructive);
@@ -406,9 +444,10 @@ button.icon-button svg {
 /* What stands out about a row, beside its name. */
 .provider-mark {
   margin-left: 0.5rem;
-  padding: 0.0625rem 0.375rem;
-  border: 1px solid color-mix(in oklch, var(--ring) 40%, var(--border));
-  border-radius: 999px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in oklch, var(--ring) 28%, var(--border));
+  border-radius: var(--radius-control);
+  background: var(--selected);
   color: var(--muted-foreground);
   font-size: var(--text-min);
   font-weight: 500;
@@ -426,7 +465,7 @@ button.icon-button svg {
   border-radius: 999px;
   background: var(--secondary);
   cursor: pointer;
-  transition: background-color 120ms;
+  transition: background-color 140ms var(--ease-out);
 }
 .switch::before {
   content: "";
@@ -437,7 +476,7 @@ button.icon-button svg {
   height: 16px;
   border-radius: 50%;
   background: var(--muted-foreground);
-  transition: transform 120ms;
+  transition: transform 140ms var(--ease-out);
 }
 .switch:checked {
   border-color: var(--primary);
@@ -464,11 +503,10 @@ button.icon-button svg {
     content: none;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .switch,
-  .switch::before {
-    transition: none;
-  }
+.switch:focus-visible,
+.switch:focus-visible::before,
+.pane-resizer:focus-visible::after {
+  transition: none;
 }
 /* What a save changes, one line per setting. */
 .change-list {
@@ -610,7 +648,7 @@ button.icon-button svg {
   border-radius: 50%;
   background: none;
   color: inherit;
-  font-size: 0.625rem;
+  font-size: 10px;
   line-height: 1;
   cursor: help;
 }
@@ -620,7 +658,7 @@ button.icon-button svg {
   bottom: calc(100% + 0.25rem);
   z-index: 1;
   visibility: hidden;
-  padding: 0.5rem 0.625rem;
+  padding: 0.5rem 0.75rem;
   border: 1px solid var(--muted-foreground);
   border-radius: var(--radius-control);
   background: var(--secondary);
@@ -717,18 +755,25 @@ fieldset:where(.detail-stack, .form-grid) {
 
 /* Surfaces: cards, panels, tables and fact grids */
 
-.card {
+.card,
+.panel,
+:where(#view) > .empty-state {
   min-width: 0;
-  padding: var(--panel-pad);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--card);
 }
-/* A panel runs its heading and tables edge to edge; everything else keeps
-   the panel's padding. */
+.card {
+  padding: var(--panel-pad);
+}
 .panel {
   overflow: hidden;
-  padding: 0;
+}
+.panel > :is(.loading-state, .error-state) {
+  padding: 12px var(--panel-pad);
+}
+.panel > .panel-heading:last-child {
+  border-bottom: 0;
 }
 .panel-heading {
   display: flex;
@@ -736,8 +781,8 @@ fieldset:where(.detail-stack, .form-grid) {
   justify-content: space-between;
   align-items: center;
   gap: 0.375rem 1rem;
-  min-height: 2.5rem;
-  padding: 0.3125rem var(--panel-pad);
+  min-height: 56px;
+  padding: 12px var(--panel-pad);
   border-bottom: 1px solid var(--border);
 }
 .panel > :where(p, .info-grid, .button-row, .detail-stack, .field) {
@@ -756,7 +801,7 @@ fieldset:where(.detail-stack, .form-grid) {
 .info-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
-  gap: 0.625rem 1rem;
+  gap: 12px 16px;
 }
 .info-grid.compact {
   gap: 0.5rem 1rem;
@@ -772,7 +817,7 @@ fieldset:where(.detail-stack, .form-grid) {
 .info-item {
   display: grid;
   align-content: start;
-  gap: 0.125rem;
+  gap: 4px;
   min-width: 0;
 }
 .info-item > span {
@@ -788,7 +833,7 @@ fieldset:where(.detail-stack, .form-grid) {
   overflow-x: auto;
 }
 .info-grid + .table-wrap {
-  margin-top: 0.75rem;
+  border-top: 1px solid var(--border);
 }
 /* Two tables in a row read as two, each under its own header. */
 .model-dialog-body .table-wrap + .table-wrap {
@@ -801,6 +846,7 @@ fieldset:where(.detail-stack, .form-grid) {
 .data-table {
   width: 100%;
   border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
   text-align: left;
 }
 /* Work in progress, beside a panel's actions. */
@@ -819,37 +865,43 @@ fieldset:where(.detail-stack, .form-grid) {
     transform: rotate(360deg);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .spinner {
-    animation-duration: 2.4s;
-  }
-}
+
 /* A row's own action sits at the row's end; the columns before it stay as
    narrow as their contents, so they read together. */
 .data-table td.row-action {
   text-align: right;
 }
+/* A plain table is dense; a list's rows take the touch height further on. */
 .data-table th,
 .data-table td {
-  height: 2.125rem;
-  padding: 0.3125rem var(--panel-pad);
+  height: 2.25rem;
+  padding: 6px 12px;
   border-bottom: 1px solid var(--border);
   vertical-align: middle;
 }
-.table-wrap:last-child tbody:last-child tr:last-child td {
+:where(.panel > .table-wrap, .panel) > .data-table :where(td, th):first-child {
+  padding-left: var(--panel-pad);
+}
+:where(.panel > .table-wrap, .panel) > .data-table :where(td, th):last-child {
+  padding-right: var(--panel-pad);
+}
+.table-wrap:last-child tbody:last-child tr:last-child > *,
+.checks:last-child tr:last-child > * {
   border-bottom: 0;
 }
 .data-table th {
-  height: 1.875rem;
+  height: 36px;
   color: var(--muted-foreground);
   font-size: 0.75rem;
   font-weight: 500;
   white-space: nowrap;
 }
 .data-table :is(th, td).numeric {
-  font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
+}
+.data-table thead {
+  background: color-mix(in oklch, var(--muted) 60%, var(--card));
 }
 /* The outdated sessions that open the list end at a stronger rule. */
 .session-table tr[data-block-end] td {
@@ -907,10 +959,12 @@ fieldset:where(.detail-stack, .form-grid) {
   font-size: 0.75rem;
 }
 .data-table tbody tr[data-selected="true"] {
-  background: color-mix(in oklch, var(--ring) 8%, transparent);
+  background: var(--selected);
 }
-.data-table tbody tr:hover {
-  background: color-mix(in oklch, var(--secondary) 50%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  .data-table tbody tr:hover {
+    background: color-mix(in oklch, var(--foreground) 4%, transparent);
+  }
 }
 /* A record's title that opens it reads as text, not as a button. */
 .data-table td > .button.ghost {
@@ -922,7 +976,7 @@ fieldset:where(.detail-stack, .form-grid) {
   text-align: left;
 }
 .disclosure > summary {
-  padding: 0.625rem var(--panel-pad);
+  padding: 0.75rem var(--panel-pad);
   cursor: pointer;
   font-weight: 600;
   list-style: none;
@@ -935,7 +989,7 @@ fieldset:where(.detail-stack, .form-grid) {
   display: inline-block;
   width: 0.375rem;
   height: 0.375rem;
-  margin-right: 0.625rem;
+  margin-right: 0.75rem;
   border-right: 1.5px solid currentColor;
   border-bottom: 1.5px solid currentColor;
   transform: translateY(-0.125rem) rotate(-45deg);
@@ -961,9 +1015,8 @@ fieldset:where(.detail-stack, .form-grid) {
 .warning-list > li {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  column-gap: 16px;
-  gap: 0.25rem;
-  padding: 0.625rem 0;
+  gap: 4px 16px;
+  padding: 0.75rem 0;
   border-bottom: 1px solid var(--border);
   overflow-wrap: anywhere;
 }
@@ -974,28 +1027,23 @@ fieldset:where(.detail-stack, .form-grid) {
 .warning-list > li > .muted {
   font-size: 0.75rem;
 }
-.overview-view {
+.overview-view,
+.settings-sections {
   display: grid;
-  gap: 40px;
-  min-width: 0;
-}
-.overview-view section {
-  min-width: 0;
-}
-.overview-view .panel-heading {
-  padding: 0 0 8px;
-  border: 0;
+  grid-template-columns: minmax(0, 1fr);
 }
 .work-count {
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
 }
 .checks {
-  border-top: 1px solid var(--border);
+  table-layout: fixed;
 }
-.checks th,
+.checks th {
+  width: 144px;
+}
 .checks td:nth-child(2) {
-  width: 132px;
+  width: 160px;
 }
 .checks tbody th {
   color: inherit;
@@ -1024,31 +1072,21 @@ fieldset:where(.detail-stack, .form-grid) {
   cursor: pointer;
 }
 .work-table th:first-child {
-  width: 132px;
+  width: 160px;
 }
-.work-table :is(.nowrap, .numeric),
-.work-table .work-reason td {
-  font-variant-numeric: tabular-nums;
+@media (min-width: 681px) and (max-width: 1040px) {
+  .work-table :is(th, td) {
+    padding-inline: 6px;
+  }
+  .work-table td.nowrap {
+    white-space: normal;
+  }
 }
 .work-table td.nowrap {
   color: var(--muted-foreground);
 }
 .work-table tbody[data-selected="true"] {
   background: var(--secondary);
-}
-/* The text keeps the page's left edge; the open row's highlight reaches
-   past it on both sides. */
-@media (min-width: 681px) {
-  .table-wrap:has(> .work-table) {
-    margin-inline: -10px;
-    padding-inline: 10px;
-  }
-  .work-table tbody[data-selected="true"] td:first-child {
-    box-shadow: -10px 0 0 var(--secondary);
-  }
-  .work-table tbody[data-selected="true"] td:last-child {
-    box-shadow: 10px 0 0 var(--secondary);
-  }
 }
 .work-table tbody:has(.work-reason) tr:first-child td {
   border-bottom: 0;
@@ -1065,33 +1103,26 @@ fieldset:where(.detail-stack, .form-grid) {
   z-index: 24;
   width: min(540px, 92vw);
   overflow: auto;
-  padding: 28px 24px;
+  padding: 24px;
   border-left: 1px solid var(--border);
   background: var(--card);
   box-shadow: -24px 0 48px rgb(0 0 0 / 35%);
 }
 .warnings .panel-heading {
+  padding-inline: 0;
   justify-content: flex-start;
 }
 .warnings .panel-heading button {
   margin-left: auto;
 }
-/* A Work row's state opens that row's warnings. */
-.state-button {
-  display: grid;
-  justify-items: start;
-  gap: 0.125rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+/* The row opens warnings. Its chevron provides the same action by keyboard. */
+.work-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
-.state-button:hover .status-badge,
-.state-button:focus-visible .status-badge {
-  text-decoration: underline;
+.work-state > .button {
+  color: var(--muted-foreground);
 }
 .knowledge-pagination {
   display: flex;
@@ -1121,48 +1152,61 @@ fieldset:where(.detail-stack, .form-grid) {
   font-weight: 500;
   white-space: nowrap;
 }
-/* A state is a colored dot and its name. */
+/* Mix the same ink into a solid card base even on selected rows. Mixing in
+   oklab takes no path through other hues, so the graphite base does not
+   shift amber and green. */
 .status-badge {
+  --status-color: var(--muted-foreground);
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
-  width: fit-content;
-  color: var(--muted-foreground);
-  font-size: 14px;
+  gap: 6px;
+  padding: 0 8px;
+  border: 1px solid color-mix(in oklab, var(--status-color) 28%, var(--border));
+  border-radius: var(--radius-control);
+  background: color-mix(in oklab, var(--status-color) 12%, var(--card));
+  color: color-mix(in oklab, var(--status-color) 86%, var(--foreground));
+  font-size: var(--text-min);
   font-weight: 500;
+  line-height: 20px;
   text-transform: capitalize;
   white-space: nowrap;
 }
 .status-badge::before {
   content: "";
-  flex: 0 0 auto;
-  width: 0.375rem;
-  height: 0.375rem;
+  flex: none;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: currentColor;
+  background: var(--status-color);
 }
-.status-ready,
-.status-pass,
-.status-available,
-.status-connected,
-.status-on {
-  color: var(--signal);
+.status-badge:is(
+  .status-ready,
+  .status-pass,
+  .status-available,
+  .status-connected,
+  .status-on
+) {
+  --status-color: var(--signal);
 }
-.status-error,
-.status-degraded,
-.status-blocked,
-.status-unavailable,
-.status-unreachable,
-.status-rejected,
-.status-incompatible {
-  color: var(--destructive);
+.status-badge:is(
+  .status-error,
+  .status-degraded,
+  .status-blocked,
+  .status-unavailable,
+  .status-unreachable,
+  .status-rejected,
+  .status-incompatible
+) {
+  --status-color: var(--destructive);
 }
-.status-warning {
+.status-badge.status-warning {
+  --status-color: var(--accent);
+}
+.status-badge:is(.status-running, .status-pending) {
+  --status-color: var(--ring);
+}
+.status-warning:not(.status-badge) {
   color: var(--accent);
-}
-.status-running,
-.status-pending {
-  color: var(--ring);
 }
 .notice-card,
 .toast {
@@ -1203,6 +1247,32 @@ fieldset:where(.detail-stack, .form-grid) {
   margin: 0;
   padding: 12px 0;
   color: var(--muted-foreground);
+  font-size: var(--text-small);
+}
+/* Alone in a panel, a view or the chart, it is centered under a mark; inside
+   other content it stays a line of text. */
+.panel > .empty-state,
+:where(#view) > .empty-state,
+.usage-window > .empty-state {
+  display: grid;
+  place-content: center;
+  min-height: 112px;
+  padding: 24px var(--panel-pad);
+  text-align: center;
+  text-wrap: balance;
+}
+.panel > .empty-state::before,
+:where(#view) > .empty-state::before,
+.usage-window > .empty-state::before {
+  content: "";
+  justify-self: center;
+  width: 24px;
+  height: 16px;
+  margin-bottom: 12px;
+  border: 1.5px solid var(--muted-foreground);
+  border-radius: 4px;
+  background: linear-gradient(var(--muted-foreground) 0 0) center / 10px 1.5px
+    no-repeat;
 }
 /* Modal dialogs */
 .model-dialog-backdrop {
@@ -1298,32 +1368,35 @@ fieldset:where(.detail-stack, .form-grid) {
   display: inline-grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
+  max-width: 100%;
   padding: 2px;
-  border-radius: var(--radius-control);
-  background: var(--secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--muted);
 }
 .seg > .button {
-  min-height: 28px;
-  padding: 0 10px;
-  border: 0;
+  min-height: calc(var(--control-height) - 4px);
+  padding: 0 12px;
+  border-color: transparent;
   background: transparent;
   color: var(--muted-foreground);
-  font-size: var(--text-small);
+  white-space: nowrap;
 }
-.seg > .button[aria-pressed="true"] {
+@media (hover: hover) and (pointer: fine) {
+  /* Halfway to the chosen one, which alone is a solid card with a border. */
+  .seg > .button:enabled:hover {
+    border-color: transparent;
+    color: var(--foreground);
+    background: color-mix(in oklab, var(--card) 55%, transparent);
+  }
+}
+.seg > .button[aria-pressed="true"],
+.seg > .button[aria-pressed="true"]:enabled:hover {
+  border-color: var(--input);
   color: var(--foreground);
-  background: var(--background);
-  box-shadow: 0 0 0 1px var(--border);
+  background: var(--card);
 }
 
-.settings-sections {
-  display: grid;
-  gap: 28px;
-}
-.settings-sections .panel-heading {
-  padding: 0 0 8px;
-  border: 0;
-}
 .settings-sections .panel-footer {
   display: flex;
   justify-content: flex-end;
@@ -1331,21 +1404,9 @@ fieldset:where(.detail-stack, .form-grid) {
 .list {
   --compact-height: var(--control-height);
 }
-.list :is(td, th) {
-  padding: 8px 12px 8px 0;
-}
 .list td,
 .list tbody th {
   height: var(--list-row);
-}
-.list thead th {
-  font-size: var(--text-small);
-}
-.list :is(td, th):last-child {
-  padding-right: 0;
-}
-.list tbody tr:last-child td {
-  border-bottom: 1px solid var(--border);
 }
 .list td.row-action > .button.ghost {
   justify-content: center;
@@ -1371,10 +1432,13 @@ fieldset:where(.detail-stack, .form-grid) {
   width: 88px;
 }
 .scope-list .arrow-column {
-  width: 36px;
+  width: 64px;
 }
 /* Beside the sidebar the names need the room more than the marks do. */
 @media (max-width: 1100px) {
+  .scope-list :is(th, td) {
+    padding-inline: 6px;
+  }
   .scope-list .vector-column {
     width: 76px;
   }
@@ -1432,7 +1496,6 @@ fieldset:where(.detail-stack, .form-grid) {
   }
 }
 .zero {
-  opacity: 0.6;
   color: var(--muted-foreground);
 }
 .scope-title {
@@ -1454,7 +1517,7 @@ fieldset:where(.detail-stack, .form-grid) {
 }
 .scope-title ul {
   display: grid;
-  gap: 2px;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1495,17 +1558,53 @@ fieldset:where(.detail-stack, .form-grid) {
 .matrix > tbody + tbody::before {
   display: table-row;
   content: "";
-  height: 36px;
+  height: 20px;
 }
 .matrix > tbody + tbody tr:first-child {
   border-top: 1px solid var(--border);
 }
-.count-button {
+.count-action {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.count-action > .button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+/* The count dims with its disabled button, and the button not a second time. */
+.count-action:has(> :disabled) {
+  opacity: 0.5;
+}
+.count-action > .button:disabled {
+  opacity: 1;
+}
+.matrix .count-action {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.matrix .count-action > span {
+  flex: 1;
+  text-align: center;
+}
+@media (min-width: 681px) {
+  .matrix .count-action {
+    padding-left: calc(var(--control-height) + 6px);
+  }
+}
+.count-action > .button.with-label {
+  flex-shrink: 1;
+  white-space: normal;
 }
 /* Deleting sits apart from the other rows, folded until it is asked for. */
 .scope-delete {
-  margin-top: 36px;
+  margin-top: 20px;
   border-top: 1px solid var(--border);
 }
 .scope-delete > summary {
@@ -1540,18 +1639,28 @@ fieldset:where(.detail-stack, .form-grid) {
 }
 .scope-list tbody td:nth-child(2),
 .scope-list tbody td:nth-child(5) {
-  padding-left: min(2.5vw, 40px);
+  padding-left: 16px;
 }
 .scope-list th[scope="colgroup"],
 .scope-list thead tr:nth-child(2) th:is(:nth-child(1), :nth-child(4)) {
-  padding-left: min(2.5vw, 40px);
+  padding-left: 16px;
 }
 .list th[scope="row"] {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.page[data-view="backups"] .row-action {
-  width: 44px;
+.backup-table .row-action {
+  width: 1%;
+  padding-left: 4px;
+}
+.backup-table .row-action:not(:last-child) {
+  padding-right: 4px;
+}
+.backup-table td:first-child {
+  font-weight: 500;
+}
+.provider-table tbody tr:has(input:checked) {
+  background: var(--selected);
 }
 .import-panel {
   display: grid;
@@ -1611,7 +1720,7 @@ fieldset:where(.detail-stack, .form-grid) {
 }
 .search-filter-group {
   display: grid;
-  gap: 0.625rem;
+  gap: 12px;
   margin: 0;
   padding: 0.375rem 0.75rem 0.75rem;
   border-radius: var(--radius-control);
@@ -1635,7 +1744,7 @@ fieldset:where(.detail-stack, .form-grid) {
 }
 .search-time-row + .search-time-row {
   border-top: 1px solid var(--border);
-  padding-top: 0.625rem;
+  padding-top: 0.75rem;
 }
 .search-time-row > .field {
   max-width: 100%;
@@ -1647,12 +1756,12 @@ fieldset:where(.detail-stack, .form-grid) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
-  gap: 0.625rem;
+  gap: 12px;
 }
 .knowledge-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.375rem 0.875rem;
+  gap: 6px 12px;
 }
 .knowledge-search-chips {
   display: flex;
@@ -1705,20 +1814,27 @@ fieldset:where(.detail-stack, .form-grid) {
 .knowledge-detail {
   min-width: 0;
 }
+.records-list-pane,
+.profile-hits,
+.profile-inspector,
+.profile-main > .page-header,
+.graph-controls {
+  background: var(--card);
+}
 .records-list-pane {
   border-right: 1px solid var(--border);
 }
 .records-list-pane .page-header {
   justify-content: flex-start;
   margin: 0;
-  padding: 28px var(--pane-gutter, 24px) 14px;
+  padding: 24px var(--pane-gutter) 16px;
 }
 .records-list-pane .search-form {
-  margin: 0 var(--pane-gutter, 24px) 14px;
+  margin: 0 var(--pane-gutter) 16px;
 }
 .records-list-pane
   :is(.loading-state, .error-state, .empty-state, .button-row) {
-  margin-inline: var(--pane-gutter, 24px);
+  margin-inline: var(--pane-gutter);
 }
 .records-list-pane .button-row {
   padding-block: 12px;
@@ -1731,10 +1847,10 @@ fieldset:where(.detail-stack, .form-grid) {
 .knowledge-detail {
   position: relative;
   align-content: start;
-  padding: 28px var(--pane-gutter, 32px);
+  padding: 24px var(--pane-gutter);
 }
 .knowledge-detail > .details-fold {
-  right: var(--pane-gutter, 32px);
+  right: var(--pane-gutter);
 }
 /* A session's memories scroll under the row that loads earlier ones, out to
    the pane's edges. */
@@ -1747,14 +1863,14 @@ fieldset:where(.detail-stack, .form-grid) {
 }
 .session-detail > :is(.hit-nav, .error-state) {
   flex: none;
-  margin-right: var(--pane-gutter, 32px);
+  margin-right: var(--pane-gutter);
 }
 .session-entries {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
   overflow-anchor: none;
-  padding: 0 var(--pane-gutter, 32px) 28px 0;
+  padding: 0 var(--pane-gutter) 24px 0;
 }
 .session-entries > .persona-entry:first-child {
   border-top: 0;
@@ -1770,7 +1886,7 @@ fieldset:where(.detail-stack, .form-grid) {
   grid-template-columns: auto minmax(0, 1fr);
   align-items: baseline;
   gap: 4px 12px;
-  padding: 12px var(--pane-gutter, 24px);
+  padding: 12px var(--pane-gutter);
   border-top: 1px solid var(--border);
   overflow-wrap: anywhere;
 }
@@ -1778,12 +1894,17 @@ fieldset:where(.detail-stack, .form-grid) {
   text-align: right;
   font-size: var(--text-min);
 }
-.knowledge-result[data-selected="true"] {
-  box-shadow: inset 2px 0 0 var(--ring);
-  background: var(--secondary);
+@media (hover: hover) and (pointer: fine) {
+  .knowledge-result:hover,
+  .persona-list button:enabled:hover {
+    background: var(--muted);
+  }
 }
-.knowledge-result:hover {
-  background: var(--secondary);
+.knowledge-result[data-selected="true"],
+.persona-list button[aria-pressed="true"] {
+  background: var(--selected);
+  border-left: 2px solid var(--ring);
+  padding-left: calc(var(--pane-gutter) - 2px);
 }
 .knowledge-result-title {
   grid-column: 1 / -1;
@@ -1921,7 +2042,7 @@ fieldset:where(.detail-stack, .form-grid) {
 .record-facts {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(152px, 1fr));
-  gap: 10px 24px;
+  gap: 12px 24px;
   margin: 0;
   padding: 0 0 20px;
   border-bottom: 1px solid var(--border);
@@ -1930,7 +2051,7 @@ fieldset:where(.detail-stack, .form-grid) {
 .record-facts > div {
   display: grid;
   align-content: start;
-  gap: 2px;
+  gap: 4px;
 }
 .record-facts > .wide {
   grid-column: 1 / -1;
@@ -2095,7 +2216,7 @@ fieldset:where(.detail-stack, .form-grid) {
   font-size: 0.875em;
 }
 .memory-body pre {
-  padding: 0.5rem 0.625rem;
+  padding: 0.5rem 0.75rem;
   overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
@@ -2140,7 +2261,7 @@ fieldset:where(.detail-stack, .form-grid) {
 .record-source-text > :is(pre, .memory-body) {
   max-height: 20rem;
   margin: 0;
-  padding: 0.5rem 0.625rem;
+  padding: 0.5rem 0.75rem;
   overflow: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
@@ -2187,7 +2308,7 @@ fieldset:where(.detail-stack, .form-grid) {
   min-width: 0;
 }
 .profile-main > .page-header {
-  padding: 24px var(--pane-gutter, 24px) 0;
+  padding: 24px var(--pane-gutter) 0;
   margin: 0;
   justify-content: flex-start;
   align-items: baseline;
@@ -2201,8 +2322,8 @@ fieldset:where(.detail-stack, .form-grid) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   justify-items: start;
-  gap: 24px;
-  padding: 24px var(--pane-gutter, 24px) 14px;
+  gap: 16px;
+  padding: 16px var(--pane-gutter);
   border-bottom: 1px solid var(--border);
 }
 .profile-picker {
@@ -2218,15 +2339,17 @@ fieldset:where(.detail-stack, .form-grid) {
   display: grid;
   min-width: 0;
   gap: 12px;
-  padding: 20px var(--pane-gutter, 24px);
+  padding: 20px var(--pane-gutter);
 }
 /* A state shown in place of the diagram takes the diagram's margins. */
 .profile-main
   > :is(.loading-state, .error-state, .empty-state, .profile-blank) {
-  padding: 20px var(--pane-gutter, 24px);
+  padding: 20px var(--pane-gutter);
 }
-.profile-blank > .empty-state {
-  padding-top: 0;
+.profile-blank {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
 }
 .profile-inspector,
 .profile-hits {
@@ -2236,14 +2359,14 @@ fieldset:where(.detail-stack, .form-grid) {
 }
 .profile-inspector {
   position: relative;
-  padding: 28px var(--pane-gutter, 24px);
+  padding: 24px var(--pane-gutter);
 }
 /* A details pane folds to a strip at the edge. Its fold button sits at the
    pane's top right, and the first row leaves it room. */
 .details-fold {
   position: absolute;
-  top: 28px;
-  right: var(--pane-gutter, 24px);
+  top: 24px;
+  right: var(--pane-gutter);
 }
 .details-fold + .hit-nav,
 .details-fold + .record-details > .record-heading-kind {
@@ -2285,7 +2408,7 @@ fieldset:where(.detail-stack, .form-grid) {
   content: "";
   position: absolute;
   inset: 0 3px;
-  transition: background-color 120ms;
+  transition: background-color 140ms var(--ease-out);
 }
 .pane-resizer:is(:hover, :focus-visible, [data-dragging="true"])::after {
   background: var(--ring);
@@ -2326,7 +2449,7 @@ fieldset:where(.detail-stack, .form-grid) {
   :is(.profile-inspector, .knowledge-detail)[data-folded="true"] {
     display: flex;
     justify-content: flex-end;
-    padding: 8px var(--pane-gutter, 24px);
+    padding: 8px var(--pane-gutter);
   }
 }
 .profile-picker {
@@ -2398,6 +2521,7 @@ fieldset:where(.detail-stack, .form-grid) {
 /* The legend at the left of the diagram's top row, its display controls at the right. */
 .profile-diagram-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -2449,7 +2573,7 @@ fieldset:where(.detail-stack, .form-grid) {
 /* The column names stand clear of the first nodes under them. */
 .profile-columns {
   height: 1.25rem;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
   text-transform: uppercase;
 }
 .profile-columns span,
@@ -2487,8 +2611,8 @@ fieldset:where(.detail-stack, .form-grid) {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 0.125rem;
-  padding: 0 0.625rem;
+  gap: 4px;
+  padding: 0 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   background: var(--card);
@@ -2535,7 +2659,7 @@ fieldset:where(.detail-stack, .form-grid) {
   vertical-align: 0.125rem;
 }
 .profile-node.entity {
-  padding-left: 1.5rem;
+  padding-left: 24px;
 }
 .profile-node.entity.folded,
 .profile-node.summary,
@@ -2555,7 +2679,7 @@ fieldset:where(.detail-stack, .form-grid) {
 }
 .profile-node.selected {
   border-color: var(--ring);
-  box-shadow: 0 0 0 1px var(--ring);
+  outline: 1px solid var(--ring);
 }
 .profile-hit,
 .profile-toggle {
@@ -2572,7 +2696,7 @@ fieldset:where(.detail-stack, .form-grid) {
 }
 .profile-toggle {
   inset: 0 auto 0 0;
-  width: 1.375rem;
+  width: 24px;
   color: var(--muted-foreground);
 }
 .profile-text {
@@ -2613,17 +2737,10 @@ fieldset:where(.detail-stack, .form-grid) {
   margin-left: auto;
   color: var(--foreground);
 }
-@media (prefers-reduced-motion: reduce) {
-  .profile-stage .profile-edge,
-  .profile-stage .profile-node {
-    animation: none;
-    transition: none;
-  }
-}
-
 @media (max-width: 900px) {
   /* Fingers need the larger target, and iOS zooms into smaller text. */
   :root {
+    --panel-pad: 16px;
     --control-height: 2.5rem;
     --compact-height: 2.25rem;
   }
@@ -2659,12 +2776,6 @@ fieldset:where(.detail-stack, .form-grid) {
     margin: 0;
     padding: 0;
   }
-  .nav-button[data-view="persona"] {
-    margin: 0;
-  }
-  .nav-button[data-view="persona"]::before {
-    display: none;
-  }
   .page {
     padding: 16px;
   }
@@ -2683,32 +2794,59 @@ fieldset:where(.detail-stack, .form-grid) {
     position: fixed;
     inset: auto 0 0;
     z-index: 25;
-    display: grid;
-    /* Each tab is as wide as its name, and they share what is left over. */
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, auto);
-    gap: 0;
-    padding: 0.25rem 0 calc(0.25rem + env(safe-area-inset-bottom));
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: 8px;
+    scrollbar-width: none;
+    padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
     border-top: 1px solid var(--sidebar-border);
-    background: var(--sidebar);
+    /* The tabs that do not fit scroll sideways, and an edge with more tabs
+       behind it fades. The two covers travel with the tabs, so each hides
+       its fade once the row has reached that end. */
+    --tabs-more: color-mix(
+      in oklch,
+      var(--sidebar-foreground) 14%,
+      transparent
+    );
+    background:
+      linear-gradient(to right, var(--sidebar) 40%, transparent) left / 48px
+        100% no-repeat local,
+      linear-gradient(to left, var(--sidebar) 40%, transparent) right / 48px
+        100% no-repeat local,
+      linear-gradient(to right, var(--tabs-more), transparent) left / 20px 100%
+        no-repeat scroll,
+      linear-gradient(to left, var(--tabs-more), transparent) right / 20px 100%
+        no-repeat scroll,
+      var(--sidebar);
+  }
+  .nav-list::-webkit-scrollbar {
+    display: none;
   }
   button.nav-button.icon-button {
     flex-direction: column;
     justify-content: center;
-    gap: 0.1875rem;
-    min-width: 0;
-    min-height: 3rem;
-    padding: 0.25rem 0;
-    font-size: clamp(10px, 2.7vw, 12px);
+    flex: 1 0 auto;
+    gap: 4px;
+    width: auto;
+    min-height: 48px;
+    padding: 4px 8px;
+    font-size: var(--text-min);
     line-height: 1.2;
     text-align: center;
     white-space: nowrap;
   }
-  .nav-button > span {
-    min-width: 0;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .nav-button:is([data-view="scope"], [data-view="persona"]) {
+    margin-left: 8px;
+    position: relative;
+  }
+  .nav-button:is([data-view="scope"], [data-view="persona"])::before {
+    content: "";
+    position: absolute;
+    inset: 8px auto 8px -6px;
+    border-left: 1px solid var(--sidebar-border);
+  }
+  html {
+    scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
   }
   .page.dashboard-main {
     padding-bottom: var(--bottom-tabs-clearance);
@@ -2720,6 +2858,21 @@ fieldset:where(.detail-stack, .form-grid) {
 @media (max-width: 680px) {
   /* Too narrow for columns: a row keeps its name and its actions on one
      line and lists the other cells under it, each after its column's name. */
+  .seg {
+    grid-auto-columns: auto;
+  }
+  .panel-heading > .seg {
+    width: 100%;
+  }
+  .seg > .button {
+    padding-inline: 8px;
+  }
+  .persona-detail .seg[role="group"] > .button {
+    flex: 1 0 auto;
+  }
+  .profile-main .search-form {
+    flex-basis: 100%;
+  }
   .stack-table colgroup {
     display: none;
   }
@@ -2764,7 +2917,7 @@ fieldset:where(.detail-stack, .form-grid) {
     flex: none;
     margin-left: auto;
   }
-  .data-table.stack-table td:has(> .state-button) {
+  .data-table.stack-table td:has(> .work-state) {
     flex: 0 1 auto;
   }
   /* A directory takes a line, and its persona shares the next with the
@@ -2778,6 +2931,9 @@ fieldset:where(.detail-stack, .form-grid) {
   /* The default has no action, and its choice ends where the others do. */
   .data-table.use-table td.row-action:empty {
     flex: 0 0 var(--control-height);
+  }
+  .backup-table td.row-action + td.row-action {
+    margin-left: 0;
   }
   .stack-table td[data-label]:empty {
     display: none;
@@ -2817,19 +2973,40 @@ fieldset:where(.detail-stack, .form-grid) {
   .work-table .work-reason td:first-child {
     display: none;
   }
-  .checks th[scope="row"],
-  .checks td:nth-child(2) {
-    width: 1%;
-    white-space: nowrap;
+  .checks,
+  .checks tbody {
+    display: block;
+  }
+  .checks tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+    align-items: center;
+    padding: 12px var(--panel-pad);
+  }
+  .checks tr + tr {
+    border-top: 1px solid var(--border);
+  }
+  .data-table.checks tr > :is(th, td) {
+    width: auto;
+    height: auto;
+    padding: 0;
+    border: 0;
+  }
+  .check-note {
+    grid-column: 1 / -1;
+  }
+  .check-note:empty {
+    display: none;
   }
   .matrix > :is(thead, tbody) > tr > :is(th, td):not(:first-child) {
+    padding-left: 8px;
     width: 30%;
   }
   .scope-list tbody tr {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto auto;
     gap: 6px 12px;
-    padding-inline: 0;
   }
   .scope-list tbody tr::after {
     content: none;
@@ -2840,8 +3017,10 @@ fieldset:where(.detail-stack, .form-grid) {
   .scope-list td.row-action {
     grid-area: 1 / 4;
   }
-  .scope-list td[data-label] {
+  .scope-list tbody td[data-label] {
     order: 0;
+    padding: 0;
+    gap: 4px;
   }
   .scope-list td[data-part] {
     grid-column: 1 / 3;
@@ -2858,6 +3037,7 @@ fieldset:where(.detail-stack, .form-grid) {
     margin-right: auto;
   }
   .scope-list td[data-label]::after {
+    white-space: nowrap;
     content: attr(data-label) / "";
     order: -1;
     color: var(--muted-foreground);
@@ -2876,13 +3056,21 @@ fieldset:where(.detail-stack, .form-grid) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
+  *:not(.spinner),
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
+    animation: none !important;
     scroll-behavior: auto !important;
-    transition-duration: 0.01ms !important;
+    transition: none !important;
+  }
+  /* Work in progress still has to show: the spinner turns, slowly. */
+  .spinner {
+    animation-duration: 2.4s;
+  }
+  .profile-stage .profile-edge,
+  .profile-stage .profile-node {
+    animation: none;
+    transition: none;
   }
 }
 
@@ -2892,7 +3080,7 @@ fieldset:where(.detail-stack, .form-grid) {
 
 .profile-hits > p {
   margin: 0;
-  padding: 28px var(--pane-gutter, 20px) 6px;
+  padding: 24px var(--pane-gutter) 6px;
 }
 .profile-hits > .knowledge-notice {
   margin: 0.5rem var(--panel-pad) 0;
@@ -2910,7 +3098,7 @@ fieldset:where(.detail-stack, .form-grid) {
   display: grid;
   grid-template-columns: 1.5rem minmax(0, 1fr);
   width: 100%;
-  padding: 12px var(--pane-gutter, 20px);
+  padding: 12px var(--pane-gutter);
   gap: 8px;
   border: 0;
   border-bottom: 1px solid var(--border);
@@ -2963,14 +3151,12 @@ fieldset:where(.detail-stack, .form-grid) {
    The series colors are a fixed order checked for color-blind readers on
    both card colors; a series keeps its place in that order. */
 .usage-view {
-  gap: 36px;
   --series-2: #1baf7a;
   --series-3: #eda100;
   --series-4: #e87ba4;
   --series-5: #008300;
   --series-6: #6250d6;
   --series-7: #e34948;
-  transition: opacity 0.15s;
 }
 [data-theme="dark"] .usage-view {
   --series-2: #199e70;
@@ -2994,10 +3180,6 @@ fieldset:where(.detail-stack, .form-grid) {
 .usage-view[aria-busy="true"] > :not(.page-header) {
   opacity: 0.55;
 }
-.usage-view .page-header {
-  flex-wrap: wrap;
-  margin: 0 0 -16px;
-}
 /* What the numbers are about: which sources, then which days. */
 .usage-controls {
   display: flex;
@@ -3019,35 +3201,57 @@ fieldset:where(.detail-stack, .form-grid) {
   font-weight: 600;
 }
 .usage-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px clamp(16px, 5vw, 56px);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
   margin: 0;
 }
 .usage-stats dt {
   color: var(--muted-foreground);
   font-size: var(--text-small);
+  font-weight: 500;
+}
+/* A figure scales with its card, so a long count stays on one line. */
+.usage-stats > div {
+  container-type: inline-size;
+  padding-bottom: 16px;
 }
 .usage-stats dd {
-  margin: 2px 0 0;
-  font-size: 22px;
+  margin: 8px 0 0;
+  font-size: clamp(20px, 11cqi, 34px);
+  line-height: 1.15;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
 }
-.usage-view .panel-heading {
-  border: 0;
-  padding: 0 0 8px;
+@media (max-width: 680px) {
+  .usage-stats {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .usage-stats .card {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 4px 12px;
+    padding-block: 12px;
+  }
+  .usage-stats dd {
+    margin: 0;
+  }
+}
+/* Allow a readout with many sources to extend over the table. */
+.panel:has(> .usage-chart) {
+  overflow: visible;
 }
 .usage-chart {
   display: grid;
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
   margin: 0;
-}
-.chart-key {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 20px;
+  padding: var(--panel-pad);
 }
 /* The usage table. A row is named by its stage. A source's own row names
    the rows under it and holds what they add up to; the last row adds up
@@ -3057,13 +3261,18 @@ fieldset:where(.detail-stack, .form-grid) {
 }
 .table-wrap:has(> .usage-table) {
   --group-band: color-mix(in oklch, var(--secondary) 60%, transparent);
-  margin-inline: -10px;
-  padding-inline: 10px;
 }
 /* Numbers end at their column's edge and never touch the column before. */
 .usage-table .numeric {
   width: 10%;
-  padding-inline: 12px 0;
+  padding-inline: 6px;
+}
+.usage-table .numeric:last-child {
+  padding-right: var(--panel-pad);
+}
+.usage-table td.nowrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 /* The four token columns stand apart from the two before them. */
 .usage-table td[data-label="Input"],
@@ -3074,7 +3283,7 @@ fieldset:where(.detail-stack, .form-grid) {
   vertical-align: bottom;
 }
 .usage-table th[scope="colgroup"] {
-  padding: 0 0 6px 24px;
+  padding: 8px var(--panel-pad) 0 24px;
   border-bottom: 0;
   color: var(--foreground);
   text-align: left;
@@ -3091,10 +3300,6 @@ fieldset:where(.detail-stack, .form-grid) {
   font-weight: 400;
   overflow-wrap: normal;
 }
-/* A zero steps back and still reads at full contrast. */
-.usage-table .zero {
-  opacity: 1;
-}
 .usage-table .table-group :is(th, td),
 .usage-table tfoot :is(th, td) {
   font-weight: 600;
@@ -3104,14 +3309,6 @@ fieldset:where(.detail-stack, .form-grid) {
 }
 .usage-table tbody tr.table-group:hover {
   background: none;
-}
-/* The band of a source reaches past the text on both sides, so the text
-   keeps the page's left edge. */
-.usage-table .table-group th {
-  box-shadow: -10px 0 0 var(--group-band);
-}
-.usage-table .table-group td:last-child {
-  box-shadow: 10px 0 0 var(--group-band);
 }
 .usage-source {
   display: flex;
@@ -3124,7 +3321,7 @@ fieldset:where(.detail-stack, .form-grid) {
 /* Scope or Persona, in words: the color only repeats it. */
 .usage-kind {
   flex: none;
-  padding: 0 0.4375rem;
+  padding: 0 8px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--card);
@@ -3176,7 +3373,7 @@ fieldset:where(.detail-stack, .form-grid) {
     flex-wrap: wrap;
     align-items: baseline;
     gap: 0.25rem 1rem;
-    padding: 0.625rem 0;
+    padding: 12px var(--panel-pad);
     border-bottom: 1px solid var(--border);
   }
   .list.data-table.usage-table :is(tbody, tfoot) tr > :is(th, td) {
@@ -3186,7 +3383,6 @@ fieldset:where(.detail-stack, .form-grid) {
     padding: 0;
     border: 0;
     background: none;
-    box-shadow: none;
     text-align: left;
   }
   .usage-table tbody th[scope="row"] {
@@ -3209,6 +3405,7 @@ fieldset:where(.detail-stack, .form-grid) {
     order: 1;
     display: flex;
     flex: 0 0 calc((100% - 2rem) / 3);
+    flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
     gap: 0.5rem;
@@ -3220,8 +3417,6 @@ fieldset:where(.detail-stack, .form-grid) {
     font-weight: 400;
   }
   .usage-table tbody tr.table-group {
-    margin-inline: -10px;
-    padding-inline: 10px;
     background: var(--group-band);
   }
   .usage-table:has(tfoot) tbody:last-of-type tr:last-child {
@@ -3269,7 +3464,7 @@ fieldset:where(.detail-stack, .form-grid) {
 .usage-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 1rem;
+  gap: 8px 16px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -3278,23 +3473,51 @@ fieldset:where(.detail-stack, .form-grid) {
 }
 .usage-legend li {
   display: flex;
+  overflow-wrap: anywhere;
   align-items: center;
   gap: 0.375rem;
 }
-.usage-swatch {
-  width: 0.625rem;
-  height: 0.625rem;
-  border-radius: 2px;
+.usage-swatch,
+.usage-key {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
 }
 .usage-plot {
+  --plot-height: 208px;
   display: grid;
+  padding-top: 6px;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 0.375rem 0.5rem;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.usage-plot[data-empty="true"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.usage-window {
+  position: relative;
+  container: usage-window / inline-size;
+}
+.usage-range {
+  display: grid;
+  gap: 12px;
+}
+.usage-plot[data-empty="true"] :is(.usage-axis, .usage-grid) {
+  display: none;
+}
+.usage-window > .empty-state {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--plot-height);
+  border-block: 1px dashed var(--border);
+  background: color-mix(in oklch, var(--muted) 40%, var(--card));
+  pointer-events: none;
 }
 .usage-axis,
 .usage-days {
   position: relative;
-  height: 13rem;
+  height: var(--plot-height);
 }
 .usage-axis {
   min-width: 2.25rem;
@@ -3319,6 +3542,9 @@ fieldset:where(.detail-stack, .form-grid) {
 .usage-grid {
   position: absolute;
   inset-inline: 0;
+  border-top: 1px dashed color-mix(in oklch, var(--border) 75%, transparent);
+}
+.usage-grid:first-child {
   border-top: 1px solid var(--border);
 }
 .usage-day {
@@ -3329,57 +3555,74 @@ fieldset:where(.detail-stack, .form-grid) {
   height: 100%;
   padding: 0;
   border: 0;
-  border-radius: 0;
+  border-radius: 4px 4px 0 0;
   background: none;
 }
 .usage-day[data-active="true"] {
-  background: color-mix(in oklch, var(--foreground) 6%, transparent);
+  background: color-mix(in oklch, var(--ring) 12%, transparent);
+}
+.usage-day:focus-visible {
+  z-index: 1;
+  outline-offset: -2px;
+}
+.usage-day[data-active="true"]::after {
+  position: absolute;
+  inset: auto 0 -1px;
+  content: "";
+  border-bottom: 2px solid var(--ring);
 }
 .usage-stack {
   display: flex;
   flex-direction: column-reverse;
-  width: calc(100% - clamp(1px, 0.4vw, 6px));
+  width: min(48px, 76%);
   height: 100%;
 }
 .usage-stack span {
   flex: 0 0 auto;
 }
-/* Card-colored gaps part the segments of a stack. */
-.usage-stack span + span {
-  border-bottom: 2px solid var(--card);
+/* Separate nonzero segments without adding height to small values. */
+.usage-stack span:not([hidden]) ~ span:not([hidden]) {
+  clip-path: inset(0 0 min(1px, 10%));
 }
 .usage-stack span[data-end="true"] {
   border-radius: 4px 4px 0 0;
 }
 .usage-tooltip {
   position: absolute;
+  left: var(--day-position);
   top: 0;
-  z-index: 1;
+  z-index: 2;
   display: grid;
-  gap: 0.375rem;
-  min-width: 11rem;
-  padding: 0.5rem 0.625rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
+  gap: 8px;
+  width: max-content;
+  min-width: min(184px, 100cqi);
+  max-width: min(320px, 100cqi);
+  overflow-wrap: anywhere;
+  padding: 12px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
   background: var(--popover);
   color: var(--popover-foreground);
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
   font-size: 0.75rem;
   pointer-events: none;
-  transform: translateX(0.75rem);
+  /* From the middle of its day, clear of the widest bar: half of 48px and
+     a gap. */
+  --readout-offset: 2rem;
+  transform: translateX(var(--readout-offset));
 }
 .usage-tooltip[data-side="left"] {
-  transform: translateX(calc(-100% - 0.75rem));
+  transform: translateX(calc(-100% - var(--readout-offset)));
 }
 .usage-tooltip dl {
   display: grid;
-  gap: 0.125rem;
+  gap: 4px;
   margin: 0;
 }
 .usage-tooltip dl div {
   display: flex;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 12px;
 }
 .usage-tooltip dt {
   display: flex;
@@ -3393,25 +3636,115 @@ fieldset:where(.detail-stack, .form-grid) {
   font-weight: 600;
 }
 .usage-total {
-  margin-top: 0.125rem;
-  padding-top: 0.25rem;
+  margin-top: 4px;
+  padding-top: 8px;
   border-top: 1px solid var(--border);
 }
-.usage-key {
-  width: 0.75rem;
-  height: 2px;
+/* Beside its day the readout needs half the plot: its widest form and its
+   offset, 320px + 2rem, twice. In a narrower plot it is a compact strip
+   above the bars instead, so it never covers the day it reads. */
+@container usage-window (max-width: 704px) {
+  .usage-tooltip[data-side] {
+    inset: auto 0 calc(100% + 8px);
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    gap: 4px;
+    padding: 8px 12px;
+    transform: none;
+  }
+  .usage-tooltip dl {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 16px;
+  }
+  .usage-tooltip dl div {
+    gap: 6px;
+  }
+  .usage-total {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
 }
 .usage-dates {
   display: grid;
-  grid-column: 2;
   color: var(--muted-foreground);
-  font-size: 0.6875rem;
+  font-size: var(--text-min);
 }
 .usage-dates span {
   display: flex;
   justify-content: center;
   min-width: 0;
   white-space: nowrap;
+}
+
+.usage-dates span:last-child {
+  justify-content: flex-end;
+}
+/* Six dates take about 60px each. A narrower plot shows every other one. */
+@container usage-window (max-width: 360px) {
+  .usage-dates span[data-minor="true"] {
+    visibility: hidden;
+  }
+}
+@media (forced-colors: active) {
+  :root[data-theme] {
+    --foreground: CanvasText;
+    --card-foreground: CanvasText;
+    --muted-foreground: CanvasText;
+    --popover-foreground: CanvasText;
+    --sidebar-foreground: CanvasText;
+    --sidebar-accent-foreground: CanvasText;
+    --secondary-foreground: ButtonText;
+    --primary-foreground: ButtonText;
+    --ring: Highlight;
+    --sidebar-ring: Highlight;
+    --signal: CanvasText;
+    --destructive: CanvasText;
+    --accent: CanvasText;
+  }
+  .status-badge {
+    color: CanvasText;
+  }
+  .nav-button[aria-current="page"],
+  .seg > .button[aria-pressed="true"],
+  .provider-table tr:has(input:checked) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .nav-button:focus-visible,
+  .seg > .button:focus-visible {
+    outline-offset: 1px;
+  }
+  .button:disabled,
+  .count-action:has(> :disabled) {
+    opacity: 1;
+    color: GrayText;
+  }
+  .status-badge::before,
+  .status-dot,
+  .usage-chart [data-series] {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+  .usage-chart
+    :is(
+      [data-series="1"],
+      [data-series="3"],
+      [data-series="5"],
+      [data-series="7"]
+    ) {
+    background: Highlight;
+  }
+  .pane-resizer:is(:focus-visible, [data-dragging="true"])::after {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+  .usage-day:focus-visible,
+  .pane-resizer:focus-visible {
+    outline: 2px solid Highlight;
+  }
 }
 
 /* A directory takes the width, and its persona is as wide as a name. */
@@ -3435,6 +3768,7 @@ fieldset:where(.detail-stack, .form-grid) {
   font-size: 0.75rem;
 }
 .persona-panes {
+  --pane-gutter: var(--panel-pad);
   align-items: start;
   overflow-wrap: anywhere;
 }
@@ -3447,8 +3781,9 @@ fieldset:where(.detail-stack, .form-grid) {
 .persona-list button {
   display: grid;
   gap: 0.25rem;
-  padding: 0.75rem 1rem;
+  padding: 12px var(--pane-gutter);
   border: none;
+  border-bottom: 1px solid var(--border);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -3459,17 +3794,10 @@ fieldset:where(.detail-stack, .form-grid) {
   color: var(--muted-foreground);
   cursor: default;
 }
-.persona-list button:enabled:hover,
-.persona-list button[aria-pressed="true"] {
-  background: var(--secondary);
-}
-.persona-list button[aria-pressed="true"] {
-  box-shadow: inset 2px 0 var(--ring);
-}
 .persona-detail {
   align-self: stretch;
   align-content: start;
-  padding-left: 1.5rem;
+  padding: var(--pane-gutter);
   border-left: 1px solid var(--border);
 }
 .persona-heading,
@@ -3496,10 +3824,11 @@ fieldset:where(.detail-stack, .form-grid) {
 .persona-detail .seg {
   justify-self: start;
   max-width: 100%;
-  grid-auto-columns: auto;
+  display: flex;
+  flex-wrap: wrap;
 }
 .persona-detail .seg .button {
-  padding-inline: clamp(4px, 1vw, 12px);
+  padding-inline: 8px;
 }
 .persona-text {
   white-space: pre-wrap;
@@ -3507,10 +3836,10 @@ fieldset:where(.detail-stack, .form-grid) {
 }
 .persona-entry {
   border-top: 1px solid var(--border);
-  padding-block: 0.625rem;
+  padding-block: 0.75rem;
 }
 .persona-entry > .memory-body {
-  margin: 0.25rem 0 0.625rem;
+  margin: 0.25rem 0 0.75rem;
 }
 .persona-entry > .memory-body:last-child {
   margin-bottom: 0;
@@ -3554,7 +3883,7 @@ fieldset:where(.detail-stack, .form-grid) {
   margin-left: 1rem;
 }
 .persona-entry.disclosure > .persona-entry:first-of-type {
-  margin-top: 0.625rem;
+  margin-top: 0.75rem;
 }
 .persona-entry.disclosure > .persona-entry:last-child {
   padding-bottom: 0;
@@ -3606,7 +3935,7 @@ fieldset:where(.detail-stack, .form-grid) {
 .persona-context {
   max-height: 28rem;
   margin: 0;
-  padding: 0.5rem 0.625rem;
+  padding: 0.5rem 0.75rem;
   overflow: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
@@ -3620,6 +3949,6 @@ fieldset:where(.detail-stack, .form-grid) {
   .persona-detail {
     border-left: none;
     border-top: 1px solid var(--border);
-    padding: 1rem 0 0;
+    padding: var(--pane-gutter);
   }
 }

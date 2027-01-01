@@ -53,7 +53,8 @@ export function AddDevice({
   return (
     <>
       <IconButton
-        className="button ghost"
+        className="button secondary"
+        withLabel
         icon="plus"
         label="Add device"
         onClick={() => void create()}
