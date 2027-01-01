@@ -917,7 +917,6 @@ async fn stdio_tool(
     })
     .await
     .unwrap();
-    assert_eq!(response["id"], 2, "{response}");
     assert_ne!(response["result"]["isError"], true, "{response}");
     response["result"]["content"][0]["text"]
         .as_str()

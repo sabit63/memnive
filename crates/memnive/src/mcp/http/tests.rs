@@ -342,14 +342,18 @@ async fn http_session(server: McpServer) -> (Arc<TestState>, String) {
     session_with_policy(server, HttpPolicy::Standard).await
 }
 
-async fn session_with_policy(server: McpServer, policy: HttpPolicy) -> (Arc<TestState>, String) {
+fn state_for_server(server: McpServer, policy: HttpPolicy) -> Arc<TestState> {
     let server = Mutex::new(Some(server));
-    let state: Arc<TestState> = Arc::new(State {
+    Arc::new(State {
         policy,
         token: digest("custom+/=="),
         connect: Box::new(move || std::future::ready(Ok(server.lock().unwrap().take().unwrap()))),
         sessions: Mutex::default(),
-    });
+    })
+}
+
+async fn session_with_policy(server: McpServer, policy: HttpPolicy) -> (Arc<TestState>, String) {
+    let state = state_for_server(server, policy);
     let init = exchange(&state, AUTH, INIT, 200).await;
     if policy == HttpPolicy::ReadOnly {
         assert!(init.contains("read-only"));
@@ -383,15 +387,7 @@ async fn http_rejects_admin_connectors_for_every_policy() {
     ] {
         let (mut server, _peer) = connected(home.path());
         server.admin = true;
-        let server = Mutex::new(Some(server));
-        let state: Arc<TestState> = Arc::new(State {
-            policy,
-            token: digest("custom+/=="),
-            connect: Box::new(move || {
-                std::future::ready(Ok(server.lock().unwrap().take().unwrap()))
-            }),
-            sessions: Mutex::default(),
-        });
+        let state = state_for_server(server, policy);
         exchange(&state, AUTH, INIT, 503).await;
     }
 }
@@ -733,25 +729,14 @@ mod persona {
         let log = create("log");
         drop(core);
         let worker = Worker::start_initialized(home.path(), None).await.unwrap();
-        let mut admin = worker.connect().await.unwrap();
-        for (method, params) in [
-            (
-                "system.hello",
-                json!({"protocolVersion":1,"connectionKind":"global-admin","client":{"kind":"cli"}}),
-            ),
-            (
-                "admin.persona.create",
-                json!({"personaId":"mira","dryRun":false,
+        admin_call(
+            &worker,
+            "admin.persona.create",
+            json!({"personaId":"mira","dryRun":false,
                 "seedJson":json!({"name":"Mira","profile":"Evening","beliefs":[]}).to_string(),
                 "backgroundsJson":json!([{"text":"Orion background"}]).to_string()}),
-            ),
-        ] {
-            let reply = admin.request(json!({"jsonrpc":"2.0","id":1,"requestId":Uuid::now_v7(),"method":method,"params":params})).await.unwrap().value;
-            assert!(
-                reply.get("result").is_some() && reply["result"]["ok"] != false,
-                "{reply}"
-            );
-        }
+        )
+        .await;
         let mut config = Config {
             persona_id: Some("mira".into()),
             ..Default::default()
@@ -1455,16 +1440,22 @@ mod persona {
 
     async fn enable_capture(worker: &Worker, config: &Config) {
         let scope = config.scope_permissions.keys().next().unwrap();
+        admin_call(
+            worker,
+            "admin.scope.update",
+            json!({"scopeId":scope,"allowCapture":true}),
+        )
+        .await;
+    }
+
+    async fn admin_call(worker: &Worker, method: &str, params: Value) {
         let mut admin = worker.connect().await.unwrap();
         for (method, params) in [
             (
                 "system.hello",
                 json!({"protocolVersion":1,"connectionKind":"global-admin","client":{"kind":"cli"}}),
             ),
-            (
-                "admin.scope.update",
-                json!({"scopeId":scope,"allowCapture":true}),
-            ),
+            (method, params),
         ] {
             let reply = admin.request(json!({"jsonrpc":"2.0","id":1,"requestId":Uuid::now_v7(),"method":method,"params":params})).await.unwrap().value;
             assert!(

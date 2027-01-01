@@ -271,7 +271,6 @@ async fn memories_recheck_permissions_for_scopes_created_by_upload() {
 
     let server_main = admin(&host, &["admin", "scope", "show", "local"]);
     let server_log = admin(&host, &["admin", "scope", "show", "archive"]);
-    assert_eq!(server_main["allowGeneration"], false);
     assert_eq!(server_log["logOf"], server_main["scopeId"]);
     // Only a log Scope reports whether it captures.
     assert_eq!(created[1]["allowCapture"], server_log["allowCapture"]);

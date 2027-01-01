@@ -77,18 +77,7 @@ impl McpServer {
         if let Some(budget) = budget {
             cursor.budget = budget;
         }
-        // The time fields this first call asks with. A Worker cursor it
-        // returns must be continued with exactly these, including omissions.
-        let original_times = if resumed {
-            None
-        } else {
-            times(action, &cursor.input)
-        };
-        let params = worker_params(
-            &cursor,
-            cursor.worker.as_deref(),
-            cursor.worker_times.as_ref(),
-        );
+        let params = worker_params(&cursor);
         if resumed && validate(method, &params).is_err() {
             return Err(invalid());
         }
@@ -109,13 +98,12 @@ impl McpServer {
         {
             return Err(changed());
         }
-        // The time fields that produced this page's Worker cursor.
+        // A Worker cursor must reuse the original time fields, including
+        // omissions, before we pin knownAt for replays of this page.
         let fetched_times = if cursor.worker.is_some() {
             cursor.worker_times.clone()
-        } else if resumed {
-            times(action, &cursor.input)
         } else {
-            original_times
+            times(action, &cursor.input)
         };
         if !resumed
             && matches!(
@@ -202,7 +190,7 @@ impl McpServer {
             if matches!(next, Next::Worker(_)) && action != "get" {
                 // The next token describes the next Worker page, including its
                 // ordered IDs. Look ahead only when this page is fully shown.
-                let params = worker_params(&cursor, worker_next.as_deref(), fetched_times.as_ref());
+                let params = worker_params(&cursor);
                 let next_page = self
                     .read_worker(method, params, request, Some(&generation))
                     .await?;
@@ -533,17 +521,14 @@ fn times(action: &str, input: &Value) -> Option<Value> {
     Some(times)
 }
 
-fn worker_params(cursor: &Cursor, worker_cursor: Option<&str>, times: Option<&Value>) -> Value {
+fn worker_params(cursor: &Cursor) -> Value {
     let mut params = cursor.input.clone();
-    let Some(worker) = worker_cursor else {
+    let Some(worker) = &cursor.worker else {
         return params;
     };
-    // A decoded cursor has an object input; Worker validation checks the rest.
-    let Some(object) = params.as_object_mut() else {
-        return params;
-    };
+    let object = params.as_object_mut().expect("validated cursor input");
     object.insert("cursor".to_owned(), json!(worker));
-    if let Some(times) = times {
+    if let Some(times) = &cursor.worker_times {
         object.remove("knownAt");
         if let Some(at) = times.get("knownAt") {
             object.insert("knownAt".to_owned(), at.clone());
@@ -664,7 +649,7 @@ mod tests {
         };
         let resumed = Cursor::decode(&cursor.encode(), "search").unwrap();
         assert_eq!(resumed.position, cursor.position);
-        let replay = worker_params(&resumed, None, None);
+        let replay = worker_params(&resumed);
         assert_eq!(replay, params);
         assert!(validate("memory.search", &replay).is_ok());
 
@@ -721,11 +706,7 @@ mod tests {
                 generation: Some("1".repeat(32)),
             };
             let resumed = Cursor::decode(&cursor.encode(), "search").unwrap();
-            let replay = worker_params(
-                &resumed,
-                resumed.worker.as_deref(),
-                resumed.worker_times.as_ref(),
-            );
+            let replay = worker_params(&resumed);
             expected["knownAt"] = json!(at);
             assert_eq!(replay, expected);
             assert!(validate("memory.search", &replay).is_ok());

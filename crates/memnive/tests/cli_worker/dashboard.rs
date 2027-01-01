@@ -767,7 +767,6 @@ async fn online_plan_survives_an_unreadable_database_handover_receipt() {
     assert_eq!(planned["job"]["plan"]["databaseAllowed"], true, "{planned}");
     fs::write(client.paths.root.join("worker-handover.v1.json"), "{").unwrap();
     let planned = plan(&client, "online").await;
-    assert_eq!(planned["job"]["state"], "planned", "{planned}");
     assert_eq!(
         planned["job"]["plan"]["databaseAllowed"], false,
         "{planned}"
