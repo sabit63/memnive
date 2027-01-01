@@ -215,7 +215,7 @@ pub(crate) fn valid_record(value: &Value) -> bool {
         }
         keys(
             ownership,
-            if name == "hook" {
+            if target == Agent::Codex && name == "hook" {
                 &[
                     "locator",
                     "path",

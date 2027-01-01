@@ -225,6 +225,27 @@ fn skills_inventory_constrains_paths_and_hashes() {
 }
 
 #[test]
+fn only_codex_hooks_accept_trusted_hashes() {
+    for agent in Agent::ALL {
+        let mut record = user_record();
+        record["adapterId"] = json!(agent.name());
+        record["host"] = json!(agent.host());
+        for component in ["mcp", "hook"] {
+            record["managed"][component]["locator"] = json!(agent.locator(component));
+        }
+        if agent == Agent::ClaudeCode {
+            record["managed"]["mcp"]
+                .as_object_mut()
+                .unwrap()
+                .remove("fileExisted");
+        }
+        assert!(valid_record(&record), "{agent:?}");
+        record["managed"]["hook"]["trustedHashes"] = json!([format!("sha256:{}", "a".repeat(64))]);
+        assert_eq!(valid_record(&record), agent == Agent::Codex, "{agent:?}");
+    }
+}
+
+#[test]
 fn trusted_hashes_are_optional_unique_lowercase_sha256_values_only_on_hook() {
     let mut record = user_record();
     assert!(valid_record(&record));
