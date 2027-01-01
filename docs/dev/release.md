@@ -6,19 +6,25 @@
 
 ## 1. 版を上げてタグを付ける（共通）
 
-ルートの `Cargo.toml` の `[workspace.package]` にある `version` を書き換えます。版を書く場所はここだけです。
+ルートの `Cargo.toml` の `[workspace.package]` にある `version` を書き換えます。版を書く場所はここだけです。利用者向けの変更は [ユーザーガイド](../README.md) と該当する仕様に反映します。続けて[全体の検証](development.md#全体の検証)を通します。
 
 ```sh
 cargo update --workspace
 pnpm run ci
 ```
 
-`Cargo.toml` と `Cargo.lock` をコミットして `main` に push し、そのコミットに `v<version>` の注釈付きタグを付けて push します。
+`Cargo.toml` と `Cargo.lock` をコミットして `main` に push し、そのコミットに注釈付きタグを付けて push します。以下は sh の例です。各ホストで `VERSION` に `Cargo.toml` の版を先頭の `v` なしで設定します。
 
 ```sh
-VERSION=<version>
-git tag -a v$VERSION
-git push origin v$VERSION
+printf 'リリースする版（v なし）> '
+read -r VERSION
+```
+
+入力した版が正しいことを確認してからタグを作ります。
+
+```sh
+git tag -a "v${VERSION:?版が未設定です}"
+git push origin "v${VERSION:?版が未設定です}"
 ```
 
 `git tag` で開くエディターに書いた文が、そのまま下書きのリリースノートになります。1 行目に版の要点を書き、続けて利用者に見える変更を短く箇条書きにします。
@@ -28,7 +34,7 @@ git push origin v$VERSION
 タグを push したあと、`Build release draft` ワークフローを手動実行します。
 
 ```sh
-gh workflow run release.yml -f tag=v<version>
+gh workflow run release.yml -f "tag=v${VERSION:?版が未設定です}"
 ```
 
 - 対象: `linux-x64`・`linux-arm64`・`win32-x64`（`ubuntu-24.04-arm` が使えない環境のみ `-f include_linux_arm64=false` を指定します）。
@@ -41,8 +47,8 @@ gh workflow run release.yml -f tag=v<version>
 
 ```sh
 git fetch --tags origin
-git checkout v<version>
-node scripts/release.mjs v<version>
+git checkout "v${VERSION:?版が未設定です}"
+node scripts/release.mjs "v${VERSION:?版が未設定です}"
 ```
 
 ホストごとの担当対象と必要環境は次のとおりです。
@@ -63,14 +69,13 @@ node scripts/release.mjs v<version>
 下書きのリリースノートと 7 ファイルがそろっていることを確認してから、手動で公開します（ワークフローは自動公開しません）。
 
 ```sh
-gh release edit v<version> --draft=false --latest
+gh release edit "v${VERSION:?版が未設定です}" --draft=false --latest
 ```
 
-公開済みの版（タグとファイル）は不変として扱い、修正は新しい版で行います。公開前に作り直す場合は、下書きとタグを削除してから正しいコミットに付け直します。
+公開済みの版（タグとファイル）は不変として扱い、修正は新しい版で行います。公開前に作り直す場合は、`VERSION` が削除対象の下書きの版であることを再確認し、下書きとタグを削除してから正しいコミットに付け直します。
 
 ```sh
-VERSION=<version>
-gh release delete v$VERSION --yes
-git push origin --delete v$VERSION
-git tag -d v$VERSION
+gh release delete "v${VERSION:?版が未設定です}" --yes
+git push origin --delete "v${VERSION:?版が未設定です}"
+git tag -d "v${VERSION:?版が未設定です}"
 ```

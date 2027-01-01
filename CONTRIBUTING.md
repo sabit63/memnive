@@ -5,3 +5,5 @@
 
 This repository is open source, not open contribution. External pull requests are not accepted.  
 Please use [Issues](https://github.com/sabit63/memnive/issues) for bug reports or questions. You are free to fork, modify, and use this project under the MIT or Apache-2.0 license.
+
+ソースからのビルドやテストの方法は [開発ガイド](docs/dev/development.md) を参照してください。 / See the [development guide](docs/dev/development.md) (Japanese) to build and test from source.

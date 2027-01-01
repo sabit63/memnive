@@ -1,6 +1,6 @@
 # 開発ガイド
 
-Memnive をソースからビルド・改変・テストする開発者向けに、開発環境、ビルド、コードの配置、共有契約、テストの実行方法をまとめたガイドです。Backend は Rust で、TypeScript は共有契約と Dashboard に使います。利用者向けの使い方は [ユーザーガイド](user-guide.md) を参照してください。
+Memnive をソースからビルド・改変・テストする開発者向けに、開発環境、ビルド、コードの配置、共有契約、テストの実行方法をまとめたガイドです。Backend は Rust で、TypeScript は共有契約と Dashboard に使います。利用者向けの使い方は [ユーザーガイド](../README.md) を参照してください。
 
 Worker は `memnive-core` を通じて DB を開き、共有契約に従って CLI・MCP・Dashboard・Hook の要求を処理します。人格（`memnive persona`）の保存・文脈・学び・忘却は、人格の SDK である `psynive-core` を通じて行います。
 
@@ -31,7 +31,9 @@ pnpm workspaceは`pnpm-workspace.yaml`で`contracts`と`packages/dashboard`の2�
 
 ## ビルド
 
-初回は依存関係を入れ、共有契約とDashboardの資産を生成してから、開発用バイナリをビルドします。
+Desktop を含めて手元に導入する場合は、[ローカル導入と更新](#ローカル導入と更新)を参照してください。
+
+開発用バイナリだけを作る場合は、依存関係を入れ、共有契約と Dashboard の資産を生成します。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -72,18 +74,20 @@ cargo build --locked -p memnive --features cli,dashboard-http,mcp-http --bin mem
 ### memnive-core・psynive-coreのrevを上げる
 
 1. 更新先のcoreでDBのスキーマが変わったか確認します。変わった場合は、更新前のDBを開けるかを確認します。DBがこのビルドより古いか定義が違えばWorkerのDB状態に`SCHEMA_MISMATCH`が、新しければ`NEWER_DATABASE`が出ます。
-2. ルートの[`Cargo.toml`](../Cargo.toml)の`[workspace.dependencies]`で`memnive-core`のrevを更新します。両リポジトリのRust・`tokio`の指定も確認します。
+2. ルートの[`Cargo.toml`](../../Cargo.toml)の`[workspace.dependencies]`で`memnive-core`のrevを更新します。両リポジトリのRust・`tokio`の指定も確認します。
 3. `psynive-core`も自分の`Cargo.toml`で`memnive-core`をrevで固定しています。現在は、このリポジトリと`psynive-core`が同じrevを指していて、`Cargo.lock`の`memnive-core`は1つです。`memnive-core`のrevを上げるときは、同じrevを指す`psynive-core`のrevに合わせて`[workspace.dependencies]`の`psynive-core`も更新します。revが食い違うと、`memnive-core`が2つビルドされます。
 4. ローカルの`[patch]`を外し、`cargo update -p memnive-core -p psynive-core`でルートの`Cargo.lock`を更新します。
-5. 両 SDK の `#[non_exhaustive]` な列挙型に追加されたケースと、未知の値に対するエラー変換を確認します。人格の学びは [学びの処理](../crates/memnive/src/worker/work/learning.rs) の `Lease`・`Outcome` から [確定処理](../crates/memnive/src/worker/dispatcher/persona/learning.rs) の `try_commit_learning` まで追い、`ConsolidationAttempt` の確定と中断時の実行権の解放を確認します。
-6. [カーソルの制限](mcp-interface-and-search.md#公開参照と-cursor)と実際の契約・SDK の受理範囲を比較し、境界値、未知のフィールド、時点の不一致を試します。読取り・検索・学びでは `Cancel` の受渡しと、切断や期限切れで処理を中断した後に次の要求を受けられることを確認します。
+5. 両 SDK の `#[non_exhaustive]` な列挙型に追加されたケースと、未知の値に対するエラー変換を確認します。人格の学びは [学びの処理](../../crates/memnive/src/worker/work/learning.rs) の `Lease`・`Outcome` から [確定処理](../../crates/memnive/src/worker/dispatcher/persona/learning.rs) の `try_commit_learning` まで追い、`ConsolidationAttempt` の確定と中断時の実行権の解放を確認します。
+6. [カーソルの制限](../references/mcp-interface-and-search.md#公開参照と-cursor)と実際の契約・SDK の受理範囲を比較し、境界値、未知のフィールド、時点の不一致を試します。読取り・検索・学びでは `Cancel` の受渡しと、切断や期限切れで処理を中断した後に次の要求を受けられることを確認します。
 7. `pnpm run ci` を実行します。
 
-通常は Git URL と rev で依存を固定し、[.cargo/config.toml](../.cargo/config.toml) の `git-fetch-with-cli = true` で手元の Git 認証を使います。両リポジトリを同時に変えるときは、コミットしない `cargo --config` かリポジトリの外の設定で、`[patch."https://github.com/sabit63/memnive-core"]` の `memnive-core` を手元の `../memnive-core/crates/memnive-core` へ向けます。`psynive-core` を同時に変えるときは、同じ方法で `[patch."https://github.com/sabit63/psynive-core"]` の `psynive-core` を手元の `crates/psynive-core` へ向けます。
+通常は Git URL と rev で依存を固定し、[.cargo/config.toml](../../.cargo/config.toml) の `git-fetch-with-cli = true` で手元の Git 認証を使います。両リポジトリを同時に変えるときは、コミットしない `cargo --config` かリポジトリの外の設定で、`[patch."https://github.com/sabit63/memnive-core"]` の `memnive-core` を手元の `../memnive-core/crates/memnive-core` へ向けます。`psynive-core` を同時に変えるときは、同じ方法で `[patch."https://github.com/sabit63/psynive-core"]` の `psynive-core` を手元の `crates/psynive-core` へ向けます。
 
 ### リリースを作る
 
 手順は[リリースの手順](release.md)にあります。
+
+### ローカル導入と更新
 
 公開せずに、今のコードを配布版と同じ形で導入するときは、`install.sh --local`（Windowsは`install.ps1 -Local`）を使います。リリース設定でビルドし、このマシン用の資産を`target/local-assets`に作ってから、配布版のインストーラーに渡します。macOS・Linux のインストーラーには `awk`、`tar`、`sha256sum` または `shasum`、Windows では `%SystemRoot%\System32\tar.exe` が必要です。
 
@@ -115,7 +119,7 @@ CLI・MCP・Dashboard・Hookは、どれも共有のWorker APIを通します。
 | `crates/memnive/src/mcp`・`crates/memnive/src/cli_mcp.rs`                                                                                                                  | MCP の入口。stdio は `stdio.rs`、Streamable HTTP（`mcp-http` feature）は `http.rs`、接続時と会話ごとの権限の解決は `mod.rs`、`serve` の引数と環境変数の解釈は `cli_mcp.rs` |
 | `crates/memnive/src/host.rs`・`host/metrics.rs`                                                                                                                            | ホストの識別、人格の文脈の上限と計測、学びの方向の action の対応                                                                                                           |
 | `crates/memnive/src/platform/commands.rs`                                                                                                                                  | OS ごとの環境変数名の照合、実行ファイルの解決と子プロセスの PATH の制限                                                                                                    |
-| `crates/memnive/src/cli_tool.rs`                                                                                                                                           | `memnive tool list`・`memnive tool call` の入力、Worker 接続、CUI の出力検証と終了コード。Scope 引数の解決は `cli_mcp.rs` と共有                                           |
+| `crates/memnive/src/cli_tool.rs`                                                                                                                                           | `memnive tool list`・`memnive tool call` の入力、Worker 接続、`memnive tool` の出力検証と終了コード。Scope 引数の解決は `cli_mcp.rs` と共有                                |
 | `crates/memnive/src/hook`・`hook.rs`・`cli_personal.rs`                                                                                                                    | Hook の入力の正規化（ホスト別は `hook/agy.rs`・`hook/gemini.rs`）、出力の組み立て、`memnive __hook` の実行（`cli_personal.rs` は Hook 専用）                               |
 | `crates/memnive/src/worker/dispatcher/persona`・`crates/memnive/src/capture/persona.rs`・`persona_links.rs`・`remote_persona.rs`・`crates/memnive/src/platform/persona.rs` | 人格。psynive-core の呼出し（文脈・保存・忘却・学び・埋め込み・HTTP・復旧）、ターンの控えと作業の原文との対応表、人格の選択とディレクトリごとの停止の判定                  |
 | `crates/memnive/src/worker/dispatcher/backups`・`transfer.rs`・`crates/memnive/src/transfer_ledger.rs`                                                                     | バックアップと復元（一体形式は `backups/bundle`）、端末とサーバーの間の記憶の転送とその台帳                                                                                |
@@ -127,7 +131,7 @@ Workerは操作ごとのJSONを返します。他の端末で保存した記録�
 
 `memnive config ls` は `admin.config.list` を呼びます。Provider 操作の入口は `memnive provider` です。`provider add` は登録後、キーを使う場合に `admin.provider.credential.check` で Worker の環境を確認します。対話で選択に同意した場合は、通常の `provider select` と同じプレビューのハッシュで適用し、`provider test` と同じ経路で接続を試します。`provider update` は一覧から対象の設定を取得し、変更項目を反映して `admin.provider.update` に渡します。CLI は入力の `expectedConfigRevision`、Dashboard は封筒のリビジョンで競合を検出します。`provider ls` は `admin.provider.credentials` から認証状態だけを一覧に加えます。
 
-[層の依存のテスト](../test/runtime/runtime-layers.test.mjs) は、次の向きの依存を検出します。`ipc/client.rs` には `ipc` 全体より厳しい規則を適用します。
+[層の依存のテスト](../../test/runtime/runtime-layers.test.mjs) は、次の向きの依存を検出します。`ipc/client.rs` には `ipc` 全体より厳しい規則を適用します。
 
 | 調べる側                | 依存を増やさない相手                                     |
 | ----------------------- | -------------------------------------------------------- |
@@ -157,23 +161,23 @@ Workerは操作ごとのJSONを返します。他の端末で保存した記録�
 | 公開ファイル形式             | 利用者向けの設定形式、JSONL 版 2 の Environment 行・Memory 行の形式             |
 | RustとTypeScriptの共有データ | Dashboardが送受信する操作の入力・出力・検証に必要な型                           |
 
-操作の入出力は Worker の契約で定義します。MCP と CUI（`memnive tool`）は tool と action から Worker の操作を呼び、Worker の応答と tool の構造化出力をそれぞれの契約で検証します。CUI は 1 コマンドごとに Hook なし・管理権限なしで Worker に接続します。`list` も `session.get` で覚え書き用 Scope への書込み権限を調べて人格用 action の公開を決めます。
+操作の入出力は Worker の契約で定義します。MCP と `memnive tool` は tool と action から Worker の操作を呼び、Worker の応答と tool の構造化出力をそれぞれの契約で検証します。`memnive tool` は 1 コマンドごとに Hook なし・管理権限なしで Worker に接続します。`list` も `session.get` で覚え書き用 Scope への書込み権限を調べて人格用 action の公開を決めます。
 
 `memory_forget` の契約は人格に依存しないため、`prepare_tool` では `session.get` を呼びません。作業用 Scope の解決は `forgetting.rs` の `workOnly: true` に任せ、保留中の人格ターンを忘却前に配達するのを防ぎます。
 
 エージェントが選べる `--dir`・`--read-scopes` などは安全境界になりません。権限を固定するラッパーでは起動引数と環境変数を管理し、本文はプロセス一覧への露出と引数長制限を避けるため標準入力で渡します。再送時は `--source` を固定します。`capture` は出どころをイベントの識別に含め、`persona_turn` は出どころをターンの識別に含めず、初回の作業ログのタグを保持します。
 
-旧 `memnive call` からは `export` と `topic.rebuild` を `memnive serve --admin` の `memory_admin` に移行し、ほかの操作は廃止しました。
+旧 `memnive call` は廃止しました。`export` と `topic.rebuild` は [管理接続](../references/mcp-interface-and-search.md#管理接続)（`memnive serve --admin` の `memory_admin`）に移行しました。
 
-CUI の標準出力の契約は [`cui.ts`](../contracts/src/cui.ts) に定義し、[`registry.ts`](../contracts/src/registry.ts) に登録します。[`contract.rs`](../crates/memnive-protocol/src/contract.rs) で生成済みの JSON Schema を埋め込み、出力直前に検証します。
+`memnive tool` の標準出力の契約は [`cui.ts`](../../contracts/src/cui.ts) に定義し、[`registry.ts`](../../contracts/src/registry.ts) に登録します。[`contract.rs`](../../crates/memnive-protocol/src/contract.rs) で生成済みの JSON Schema を埋め込み、出力直前に検証します。
 
-- [`cui.tools-list`](../contracts/generated/cui/tools-list.schema.v1.json) の成功は `ok: true` と `tools` 配列です。各要素に `name`・`description`・`inputSchema`・任意の `outputSchema` と、4 つの真偽値（`readOnlyHint`・`destructiveHint`・`idempotentHint`・`openWorldHint`）を持つ `annotations` が入ります。
-- [`cui.tool-call`](../contracts/generated/cui/tool-call.schema.v1.json) の成功は `ok: true`・`text` と任意の `structuredContent` です。後者には `MemoryReadOutputSchema`・`HttpMemoryReadOutputSchema`（`session`）・`PersonaContextOutputSchema`・`CaptureTurnOutputSchema`・書込み・忘却の出力契約を使います。
+- [`cui.tools-list`](../../contracts/generated/cui/tools-list.schema.v1.json) の成功は `ok: true` と `tools` 配列です。各要素に `name`・`description`・`inputSchema`・任意の `outputSchema` と、4 つの真偽値（`readOnlyHint`・`destructiveHint`・`idempotentHint`・`openWorldHint`）を持つ `annotations` が入ります。
+- [`cui.tool-call`](../../contracts/generated/cui/tool-call.schema.v1.json) の成功は `ok: true`・`text` と任意の `structuredContent` です。後者には `MemoryReadOutputSchema`・`HttpMemoryReadOutputSchema`（`session`）・`PersonaContextOutputSchema`・`CaptureTurnOutputSchema`・書込み・忘却の出力契約を使います。
 - 共通の失敗は `ok: false` と `error`（`CoreErrorSchema` に任意の `requestId` を追加）です。出力が契約に合わなければ `INTERNAL` に置き換えます。成功は終了コード `0`、失敗は `1` です。
 
 Relay の失敗では `error.details.kind` に区分だけを返します。`UpstreamUnavailable` は再試行可能です。`RelayIncompatible`・`RelayRejected`・`RelayWriteUnknown` は自動再試行せず、特に `RelayWriteUnknown` は書込み済みか確認します。標準入力または JSON-RPC 包装後の送信データが 8 MiB を超える場合は `PAYLOAD_TOO_LARGE`（再試行不可）です。
 
-Dashboard の HTTP と Desktop は `{schemaVersion: 1, operation, input}` を共通部分とする次の 3 種の封筒を使います。入口は封筒を検証し、管理操作の許可は Worker で元の接続に対して調べます。封筒と転送の契約は [`dashboard.ts`](../contracts/src/dashboard.ts)、クライアントごとの操作権限の正本は [`PERMISSIONS`](../crates/memnive-protocol/src/methods.rs) にあります。
+Dashboard の HTTP と Desktop は `{schemaVersion: 1, operation, input}` を共通部分とする次の 3 種の封筒を使います。入口は封筒を検証し、管理操作の許可は Worker で元の接続に対して調べます。封筒と転送の契約は [`dashboard.ts`](../../contracts/src/dashboard.ts)、クライアントごとの操作権限の正本は [`PERMISSIONS`](../../crates/memnive-protocol/src/methods.rs) にあります。
 
 | 封筒                             | 追加できるフィールドと用途                                                                                                                                   |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -181,7 +185,7 @@ Dashboard の HTTP と Desktop は `{schemaVersion: 1, operation, input}` を共
 | `DashboardSystemRequestV1Schema` | 追加フィールドなし。`system.status`・`system.diagnose`・`system.work` に使います。                                                                           |
 | `DashboardAdminRequestV1Schema`  | `scopeId`・`expectedConfigRevision`・`transfer`（`{kind: "export"}`）を契約上は任意指定。操作による版の必須判定は `dashboard_revision_required` が行います。 |
 
-Desktop では [クライアント](../packages/dashboard/src/desktop.tsx) の `desktopRequest` が `AbortSignal` に対応する `cancelId` を渡し、中断時に `dashboard_cancel` を呼びます。[Desktop ホスト](../crates/memnive-desktop/src/main.rs) の `DesktopState::cancellable_read` は該当 ID のキャンセルまたはページの再読込みで待機を打ち切り、キャンセル時にはステータス 499 を返します。通常の読取りのタイムアウトは接続切替えの待機後から 30 秒です。[Worker クライアント](../crates/memnive/src/dashboard/worker.rs) の `SystemConnection::exchange` は処理中の接続をキャンセル時に閉じ、遅れて届く応答が次の要求に混ざるのを防ぎます。通常の書込みは送信後も結果を待ちます。
+Desktop では [クライアント](../../packages/dashboard/src/desktop.tsx) の `desktopRequest` が `AbortSignal` に対応する `cancelId` を渡し、中断時に `dashboard_cancel` を呼びます。[Desktop ホスト](../../crates/memnive-desktop/src/main.rs) の `DesktopState::cancellable_read` は該当 ID のキャンセルまたはページの再読込みで待機を打ち切り、キャンセル時にはステータス 499 を返します。通常の読取りのタイムアウトは接続切替えの待機後から 30 秒です。[Worker クライアント](../../crates/memnive/src/dashboard/worker.rs) の `SystemConnection::exchange` は処理中の接続をキャンセル時に閉じ、遅れて届く応答が次の要求に混ざるのを防ぎます。通常の書込みは送信後も結果を待ちます。
 
 定義を加えるときは、実際の読み手・書き手と、使われる入口を示します。入口が呼ぶWorkerのAPIは、CLIとWorkerの両方がRustであっても公開契約に置きます。それ以外の内部通信や、テスト・生成器から参照されるだけのものは対象にしません。LLMへSchemaを送ることやDBへ保存することも、それだけでは理由になりません。同じ形式が複数の対象に当たっても、定義と生成物は1つにします。
 
@@ -204,13 +208,13 @@ pnpm run contracts:generate
 pnpm run schema:check
 ```
 
-リレーでは [contracts](../crates/memnive-protocol/src/relay.rs) が集めた入出力スキーマの説明文も、[version と compatible](../crates/memnive/src/worker/relay.rs) が照合する契約ハッシュに影響します。変更時は [relay_v3_carries_persona_session_options](../crates/memnive/tests/relay_contract.rs) の期待値と差分を確認してください。ハッシュが異なる端末とサーバーは接続できないので、両方を同じ契約の版に更新します。
+リレーでは [contracts](../../crates/memnive-protocol/src/relay.rs) が集めた入出力スキーマの説明文も、[version と compatible](../../crates/memnive/src/worker/relay.rs) が照合する契約ハッシュに影響します。変更時は [relay_v3_carries_persona_session_options](../../crates/memnive/tests/relay_contract.rs) の期待値と差分を確認してください。ハッシュが異なる端末とサーバーは接続できないので、両方を同じ契約の版に更新します。
 
 ### 操作とCLIを足すとき
 
 1. 契約を`contracts/src`に足し、`pnpm run contracts:generate`で生成し直します。
-2. Workerに操作を実装し、入力・出力を検証する経路と[操作権限](../crates/memnive-protocol/src/methods.rs) の `PERMISSIONS`を揃えます。Dashboard管理の封筒は、元の接続とクライアントの組合せで許可を判定します。
-3. CLIの引数を足す場合は、[CLI 引数](../crates/memnive/src/cli_args.rs) の `Cli` 以下の clap 定義とヘルプを更新します。補完は同じ定義から生成します。MCPに公開する場合はtoolの契約・説明、Dashboardに公開する場合は封筒と画面のアダプターを更新します。
+2. Workerに操作を実装し、入力・出力を検証する経路と[操作権限](../../crates/memnive-protocol/src/methods.rs) の `PERMISSIONS`を揃えます。Dashboard管理の封筒は、元の接続とクライアントの組合せで許可を判定します。
+3. CLIの引数を足す場合は、[CLI 引数](../../crates/memnive/src/cli_args.rs) の `Cli` 以下の clap 定義とヘルプを更新します。補完は同じ定義から生成します。MCPに公開する場合はtoolの契約・説明、Dashboardに公開する場合は封筒と画面のアダプターを更新します。
 4. IPCの権限、最小入力の契約検証、影響した入口の回帰ケースを確認します。
 
 CLI の位置引数と `--scope` で受けた Scope は、`admin.scope.list` の全ページから ID、名前の順に照合します。`--input` の JSON には Worker の項目と ID をそのまま渡します。打ち直す確認には `--confirm` を使い、Scope の削除とデータ消去では現在の Scope 名、バックアップの復元では Backup ID を照合します。データ消去で Worker に送る `confirmedScopeId` は ID です。
@@ -270,14 +274,14 @@ Nodeのテストグループは`scripts/test-groups.mjs`に定義しています
 | `pnpm run check:history-guest`                  | 履歴parserのguestをビルドし直し、埋め込み済みの`history-parser.wasm`と一致するかを検査                                                                |
 | `pnpm run build:desktop`                        | 共有契約のビルド、Dashboardの型検査、HTTP用とDesktop用の資産生成                                                                                      |
 | `pnpm run format:check`                         | Prettierの整形検査                                                                                                                                    |
-| `pnpm run lint`                                 | ESLint と Oxlint                                                                                                                                      |
+| `pnpm run lint`                                 | ESLint、Oxlint                                                                                                                                        |
 | `pnpm run lint:rust`                            | `cargo fmt --all -- --check` と workspace 全体の Clippy（`--all-targets --all-features`）。個別の構成も下記のとおり検査                               |
 | `node scripts/contracts.mjs check`              | 生成済み契約の一致（`build:desktop` 後のため再ビルドなし）                                                                                            |
 | `pnpm run test:rust:built`                      | `build:desktop` 後に `--workspace --all-features` でテスト（`scripts/run-rust-tests.mjs`）。`--lib` は Unix 4・Windows 2スレッド、他はすべて1スレッド |
 | `node scripts/run-test-group.mjs non-dashboard` | `dashboard` を除く Node のテストグループ（`contracts`・`runtime`・`release`）                                                                         |
 | `pnpm run coverage:gate`                        | Dashboard のテスト（18ファイル・`release:gate` 内で唯一の実行箇所）と coverage。行85%・分岐80%を下回ると失敗                                          |
 
-`lint:rust` の Clippy はすべて `--locked`・`-D warnings` で実行します。全機能を合わせた検査に続き、履歴 parser（`-p memnive-history-guest --target wasm32-unknown-unknown`）、Desktop（`-p memnive-desktop --all-targets`、依存する `memnive` は `dashboard-client` のみ）、CLI（`-p memnive --features cli --bin memnive`）を個別に検査します。
+`lint:rust` の Clippy はすべて `--locked`・`-D warnings` で実行します。全機能を合わせた検査に続き、履歴 parser（`-p memnive-history-guest --target wasm32-unknown-unknown`）、Desktop（`-p memnive-desktop --all-targets`、依存する `memnive` は `dashboard-client` のみ）、CLI（`-p memnive --features cli --bin memnive`）、ライブラリ（`-p memnive --lib --features mcp-http` と `-p memnive --lib`）を個別に検査します。
 
 ### 製品の検証スクリプト
 
@@ -296,6 +300,10 @@ MEMNIVE_RUST_TEST_BINARY="$PWD/target/debug/memnive" node --test test/runtime/ru
 ```
 
 ### Dashboard
+
+[HTTP 版の初期化](../../packages/dashboard/src/bootstrap.tsx)では起動時の `#k=…` を URL から除き、CSRF 秘密値をタブごとの `sessionStorage`（`memnive-csrf`）に保存します。ストレージが使えない場合、再読込みで秘密値が失われます。
+
+[Scope の全件削除](../../packages/dashboard/src/scope-view.tsx)の変更時は、下見した対象と確定時の `confirmedScopeId`・`confirmedName` が一致することを確認します。
 
 画面のテストは、ファイルを1つずつ指定し、メモリの上限と時間制限を付けて実行します。テストファイルは`test/dashboard/`にあります。
 
@@ -316,10 +324,12 @@ pnpm run dashboard:debug -- --port 4173
 
 ## 関連ドキュメント
 
-| ドキュメント                                                  | 内容                                                          |
-| ------------------------------------------------------------- | ------------------------------------------------------------- |
-| [README](../README.md)                                        | 概要、クイックスタート、基本コマンド                          |
-| [レビューの手順](review-guide.md)                             | 変更に伴う確認箇所、影響の大きい処理とテストの選び方          |
-| [ユーザーガイド](user-guide.md)                               | 導入、日常の使い方、Dashboard、モデル設定、運用・メンテナンス |
-| [MCP インターフェースと検索仕様](mcp-interface-and-search.md) | MCP 公開ツール、検索条件、忘却フロー、エラーコード            |
-| [人格・Relay・Hook の内部仕様](persona-internals.md)          | 人格の解決、文脈、保存、Relay、忘却、学び、管理 IPC           |
+| ドキュメント                                                                   | 内容                                                          |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| [README](../../README.md)                                                      | 概要、クイックスタート、基本コマンド                          |
+| [レビューの手順](review-guide.md)                                              | 変更に伴う確認箇所、影響の大きい処理とテストの選び方          |
+| [ユーザーガイド](../README.md)                                                 | 導入、日常の使い方、Dashboard、モデル設定、運用・メンテナンス |
+| [MCP インターフェースと検索仕様](../references/mcp-interface-and-search.md)    | MCP 公開ツール、検索条件、忘却フロー、エラーコード            |
+| [人格・Relay・Hook の内部仕様](persona-internals.md)                           | 人格の解決、文脈、保存、Relay、忘却、学び、管理 IPC           |
+| [HTTP MCP と `memnive tool` の会話保存](../references/conversation-capture.md) | 人格の文脈、作業ログ、再送と忘却                              |
+| [エージェント連携と SKILL](../references/agent-integration.md)                 | Hook の除外条件と診断、SKILL の使い分け                       |

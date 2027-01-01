@@ -31,11 +31,13 @@ Memnive の変更（PR・ブランチ・未コミットの差分）を、短い�
 
 ## 1. 対象の差分を決める
 
-比較元と比較先をコミットで固定し、差分の大きさを先に見ます。
+比較元と比較先をコミットで固定し、差分の大きさを先に見ます。例の `main` と `HEAD` は対象のブランチ名やコミット ID に置き換えます。以降の例も同じシェルで実行します。
 
 ```sh
-git diff --stat <base>...<head>
-git log --oneline <base>..<head>
+base=$(git rev-parse --verify main^{commit})
+head=$(git rev-parse --verify HEAD^{commit})
+git diff --stat "$base...$head"
+git log --oneline "$base..$head"
 ```
 
 未コミットの変更をレビューするときは、ステージ済み・未ステージ・未追跡を分けて数えます。未追跡のファイルは `git diff` に出ません。
@@ -49,7 +51,7 @@ git diff --stat
 PR や他のブランチは、手元の未コミットの変更が混ざらないように別の worktree に取り出します。
 
 ```sh
-git worktree add --detach ../mn-review <head>
+git worktree add --detach ../mn-review "$head"
 ```
 
 worktree で検査を走らせるときは、次の 2 点に気を付けます。
@@ -75,7 +77,7 @@ worktree で検査を走らせるときは、次の 2 点に気を付けます�
 ロックファイルと生成物を分けた差分は、次のように取れます。
 
 ```sh
-git diff <base>...<head> -- . \
+git diff "$base...$head" -- . \
   ':(exclude)Cargo.lock' ':(exclude)pnpm-lock.yaml' \
   ':(exclude)contracts/generated' ':(exclude)benchmarks/results'
 ```
@@ -85,7 +87,7 @@ git diff <base>...<head> -- . \
 変わったファイルを領域ごとに数えます。`crates/memnive/src` の下は、モジュールごとに分けて数えます。
 
 ```sh
-git diff --name-only <base>...<head> |
+git diff --name-only "$base...$head" |
   awk -F/ '{
     n = 2
     if ($1 == "crates" || $1 == "packages") n = 3
@@ -140,32 +142,37 @@ git grep -n --untracked 'admin\.persona\.belief\.delete' -- contracts/src crates
 
 左が変わっていたら、右も変わっているか、変えなくてよい理由があるかを確かめます。
 
-| 変わったもの                                                     | 揃って変わるはずのもの                                                                                                                                                                                                                                                                                               |
-| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `contracts/src` の定義                                           | `contracts/generated` の生成物、`registry.ts` の登録、Rust 側の検証（Worker の操作は `memnive-protocol/src/contract.rs`、MCP の tool は `mcp/contracts.rs`、Dashboard は `contract_validation.rs`）、その型を使う Dashboard の画面                                                                                   |
-| 中継の契約に入るもの                                             | 契約ハッシュの期待値（`crates/memnive/tests/relay_contract.rs`）。下の「中継の契約ハッシュ」を参照                                                                                                                                                                                                                   |
-| Worker の操作の追加・削除                                        | `methods.rs` の `operations!`（名前順に並べる）、契約、`dispatcher` の振り分け、最小の入力（`worker/operation_inputs.json`）、その操作を呼ぶ入口                                                                                                                                                                     |
-| CLI の引数（`cli_args.rs`）                                      | ヘルプ、`docs/user-guide.md` と `README.md` のコマンドの説明                                                                                                                                                                                                                                                         |
-| MCP の tool・action                                              | tool の契約と説明、`docs/mcp-interface-and-search.md`、同じ操作を呼ぶ `memnive tool`、tool 名の列挙（`contracts/src/cui.ts`・`mcp-memory.ts`・`test/runtime/runtime-layer-checks.mjs`）。tool の名前を変えたら、Hook が保存・忘却の呼出しを見分ける名前（`hook.rs`・`hook/`）と、設定に書く matcher（`integration`） |
-| 保存の基準の文面（`lib.rs` の `save_criteria!`）                 | 同じ文面を使う 4 か所（MCP の指示、導入する利用指示、保存の SKILL、Hook の促し）                                                                                                                                                                                                                                     |
-| Dashboard の封筒・操作                                           | `contracts/src/dashboard.ts`、`crates/memnive/src/dashboard/requests.rs`、画面の API クライアント。HTTP と Desktop の両方の入口、管理要求・応答のスキーマを含む中継の契約ハッシュ                                                                                                                                    |
-| Desktop のコマンド                                               | 画面からの呼出し（`packages/dashboard/src/desktop.tsx`）、実装と登録（`memnive-desktop/src/main.rs`）、宣言（`memnive-desktop/build.rs`）、許可（`capabilities/dashboard.json`）。許可が広すぎないかも見ます                                                                                                         |
-| Dashboard の資産の作り方（`build.mjs`）                          | HTTP 用の `dist` と Desktop 用の `dist-desktop`、埋め込み（`crates/memnive/build.rs`）、Desktop の CSP（`tauri.conf.json`）                                                                                                                                                                                          |
-| 人格の分岐（`admin.persona.fork`）                               | `persona fork`・`fork-source`、`memnive-fork-persona`、下見と確定の世代・ダイジェスト、コピーする記憶の公開範囲と復旧                                                                                                                                                                                                |
-| 学んだ考えの削除（`admin.persona.belief.delete`）                | `persona belief delete` と Dashboard の **Beliefs**。依存先の下見、状態の版と人格の世代、削除履歴                                                                                                                                                                                                                    |
-| 学びの方向（`persona.direction.*`・`admin.persona.direction.*`） | CLI・Dashboard・MCP、Hook の保存カウントの除外、Seed と文脈の上限、通常のまとめ処理の送信説明                                                                                                                                                                                                                        |
-| 技術作業の指示（`admin.persona.work-boundary`）                  | CLI と Dashboard の切替え、`inventory`・`inspect`、Hook の文脈、分岐・削除・バックアップと復元                                                                                                                                                                                                                       |
-| Hook の入力・出力                                                | 4 つのホスト（Codex・Claude Code・Gemini CLI・Antigravity CLI）の受け取る側（`hook.rs`・`hook/`・`cli_personal.rs`）と、設定を書く側（`integration`）。ホストごとのテスト                                                                                                                                            |
-| エージェントの設定の書き方                                       | 足す処理だけでなく、既にある設定の判定・更新・削除・復元                                                                                                                                                                                                                                                             |
-| 同梱の SKILL（`integration/skills.rs`・`skills/`）               | `docs/mcp-interface-and-search.md` の「SKILL」、`docs/user-guide.md` の説明。SKILL の数と名前                                                                                                                                                                                                                        |
-| `crates/history-guest`・`rust-toolchain.toml`                    | `crates/memnive/assets/history-parser.wasm`                                                                                                                                                                                                                                                                          |
-| `memnive-core` の rev                                            | `psynive-core` の rev（同じ `memnive-core` を指すもの）と `Cargo.lock`。食い違うと `memnive-core` が 2 つビルドされます。手元用の `[patch]` が残っていないことも見ます                                                                                                                                               |
-| 配布物の形（アーカイブの中身・manifest・checksum）               | 作る側（`scripts/package-release.mjs`）と、読む側（`crates/memnive/src/release.rs`、`install.sh`、`install.ps1`）                                                                                                                                                                                                    |
-| `install.sh`                                                     | `install.ps1` の対応する処理、`test/release/installer.test.mjs`                                                                                                                                                                                                                                                      |
-| 片方の OS の処理（`platform/unix.rs` など）                      | もう一方の OS の処理                                                                                                                                                                                                                                                                                                 |
-| 新しいテストファイル                                             | Rust の統合テストは `integration.rs` か `release.rs` の片方に `mod`。Node のテストは `scripts/test-groups.mjs` への登録か、登録済みのテストファイルからの `import`                                                                                                                                                   |
-| 版（ルートの `Cargo.toml` の `version`）                         | `Cargo.lock`。版を書く場所はここだけです                                                                                                                                                                                                                                                                             |
-| 画面の配置・CSS                                                  | 実画面での確認。JSDOM のテストでは配置を確かめられません                                                                                                                                                                                                                                                             |
+| 変わったもの                                                     | 揃って変わるはずのもの                                                                                                                                                                                                                                                                                                                                    |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `contracts/src` の定義                                           | `contracts/generated` の生成物、`registry.ts` の登録、Rust 側の検証（Worker の操作は `memnive-protocol/src/contract.rs`、MCP の tool は `mcp/contracts.rs`、Dashboard は `contract_validation.rs`）、その型を使う Dashboard の画面                                                                                                                        |
+| 中継の契約に入るもの                                             | 契約ハッシュの期待値（`crates/memnive/tests/relay_contract.rs`）。下の「中継の契約ハッシュ」を参照                                                                                                                                                                                                                                                        |
+| Worker の操作の追加・削除                                        | `methods.rs` の `operations!`（名前順に並べる）、契約、`dispatcher` の振り分け、最小の入力（`worker/operation_inputs.json`）、その操作を呼ぶ入口                                                                                                                                                                                                          |
+| CLI の引数（`cli_args.rs`）                                      | ヘルプ、`docs/guide/*.md` と `README.md` のコマンドの説明                                                                                                                                                                                                                                                                                                 |
+| MCP の tool・action                                              | tool の契約と説明、`docs/references/mcp-interface-and-search.md` と `docs/references/*.md`、同じ操作を呼ぶ `memnive tool`、tool 名の列挙（`contracts/src/cui.ts`・`mcp-memory.ts`・`test/runtime/runtime-layer-checks.mjs`）。tool の名前を変えたら、Hook が保存・忘却の呼出しを見分ける名前（`hook.rs`・`hook/`）と、設定に書く matcher（`integration`） |
+| 保存の基準の文面（`lib.rs` の `save_criteria!`）                 | 同じ文面を使う 4 か所（MCP の指示、導入する利用指示、保存の SKILL、Hook の促し）                                                                                                                                                                                                                                                                          |
+| Dashboard の封筒・操作                                           | `contracts/src/dashboard.ts`、`crates/memnive/src/dashboard/requests.rs`、画面の API クライアント。HTTP と Desktop の両方の入口、管理要求・応答のスキーマを含む中継の契約ハッシュ                                                                                                                                                                         |
+| Desktop のコマンド                                               | 画面からの呼出し（`packages/dashboard/src/desktop.tsx`）、実装と登録（`memnive-desktop/src/main.rs`）、宣言（`memnive-desktop/build.rs`）、許可（`capabilities/dashboard.json`）。許可が広すぎないかも見ます                                                                                                                                              |
+| Dashboard の資産の作り方（`build.mjs`）                          | HTTP 用の `dist` と Desktop 用の `dist-desktop`、埋め込み（`crates/memnive/build.rs`）、Desktop の CSP（`tauri.conf.json`）                                                                                                                                                                                                                               |
+| 人格の分岐（`admin.persona.fork`）                               | `persona fork`・`fork-source`、`memnive-fork-persona`、下見と確定の世代・ダイジェスト、コピーする記憶の公開範囲と復旧                                                                                                                                                                                                                                     |
+| 学んだ考えの削除（`admin.persona.belief.delete`）                | `persona belief delete` と Dashboard の **Beliefs**。依存先の下見、状態の版と人格の世代、削除履歴                                                                                                                                                                                                                                                         |
+| 学びの方向（`persona.direction.*`・`admin.persona.direction.*`） | CLI・Dashboard・MCP、Hook の保存カウントの除外、Seed と文脈の上限、通常のまとめ処理の送信説明                                                                                                                                                                                                                                                             |
+| 技術作業の指示（`admin.persona.work-boundary`）                  | CLI と Dashboard の切替え、`inventory`・`inspect`、Hook の文脈、分岐・削除・バックアップと復元                                                                                                                                                                                                                                                            |
+| Hook の入力・出力                                                | [4 つのホスト](../references/agent-integration.md#hook)（Codex・Claude Code・Gemini CLI・Antigravity CLI）の受け取る側（`hook.rs`・`hook/`・`cli_personal.rs`）と、設定を書く側（`integration`）。ホストごとのテスト                                                                                                                                      |
+| エージェントの設定の書き方                                       | 足す処理だけでなく、既にある設定の判定・更新・削除・復元                                                                                                                                                                                                                                                                                                  |
+| 同梱の SKILL（`integration/skills.rs`・`skills/`）               | [SKILL の仕様](../references/agent-integration.md#skill)、`docs/guide/*.md` の説明。SKILL の数と名前                                                                                                                                                                                                                                                      |
+| `crates/history-guest`・`rust-toolchain.toml`                    | `crates/memnive/assets/history-parser.wasm`                                                                                                                                                                                                                                                                                                               |
+| `memnive-core` の rev                                            | `psynive-core` の rev（同じ `memnive-core` を指すもの）と `Cargo.lock`。食い違うと `memnive-core` が 2 つビルドされます。手元用の `[patch]` が残っていないことも見ます                                                                                                                                                                                    |
+| 配布物の形（アーカイブの中身・manifest・checksum）               | 作る側（`scripts/package-release.mjs`）と、読む側（`crates/memnive/src/release.rs`、`install.sh`、`install.ps1`）                                                                                                                                                                                                                                         |
+| `install.sh`                                                     | `install.ps1` の対応する処理、`test/release/installer.test.mjs`                                                                                                                                                                                                                                                                                           |
+| 片方の OS の処理（`platform/unix.rs` など）                      | もう一方の OS の処理                                                                                                                                                                                                                                                                                                                                      |
+| 新しいテストファイル                                             | Rust の統合テストは `integration.rs` か `release.rs` の片方に `mod`。Node のテストは `scripts/test-groups.mjs` への登録か、登録済みのテストファイルからの `import`                                                                                                                                                                                        |
+| 版（ルートの `Cargo.toml` の `version`）                         | `Cargo.lock`。版を書く場所はここだけです                                                                                                                                                                                                                                                                                                                  |
+| 画面の配置・CSS                                                  | 実画面での確認。JSDOM のテストでは配置を確かめられません                                                                                                                                                                                                                                                                                                  |
+
+### 文書の確認
+
+- [ ] **ドキュメントは実装を正本とし、丸写しを増やさない**。操作手順は `docs/guide/`、ツールの使い分けと注意点は [MCP と検索](../references/mcp-interface-and-search.md) と `docs/reference/`、人格の内部仕様は [persona-internals.md](persona-internals.md) にまとめます。
+- [ ] [公開契約](../../contracts/src)、[フラグ](../../crates/memnive/src/cli_args.rs)、[エラーコード](../../contracts/src/common.ts)、[記憶用 SKILL](../../crates/memnive/src/integration/skills.rs)・[人格用 SKILL](../../crates/memnive/src/integration/skills) の詳細は実装にリンクし、例や注意点が実装と合うことを確認します。
 
 ### 中継の契約ハッシュ
 
@@ -249,10 +256,10 @@ git grep -n --untracked 'admin\.persona\.belief\.delete' -- contracts/src crates
 
 資産を埋め込む検査には、先に資産を作ります。`crates/memnive` だけなら `pnpm run build`、Desktop を含む検査（`pnpm run lint:rust`、`pnpm run test:desktop`、`--workspace` の検査）なら `pnpm run build:desktop` です。画面や契約を変えたあとも作り直します。
 
-表の「`cargo test` の引数」は、次のコマンドの `<引数>` に入れます。`--test` で始まるものには、末尾に `-- --test-threads=1` を付けます。
+次は Worker の例です。`--lib worker::` を表の「`cargo test` の引数」に置き換えます。`--test` で始まるものには、末尾に `-- --test-threads=1` を付けます。
 
 ```sh
-cargo test --locked -p memnive --all-features <引数>
+cargo test --locked -p memnive --all-features --lib worker::
 ```
 
 | 変わった領域                        | `cargo test` の引数                                                                     | そのほかの検査                                                                                                                |
@@ -281,7 +288,7 @@ cargo test --locked -p memnive --all-features <引数>
 | 配布・更新・インストーラー          | `--bin memnive cli_update::`                                                            | `pnpm run build:runtime:dev` のあとに `pnpm run test:release`                                                                 |
 | ベンチマークの採点                  |                                                                                         | `node --test benchmarks/report.test.mjs benchmarks/mcp-recall/report.test.mjs`                                                |
 | Rust 全般                           |                                                                                         | `cargo fmt --all -- --check`、`pnpm run lint:rust`                                                                            |
-| TypeScript・スクリプト・文書        |                                                                                         | `pnpm run format:check`、`pnpm run lint`。文書は、書かれたコマンド・既定値を実装と照らします                                  |
+| TypeScript・スクリプト・文書        |                                                                                         | `pnpm run format:check`、`pnpm run lint`。文書のコマンド・既定値は実装と照合                                                  |
 
 ### 通ったように見えて、確かめていないもの
 
@@ -333,9 +340,11 @@ Worker・LLM・Vector・Hook の待ち時間に触れる変更で、その周り
 
 ## 関連ドキュメント
 
-| ドキュメント                                                  | 内容                                               |
-| ------------------------------------------------------------- | -------------------------------------------------- |
-| [開発ガイド](development.md)                                  | ビルド、コードの配置、契約、テストの実行方法       |
-| [MCP インターフェースと検索仕様](mcp-interface-and-search.md) | MCP 公開ツール、検索条件、忘却フロー、エラーコード |
-| [人格・Relay・Hook の内部仕様](persona-internals.md)          | 人格の解決、文脈、保存、Relay、忘却、学び          |
-| [リリースの手順](release.md)                                  | 版の上げ方、配布物の作成と公開                     |
+| ドキュメント                                                                   | 内容                                               |
+| ------------------------------------------------------------------------------ | -------------------------------------------------- |
+| [開発ガイド](development.md)                                                   | ビルド、コードの配置、契約、テストの実行方法       |
+| [MCP インターフェースと検索仕様](../references/mcp-interface-and-search.md)    | MCP 公開ツール、検索条件、忘却フロー、エラーコード |
+| [人格・Relay・Hook の内部仕様](persona-internals.md)                           | 人格の解決、文脈、保存、Relay、忘却、学び          |
+| [リリースの手順](release.md)                                                   | 版の上げ方、配布物の作成と公開                     |
+| [HTTP MCP と `memnive tool` の会話保存](../references/conversation-capture.md) | 人格の文脈、作業ログ、再送と忘却                   |
+| [エージェント連携と SKILL](../references/agent-integration.md)                 | Hook の除外条件と診断、SKILL の使い分け            |

@@ -117,7 +117,7 @@ node benchmarks/report.mjs --details
 
 ### 新規測定の実行
 
-[開発ガイド](../docs/development.md) に沿った開発環境（Node.js・pnpm・Rust）に加え、`luna` では `OPENAI_API_KEY`、`haiku` では `ANTHROPIC_API_KEY`、意味検索を使う場合はローカル HTTP Embedding サーバー（既定 `http://127.0.0.1:5455/v1/embeddings`、`text-embedding-bge-m3`）が必要です。
+[開発ガイド](../docs/dev/development.md) に沿った開発環境（Node.js・pnpm・Rust）に加え、`luna` では `OPENAI_API_KEY`、`haiku` では `ANTHROPIC_API_KEY`、意味検索を使う場合はローカル HTTP Embedding サーバー（既定 `http://127.0.0.1:5455/v1/embeddings`、`text-embedding-bge-m3`）が必要です。
 
 ```sh
 pnpm install --frozen-lockfile

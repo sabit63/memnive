@@ -1,6 +1,6 @@
 # MCP の運用方針と Codex による探索試験
 
-[Issue #11](https://github.com/sabit63/memnive/issues/11) で、話題とおおよその時期から、AI が当時の提案・撤回・決定をたどれるか調べた。[検索の案内](../../docs/mcp-interface-and-search.md#話題と発言時期から経緯をたどる)には **E 案**を採用した。対象期間が確かなら `observedPeriod`、時期が曖昧なら `search` の `nearTime` を優先する。繰り返す話題で対象の時期が分かる場合は期間を絞る。
+[Issue #11](https://github.com/sabit63/memnive/issues/11) で、話題とおおよその時期から、AI が当時の提案・撤回・決定をたどれるか調べた。[検索の案内](../../docs/references/mcp-interface-and-search.md#話題と発言時期から経緯をたどる)には **E 案**を採用した。対象期間が確かなら `observedPeriod`、時期が曖昧なら `search` の `nearTime` を優先する。繰り返す話題で対象の時期が分かる場合は期間を絞る。
 
 ## 変更箇所を選んだ理由
 
@@ -56,7 +56,7 @@
 
 ## 再現手順
 
-[開発環境](../../docs/development.md)を用意し Cargo の依存をキャッシュしてから、リポジトリ直下で実行する。出力先には未作成のディレクトリを指定する。次のテストと事前確認はローカルで完結する。
+[開発環境](../../docs/dev/development.md)を用意し Cargo の依存をキャッシュしてから、リポジトリ直下で実行する。出力先には未作成のディレクトリを指定する。次のテストと事前確認はローカルで完結する。
 
 ```sh
 node --test benchmarks/mcp-recall/report.test.mjs
