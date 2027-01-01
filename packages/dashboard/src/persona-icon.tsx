@@ -1,5 +1,5 @@
 import { adminOperationSchemas } from "@memnive/contracts";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   adminResultValue,
   DashboardApiError,
@@ -49,8 +49,8 @@ async function readBase64(file: File) {
   return btoa(binary);
 }
 
-/** The picture in the heading of a persona: choosing a file replaces it at
- *  once, and the corner button takes it away. */
+/** The picture in the heading of a persona. Its corner button opens a menu:
+ *  a chosen file replaces the picture at once, and Remove takes it away. */
 export function PersonaIconEditor({
   api,
   item,
@@ -65,7 +65,28 @@ export function PersonaIconEditor({
   readonly reload: (message?: string) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const edit = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
   const { personaId, icon } = item;
+  const locked = disabled || !item.available;
+  const shown = open && !locked;
+  useEffect(() => {
+    if (!shown) return;
+    menu.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    // A press anywhere else closes the menu, as a native menu would.
+    const away = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!menu.current?.contains(target) && !edit.current?.contains(target))
+        setOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [shown]);
+  function close(focus = false) {
+    setOpen(false);
+    if (focus) edit.current?.focus();
+  }
   async function save(read: () => Promise<string | null>) {
     onSaving(true);
     try {
@@ -97,19 +118,71 @@ export function PersonaIconEditor({
       onSaving(false);
     }
   }
-  const locked = disabled || !item.available;
   return (
-    <span className="persona-icon-editor">
-      <button
-        type="button"
-        className="persona-icon-pick"
-        aria-label={icon ? "Change icon" : "Set icon"}
-        title={icon ? "Change icon" : "Set icon"}
+    <span
+      className="persona-icon-editor"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !shown) return;
+        event.stopPropagation();
+        close(true);
+      }}
+    >
+      <PersonaIcon icon={icon} size="large" />
+      <IconButton
+        ref={edit}
+        className="button secondary persona-icon-edit"
+        icon="edit"
+        label="Edit icon"
+        aria-haspopup="menu"
+        aria-expanded={shown}
         disabled={locked}
-        onClick={() => input.current?.click()}
-      >
-        <PersonaIcon icon={icon} size="large" />
-      </button>
+        onClick={() => setOpen(!open)}
+      />
+      {shown && (
+        <div
+          ref={menu}
+          className="persona-icon-menu"
+          role="menu"
+          aria-label="Icon"
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+            event.preventDefault();
+            const items = [
+              ...event.currentTarget.querySelectorAll<HTMLButtonElement>(
+                "button",
+              ),
+            ];
+            const at = items.indexOf(document.activeElement as never);
+            const step = event.key === "ArrowDown" ? 1 : -1;
+            items[(at + step + items.length) % items.length]?.focus();
+          }}
+        >
+          <IconButton
+            role="menuitem"
+            className="button ghost"
+            icon="upload"
+            label="Choose image"
+            withLabel
+            onClick={() => {
+              close();
+              input.current?.click();
+            }}
+          />
+          {icon && (
+            <IconButton
+              role="menuitem"
+              className="button ghost"
+              icon="close"
+              label="Remove"
+              withLabel
+              onClick={() => {
+                close(true);
+                void save(async () => null);
+              }}
+            />
+          )}
+        </div>
+      )}
       <input
         ref={input}
         type="file"
@@ -128,15 +201,6 @@ export function PersonaIconEditor({
           void save(() => readBase64(file));
         }}
       />
-      {icon && (
-        <IconButton
-          className="button ghost persona-icon-clear"
-          icon="close"
-          label="Remove icon"
-          disabled={locked}
-          onClick={() => void save(async () => null)}
-        />
-      )}
     </span>
   );
 }

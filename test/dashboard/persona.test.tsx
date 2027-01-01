@@ -2312,6 +2312,11 @@ function choose(file: File) {
   fireEvent.change(iconInput(), { target: { files: [file] } });
 }
 
+function menu() {
+  click("Edit icon");
+  return within(screen.getByRole("menu", { name: "Icon" }));
+}
+
 void test("Persona changes a picture from a chosen file at once and takes it away", async () => {
   let icon: string | null = null;
   const sent = show((call) => {
@@ -2330,7 +2335,21 @@ void test("Persona changes a picture from a chosen file at once and takes it awa
   });
   await screen.findByText("Profile of sky");
   assert.deepEqual(pictures(), []);
-  assert.ok(!screen.queryByRole("button", { name: "Remove icon" }));
+  // Without a picture, the menu only chooses one.
+  assert.deepEqual(
+    menu()
+      .getAllByRole("menuitem")
+      .map((item) => item.getAttribute("aria-label")),
+    ["Choose image"],
+  );
+  fireEvent.keyDown(screen.getByRole("menuitem", { name: "Choose image" }), {
+    key: "Escape",
+  });
+  assert.ok(!screen.queryByRole("menu"));
+  assert.equal(
+    document.activeElement,
+    screen.getByRole("button", { name: "Edit icon" }),
+  );
   const bytes = new Uint8Array([1, 2, 3, 250]);
   choose(new File([bytes], "sky.png", { type: "image/png" }));
   await waitFor(() => assert.equal(sent("icon.update").length, 1));
@@ -2340,20 +2359,21 @@ void test("Persona changes a picture from a chosen file at once and takes it awa
     icon: btoa(String.fromCharCode(...bytes)),
   });
   assert.equal(set!.expectedConfigRevision, 2);
-  await screen.findByRole("button", { name: "Change icon" });
   // The list and the heading show what the Worker stored.
-  assert.deepEqual(pictures(), [
-    "data:image/png;base64,c3RvcmVk",
-    "data:image/png;base64,c3RvcmVk",
-  ]);
-  click("Remove icon");
+  await waitFor(() =>
+    assert.deepEqual(pictures(), [
+      "data:image/png;base64,c3RvcmVk",
+      "data:image/png;base64,c3RvcmVk",
+    ]),
+  );
+  fireEvent.click(menu().getByRole("menuitem", { name: "Remove" }));
+  assert.ok(!screen.queryByRole("menu"));
   await waitFor(() => assert.equal(sent("icon.update").length, 2));
   assert.deepEqual(sent("icon.update")[1]!.input, {
     personaId: "sky",
     icon: null,
   });
-  await screen.findByRole("button", { name: "Set icon" });
-  assert.deepEqual(pictures(), []);
+  await waitFor(() => assert.deepEqual(pictures(), []));
   assert.ok(!screen.queryByRole("alert"));
 });
 
@@ -2379,7 +2399,7 @@ void test("Persona names what a picture must be when the Worker refuses it", asy
   choose(new File([new Uint8Array([1])], "broken.png", { type: "image/png" }));
   await screen.findByText(/^Use a still PNG, JPEG or WebP up to 3 MiB/);
   assert.equal(sent("icon.update").length, 1);
-  assert.ok(screen.getByRole("button", { name: "Set icon" }));
+  assert.deepEqual(pictures(), []);
 });
 
 void test("Persona shows the picture of each chosen persona beside its select in Use", async () => {
