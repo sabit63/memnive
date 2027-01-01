@@ -82,6 +82,10 @@ impl Direction {
 #[derive(Serialize)]
 struct Source {
     generation: Uuid,
+    #[serde(skip)]
+    icon: Option<Vec<u8>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    icon_sha256: Option<String>,
     direction: Direction,
     state_version: u64,
     boundary: bool,
@@ -151,7 +155,10 @@ impl CoreDispatcher<'_> {
                     BeliefScope::Global => None,
                 },
             }).collect();
+            let icon = super::icon::stored(persona.icon());
             Ok(Source {
+                icon_sha256: icon.as_ref().map(sha256_hex),
+                icon,
                 generation: self.direction_generation(id)?,
                 direction: Direction { source: current.source.as_str(), statement: current.statement },
                 state_version: current.state_version,
@@ -171,6 +178,7 @@ impl CoreDispatcher<'_> {
         }
         let apply = input["dryRun"] == false;
         let boundary = input["workBoundary"] == true;
+        let copy_icon = input["copyIcon"] == true;
         let policy = input["directionPolicy"].as_str().expect("validated policy");
         let seed: Seed = serde_json::from_str(input["seedJson"].as_str().expect("validated seed"))
             .map_err(|_| invalid("Invalid seed JSON"))?;
@@ -194,6 +202,12 @@ impl CoreDispatcher<'_> {
             &extra_backgrounds,
             input["allowGlobalAdditionalBackgrounds"] == true,
         ))?;
+        // Bind opt-in separately so existing requests without an icon keep their digest.
+        let request = if copy_icon {
+            digest((&request, "copyIcon"))?
+        } else {
+            request
+        };
         let expected_generation = input["expectedSourceGeneration"]
             .as_str()
             .unwrap_or_default();
@@ -219,6 +233,10 @@ impl CoreDispatcher<'_> {
                 e
             }
         })?;
+        let source_icon_sha256 = source.icon_sha256.clone();
+        if !copy_icon {
+            source.icon_sha256 = None;
+        }
         let generation = source.generation.to_string();
         if apply && generation != expected_generation {
             return Err(changed());
@@ -301,6 +319,7 @@ impl CoreDispatcher<'_> {
             "additionalBackgroundCount":added_backgrounds, "globalBackgroundCount":global,
             "privateBackgroundCount":backgrounds.len()-global,
             "directionPolicy":policy, "sourceDirection":source.direction, "targetDirection":target,
+            "copyIcon":copy_icon, "sourceIconPresent":source.icon.is_some(), "sourceIconSha256":source_icon_sha256,
             "sourceWorkBoundary":source.boundary, "targetWorkBoundary":boundary,
             "learning":false, "embedding":false, "valueChanges":source.changes, "contextPreview":preview
         });
@@ -311,6 +330,7 @@ impl CoreDispatcher<'_> {
             let layers = Layers {
                 seed,
                 direction: target,
+                icon: source.icon.filter(|_| copy_icon),
                 notes: source.notes,
                 backgrounds: source.backgrounds,
                 boundary,
@@ -330,6 +350,7 @@ impl CoreDispatcher<'_> {
         let Layers {
             seed,
             direction,
+            icon,
             notes,
             backgrounds,
             boundary,
@@ -340,6 +361,9 @@ impl CoreDispatcher<'_> {
         self.begin_persona_creation(id, &dest)?;
         self.with_persona(id, true, |persona| {
             persona.import_seed(&seed)?;
+            if let Some(icon) = icon {
+                persona.set_icon(&icon)?;
+            }
             direction.install(&persona, &self.cancel)?;
             for (ordinal, doc) in backgrounds.iter().enumerate() {
                 let key = format!("fork:{instance}:{snapshot}:background:{ordinal}");
@@ -376,6 +400,7 @@ impl CoreDispatcher<'_> {
 
 struct Layers {
     seed: Seed,
+    icon: Option<Vec<u8>>,
     direction: Direction,
     notes: Vec<Item>,
     backgrounds: Vec<Item>,

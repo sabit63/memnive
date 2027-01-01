@@ -21,6 +21,7 @@ afterEach(cleanup);
 const person = (personaId: string, seedName: string) => ({
   personaId,
   seedName,
+  icon: null,
   available: true,
   learningEnabled: false,
   embeddingEnabled: false,

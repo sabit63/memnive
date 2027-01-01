@@ -295,6 +295,14 @@ async fn terminal_directory_inventory_and_selection_use_local_revisions_and_serv
     let mut admin = open(&device, "global-admin").await;
     let inventory = "admin.persona.inventory";
     let select = "admin.persona.select";
+    let update_icon = "admin.persona.icon.update";
+    let icon = call(
+        &mut owner,
+        update_icon,
+        json!({"personaId":"mira", "icon":crate::worker::tests::icon(211)}),
+    )
+    .await;
+    assert!(icon["icon"].is_string());
     let initial = call(&mut owner, inventory, json!({})).await;
     call(
         &mut owner,
@@ -313,10 +321,17 @@ async fn terminal_directory_inventory_and_selection_use_local_revisions_and_serv
     let local = call(&mut admin, inventory, json!({})).await;
     std::fs::remove_file(&forgetting).unwrap();
     assert_eq!(local["personas"], server_list["personas"]);
+    assert_eq!(local["personas"][0]["icon"], icon["icon"]);
+    assert_eq!(local["personas"][1]["icon"], Value::Null);
     assert_eq!(local["personaId"], "mira");
     assert_eq!(local["personaDirectories"], json!({}));
     assert_ne!(local["configRevision"], server_list["configRevision"]);
     for (method, input, code) in [
+        (
+            update_icon,
+            json!({"personaId":"mira","icon":null}),
+            "SCOPE_DENIED",
+        ),
         (
             select,
             json!({"personaId":null,"dryRun":true}),
@@ -355,6 +370,21 @@ async fn terminal_directory_inventory_and_selection_use_local_revisions_and_serv
     let envelope = "dashboard.admin.execute.v1";
     let mut writer = dashboard("global-admin").await;
     let revision = &local["configRevision"];
+    let denied = writer
+        .request(request(
+            envelope,
+            json!({
+                "schemaVersion":1, "operation":update_icon, "expectedConfigRevision":revision,
+                "input":{"personaId":"mira","icon":null}
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(
+        denied.value["error"]["data"]["code"], "SCOPE_DENIED",
+        "{}",
+        denied.value
+    );
     let input = json!({"schemaVersion":1,"operation":select,"expectedConfigRevision":revision,
         "input":{"directory":b.home,"personaId":"yuki","dryRun":false,"expectedConfigRevision":revision}});
     let saved = writer

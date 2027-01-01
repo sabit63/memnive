@@ -162,7 +162,7 @@ fn failure(method: &str, error: &Value, source: ErrorSource) -> Option<AdminRepl
             ),
             _ if method == "admin.persona.fork" && reason == "PERSONA_BUSY" => "Wait for source learning to finish and preview the fork again.".to_owned(),
             _ if method == "admin.persona.fork" => "Check the source, destination and pending recovery. Review the fork again with --dry-run.".to_owned(),
-            _ => "The seed or backgrounds differ. Use the original files to resume or choose a new persona ID.".to_owned(),
+            _ => "The seed, backgrounds or icon differ. Use the original files to resume or choose a new persona ID.".to_owned(),
         }
     } else if matches!(method, "admin.persona.create" | "admin.persona.fork")
         && code == "INVALID_ARGUMENT"
@@ -204,6 +204,11 @@ fn failure(method: &str, error: &Value, source: ErrorSource) -> Option<AdminRepl
         "The fixed persona context is too long. Shorten the seed.".to_owned()
     } else if method == "admin.persona.fork" && code == "INVALID_ARGUMENT" {
         "Check the seed, selectors, scope approvals and import limits. Notes must fit 1,024 UTF-16 units each and the expanded import must fit 8 MiB.".to_owned()
+    } else if matches!(method, "admin.persona.create" | "admin.persona.icon.update")
+        && code == "INVALID_ARGUMENT"
+        && error["values"]["kind"] == "InvalidIcon"
+    {
+        "Use a still PNG, JPEG or WebP up to 3 MiB and 4096 pixels per side.".to_owned()
     } else if method == "admin.persona.create" && code == "INVALID_ARGUMENT" {
         "Invalid persona ID or seed. Check the ID and seed JSON.".to_owned()
     } else if matches!(
@@ -211,6 +216,7 @@ fn failure(method: &str, error: &Value, source: ErrorSource) -> Option<AdminRepl
         "admin.persona.select"
             | "admin.persona.direction.show"
             | "admin.persona.direction.update"
+            | "admin.persona.icon.update"
             | "admin.persona.learning"
             | "admin.persona.export"
             | "admin.persona.inspect"

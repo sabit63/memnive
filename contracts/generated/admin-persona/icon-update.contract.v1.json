@@ -1,0 +1,69 @@
+{
+  "$id": "urn:memnive:contract:admin-persona:icon-update:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "dryRun": {
+        "type": "boolean"
+      },
+      "icon": {
+        "anyOf": [
+          {
+            "contentEncoding": "base64",
+            "format": "base64",
+            "maxLength": 4194304,
+            "minLength": 1,
+            "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "personaId": {
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "personaId",
+      "icon"
+    ],
+    "type": "object"
+  },
+  "kind": "operation",
+  "operationId": "admin.persona.icon.update",
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "icon": {
+        "anyOf": [
+          {
+            "contentEncoding": "base64",
+            "format": "base64",
+            "maxLength": 131072,
+            "minLength": 1,
+            "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "personaId": {
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "personaId",
+      "icon"
+    ],
+    "type": "object"
+  }
+}

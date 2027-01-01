@@ -763,6 +763,73 @@ fn dashboard_persona_selection_requires_the_reviewed_revision_and_stays_local() 
 }
 
 #[test]
+fn dashboard_icon_updates_match_inventory_and_bad_images_do_not_hide_the_persona() {
+    const ENVELOPE: &str = "dashboard.admin.execute.v1";
+    const UPDATE: &str = "admin.persona.icon.update";
+    const LIST: &str = "admin.persona.inventory";
+    let (_temp, paths) = home();
+    let (mut d, _, _, _) = setup(&paths);
+    let _lease = serve(&mut d);
+    let mut dashboard = |kind: &str| {
+        hello(
+            &mut d,
+            json!({
+                "protocolVersion":1,"connectionKind":kind,"client":{"kind":"dashboard"}
+            }),
+        )
+        .0
+    };
+    let mut reader = dashboard("system-read");
+    let mut writer = dashboard("global-admin");
+    let mut admin = cli(&mut d, "global-admin");
+    let list = json!({"schemaVersion":1,"operation":LIST,"input":{}});
+    let revision = d.config().unwrap().revision;
+    let update = |icon: Value| {
+        json!({
+            "schemaVersion":1,"operation":UPDATE,"expectedConfigRevision":revision,
+            "input":{"personaId":"mira","icon":icon}
+        })
+    };
+    let set = update(json!(crate::worker::tests::icon(42)));
+    d.expect_error("SCOPE_DENIED", &mut reader, ENVELOPE, set.clone());
+    let saved = returned(UPDATE, &d.send(&mut writer, ENVELOPE, set)["result"]);
+    assert!(saved["icon"].as_str().unwrap().starts_with("iVBOR"));
+    d.expect_error(
+        "INVALID_ARGUMENT",
+        &mut admin,
+        UPDATE,
+        json!({"personaId":"mira","icon":"broken!"}),
+    );
+    let inventory = returned(LIST, &d.send(&mut reader, ENVELOPE, list.clone())["result"]);
+    assert_eq!(inventory["personas"][0]["icon"], saved["icon"]);
+    let template = d.call(
+        &mut admin,
+        "admin.persona.export",
+        json!({"personaId":"mira"}),
+    );
+    assert!(!template["templateJson"].as_str().unwrap().contains("icon"));
+    let db = rusqlite::Connection::open(paths.root.join("personas/mira/persona.db")).unwrap();
+    for sql in [
+        "UPDATE persona_icon SET png = X'010203'",
+        "ALTER TABLE persona_icon RENAME COLUMN png TO damaged",
+    ] {
+        db.execute(sql, []).unwrap();
+        for inventory in [
+            returned(LIST, &d.send(&mut reader, ENVELOPE, list.clone())["result"]),
+            d.call(&mut admin, LIST, json!({})),
+        ] {
+            assert_eq!(inventory["personas"][0]["available"], true);
+            assert_eq!(inventory["personas"][0]["icon"], Value::Null);
+        }
+    }
+    let cleared = returned(
+        UPDATE,
+        &d.send(&mut writer, ENVELOPE, update(Value::Null))["result"],
+    );
+    assert!(cleared["icon"].is_null());
+}
+
+#[test]
 fn inventory_isolates_unreadable_personas_and_reports_learning_independently() {
     let (_temp, paths) = home();
     let (mut dispatcher, _, _, _) = setup(&paths);
@@ -775,8 +842,8 @@ fn inventory_isolates_unreadable_personas_and_reports_learning_independently() {
     assert_eq!(
         inventory["personas"],
         json!([
-            {"personaId":"mira","seedName":null,"embeddingEnabled":false,"workBoundary":false,"learningEnabled":false,"available":false},
-            {"personaId":"yuki","seedName":"yuki","embeddingEnabled":false,"workBoundary":false,"learningEnabled":true,"available":true}
+            {"personaId":"mira","seedName":null,"icon":null,"embeddingEnabled":false,"workBoundary":false,"learningEnabled":false,"available":false},
+            {"personaId":"yuki","seedName":"yuki","icon":null,"embeddingEnabled":false,"workBoundary":false,"learningEnabled":true,"available":true}
         ])
     );
     assert_eq!(dispatcher.config().unwrap().revision, settings.revision);

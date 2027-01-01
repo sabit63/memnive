@@ -21,6 +21,7 @@ const paths = {
   trash: "M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7",
   download: "M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",
   upload: "M12 15V3m-5 5 5-5 5 5M4 16v5h16v-5",
+  edit: "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4",
   plus: "M12 4v16M4 12h16",
   play: "m6 3 15 9-15 9z",
   compare: "M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4",
@@ -51,6 +52,26 @@ const paths = {
   rowsCompact: "M4 5h16M4 9.7h16M4 14.3h16M4 19h16",
 } as const;
 
+/** One of the icons, drawn at the size of the surrounding text box. */
+export function Glyph({ icon }: { readonly icon: keyof typeof paths }) {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={paths[icon]} />
+    </svg>
+  );
+}
+
 export function IconButton({
   icon,
   label,
@@ -79,20 +100,7 @@ export function IconButton({
       aria-label={label}
       title={label}
     >
-      <svg
-        width="20"
-        height="20"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-        focusable="false"
-      >
-        <path d={paths[icon]} />
-      </svg>
+      <Glyph icon={icon} />
       {withLabel && <span aria-hidden="true">{label}</span>}
     </button>
   );

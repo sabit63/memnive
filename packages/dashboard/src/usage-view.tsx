@@ -7,6 +7,7 @@ import {
   type JsonRecord,
 } from "./api.js";
 import { PanelHeading } from "./panel-heading.js";
+import { PersonaIcon } from "./persona-icon.js";
 import { dashboardErrorMessage } from "./read-messages.js";
 import { useScopeName } from "./scope-names.js";
 import { UsageChart } from "./usage-chart.js";
@@ -148,9 +149,11 @@ async function readPersonas(
   }
 }
 
-/** The names of the Personas by ID. Without them a Persona shows its ID. */
+/** The names and pictures of the Personas by ID. Without a name a Persona
+ *  shows its ID. */
 async function personaNames(api: DashboardApi, signal: AbortSignal) {
   const names = new Map<string, string>();
+  const icons = new Map<string, string>();
   const inventory = await invokeValue(
     api,
     "admin.persona.inventory",
@@ -158,10 +161,12 @@ async function personaNames(api: DashboardApi, signal: AbortSignal) {
     { signal },
   ).catch(() => undefined);
   for (const item of itemsValue(asRecord(inventory)?.personas)) {
-    if (typeof item.personaId === "string" && typeof item.seedName === "string")
+    if (typeof item.personaId !== "string") continue;
+    if (typeof item.seedName === "string")
       names.set(item.personaId, item.seedName);
+    if (typeof item.icon === "string") icons.set(item.personaId, item.icon);
   }
-  return names;
+  return { names, icons };
 }
 
 /** Stopping the signal stops every read and keeps a reply past the size
@@ -174,7 +179,7 @@ async function readUsage(
 ) {
   // One Scope is read alone. Every source is the Scopes and the local
   // Personas, read side by side.
-  const [scopes, personas, names] = await Promise.all([
+  const [scopes, personas, known] = await Promise.all([
     readIntervals(bounds, signal, (bounds) =>
       invokeValue(
         api,
@@ -190,7 +195,8 @@ async function readUsage(
   ]);
   return {
     items: [...scopes.items, ...(personas?.items ?? [])],
-    names,
+    names: known?.names,
+    icons: known?.icons,
     unavailable: personas?.unavailable ?? [],
     personasFailed: personas?.failed ?? false,
   };
@@ -246,6 +252,7 @@ export function UsageView({
     readonly asked: string;
     readonly days: readonly UsageDay[];
     readonly names?: ReadonlyMap<string, string>;
+    readonly icons?: ReadonlyMap<string, string>;
     /** The Personas whose usage could not be read and is left out. */
     readonly unavailable: readonly string[];
     /** No Persona usage could be read, for a reason worth saying. */
@@ -267,11 +274,12 @@ export function UsageView({
       starts.map((start) => start.toISOString()),
       controller.signal,
     )
-      .then(({ items, names, unavailable, personasFailed }) => {
+      .then(({ items, names, icons, unavailable, personasFailed }) => {
         if (controller.signal.aborted) return;
         setResult({
           asked,
           names,
+          icons,
           unavailable,
           personasFailed,
           days: starts.slice(0, -1).map((from, interval) => ({
@@ -437,6 +445,15 @@ export function UsageView({
                                 >
                                   {kinds[source.kind]}
                                 </span>{" "}
+                                {source.kind === "persona" &&
+                                  current?.icons?.has(source.personaId) && (
+                                    <PersonaIcon
+                                      icon={
+                                        current.icons.get(source.personaId) ??
+                                        null
+                                      }
+                                    />
+                                  )}
                                 <span>{sourceName(source)}</span>
                               </span>
                             </th>

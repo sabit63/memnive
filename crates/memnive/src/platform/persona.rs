@@ -8,6 +8,9 @@ use std::{
     path::Path,
 };
 
+/// Maximum file size before base64 encoding.
+pub const MAX_ICON_BYTES: usize = 3 * 1024 * 1024;
+
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct PersonaBinding {

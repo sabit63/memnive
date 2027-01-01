@@ -1835,6 +1835,7 @@ fn backgrounds_resume_after_partial_import_and_inspect_matches_hook_budget() {
     let second = json!({"text":format!("question Polaris {}", "月".repeat(600)),
         "partner_id":"memnive-user","occurred_at":"2025-01-01T00:00:00Z"});
     let create = json!({"personaId":"sky","seedJson":seed.to_string(),
+        "icon":crate::worker::tests::icon(25),
         "backgroundsJson":json!([first,first,second]).to_string(),"dryRun":false});
     let mut late = create.clone();
     late["personaId"] = json!("mira");
@@ -1899,6 +1900,7 @@ fn backgrounds_resume_after_partial_import_and_inspect_matches_hook_budget() {
             json!({"name":"changed","profile":"Evening","beliefs":[]}).to_string(),
         ),
         ("backgroundsJson", json!([first]).to_string()),
+        ("icon", crate::worker::tests::icon(26)),
     ] {
         let mut changed = create.clone();
         changed[key] = json!(value);
@@ -1912,6 +1914,8 @@ fn backgrounds_resume_after_partial_import_and_inspect_matches_hook_budget() {
     assert_eq!(plan["creationState"], "resume");
     assert_eq!(plan["backgroundInputCount"], 3);
     assert_eq!(plan["backgroundCount"], 2);
+    assert_eq!(plan["icon"]["sourceFormat"], "png");
+    assert!(SharedPersona::inspect_icon(&dir).unwrap().is_some());
     assert_eq!(count(), 1);
     for _ in 0..2 {
         assert_eq!(

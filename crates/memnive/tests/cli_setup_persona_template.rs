@@ -19,6 +19,121 @@ async fn run(home: &Path, args: &[&str], ok: bool) -> Value {
     serde_json::from_str(&stdout).unwrap()
 }
 
+#[tokio::test]
+async fn persona_icons_create_set_clear_and_copy_use_the_reviewed_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    fs::write(
+        home.join("seed"),
+        r#"{"name":"Mira","profile":"test","beliefs":[]}"#,
+    )
+    .unwrap();
+    let image = home.join("image.bin");
+    image::RgbImage::new(4, 5)
+        .save_with_format(&image, image::ImageFormat::WebP)
+        .unwrap();
+    let create = ["create", "source", "--seed", "seed", "--icon", "image.bin"];
+    let preview = run(home, &[&create[..], &["--dry-run"]].concat(), true).await;
+    let info = &preview["data"]["icon"];
+    assert_eq!(info["sourceFormat"], "webp");
+    assert_eq!(info["sourceBytes"], fs::metadata(&image).unwrap().len());
+    assert!(info["storedBytes"].as_u64().unwrap() <= 96 * 1024);
+    assert_eq!(info["sourceSha256"].as_str().unwrap().len(), 64);
+    run(home, &[&create[..], &["--yes"]].concat(), true).await;
+    let plain = run(home, &["create", "plain", "--seed", "seed", "--yes"], true).await;
+    assert!(plain["data"].get("icon").is_none());
+    let receipt: Value = serde_json::from_slice(
+        &fs::read(home.join(".memnive/personas/plain/creation.v1.json")).unwrap(),
+    )
+    .unwrap();
+    // SHA-256 of the original two-element [normalized seed, null] input.
+    assert_eq!(
+        receipt["inputHash"],
+        "e96c857360536dfdeabbfc6626f4631cd581f3adfcd08e7e613c314f128653a7"
+    );
+    let inventory = async || run(home, &["list"], true).await["data"]["personas"].clone();
+    let entries = inventory().await;
+    assert_eq!(entries[0]["hasIcon"], false);
+    assert_eq!(entries[1]["hasIcon"], true);
+    assert!(
+        entries
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|p| p.get("icon").is_none())
+    );
+    let stored =
+        |id: &str| SharedPersona::inspect_icon(&home.join(".memnive/personas").join(id)).unwrap();
+    let original = stored("source").unwrap();
+    run(
+        home,
+        &["create", "source", "--seed", "seed", "--yes"],
+        false,
+    )
+    .await;
+    image::RgbImage::from_pixel(2, 2, image::Rgb([255, 0, 0]))
+        .save_with_format(&image, image::ImageFormat::Png)
+        .unwrap();
+    run(home, &[&create[..], &["--yes"]].concat(), false).await;
+    let set = ["icon", "set", "source", "image.bin"];
+    let next = run(home, &[&set[..], &["--dry-run"]].concat(), true).await;
+    assert_eq!(next["data"]["outcome"], "planned");
+    assert_eq!(next["data"]["hasIcon"], true);
+    assert!(next["data"].get("icon").is_none());
+    assert_eq!(stored("source").unwrap(), original);
+    let saved = run(home, &[&set[..], &["--yes"]].concat(), true).await;
+    assert_eq!(saved["data"]["hasIcon"], true);
+    assert!(saved["data"].get("icon").is_none());
+    let replacement = stored("source").unwrap();
+    assert_ne!(replacement, original);
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
+        .encode_image(&image::RgbImage::new(256, 256))
+        .unwrap();
+    jpeg.truncate(jpeg.len() / 2);
+    jpeg.extend([0xff, 0xd9]);
+    fs::write(&image, jpeg).unwrap();
+    let error = run(home, &[&set[..], &["--yes"]].concat(), false).await;
+    assert!(
+        error
+            .to_string()
+            .contains("Use a still PNG, JPEG or WebP up to 3 MiB and 4096 pixels per side.")
+    );
+    assert_eq!(stored("source").unwrap(), replacement);
+    let fork = invoke(
+        home,
+        &[
+            "persona",
+            "fork",
+            "source",
+            "copy",
+            "--seed",
+            "seed",
+            "--copy-icon",
+            "--yes",
+            "--json",
+        ],
+        None,
+    )
+    .await;
+    assert!(fork.status.success(), "{fork:?}");
+    let preview = run(home, &["icon", "clear", "source", "--dry-run"], true).await;
+    assert_eq!(preview["data"]["hasIcon"], false);
+    assert!(preview["data"].get("icon").is_none());
+    assert_eq!(stored("source").unwrap(), replacement);
+    let cleared = run(home, &["icon", "clear", "source", "--yes"], true).await;
+    assert_eq!(cleared["data"]["hasIcon"], false);
+    assert!(cleared["data"].get("icon").is_none());
+    let entries = inventory().await;
+    assert_eq!(entries[0]["hasIcon"], true);
+    assert_eq!(entries[2]["hasIcon"], false);
+    assert_eq!(stored("copy").unwrap(), replacement);
+    assert!(stored("source").is_none());
+    fs::write(&image, b"<svg/>").unwrap();
+    let error = run(home, &[&set[..], &["--yes"]].concat(), false).await;
+    assert!(error.to_string().contains("PNG"), "{error}");
+}
+
 fn add_experience(home: &Path, id: &str) {
     let paths = PlatformPaths::for_home(home).unwrap();
     let dir = paths.root.join("personas").join(id);

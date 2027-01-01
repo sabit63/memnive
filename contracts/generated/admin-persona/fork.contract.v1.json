@@ -35,6 +35,9 @@
               }
             ]
           },
+          "copyIcon": {
+            "type": "boolean"
+          },
           "directionPolicy": {
             "enum": [
               "new-seed",
@@ -122,6 +125,9 @@
                 "type": "array"
               }
             ]
+          },
+          "copyIcon": {
+            "type": "boolean"
           },
           "directionPolicy": {
             "enum": [
@@ -308,6 +314,9 @@
             ],
             "type": "object"
           },
+          "copyIcon": {
+            "type": "boolean"
+          },
           "creationState": {
             "enum": [
               "new",
@@ -407,6 +416,20 @@
           "sourceGeneration": {
             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
             "type": "string"
+          },
+          "sourceIconPresent": {
+            "type": "boolean"
+          },
+          "sourceIconSha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sourcePersonaId": {
             "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
@@ -522,6 +545,9 @@
           "globalBackgroundCount",
           "privateBackgroundCount",
           "directionPolicy",
+          "copyIcon",
+          "sourceIconPresent",
+          "sourceIconSha256",
           "sourceDirection",
           "targetDirection",
           "sourceWorkBoundary",

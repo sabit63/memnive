@@ -26,7 +26,7 @@ pub(super) async fn run(home: &Path, args: ForkArgs) -> Result<Value> {
         "sourcePersonaId":args.source, "personaId":args.new_id,
         "seedJson":read_json(&args.seed,"seed")?,
         "notes":selector(&args.notes), "backgrounds":selector(&args.backgrounds),
-        "directionPolicy":args.direction_policy, "workBoundary":args.work_boundary,
+        "copyIcon":args.copy_icon, "directionPolicy":args.direction_policy, "workBoundary":args.work_boundary,
         "allowGlobalAdditionalBackgrounds":args.allow_global_additional_backgrounds,
         "dryRun":false
     });

@@ -23,6 +23,66 @@ const ajv = new Ajv2020({
 const id = "01234567-89ab-4def-8abc-0123456789ab";
 const requestId = "01900000-0000-7000-8000-000000000001";
 
+test("persona creation accepts an omitted icon but rejects non-strings", () => {
+  const input = { personaId: "mira", seedJson: "{}", dryRun: true };
+  check(
+    "admin.persona.create",
+    "input",
+    [input, { ...input, icon: "iVBORw0KGgo=" }],
+    [null, false, []].map((icon) => ({ ...input, icon })),
+  );
+});
+
+test("persona icon updates require an upload or explicit null", () => {
+  const personaId = "mira";
+  const icon = "iVBORw0KGgo=";
+  check(
+    "admin.persona.icon.update",
+    "input",
+    [
+      { personaId, icon },
+      { personaId, icon: null, dryRun: true },
+    ],
+    [
+      { personaId },
+      { personaId, icon: "" },
+      { personaId, icon: false },
+      { personaId, icon: "data:image/png;base64," + icon },
+    ],
+  );
+  check(
+    "admin.persona.icon.update",
+    "output",
+    [
+      { personaId, icon },
+      { personaId, icon: null },
+    ],
+    [{ personaId }, { personaId, icon: "x".repeat(128 * 1024 + 4) }],
+  );
+  const inventory = (image) => ({
+    personaId,
+    configRevision: 0,
+    personaDirectories: {},
+    personas: [
+      {
+        personaId,
+        seedName: "Mira",
+        available: true,
+        workBoundary: false,
+        embeddingEnabled: false,
+        learningEnabled: false,
+        ...image,
+      },
+    ],
+  });
+  check(
+    "admin.persona.inventory",
+    "output",
+    [inventory({ icon }), inventory({ icon: null })],
+    [inventory({}), inventory({ icon: "data:image/png;base64," + icon })],
+  );
+});
+
 test("capture grants require a readable, separately designated log Scope", () => {
   const grant = {
     readScopes: ["log"],
@@ -900,6 +960,7 @@ test("persona IDs use the same bounds in requests and replies", () => {
   for (const method of [
     "admin.persona.create",
     "admin.persona.fork",
+    "admin.persona.icon.update",
     "admin.persona.embedding",
     "admin.persona.work-boundary",
     "admin.persona.export",

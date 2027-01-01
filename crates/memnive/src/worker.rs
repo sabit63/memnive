@@ -487,6 +487,16 @@ impl Drop for Worker {
 mod tests {
     use super::*;
 
+    pub(super) fn icon(red: u8) -> String {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        use image::{ImageEncoder, codecs::png::PngEncoder};
+        let mut bytes = Vec::new();
+        PngEncoder::new(&mut bytes)
+            .write_image(&[red, 0, 0, 255], 1, 1, image::ExtendedColorType::Rgba8)
+            .unwrap();
+        STANDARD.encode(bytes)
+    }
+
     #[test]
     fn shutdown_leaves_the_blocking_pool_available_to_history_readers() {
         let runtime = tokio::runtime::Builder::new_current_thread()

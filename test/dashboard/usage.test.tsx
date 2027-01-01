@@ -1029,6 +1029,7 @@ void test("Sources of one kind with the same name show their IDs in the table, t
           personas: ["p1", "p2", "p3"].map((personaId) => ({
             personaId,
             seedName: "Mira",
+            icon: personaId === "p1" ? "cDE=" : null,
           })),
         };
       if (operation === "admin.persona.usage.intervals")
@@ -1041,7 +1042,20 @@ void test("Sources of one kind with the same name show their IDs in the table, t
       return undefined;
     }),
   );
-  await screen.findByRole("rowheader", { name: "Persona Mira (p1)" });
+  const first = await screen.findByRole("rowheader", {
+    name: "Persona Mira (p1)",
+  });
+  // A Persona's picture stands beside its name, and adds nothing to it.
+  assert.equal(
+    first.querySelector("img.persona-icon")?.getAttribute("src"),
+    "data:image/png;base64,cDE=",
+  );
+  assert.equal(
+    screen
+      .getByRole("rowheader", { name: "Persona Mira (p2)" })
+      .querySelector(".persona-icon"),
+    null,
+  );
   // Only a name that repeats within its kind gets the ID.
   assert.deepEqual(
     screen

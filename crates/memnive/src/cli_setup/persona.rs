@@ -4,7 +4,8 @@ mod template;
 use super::{Error, Result, confirm, finish, worker};
 use crate::{
     cli_args::{
-        Belief, Change, Confirm, Direction, Embedding, Learning, Persona, PersonaArgs, WorkBoundary,
+        Belief, Change, Confirm, Direction, Embedding, Icon, Learning, Persona, PersonaArgs,
+        WorkBoundary,
     },
     cli_ui,
 };
@@ -68,12 +69,36 @@ fn read_json(path: &Path, kind: &str) -> Result<String> {
     String::from_utf8(bytes).map_err(|_| unreadable())
 }
 
+fn summarize_icon(value: &mut Value) {
+    value["hasIcon"] = json!(value["icon"].is_string());
+    value.as_object_mut().unwrap().remove("icon");
+}
+
+fn read_icon(path: &Path) -> Result<String> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|file| {
+            file.take(persona::MAX_ICON_BYTES as u64 + 1)
+                .read_to_end(&mut bytes)
+        })
+        .map_err(|_| Error::usage("Cannot read the persona icon file."))?;
+    if bytes.is_empty() || bytes.len() > persona::MAX_ICON_BYTES {
+        return Err(Error::usage(
+            "Choose a nonempty PNG, JPEG or WebP file up to 3 MiB.",
+        ));
+    }
+    Ok(STANDARD.encode(bytes))
+}
+
 pub(super) async fn run(home: &Path, action: Persona) -> u8 {
     let read = |json| Change {
         dry_run: false,
         confirm: Confirm { json, yes: false },
     };
     let (command, change) = match &action {
+        Persona::Icon(Icon::Set { change, .. }) => ("persona icon set", *change),
+        Persona::Icon(Icon::Clear(args)) => ("persona icon clear", args.change),
         Persona::Direction(action) => match action {
             Direction::Show(target) => ("persona direction show", read(target.output.json)),
             Direction::Set { change, .. } => {
@@ -534,6 +559,12 @@ async fn apply(home: &Path, action: Persona, change: Change) -> Result<Value> {
             }
             let mut inventory = request(home, "admin.persona.inventory", json!({})).await?;
             let mut value = json!({"personas":inventory["personas"].take()});
+            for entry in value["personas"]
+                .as_array_mut()
+                .expect("validated inventory")
+            {
+                summarize_icon(entry);
+            }
             value["personaDirectories"] = inventory["personaDirectories"].take();
             if remote {
                 value["personaId"] = inventory["personaId"].take();
@@ -659,14 +690,31 @@ async fn apply(home: &Path, action: Persona, change: Change) -> Result<Value> {
             };
             return request(home, method, input).await;
         }
+        Persona::Icon(action) => {
+            let (id, icon, verb) = match action {
+                Icon::Set { persona, file, .. } => (persona, Some(read_icon(&file)?), "Set"),
+                Icon::Clear(args) => (args.persona, None, "Clear"),
+            };
+            if !change.dry_run
+                && !confirm(change.confirm, &format!("{verb} the icon for {id}?"), false)?
+            {
+                return Ok(json!({"outcome":"cancelled"}));
+            }
+            let input = json!({"personaId":id, "icon":icon, "dryRun":change.dry_run});
+            let mut data = request(home, "admin.persona.icon.update", input).await?;
+            summarize_icon(&mut data);
+            data["outcome"] = json!(outcome);
+            return Ok(data);
+        }
         Persona::Create {
             persona,
             seed,
             backgrounds,
             from_template,
+            icon,
             ..
         } => {
-            let input = if let Some(path) = from_template {
+            let mut input = if let Some(path) = from_template {
                 template::create_input(&persona, &path)?
             } else {
                 let seed = seed.expect("clap requires --seed without --from-template");
@@ -676,6 +724,9 @@ async fn apply(home: &Path, action: Persona, change: Change) -> Result<Value> {
                 }
                 input
             };
+            if let Some(path) = icon {
+                input["icon"] = Value::String(read_icon(&path)?);
+            }
             // Size the actual create request even for previews. JSON false is one byte longer than true.
             let id = uuid::Uuid::nil();
             let envelope =

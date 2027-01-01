@@ -89,6 +89,7 @@ fn operation_schema(method: &str) -> Option<(&'static str, &'static OnceLock<Ope
         "admin.persona.export" => checks!("admin-persona/export"),
         "admin.persona.fork" => checks!("admin-persona/fork"),
         "admin.persona.history" => checks!("admin-persona/history"),
+        "admin.persona.icon.update" => checks!("admin-persona/icon-update"),
         "admin.persona.inspect" => checks!("admin-persona/inspect"),
         "admin.persona.inventory" => checks!("admin-persona/inventory"),
         "admin.persona.learning" => checks!("admin-persona/learning"),

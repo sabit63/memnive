@@ -56,6 +56,21 @@
             "embeddingEnabled": {
               "type": "boolean"
             },
+            "icon": {
+              "anyOf": [
+                {
+                  "contentEncoding": "base64",
+                  "format": "base64",
+                  "maxLength": 131072,
+                  "minLength": 1,
+                  "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "learningEnabled": {
               "type": "boolean"
             },
@@ -76,6 +91,7 @@
           "required": [
             "personaId",
             "seedName",
+            "icon",
             "learningEnabled",
             "embeddingEnabled",
             "workBoundary",

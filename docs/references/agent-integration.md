@@ -74,3 +74,20 @@ Gemini CLI でターンを特定できない場合は推測せず、理由を拒
 | ------------------------------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------ | ----------------------------------------------------- |
 | [`memnive-create-persona`](../../crates/memnive/src/integration/skills/memnive-create-persona/SKILL.md) | 新しい人格を作る                 | 作者と Seed・背景の内容を確認        | `memnive persona create`                              |
 | [`memnive-fork-persona`](../../crates/memnive/src/integration/skills/memnive-fork-persona/SKILL.md)     | 既存の人格から独立した人格を作る | 手元の元人格と、利用を許可された資料 | `memnive persona fork-source`・`memnive persona fork` |
+
+### 人格のアイコン
+
+| 操作           | ローカルの管理 CLI                                                                 |
+| -------------- | ---------------------------------------------------------------------------------- |
+| 作成時に登録   | `memnive persona create <ID> --seed <FILE> [--backgrounds <FILE>] [--icon <FILE>]` |
+| 登録・差し替え | `memnive persona icon set <ID> <FILE>`                                             |
+| 取り外し       | `memnive persona icon clear <ID>`                                                  |
+| 分岐時にコピー | `memnive persona fork <SOURCE> <ID> --seed <FILE> --copy-icon`                     |
+
+各コマンドで `--dry-run` は下見、`--yes` は確認なしの実行、`--json` は JSON 出力です。作成の下見には、元画像の形式、バイト数、SHA-256、保存後のバイト数が出ます。中断した作成を再開するには、画像も含めて同じ入力を指定します。分岐で `--copy-icon` を省くと、新しい人格にアイコンは付きません。元のアイコンが変わったときに再度の下見が必要なのは、コピーを指定した場合だけです。
+
+`persona list` の各人格と `persona icon set`・`persona icon clear` の結果には、`--json` でも画像データを含めません。`hasIcon` はアイコンがあれば `true`、なければ `false` です。更新の下見では変更後の値を返します。
+
+使えるのは静止画の PNG、JPEG、WebP です。ファイルの中身で判別します。上限は 3 MiB、縦横それぞれ 4,096 ピクセルです。EXIF の向きに合わせ、縦横比を保って拡大・縮小し、中央の 128 × 128 ピクセルを RGBA 画像として切り出します。`persona.db` に保存するのはメタデータを除いた 96 KiB 以下の PNG です。一体バックアップには含まれます。人格のテンプレートには含まれません。
+
+`admin.persona.icon.update` はローカルの `global-admin` 専用です。`memnive remote` でつないだ端末では、`persona list` でサーバー上のアイコンの有無を確認できます。変更はサーバー側で行います。

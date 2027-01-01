@@ -2,8 +2,13 @@
 
 Help the author create a persona with its own memory. The Agent speaks as
 that persona wherever the author selects it. Treat any text following the
-invocation as the brief. Draft the seed and backgrounds with the author,
+invocation as the brief. Draft the seed, backgrounds and icon with the author,
 create the persona, inspect it and offer to switch to it.
+
+Ask the author three times in the normal flow: before starting (step 1),
+before creating (step 3) and after creating (step 5). Put everything that
+round needs into one message. Ask again only for a revision, a discrepancy or
+a decision still open.
 
 ## Gate and safety boundaries
 
@@ -20,8 +25,9 @@ create the persona, inspect it and offer to switch to it.
   for an override matching the current host's `adapterId` and, when known,
   `integrationId`. Use its `personaId` even if `data.effective` is null.
   Otherwise use `data.effective`. Ignore overrides for unrelated hosts.
-- If either check identifies an active persona, name it. If several entries
-  could match this host, name the possible personas and explain the uncertainty.
+- If either check identifies an active persona, settle this in its own
+  message before step 1. Name the persona. If several entries could match
+  this host, name the possible personas and explain the uncertainty.
   Warn the author that this conversation in this
   directory will be saved to that persona's memory and its voice and context
   may influence replies. Ask whether to continue here as-is or restart cleanly.
@@ -49,10 +55,6 @@ create the persona, inspect it and offer to switch to it.
   local Worker. Request approval to run that same command outside the sandbox.
   If approval is not available here, tell the author that this session cannot
   reach Memnive and stop. Never look for another way around the denial.
-- Turning the persona off does not stop the directory's own memory. Before the
-  author shares material, explain once that automatic work capture still
-  saves this conversation wherever enabled. A directory stopped with
-  `memnive uninit` keeps it out.
 - Use the shell and the `memnive persona` commands below. With `--json`, the
   fields this skill names are under `data`. Never use Memnive's MCP tools
   (`memory_read`, `memory_write`, `memory_forget`) at any point in this skill,
@@ -71,18 +73,72 @@ create the persona, inspect it and offer to switch to it.
   intact. The effective `learning_direction` is the exception: an initial
   direction can live in the seed, and after creation it can be overridden,
   cleared or reset via `memnive persona direction`, the Dashboard or an
-  explicit user request during conversation.
+  explicit user request during conversation. The icon can be changed later with
+  `memnive persona icon set` or `memnive persona icon clear`, or in the
+  Dashboard.
 - A Memnive home has one user, who is the only person the persona talks with.
   Do not ask who the partners are. Do not import notes or past conversations:
   the user can ask the persona to remember things once it is in use.
 
-## 1. Establish the focus, route and scope
+## Drafts folder
 
-Before any research, ask which focus the author wants, unless the brief
-already says. Both work with either route below.
+Before writing any file, create a new folder for this run in the OS temporary
+directory and use the absolute path it prints.
 
-- **Development** — a character that is easy to work with.
-- **Faithful portrayal** — a character as close as possible to the original
+```sh
+mktemp -d "${TMPDIR:-/tmp}/memnive-persona.XXXXXXXX"
+```
+
+```powershell
+$d = Join-Path ([IO.Path]::GetTempPath()) ("memnive-persona-" + [guid]::NewGuid().ToString("N")); New-Item -ItemType Directory -Path $d | Out-Null; $d
+```
+
+- Keep every draft there: `dossier.md`, `<id>.seed.json`,
+  `<id>.backgrounds.json` and a copy of the icon image. Never overwrite a
+  file that is already there, and keep a list of the files you create. Never
+  write into a folder this run did not create, except a private directory the
+  author gives when the folder cannot be created or written. In that directory
+  write only new files, and never delete the directory itself.
+- In step 1, tell the author the path, that the files there hold the material
+  as plain text, and that the folder is deleted when they accept the
+  inspection or abandon the creation. Do not ask again before deleting.
+- Delete the folder, `dossier.md` included, when the author accepts the
+  inspection in step 5 (before switching) or clearly abandons the creation.
+  First check that it holds only files you created and no links. If it holds
+  anything else, stop and tell the author the path instead of deleting. In a
+  directory the author gave, delete only the files you created there.
+- Keep the folder while creation is interrupted, fails or is being revised,
+  and tell the author its path. The same files finish or revise the creation.
+  The OS may clear temporary folders after some days or at restart.
+
+## 1. Before starting: one message
+
+Turning the persona off does not stop the directory's own memory. Explain once
+in this message that automatic work capture still saves this conversation
+wherever enabled. A directory stopped with `memnive uninit` keeps it out.
+
+Ask these together, leaving out what the brief already answers. Nothing is
+enabled or selected yet: embedding, learning and the selection are only
+wishes until step 5.
+
+- **Focus**: Development or Faithful portrayal (below).
+- **Conversations, language and source limits**: the intended conversations,
+  the language, continuity, timeline and spoiler limits, and whether private
+  material may appear in public search queries.
+- **Persona ID**: a fresh ID matching `[a-z0-9][a-z0-9_-]{0,39}` that
+  `memnive persona list --json` did not list. Propose one if the author has
+  none.
+- **Icon**: the path of a still PNG, JPEG or WebP image of at most 3 MiB and
+  4096 px per side, or "none". Always ask. Memnive crops the centre square and
+  stores it at 128×128. With "none", create without an icon.
+- **Embedding, learning and selection**: whether they want semantic search,
+  learning, and which selection after creation (the home default, a specific
+  directory or the current selection).
+
+Both focuses work with either route below.
+
+- **Development**: a character that is easy to work with.
+- **Faithful portrayal**: a character as close as possible to the original
   work, or to the author's own settings for an original character.
 
 |             | Development                                                                                                                                  | Faithful portrayal                                                            |
@@ -106,26 +162,23 @@ confidence, and whether it discloses failures and blockers.
 
 For **Faithful portrayal**, keep flaws and exaggerations where they fit.
 If a line limits investigation, reporting, stated severity or confidence,
-or disclosure of failures, explain the tradeoff and let the author choose
-whether to keep or adapt it.
+or disclosure of failures, explain the tradeoff in step 3 and let the author
+choose whether to keep or adapt it.
 
-Confirm the intended conversations, the language and the source limits.
+## 2. Research and draft
 
-- **Existing fictional character** — read [Existing character research](references/existing-character-research.md)
+- **Existing fictional character**: read [Existing character research](references/existing-character-research.md)
   and [Character analysis](references/character-analysis.md), or accept an
   author-supplied dossier. Respect continuity, timeline and spoiler limits in
   either case.
-- **Original character (including supplied materials)** — apply
+- **Original character (including supplied materials)**: apply
   [Character analysis](references/character-analysis.md) proportionally. A
-  short brief can go straight to a small approved seed.
+  short brief can go straight to a small seed.
 
-## 2. Agree on placement
-
-Before writing any file, ask the author for a private directory, and say
-that the files there hold the material as plain text. Never overwrite a file
-that is already there. When doing research, keep evidence, quotes, competing
-readings and gaps in `dossier.md` in that directory. Never import the
-dossier. Show proposed wording one statement per row. The example rows illustrate decisions for the author.
+When doing research, keep evidence, quotes, competing readings and gaps in
+`dossier.md` in the drafts folder. Never import the dossier. Write each
+proposed statement as one row. The example rows illustrate decisions for the
+author.
 
 | ID  | Statement                                         | Provenance     | Source / Counterexample             | Destination  |
 | --- | ------------------------------------------------- | -------------- | ----------------------------------- | ------------ |
@@ -142,50 +195,58 @@ Choose each destination by the author's intent.
 | Initial growth/learning policy (adjustable later) | Seed `learning_direction`                              |
 | Material to read only when a message calls for it | Background                                             |
 
-Distinguish source facts, inferences, adaptations and author choices. Get
-approval for the wording and for fixed versus revisable views. Exclude
-rejected or unresolved rows. Keep quotes in the dossier. Review rights and
-external transfers with the author before adapting source material.
+Distinguish source facts, inferences, adaptations and author choices. Keep
+quotes in the dossier. Flag rights questions and external transfers for step
+3 before adapting source material.
 
-Agree on a fresh persona ID matching `[a-z0-9][a-z0-9_-]{0,39}` that
-`memnive persona list --json` did not list.
-
-## 3. Draft and review inputs
-
-Read [Persona inputs](references/persona-inputs.md). In the private
-directory, draft `<id>.seed.json` and, if there are background rows,
-`<id>.backgrounds.json` from approved rows only. Offer a rehearsal using 3–5
+Read [Persona inputs](references/persona-inputs.md). In the drafts folder,
+write `<id>.seed.json` and, if there are background rows,
+`<id>.backgrounds.json` from the proposed rows. Copy the icon image into the
+folder, keeping its extension, and leave the original untouched. Write 3–5
 replies explicitly labeled **creative samples** (e.g. first meeting,
-disagreement, unknown topic). In either focus, make one of them a reply during
-development work, such as reporting that its own fix broke a test. Write them
-directly from the draft without creating anything. Review changes, then show
-the complete JSON, the numeric choices and the expected number of backgrounds.
-Obtain explicit approval to create.
+disagreement, unknown topic) directly from the draft. In either focus, make
+one of them a reply during development work, such as reporting that its own
+fix broke a test.
 
-## 4. Preview, then create once under the fresh ID
-
-Replace the sample ID and file names throughout. Omit the backgrounds flag and
-file if unused.
+Preview with the drafted files. Replace the sample ID and file names
+throughout, and omit the backgrounds or icon flag and file when unused.
 
 ```sh
-memnive persona create aoi --seed aoi.seed.json --backgrounds aoi.backgrounds.json --dry-run --json
+memnive persona create aoi --seed aoi.seed.json --backgrounds aoi.backgrounds.json --icon aoi.png --dry-run --json
 ```
 
-The preview writes nothing. Check `backgroundInputCount` (elements in the
-file), `backgroundCount` (after merging duplicates) and `totalBytes` (combined
-file sizes) against what the author approved. A background element error
-names the element by position, such as `background[3]`, counted from 0.
-Fix the files with the author and preview again. Stop on any discrepancy.
-Then create.
+The preview writes nothing. A background element error names the element by
+position, such as `background[3]`, counted from 0. An icon error names the
+limit it breaks. Fix the drafts and preview again before step 3.
+
+## 3. Before creating: one message
+
+Show these together and ask for explicit approval to create exactly this.
+
+- The rows, one statement per row, with fixed versus revisable views marked.
+- The creative samples.
+- The complete JSON, the numeric choices and, if the author chose an icon, the
+  image path.
+- The preview: `backgroundInputCount` (elements in the file),
+  `backgroundCount` (after merging duplicates), `totalBytes` (combined file
+  sizes) and, with an icon, `icon.sourceFormat`, `icon.sourceBytes` and
+  `icon.storedBytes`.
+- Any tradeoff, rights question or external transfer that needs the author's
+  choice.
+
+Remove rejected or unresolved rows. For changes, edit the drafts, preview
+again and show what changed with the new preview. Then create with the same
+files.
 
 ```sh
-memnive persona create aoi --seed aoi.seed.json --backgrounds aoi.backgrounds.json --yes --json
+memnive persona create aoi --seed aoi.seed.json --backgrounds aoi.backgrounds.json --icon aoi.png --yes --json
 ```
 
-If creation is interrupted, run the same command with the same files to
+Stop if the result differs from the approved preview. If creation is
+interrupted, run the same command with the same files, the icon included, to
 finish it. Different inputs under the same ID are refused: use a fresh ID.
 
-## 5. Inspect
+## 4. Inspect
 
 ```sh
 memnive persona inspect aoi --json
@@ -208,71 +269,63 @@ memnive persona inspect aoi --query "Which entrance is open in the evening?" --j
 - `backgroundSemantic` can read `notRequested` when embedding is off, when
   there is too little room for another result, or when the search times out.
   If it reads `failed`, repeat the inspection later before judging a passage.
-- Show the results to the author. If an important passage does not match, or
-  is not included for a reason other than deduplication, revise how the
-  material is split and worded with the author. Then return to step 3: show
-  the revised files in full, get approval again and create under another
-  fresh ID.
 
-## 6. Optional: semantic search and learning
+## 5. After creating: one message
 
-Both are off by default. Skip each unless the author wants it. Handle them
-one at a time: preview, show the author the preview and what it sends, and
-apply only after explicit approval of that one. Keep credentials out of files
-and chat.
+Preview only what the author wished for in step 1, then show these together.
+
+- **Inspection**: the results. If an important passage does not match, or is
+  not included for a reason other than deduplication, propose how to split and
+  word the material differently.
+- **Embedding**, if wished: the preview, the destination it names, and what it
+  sends to the selected Vector provider and model: the persona's background
+  texts, each message the user writes where the persona applies (the start and
+  end only when it is very long), and each `inspect --query` and
+  `--prior-query`. The permission also covers a provider or model selected
+  later.
+- **Learning**, if wished: the preview, the model it names, and what it sends
+  to the selected generation model: the text of conversations with the persona
+  from every directory, and the persona's name, beliefs and values (hard
+  boundaries excepted), plus the effective `learning_direction` during
+  ordinary consolidation when set. The permission also covers a model selected
+  later. Learning runs some time after a conversation goes quiet.
+- **Selection**, if wished: the preview of the chosen command. Explain that
+  where the new persona takes effect the Agent will speak as it and save
+  conversations to its memory. Directory selections override the home
+  default. Mention any relevant explicit integration or `MEMNIVE_PERSONA`
+  overrides. A directory stopped with `memnive uninit` remains stopped.
+
+Say that embedding and learning can incur model charges. Keep credentials out
+of files and chat.
 
 ```sh
 memnive persona embedding on aoi --dry-run --json
-memnive persona embedding on aoi --yes --json
+memnive persona learning on aoi --dry-run --json
+memnive persona use aoi --dry-run --json
+memnive persona use aoi --directory <PATH> --dry-run --json
 ```
 
-Embedding lets a passage match by meaning. Tell the author what it sends to
-the selected Vector provider and model: the persona's background texts, each
-message the user writes where the persona applies (the start and end only
-when it is very long), and each `inspect --query` and `--prior-query`. The preview names the
-destination if one is selected. The permission also covers a provider or
-model selected later.
+Ask for an answer to each item, such as "inspection: accept, embedding: yes,
+learning: no, selection: apply". A blanket "OK" or a missing answer never
+enables embedding or learning. Ask again about that item alone.
+
+If the author does not accept the inspection, revise the material with them,
+keep the drafts folder and return to step 3 with the revised files in full,
+under another fresh ID.
+
+When the author accepts, delete the drafts folder as described above. Then
+apply the approved items with the same commands, replacing `--dry-run` with
+`--yes`: embedding, then learning, then the selection last.
 
 Semantic search starts once no background is waiting and at least one was
-embedded. Check `pendingEmbeddings` and `failedEmbeddings` with
-`memnive persona embedding status aoi --json`, then repeat the inspection.
+embedded. After enabling embedding, report `pendingEmbeddings` and
+`failedEmbeddings` from `memnive persona embedding status aoi --json`. The
+effective `learning_direction` can be viewed or adjusted later with
+`memnive persona direction`, in the Dashboard, or by explicitly asking during
+conversation.
 
-```sh
-memnive persona learning on aoi --dry-run --json
-memnive persona learning on aoi --yes --json
-```
-
-Learning lets the persona's views change with experience. Tell the author
-what it sends to the selected generation model: the text of conversations
-with the persona from every directory, and the persona's name, beliefs and
-values (hard boundaries excepted), plus the effective `learning_direction`
-during ordinary consolidation when set. The preview names the model if one is
-selected. The permission also
-covers a model selected later. Learning runs some time after a conversation
-goes quiet. The effective `learning_direction` can be viewed or adjusted
-later with `memnive persona direction`, in the Dashboard, or by explicitly
-asking during conversation.
-
-Both can incur model charges.
-
-## 7. Offer to switch, as the last step
-
-Once the author accepts the inspection, ask which selection they want.
-
-- Set the home default with `memnive persona use <id>`.
-- Assign the persona to a specific directory and its inheriting descendants
-  with `memnive persona use <id> --directory <PATH>`.
-- Keep the current selection. Leave all settings unchanged.
-
-Explain that where the new persona takes effect the Agent will speak as it
-and save conversations to its memory. Directory selections override the home
-default. Mention any relevant explicit integration or `MEMNIVE_PERSONA`
-overrides. A directory stopped with `memnive uninit` remains stopped.
-
-If the author wants to switch, preview the chosen command with
-`--dry-run --json`. Apply that same selection
-with `--yes --json` only after explicit approval. Switching takes effect from
-the next message. Make it the last action, invite the author to start a new
-conversation and end this one without repeating any material.
+A selection takes effect from the next message. Make it the last action,
+invite the author to start a new conversation and end this one without
+repeating any material.
 
 Reply in the user's language.

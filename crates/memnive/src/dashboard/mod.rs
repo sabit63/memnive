@@ -644,7 +644,7 @@ impl State {
     ) -> hyper::http::response::Builder {
         let mut response = Response::builder()
             .status(status)
-            .header("content-security-policy", format!("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src http://127.0.0.1:{}; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none'", self.port))
+            .header("content-security-policy", format!("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src http://127.0.0.1:{}; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none'", self.port))
             .header("cache-control", "no-store")
             .header("x-content-type-options", "nosniff")
             .header("referrer-policy", "no-referrer")

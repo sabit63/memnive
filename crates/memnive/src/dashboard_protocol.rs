@@ -255,13 +255,14 @@ mod tests {
     }
 
     #[test]
-    fn dashboard_device_management_requires_global_admin_and_checks_write_revisions() {
+    fn dashboard_devices_and_persona_icons_require_global_admin_and_check_write_revisions() {
         let inputs: Value =
             serde_json::from_str(include_str!("worker/operation_inputs.json")).unwrap();
         for operation in [
             "admin.remote.code",
             "admin.remote.devices",
             "admin.remote.revoke",
+            "admin.persona.icon.update",
         ] {
             let mut request =
                 json!({"schemaVersion":1,"operation":operation,"input":inputs[operation]});

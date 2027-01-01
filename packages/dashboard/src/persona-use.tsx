@@ -5,6 +5,7 @@ import {
 import { useId, useState } from "react";
 import { adminResultValue, type DashboardApi, type JsonRecord } from "./api.js";
 import { IconButton } from "./icon-button.js";
+import { PersonaIcon } from "./persona-icon.js";
 import { dashboardErrorMessage } from "./read-messages.js";
 import { scopePaths } from "./view-shared.js";
 
@@ -47,6 +48,13 @@ export function PersonaUse({
   );
   const named = (name: string) =>
     open.filter((item) => item.name === name).length;
+  /** The picture of the persona a select names. Off keeps the room empty, so
+   *  that the selects stay in line. */
+  const picture = (id: string | null) => {
+    if (id === null) return <span className="persona-icon" data-size="small" />;
+    const item = inventory.personas.find((entry) => entry.personaId === id);
+    return <PersonaIcon icon={item?.icon ?? null} />;
+  };
   const options = (
     <>
       <option value="">Off</option>
@@ -118,7 +126,8 @@ export function PersonaUse({
   ) => {
     const gone = id !== null && !open.some((item) => item.id === id);
     return (
-      <>
+      <span className="persona-choice">
+        {picture(id)}
         <select
           aria-label={label}
           value={id ?? ""}
@@ -129,7 +138,7 @@ export function PersonaUse({
           {gone && <option value={id}>{id}</option>}
         </select>
         {gone && <small>Unavailable</small>}
-      </>
+      </span>
     );
   };
   return (
@@ -192,14 +201,17 @@ export function PersonaUse({
               </datalist>
             </td>
             <td>
-              <select
-                aria-label="Persona in the directory"
-                value={added ?? ""}
-                disabled={busy}
-                onChange={(event) => setPersona(event.target.value || null)}
-              >
-                {options}
-              </select>
+              <span className="persona-choice">
+                {picture(added)}
+                <select
+                  aria-label="Persona in the directory"
+                  value={added ?? ""}
+                  disabled={busy}
+                  onChange={(event) => setPersona(event.target.value || null)}
+                >
+                  {options}
+                </select>
+              </span>
             </td>
             <td className="row-action fit">
               <form

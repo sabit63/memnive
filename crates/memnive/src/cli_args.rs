@@ -373,7 +373,7 @@ pub(super) enum Setup {
 
 #[derive(Subcommand)]
 pub(super) enum Persona {
-    /// Create a persona or resume with the same seed and backgrounds. To change them, use a new ID or delete the previous persona first.
+    /// Create a persona or resume with the original seed, backgrounds and icon.
     Create {
         persona: String,
         #[arg(long, value_name = "FILE", required_unless_present = "from_template")]
@@ -384,6 +384,9 @@ pub(super) enum Persona {
         /// JSON array of backgrounds. Omit partner_id for shared material or use memnive-user.
         #[arg(long, value_name = "FILE")]
         backgrounds: Option<PathBuf>,
+        /// Still PNG, JPEG or WebP file up to 3 MiB.
+        #[arg(long, value_name = "FILE")]
+        icon: Option<PathBuf>,
         #[command(flatten)]
         change: Change,
     },
@@ -402,6 +405,9 @@ pub(super) enum Persona {
     /// Read or change learning guidance for the active persona or a named persona.
     #[command(subcommand)]
     Direction(Direction),
+    /// Replace or clear a local persona's icon.
+    #[command(subcommand)]
+    Icon(Icon),
     /// List beliefs or delete a learned belief and its dependents.
     #[command(subcommand)]
     Belief(Belief),
@@ -518,6 +524,9 @@ pub(super) struct ForkArgs {
     /// Edited seed JSON.
     #[arg(long, value_name = "FILE")]
     pub seed: PathBuf,
+    /// Copy the source persona's current icon.
+    #[arg(long)]
+    pub copy_icon: bool,
     /// Source notes in save order. Use all, none or comma-separated input IDs.
     #[arg(long, visible_alias = "copy-notes", default_value = "none")]
     pub notes: String,
@@ -582,6 +591,19 @@ pub(super) enum Direction {
     Clear(DirectionChange),
     /// Follow the original seed direction again.
     Reset(DirectionChange),
+}
+
+#[derive(Subcommand)]
+pub(super) enum Icon {
+    /// Set a still PNG, JPEG or WebP file up to 3 MiB.
+    Set {
+        persona: String,
+        file: PathBuf,
+        #[command(flatten)]
+        change: Change,
+    },
+    /// Remove the current icon.
+    Clear(PersonaChange),
 }
 
 #[derive(Args)]

@@ -11,6 +11,14 @@
       "dryRun": {
         "type": "boolean"
       },
+      "icon": {
+        "contentEncoding": "base64",
+        "format": "base64",
+        "maxLength": 4194304,
+        "minLength": 1,
+        "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+        "type": "string"
+      },
       "personaId": {
         "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
         "type": "string"
@@ -49,6 +57,40 @@
           "alreadyComplete"
         ],
         "type": "string"
+      },
+      "icon": {
+        "additionalProperties": false,
+        "properties": {
+          "sourceBytes": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sourceFormat": {
+            "enum": [
+              "png",
+              "jpeg",
+              "webp"
+            ],
+            "type": "string"
+          },
+          "sourceSha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "storedBytes": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sourceFormat",
+          "sourceBytes",
+          "storedBytes",
+          "sourceSha256"
+        ],
+        "type": "object"
       },
       "personaId": {
         "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",

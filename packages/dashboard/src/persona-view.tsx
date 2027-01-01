@@ -13,6 +13,7 @@ import { usePaneSize } from "./detail-pane.js";
 import { IconButton } from "./icon-button.js";
 import { ModelDialog } from "./model-dialog.js";
 import { PanelHeading } from "./panel-heading.js";
+import { PersonaIcon, PersonaIconEditor } from "./persona-icon.js";
 import { Beliefs, Memories } from "./persona-memories.js";
 import { PersonaUse } from "./persona-use.js";
 import {
@@ -320,6 +321,7 @@ function PersonaPanes({
             aria-pressed={item === selected}
             onClick={() => onSelect(item.personaId)}
           >
+            <PersonaIcon icon={item.icon} size="medium" />
             <strong>
               {item.seedName ?? item.personaId}{" "}
               {item.personaId === current && <Mark>Default</Mark>}
@@ -396,10 +398,20 @@ function Details({
   return (
     <>
       <div className="persona-heading">
-        <h2>
-          {item.seedName ?? item.personaId}
-          {inUse && <Mark>Default</Mark>}
-        </h2>
+        <div className="persona-title">
+          <PersonaIconEditor
+            api={api}
+            item={item}
+            configRevision={actions.configRevision}
+            disabled={actions.busy || owner !== undefined}
+            onSaving={actions.onSaving}
+            reload={actions.reload}
+          />
+          <h2>
+            {item.seedName ?? item.personaId}
+            {inUse && <Mark>Default</Mark>}
+          </h2>
+        </div>
         <PersonaActions
           {...actions}
           busy={actions.busy || owner === "beliefs"}

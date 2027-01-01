@@ -393,6 +393,16 @@ export const PersonaContextMetricsSchema = z.strictObject({
   }),
 });
 
+const IconInputSchema = z
+  .base64()
+  .min(1)
+  .max(4 * 1024 * 1024);
+const StoredIconSchema = z
+  .base64()
+  .min(1)
+  .max(128 * 1024)
+  .nullable();
+
 const ForkSelectorSchema = z.union([
   z.enum(["all", "none"]),
   z.array(CoreIdSchema).max(10000),
@@ -400,6 +410,7 @@ const ForkSelectorSchema = z.union([
 const ForkPolicySchema = z.enum(["new-seed", "effective", "none"]);
 const ForkInputSchema = PersonaBindingSchema.extend({
   sourcePersonaId: PersonaIdSchema,
+  copyIcon: z.boolean().optional(),
   seedJson: z.string(),
   notes: ForkSelectorSchema,
   backgrounds: ForkSelectorSchema,
@@ -465,15 +476,31 @@ export const adminOperationSchemas = {
     ]),
     output: DirectionResultSchema.extend(PersonaBindingSchema.shape),
   },
+  "admin.persona.icon.update": {
+    input: PersonaBindingSchema.extend({
+      icon: IconInputSchema.nullable(),
+      dryRun: z.boolean().optional(),
+    }),
+    output: PersonaBindingSchema.extend({ icon: StoredIconSchema }),
+  },
   "admin.persona.create": {
     input: z.strictObject({
       personaId: PersonaIdSchema,
       seedJson: z.string(),
       backgroundsJson: z.string().optional(),
+      icon: IconInputSchema.optional(),
       dryRun: z.boolean(),
     }),
     output: PersonaBindingSchema.extend({
       creationState: z.enum(["new", "resume", "alreadyComplete"]).optional(),
+      icon: z
+        .strictObject({
+          sourceFormat: z.enum(["png", "jpeg", "webp"]),
+          sourceBytes: CountSchema,
+          storedBytes: CountSchema,
+          sourceSha256: HexSha256Schema,
+        })
+        .optional(),
       backgroundInputCount: CountSchema,
       backgroundCount: CountSchema,
       totalBytes: CountSchema,
@@ -495,6 +522,9 @@ export const adminOperationSchemas = {
         globalBackgroundCount: CountSchema,
         privateBackgroundCount: CountSchema,
         directionPolicy: ForkPolicySchema,
+        copyIcon: z.boolean(),
+        sourceIconPresent: z.boolean(),
+        sourceIconSha256: HexSha256Schema.nullable(),
         sourceDirection: ForkDirectionSchema,
         targetDirection: ForkDirectionSchema,
         sourceWorkBoundary: z.boolean(),
@@ -593,6 +623,7 @@ export const adminOperationSchemas = {
       personas: z.array(
         PersonaBindingSchema.extend({
           seedName: z.string().nullable(),
+          icon: StoredIconSchema,
           learningEnabled: z.boolean(),
           embeddingEnabled: z.boolean(),
           workBoundary: z.boolean(),
