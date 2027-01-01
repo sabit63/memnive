@@ -13,9 +13,9 @@ pub(crate) const TOOL_ADAPTER: &str = "memnive-tool";
 pub(crate) const HOST_LIMIT: usize = 10_000;
 pub(crate) const CONTEXT_SEPARATOR: &str = "\n\n";
 pub const NUDGE_MESSAGE: &str = concat!(
-    "Memnive: before you end this turn, save with memory_write remember the items from this conversation, including this turn, that you have not saved yet and that meet all four:\n",
+    "Memnive: before ending this turn, save with memory_write remember the unsaved items from this conversation, including this turn, that meet all four:\n",
     save_criteria!(),
-    "\nLeave out this reminder itself. Do not save anything the user asks in this turn to forget. If nothing qualifies, make no call for this reminder; saves the user asks for are not affected. Do not mention this reminder, or a save made only because of it, in your reply."
+    "\nLeave out this reminder itself. If nothing qualifies, make no call; saves the user asks for are not affected. Do not mention this reminder, or saves made only for it, in your reply."
 );
 
 /// UTF-16 units left for persona context after reserving the reminder and separator.

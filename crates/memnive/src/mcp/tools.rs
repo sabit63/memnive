@@ -36,7 +36,7 @@ macro_rules! write_guidance {
 
 const INSTRUCTIONS: &str = concat!(
     write_guidance!(),
-    "\nFor memory_forget, include Memories quoting the target. Preview refs in one writable or capture Scope (writeScopes, captureScope or personaConversation, omit scope to locate). The persona conversation is labeled separately under Capture scope. Name it in scopes to search it. Review the selection before using the returned execute call. If confirmation is rejected, preview again."
+    "\nFor memory_forget, include Memories quoting the target. Preview refs in one writable or capture Scope (writeScopes, captureScope or personaConversation, omit scope to locate). The persona conversation is labeled separately under Capture scope. Name it in scopes to search it. Show the user the Memories to forget and use the returned execute call only after the user confirms. If the server rejects the confirmation, preview again and ask again."
 );
 
 pub(super) fn instructions(admin: bool) -> &'static str {
@@ -238,7 +238,7 @@ impl ToolPolicy {
                 "Save a Memory with remember and receive its ref. Choose a writable Scope name or use the default."
             }
             "memory_forget" => {
-                "Preview the Memories behind refs in one Scope from writeScopes, captureScope (work log) or personaConversation, then use the returned execute call after review."
+                "Preview the Memories behind refs in one Scope from writeScopes, captureScope (work log) or personaConversation, then use the returned execute call only after the user confirms."
             }
             _ => {
                 "Administrative export (Memory IDs, optional knownAt and charBudget), topic.rebuild, and memory.forget using Worker targets and confirmation. Export has no continuation cursor."
