@@ -501,6 +501,7 @@ pub(super) async fn wait_for_hits(
     word: &str,
     expected: usize,
 ) {
+    let store = Store::for_home(home).unwrap();
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
     loop {
         let found = call(reader, "memory.find", json!({"words":word})).await;
@@ -508,7 +509,7 @@ pub(super) async fn wait_for_hits(
         if found["result"]["value"]["hits"]
             .as_array()
             .is_some_and(|hits| hits.len() == expected)
-            && pending(home) == 0
+            && store.pending().unwrap().captures == 0
         {
             break;
         }
