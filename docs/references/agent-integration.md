@@ -74,3 +74,18 @@ Gemini CLI でターンを特定できない場合は推測せず、理由を拒
 | ------------------------------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------ | ----------------------------------------------------- |
 | [`memnive-create-persona`](../../crates/memnive/src/integration/skills/memnive-create-persona/SKILL.md) | 新しい人格を作る                 | 作者と Seed・背景の内容を確認        | `memnive persona create`                              |
 | [`memnive-fork-persona`](../../crates/memnive/src/integration/skills/memnive-fork-persona/SKILL.md)     | 既存の人格から独立した人格を作る | 手元の元人格と、利用を許可された資料 | `memnive persona fork-source`・`memnive persona fork` |
+
+### 人格のアイコン
+
+| 操作           | ローカルの管理 CLI                                                                 |
+| -------------- | ---------------------------------------------------------------------------------- |
+| 作成時に登録   | `memnive persona create <ID> --seed <FILE> [--backgrounds <FILE>] [--icon <FILE>]` |
+| 登録・差し替え | `memnive persona icon set <ID> <FILE>`                                             |
+| 取り外し       | `memnive persona icon clear <ID>`                                                  |
+| 分岐時にコピー | `memnive persona fork <SOURCE> <ID> --seed <FILE> --copy-icon`                     |
+
+各コマンドで `--dry-run` は下見、`--yes` は確認なしの実行、`--json` は JSON 出力です。作成の下見には、元画像の形式、バイト数、SHA-256、保存後のバイト数が出ます。中断した作成を再開するには、画像も含めて同じ入力を指定します。分岐で `--copy-icon` を省くと、新しい人格にアイコンは付きません。
+
+使えるのは静止画の PNG、JPEG、WebP です。ファイルの中身で判別します。上限は 3 MiB、縦横それぞれ 4,096 ピクセル、合計 8,000,000 画素です。EXIF の向きに合わせ、中央の正方形を切り出し、128 × 128 の RGBA 画像に変換します。`persona.db` に保存するのはメタデータを除いた 96 KiB 以下の PNG です。一体バックアップには含まれます。人格のテンプレートには含まれません。
+
+`admin.persona.icon.update` はローカルの `global-admin` 専用です。`memnive remote` でつないだ端末では、サーバーのアイコンを一覧で確認できます。変更はサーバー側で行います。
