@@ -415,6 +415,33 @@ fn assert_error(code: &str, response: &Value) {
 }
 
 #[test]
+fn session_drops_deleted_grants_even_after_recreation_by_name() {
+    let (_home, paths) = home();
+    let mut d = open(&paths);
+    let mut admin = cli(&mut d, "global-admin");
+    let main = project(&mut d, &mut admin, "work");
+    let log = named_log(&mut d, &mut admin, "archive", &[])["scopeId"].clone();
+    let mut grant = access(&["work", "archive"], &["work"], Some("work"));
+    grant["captureScope"] = json!("archive");
+    let mut session = scoped(&mut d, grant);
+    let before = d.call(&mut session, "session.get", json!({}));
+    assert_eq!(before["capture"], true);
+    assert!(before["writeScope"].is_object());
+    let core = d.core().unwrap();
+    for (id, name) in [(main.as_str(), "work"), (log.as_str().unwrap(), "archive")] {
+        core.delete_scope(id.parse().unwrap(), &d.cancel).unwrap();
+        core.create_scope(name, &[], &[], &d.cancel).unwrap();
+    }
+    let after = d.call(&mut session, "session.get", json!({}));
+    assert_eq!(after["readScopes"], json!([]));
+    assert_eq!(after["writeScopes"], json!([]));
+    assert!(after.get("writeScope").is_none());
+    assert!(after.get("captureScope").is_none());
+    assert_eq!(after["capture"], false);
+    assert_eq!(after["readOnly"], true);
+}
+
+#[test]
 fn search_find_export_and_session_enforce_scope_grants() {
     let (_home, paths) = home();
     let mut dispatcher = open(&paths);
@@ -741,6 +768,70 @@ fn remember_redacts_and_retries_and_get_preserves_utf8() {
     );
     assert_eq!(redacted["attributes"]["speaker"], speaker);
     assert_eq!(exported["items"][1]["body"], boundary_body);
+}
+
+#[test]
+fn relay_jsonl_import_stops_after_purge_between_batches() {
+    use memnive_protocol::relay::Transfer;
+    let (_home, paths) = home();
+    let mut d = open(&paths);
+    let mut admin = cli(&mut d, "global-admin");
+    let scope = project(&mut d, &mut admin, "work");
+    let scope_id = scope.parse().unwrap();
+    let row = memnive_core::SaveInput {
+        scope_id,
+        environment_id: d.environment_id().unwrap(),
+        body: "original".into(),
+        time_zone: None,
+        speaker: None,
+        occurred_at: Some(1),
+        source_tag: None,
+        conversation_id: None,
+        dedupe_key: None,
+    };
+    let original = d.core().unwrap().save(&row, &d.cancel).unwrap();
+    let (_signal, peer) = terminal_peer();
+    d.context = relay::Context::Peer(peer.environment, peer.revoked);
+    let (_admin, hello) = hello(
+        &mut d,
+        json!({"protocolVersion":1,"connectionKind":"global-admin","client":{"kind":"cli"}}),
+    );
+    d.context = relay::Context::Local;
+    let request = request(
+        "admin.data.import",
+        json!({"source":"terminal","scopeMappings":{(scope.as_str()):scope}}),
+        Uuid::now_v7(),
+    );
+    let import = |d: &CoreDispatcher<'_>, key: String| {
+        d.transfer(
+            &request,
+            &hello,
+            hello["generation"].as_str().unwrap(),
+            Transfer::Import {
+                rows: vec![transfer::row(&row, key)],
+                destination: None,
+            },
+        )
+    };
+    let first = import(&d, Uuid::now_v7().to_string()).unwrap();
+    assert_eq!(first["outcomes"], json!(["saved"]));
+    let purge = d.call(
+        &mut admin,
+        "admin.data.purge",
+        json!({"scopeId":scope,"confirmedScopeId":scope}),
+    );
+    assert_eq!(purge["recordCount"], 2);
+    let error = import(&d, original.to_string()).unwrap_err();
+    assert_eq!(error.code, "CONFLICT");
+    assert_eq!(error.values.unwrap()["confirmedSaved"], 1);
+    assert!(
+        d.core()
+            .unwrap()
+            .export_memories(scope_id, 10, None, &d.cancel)
+            .unwrap()
+            .memories
+            .is_empty()
+    );
 }
 
 #[test]
@@ -1937,7 +2028,9 @@ fn log_scopes_remain_readable_and_reject_live_knowledge_writes() {
 
 #[test]
 fn admin_purge_and_usage_periods_require_exact_milliseconds() {
-    assert!(records::purge_period(&json!({})).unwrap().is_some());
+    assert!(records::purge_period(&json!({})).is_err());
+    assert!(records::purge_period(&Value::Null).unwrap().is_none());
+    assert!(work::usage_period(&json!({"period":{}})).is_ok());
     assert_eq!(
         records::time(&json!("9999-12-31T23:59:59.999Z")).unwrap(),
         Some(253_402_300_799_999)
@@ -2043,6 +2136,12 @@ fn admin_purge_period_rejects_knowledge_scopes_and_unordered_bounds() {
     assert_eq!(rejected["error"]["data"]["reason"], "SCOPE_ROLE_MISMATCH");
     let log = dispatcher.call(&mut admin, "admin.scope.create", json!({"logOf":scope}));
     let purge = |period| json!({"scopeId":log["scopeId"],"confirmedScopeId":log["scopeId"],"period":period});
+    dispatcher.expect_error(
+        "INVALID_ARGUMENT",
+        &mut admin,
+        "admin.data.purge",
+        purge(json!({})),
+    );
     for end in [0, 1] {
         let input = purge(json!({"from":records::date(1),"to":records::date(end)}));
         dispatcher.expect_error("INVALID_ARGUMENT", &mut admin, "admin.data.purge", input);

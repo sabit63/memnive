@@ -8,7 +8,7 @@ use crate::{
     platform::PlatformPaths,
 };
 use memnive_protocol::methods;
-pub use memnive_protocol::methods::can_replay;
+pub use memnive_protocol::methods::{abandonable, can_replay};
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::{collections::HashMap, fs::File, io, io::Seek, path::PathBuf, sync::Arc, time::Duration};

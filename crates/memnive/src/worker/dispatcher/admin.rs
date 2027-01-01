@@ -541,6 +541,16 @@ impl CoreDispatcher<'_> {
                     return self.purge_period(id, period, input["dryRun"] == true);
                 }
                 if input["dryRun"] == true {
+                    if self.config()?.scope_permission(id).is_log() {
+                        return self.purge_period(
+                            id,
+                            Period {
+                                from: None,
+                                to: None,
+                            },
+                            true,
+                        );
+                    }
                     return Ok(json!({"scopeId":id.to_string(),"status":"planned"}));
                 }
                 self.finish_http_before_purge(id, None)?;
@@ -683,7 +693,7 @@ impl CoreDispatcher<'_> {
                         "pending":items.iter().any(|item| item["pending"]["count"].as_u64().is_some_and(|n| n > 0)),
                         "running":items.iter().any(|item| item["running"] == true),
                         "blocked":items.iter().any(|item| item.get("blocked").is_some()
-                            && item["blocked"]["code"] != "SCOPE_PERMISSION_REQUIRED"),
+                            && item["blocked"]["code"] != crate::SCOPE_PERMISSION_REQUIRED),
                     },
                     "ingestion":ingestion,
                 });

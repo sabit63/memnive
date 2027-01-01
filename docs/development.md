@@ -168,7 +168,7 @@ Workerは操作ごとのJSONを返します。他の端末で保存した記録�
 CUI の標準出力の契約は [`cui.ts`](../contracts/src/cui.ts) に定義し、[`registry.ts`](../contracts/src/registry.ts) に登録します。[`contract.rs`](../crates/memnive-protocol/src/contract.rs) で生成済みの JSON Schema を埋め込み、出力直前に検証します。
 
 - [`cui.tools-list`](../contracts/generated/cui/tools-list.schema.v1.json) の成功は `ok: true` と `tools` 配列です。各要素に `name`・`description`・`inputSchema`・任意の `outputSchema` と、4 つの真偽値（`readOnlyHint`・`destructiveHint`・`idempotentHint`・`openWorldHint`）を持つ `annotations` が入ります。
-- [`cui.tool-call`](../contracts/generated/cui/tool-call.schema.v1.json) の成功は `ok: true`・`text` と任意の `structuredContent` です。後者には HTTP 用の読取り・書込みまたは忘却の出力契約を使います。
+- [`cui.tool-call`](../contracts/generated/cui/tool-call.schema.v1.json) の成功は `ok: true`・`text` と任意の `structuredContent` です。後者には `MemoryReadOutputSchema`・`HttpMemoryReadOutputSchema`（`session`）・`PersonaContextOutputSchema`・`CaptureTurnOutputSchema`・書込み・忘却の出力契約を使います。
 - 共通の失敗は `ok: false` と `error`（`CoreErrorSchema` に任意の `requestId` を追加）です。出力が契約に合わなければ `INTERNAL` に置き換えます。成功は終了コード `0`、失敗は `1` です。
 
 Relay の失敗では `error.details.kind` に区分だけを返します。`UpstreamUnavailable` は再試行可能です。`RelayIncompatible`・`RelayRejected`・`RelayWriteUnknown` は自動再試行せず、特に `RelayWriteUnknown` は書込み済みか確認します。標準入力または JSON-RPC 包装後の送信データが 8 MiB を超える場合は `PAYLOAD_TOO_LARGE`（再試行不可）です。
@@ -247,9 +247,9 @@ cargo test --locked -p memnive --all-features --test release cli_setup:: -- --te
 
 統合テストのファイルを追加したら、`integration.rs`か`release.rs`の片方だけに`mod`を加えます（加えないと実行されません）。
 
-Nodeのテストグループは`scripts/test-groups.mjs`に定義しています。runtime・releaseのグループは`target/debug/memnive`を使います。別のバイナリは`MEMNIVE_RUST_TEST_BINARY`に絶対パスで指定します（PowerShellでは`$env:MEMNIVE_RUST_TEST_BINARY`）。
+Nodeのテストグループは`scripts/test-groups.mjs`に定義しています。`all`・`non-dashboard`・`runtime`・`release`・`windows-ci` のグループは`target/debug/memnive`を使います。別のバイナリは`MEMNIVE_RUST_TEST_BINARY`に絶対パスで指定します（PowerShellでは`$env:MEMNIVE_RUST_TEST_BINARY`）。
 
-`node --test test/runtime/test-runner.test.mjs` は登録先の存在に加え、`test/` 配下の `*.test.*` が登録済みかそこから import されること、`crates/memnive/tests/` の Rust ファイルが Cargo のテスト対象から参照されることを検査します。
+`node --test test/runtime/test-runner.test.mjs` は登録先の存在に加え、`test/`・`contracts/test/`・`benchmarks/` 配下の `*.test.*` が登録済みかそこから import されること、`crates/memnive/` の `tests/` および `src/**/{*_tests,tests}.rs` の Rust ファイルが Cargo のテスト対象から参照されることを検査します。
 
 ### Rustの試験と実行ファイルの試験
 

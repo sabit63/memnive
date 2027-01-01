@@ -842,6 +842,8 @@ memnive dashboard --http      # ローカル HTTP サーバーを起動し、表
 
 HTTP の起動 URL は使い切りです。開くとリダイレクト先の URL の末尾（`#k=…`）から CSRF 秘密値を受け取り、アドレスバーから取り除きます。秘密値はタブごとの `sessionStorage` に保存され、同じタブで再読み込みできます。保存が制限されている場合は再読み込みで失われます。別のタブやブラウザで開くときや、タブを閉じた後は、`memnive dashboard --http` を起動し直してください。
 
+復元・Scope 削除・全記録削除・人格削除・知識削除などの保護書込みの実行中に Ctrl-C や SIGTERM を送ると、完了まで待機してから終了します（もう一度 Ctrl-C を押すと強制終了します）。Desktop アプリでも実行中にウィンドウを閉じると、タイトルに待機中であることを表示し、書込みの完了後に閉じます。HTTP 版では、タブを閉じたり再読み込みしても、受理済みの保護書込みは最後まで完了します（`admin.history.import` は中断可能で、切断時は一部だけ取り込まれた状態になり得ます）。
+
 Desktop アプリは、`memnive install` が作ったアプリ一覧のショートカット（macOS の Spotlight や Launchpad、Windows のスタートメニューなど）からも開けます。
 
 サイドバーの **Scope** 選択欄は全画面で共通です。**Persona**・**Settings**・**Backups** の内容には絞り込みが適用されません。**All scopes** で全体を表示し、Scope を選ぶと、その Scope の記録や処理状況を確認できます。原文用の Scope がある場合は **Knowledge** と **Log** を切り替えられます。接続表示の横にある **Refresh** で、Worker への接続を再確認し、現在の画面を再読み込みします。狭い画面では Scope の選択欄が上部、画面のタブが下部に移ります。
@@ -892,7 +894,7 @@ Scope で生成を許可すると、その Scope に保存した Memory から *
 
 使用中の Vector の URL・モデル ID・入力文字数上限を変えると、保存済みの Vector を削除し、新しい設定で作り直します。**Apply** の確認にその旨が出ます。
 
-選択中の Vector Provider の失敗を全 Scope で再試行するには、`memnive admin work retry --kind vector --selected` を実行します。対象を ID で指定する場合は `--selected` の代わりに `--target-id ID` を使います。
+選択中の Vector Provider の失敗を全 Scope で再試行するには、`memnive admin work retry --kind vector --selected` を実行します。対象を ID で指定する場合は `--selected` の代わりに `--target-id ID` を使います（ID は `admin work status` 出力末尾の `Vector target ID:` で確認できます。未許可の Scope は `off` と表示されます）。
 
 **Persona** 画面は、見出しの横で **Personas** と **Use** を切り替えます。**Use** の表では、**Default** の行で既定の人格を、その下の行で[ディレクトリごとの人格](#ディレクトリごとに人格を固定する)を選びます。行の人格か **Off** を選ぶとその場で保存します。新しいディレクトリは、パスと人格を入れて追加のボタンを押すと保存します。開けない人格は ID と **Unavailable** で表示します。人格の作成は CLI で行います。
 
@@ -1458,9 +1460,9 @@ tailscale serve --https=443 off
 - `memnive serve --http` はフォアグラウンドで動き続けます。常駐させるときは、systemd などで管理してください。
 - トークンを替えるには、同じトークンファイルを使う `memnive serve --http` をすべて止め、そのファイルを消してから起動し直します。最初の起動時に新しいトークンが作られます。
 - 許可する Scope は起動時に名前で指定し、Worker への接続ごとにその名前の Scope を探します。許可した Scope を改名・削除するときは、先に止めて、指定した名前を確かめてから起動し直してください。
-- Memnive を更新したときも、起動し直してください。
+- Memnive を更新したときも、起動し直してください。ホームに `mcp.token` がある状態で `memnive update` が新しい版を有効化すると、`MCP_HTTP_RESTART_REQUIRED` の警告を出します（連携更新を省略したときは別コード `INTEGRATION_REFRESH_SKIPPED`）。
 - Tailscale Serve の公開は、Memnive を止めても残ります。使わなくなったら公開もやめてください。
-- HTTP・CUI の `remember` では、作業用 Scope 内の Memory 1 件ごとに任意の `idempotencyKey`（1〜512 文字）を指定できます。再接続後も同じキー、本文、メタデータで再送すると同じ `ref` が返ります。別の記憶には新しいキーを使います。人格の覚え書きではキーを省いてください。キーなしで応答を受け取れなかった場合は、再送前に `memory_read` の `remembered` で保存済みか確認してください。
+- HTTP・CUI の `remember` では、作業用 Scope 内の Memory 1 件ごとに任意の `idempotencyKey`（1〜512 文字）を指定できます。再接続後も同じキー、本文、メタデータで再送すると同じ `ref` が返ります。ただし忘却後に同じキーで再送すると新規保存されるため、忘却済みの記憶を再送しないでください。別の記憶には新しいキーを使います。人格の覚え書きではキーを省いてください。キーなしで応答を受け取れなかった場合は、再送前に `memory_read` の `remembered` で保存済みか確認してください。
 - 専用の場所にデータを置くときは、先に `memnive install --data-home /srv/memnive` を実行します。既定のトークンは `/srv/memnive/.memnive/mcp.token` にあります。`~/.memnive` をシンボリックリンクにすると、起動時の検査で失敗します。
 - 起動時の更新の確認を止めるには、環境変数 `MEMNIVE_NO_UPDATE_CHECK=1` を設定します。
 
@@ -1477,7 +1479,7 @@ memnive serve --http --port 47400 --persona mira
 **既定の権限では、トークンを持つ全クライアントが同じ人格の記憶を参照・保存・忘却できます。** ほかのエージェントと共有している覚え書きや過去の会話も対象です。
 
 1. `memory_read` の `session` で `Persona enabled` と `Persona turn saving` を確認します。作業ログの `Capture` とは別の設定です。
-2. 応答を作る前に `memory_persona_context`（`action` なし）を呼び、返された `context` を AI に渡します。クライアントで `contextTicket` を保持します。人格の設定にかかわらず、どの接続でも `memory_read` は `readOnlyHint: true`、`idempotentHint: true` で、一覧に `outputSchema` はありません。HTTP の `session` では `structuredContent` で権限を確認できます。
+2. 応答を作る前に `memory_persona_context`（`action` なし）を呼び、返された `context` を AI に渡します（旧 `memory_read` の `persona_context` action は廃止し、`INVALID_ARGUMENT` を返します）。クライアントで `contextTicket` を保持します。人格の設定にかかわらず、どの接続でも `memory_read` は `readOnlyHint: true`、`idempotentHint: true` で、一覧に `outputSchema` はありません。HTTP・CUI の `session` では `structuredContent` で権限を確認できます。
 3. 最終応答が決まったら `memory_write` の `persona_turn` に発言と応答をまとめて送ります。文脈を渡した場合だけチケットを添えます。忘却を頼まれたターン、保存しないよう頼まれたターン、`memory_forget` を呼んだターンは送信から外します。
 
 HTTP MCP と `memnive tool` のどちらでも、`memory_persona_context` の `contextMode` を選べます。

@@ -285,31 +285,33 @@ impl Store {
                 return Ok(None);
             }
         }
-        entry.scope = match &entry.scope {
+        let enabled = |name: &str| {
+            policy
+                .scopes
+                .iter()
+                .find(|next| next.allow_capture && next.scope.name == name)
+        };
+        match &mut entry.scope {
             Destination::Bound(scope) => {
-                let Some(next) = policy
-                    .scopes
-                    .iter()
-                    .find(|next| next.allow_capture && next.scope.name == scope.name)
-                else {
+                let Some(next) = enabled(&scope.name) else {
                     return Ok(None);
                 };
-                Destination::Bound(next.scope.clone())
+                *scope = next.scope.clone();
             }
             Destination::AwaitingSettings(previous) => {
-                // Until the directory is readable, keep the entry if any eligible
-                // destination could be lost by replacing the policy.
-                if previous.scopes.iter().filter(|s| s.allow_capture).any(|s| {
-                    !policy
-                        .scopes
-                        .iter()
-                        .any(|next| next.allow_capture && next.scope.name == s.scope.name)
-                }) {
+                // A switch can narrow admission, but cannot enable another Scope.
+                previous.scopes = previous
+                    .scopes
+                    .iter()
+                    .filter(|old| old.allow_capture)
+                    .filter_map(|old| enabled(&old.scope.name))
+                    .cloned()
+                    .collect();
+                if previous.scopes.is_empty() {
                     return Ok(None);
                 }
-                Destination::AwaitingSettings(policy.clone())
             }
-        };
+        }
         Ok(Some(entry))
     }
 

@@ -710,9 +710,10 @@ test("purge bounds must be exact milliseconds", () => {
         to: "2026-01-01T00:00:00.123Z",
       }),
       purge({ to: "2026-01-01T00:00:00.123000+01:00" }),
-      purge({}),
+      purge({ from: "2026-01-01T00:00:00Z" }),
+      { scopeId: id, confirmedScopeId: id },
     ],
-    [purge({ from: fractional }), purge({ to: fractional })],
+    [purge({}), purge({ from: fractional }), purge({ to: fractional })],
   );
 });
 

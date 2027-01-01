@@ -60,6 +60,13 @@ async fn times_before_the_epoch_report_the_argument_before_contacting_the_worker
         ),
         (
             "memory_admin",
+            "/confirmation/issuedAt",
+            "confirmation.issuedAt",
+            json!({"action":"memory.forget","mode":"execute","ids":[id],"scope":id,
+                   "confirmation":{"issuedAt":epoch,"hmac":"a".repeat(64)}}),
+        ),
+        (
+            "memory_admin",
             "/knownAt",
             "knownAt",
             json!({"action":"export","ids":[id],"knownAt":epoch}),
@@ -120,7 +127,7 @@ async fn times_before_the_epoch_report_the_argument_before_contacting_the_worker
 }
 
 #[test]
-fn epoch_errors_keep_other_field_diagnostics_and_allow_historical_filters() {
+fn epoch_errors_keep_other_field_diagnostics() {
     let before = "1969-12-31T23:59:59Z";
     let input = json!({"action":"remember","content":"","observedAt":before});
     let message = super::argument_error("memory_write", &input);
@@ -129,10 +136,51 @@ fn epoch_errors_keep_other_field_diagnostics_and_allow_historical_filters() {
             && message.contains("; observedAt: time must be at or after the Unix epoch"),
         "{message}"
     );
-    assert!(super::valid(
-        "memory_read",
-        &json!({"action":"search","query":"x","validAt":before,"nearTime":before,"knownSince":before,"observedPeriod":{"from":before}})
-    ));
+}
+
+#[tokio::test]
+async fn search_times_are_checked_in_utc_before_worker_lookup() {
+    let home = tempfile::tempdir().unwrap();
+    let mut server = tests::server_without_worker(home.path());
+    let start = "1969-12-31T23:00:00-01:00";
+    let end = "9999-12-31T23:59:59.999Z";
+    for field in [
+        "knownSince",
+        "nearTime",
+        "validAt",
+        "observedPeriod",
+        "occurredPeriod",
+        "validPeriod",
+    ] {
+        let mut input = json!({"action":"search","query":"x"});
+        let period = field.ends_with("Period");
+        input[field] = if period {
+            json!({"from":start,"to":end})
+        } else {
+            json!(start)
+        };
+        assert!(super::valid("memory_read", &input), "{input}");
+        for (endpoint, invalid) in [
+            ("from", "1970-01-01T00:00:00+00:01"),
+            ("to", "9999-12-31T23:59:59-00:01"),
+        ] {
+            let mut args = input.clone();
+            if period {
+                args[field][endpoint] = json!(invalid);
+            } else {
+                args[field] = json!(invalid);
+            }
+            for source in [None, Some("cli".to_owned())] {
+                server.tool_source = source;
+                let result = server.call_tool("memory_read", args.clone()).await;
+                let text = tests::text(&result);
+                assert!(
+                    text.contains("INVALID_ARGUMENT") && text.contains(field),
+                    "{args} {text}"
+                );
+            }
+        }
+    }
 }
 
 #[tokio::test]
@@ -258,7 +306,13 @@ fn listed_input_and_output_schemas_use_portable_patterns() {
         (false, true, true),
         (true, false, false),
     ] {
-        let list = tools::tools(tools::names(admin), http, persona);
+        let list = tools::ToolPolicy {
+            admin,
+            hookless: http,
+            persona,
+            ..Default::default()
+        }
+        .list();
         for tool in list["tools"].as_array().unwrap() {
             for schema in ["inputSchema", "outputSchema"] {
                 if let Some(schema) = tool.get(schema) {

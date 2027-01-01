@@ -62,11 +62,30 @@ pub(super) async fn run(home: &Path, args: Dashboard) -> Result<(), Box<dyn std:
     println!("Dashboard listening at {}", server.launch_url());
     std::io::stdout().flush()?;
     tokio::select! {
-        _ = &mut signal => {},
+        _ = &mut signal => {
+            // The handlers stay installed, so this hears only a later signal.
+            let again = super::shutdown_signal()?;
+            stop_server(&mut server, again).await?;
+        },
         result = server.wait_until_closed() => result?,
     }
-    server.shutdown().await?;
     Ok(())
+}
+
+/// Stops the server and waits for it without a deadline: it first ends the
+/// writes that must not be left half done. Only `force` ends the wait. The
+/// process then exits, which asks the Worker to cancel them.
+async fn stop_server(
+    server: &mut DashboardServer,
+    force: impl Future<Output = ()>,
+) -> std::io::Result<()> {
+    if server.has_protected_writes() {
+        eprintln!("Waiting for running writes to finish. Press Ctrl-C again to stop now.");
+    }
+    tokio::select! {
+        result = server.shutdown() => result,
+        () = force => Ok(()),
+    }
 }
 
 /// Closes the pipe, which asks Desktop to exit, and waits for it without a

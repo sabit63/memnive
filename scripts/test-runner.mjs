@@ -59,11 +59,13 @@ export function testEnvironment(group, env = process.env) {
   if (
     ["all", "non-dashboard", "runtime", "release", "windows-ci"].includes(group)
   ) {
-    result.MEMNIVE_RUST_TEST_BINARY ??= resolve(
-      repositoryRoot,
-      "target/debug",
-      process.platform === "win32" ? "memnive.exe" : "memnive",
-    );
+    if (!result.MEMNIVE_RUST_TEST_BINARY) {
+      result.MEMNIVE_RUST_TEST_BINARY = resolve(
+        repositoryRoot,
+        "target/debug",
+        process.platform === "win32" ? "memnive.exe" : "memnive",
+      );
+    }
   }
   return result;
 }

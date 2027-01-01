@@ -62,6 +62,11 @@ pub(in crate::worker) fn protect(
     external: Option<&str>,
 ) -> DispatchResult<()> {
     let redact = redactor(home)?;
+    if let Some(statement) = input["statement"].as_str() {
+        let masked = redact(statement);
+        psynive_core::Psynive::validate_learning_direction(&masked)?;
+        input["statement"] = masked.into();
+    }
     if let Some(body) = input["body"].as_str() {
         input["body"] = json!(redact(body));
         if input.get("conversationId").is_none()
@@ -352,8 +357,8 @@ impl CoreDispatcher<'_> {
             let _deletion = self.work.record_deletion();
             let (deleted, notice) =
                 if let Some(access) = conversation(scope).or_else(|| notes(scope)) {
-                    access.forget_direct(self, &ids, plan)?;
-                    (ids, None)
+                    let pending = access.forget_direct(self, &ids, plan)?;
+                    (ids, pending)
                 } else {
                     self.forget_turns(scope, &ids, plan)?
                 };

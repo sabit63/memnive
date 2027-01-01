@@ -2,7 +2,7 @@ import { z } from "zod";
 import { CoreErrorSchema, PublicIdSchema } from "./common.js";
 import {
   CaptureTurnOutputSchema,
-  MemoryReadOutputSchema,
+  HttpMemoryReadOutputSchema,
   PersonaContextOutputSchema,
   HttpMemoryWriteOutputSchema,
   MemoryForgetOutputSchema,
@@ -43,7 +43,7 @@ export const ToolCallSchema = z.discriminatedUnion("ok", [
     text: z.string(),
     structuredContent: z
       .union([
-        MemoryReadOutputSchema,
+        HttpMemoryReadOutputSchema,
         PersonaContextOutputSchema,
         CaptureTurnOutputSchema,
         HttpMemoryWriteOutputSchema,

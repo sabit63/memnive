@@ -81,6 +81,22 @@ impl Drop for LongRequest {
     }
 }
 
+/// Counts one write that must not be left half done until its task ends.
+struct ProtectedWrite(watch::Sender<usize>);
+
+impl ProtectedWrite {
+    fn begin(state: &State) -> Self {
+        state.protected_writes.send_modify(|count| *count += 1);
+        Self(state.protected_writes.clone())
+    }
+}
+
+impl Drop for ProtectedWrite {
+    fn drop(&mut self) {
+        self.0.send_modify(|count| *count -= 1);
+    }
+}
+
 struct State {
     port: u16,
     auth: security::BrowserAuth,
@@ -89,12 +105,16 @@ struct State {
     idle: watch::Sender<Idle>,
     worker: Option<worker::SystemConnection>,
     requests: Semaphore,
+    stopped: watch::Receiver<bool>,
+    /// How many writes that must not be left half done are running.
+    protected_writes: watch::Sender<usize>,
 }
 
 pub struct DashboardServer {
     address: SocketAddr,
     launch_token: String,
     stop: watch::Sender<bool>,
+    protected_writes: watch::Sender<usize>,
     task: Option<JoinHandle<()>>,
 }
 impl DashboardServer {
@@ -160,6 +180,7 @@ impl DashboardServer {
             deadline: Instant::now() + options.idle_timeout,
             active_long: 0,
         });
+        let (stop, stopped) = watch::channel(false);
         let state = Arc::new(State {
             port: address.port(),
             auth: security::BrowserAuth::new(address.port(), &launch_token),
@@ -168,13 +189,16 @@ impl DashboardServer {
             idle,
             worker,
             requests: Semaphore::new(worker::REQUEST_LIMIT),
+            stopped: stopped.clone(),
+            protected_writes: watch::Sender::new(0),
         });
-        let (stop, stopped) = watch::channel(false);
+        let protected_writes = state.protected_writes.clone();
         let task = tokio::spawn(listen(listener, state, stop.clone(), stopped, ticks));
         Ok(Self {
             address,
             launch_token,
             stop,
+            protected_writes,
             task: Some(task),
         })
     }
@@ -196,6 +220,12 @@ impl DashboardServer {
         }
         Ok(())
     }
+    /// Whether a write that must not be left half done is running. Stopping
+    /// the server waits for it.
+    pub fn has_protected_writes(&self) -> bool {
+        *self.protected_writes.borrow() > 0
+    }
+    /// Stops accepting requests, then waits for the protected writes to end.
     pub async fn shutdown(&mut self) -> io::Result<()> {
         let _ = self.stop.send(true);
         self.wait_until_closed().await
@@ -254,8 +284,8 @@ async fn listen(
                         _ = stopped.changed() => {
                             connection.as_mut().graceful_shutdown();
                             // Bound shutdown even with a partial request or a peer
-                            // that never reads its response. Worker ownership is
-                            // independent of this HTTP connection's lifetime.
+                            // that never reads its response. A protected write runs
+                            // in its own task and outlives this connection.
                             let _ = tokio::time::timeout(Duration::from_secs(1), &mut connection).await;
                         },
                         _ = &mut connection => {},
@@ -267,6 +297,9 @@ async fn listen(
     drop(listener);
     let _ = stop.send(true);
     while connections.join_next().await.is_some() {}
+    // No request is left to start a write. Those under way run to their end.
+    let mut writes = state.protected_writes.subscribe();
+    let _ = writes.wait_for(|count| *count == 0).await;
 }
 
 async fn handle(request: Request<Incoming>, state: Arc<State>) -> Reply {
@@ -446,7 +479,12 @@ impl State {
             )
             .unwrap()
     }
-    async fn api(&self, destination: &str, endpoint: Endpoint<'_>, body: Value) -> Reply {
+    async fn api(
+        self: &Arc<Self>,
+        destination: &str,
+        endpoint: Endpoint<'_>,
+        body: Value,
+    ) -> Reply {
         let Some(route) = endpoint.validate(&body) else {
             let message = match endpoint {
                 Endpoint::RemoveStage(_) => "invalid stage request",
@@ -504,11 +542,37 @@ impl State {
             }
             Route::Admin(operation) => {
                 let duration = worker::admin_timeout(operation, timeout);
+                if duration.is_none() && !worker::abandonable(operation, &body["input"]) {
+                    return self.protected_write(destination, body).await;
+                }
                 self.forward(duration, async |worker| {
                     worker.admin(destination, body).await
                 })
                 .await
             }
+        }
+    }
+
+    /// Runs a write that must not be left half done in a task of its own. A
+    /// page that goes away only stops waiting for the answer: the connection
+    /// to the Worker stays open, so the Worker is not asked to cancel.
+    async fn protected_write(self: &Arc<Self>, destination: &str, body: Value) -> Reply {
+        if *self.stopped.borrow() {
+            return self.text(503, "server shutting down");
+        }
+        // Counted before the task starts, so that a stop cannot miss it.
+        let write = ProtectedWrite::begin(self);
+        let state = Arc::clone(self);
+        let destination = destination.to_owned();
+        let task = tokio::spawn(async move {
+            let _write = write;
+            state
+                .forward(None, async |worker| worker.admin(&destination, body).await)
+                .await
+        });
+        match task.await {
+            Ok(reply) => reply,
+            Err(_) => self.text(500, "dashboard request failed"),
         }
     }
 
@@ -610,6 +674,8 @@ mod tests {
             idle,
             worker: None,
             requests: Semaphore::new(1),
+            stopped: watch::channel(false).1,
+            protected_writes: watch::Sender::new(0),
         }
     }
 
@@ -706,20 +772,31 @@ mod tests {
         assert_eq!(attributes, "Path=/api; HttpOnly; SameSite=Strict");
         let (name, value) = pair.split_once('=').unwrap();
         assert_eq!(value.len(), 43);
+        let with_cookie = async |cookie: &str| {
+            let headers = format!("Cookie: {cookie}\r\nX-Memnive-CSRF: csrf\r\n");
+            exchange(&state, "GET", "/api/session", &headers).await
+        };
         for invalid in [
             format!("{name}=launch"),
             format!("{name}=wrong"),
+            format!("{name}=wrong; {name}=launch"),
+            format!("{name}x={value}"),
+        ] {
+            assert!(
+                with_cookie(&invalid).await.starts_with("HTTP/1.1 401"),
+                "{invalid}"
+            );
+        }
+        // Another loopback server's cookie of the same name does not lock the
+        // browser out, in either order.
+        for shadowed in [
+            format!("{name}=wrong; {pair}"),
+            format!("{pair}; {name}=wrong"),
             format!("{pair}; {pair}"),
         ] {
             assert!(
-                exchange(
-                    &state,
-                    "GET",
-                    "/api/session",
-                    &format!("Cookie: {invalid}\r\nX-Memnive-CSRF: csrf\r\n")
-                )
-                .await
-                .starts_with("HTTP/1.1 401")
+                with_cookie(&shadowed).await.starts_with("HTTP/1.1 200"),
+                "{shadowed}"
             );
         }
         // The cookie alone, which another port can capture, opens nothing.
@@ -879,13 +956,13 @@ mod tests {
             "schemaVersion":1,"upstream":{"host":"localhost","port":1,"registrationId":uuid::Uuid::now_v7(),"token":"a".repeat(64)}
         })).unwrap();
         WorkerSettings::replace(&paths, Some(&online.offline())).unwrap();
-        let state = State {
+        let state = Arc::new(State {
             worker: Some(worker::SystemConnection::new(
                 paths.clone(),
                 home.path().join("missing"),
             )),
             ..state()
-        };
+        });
         let original = state.worker.as_ref().unwrap().destination().unwrap();
         let create = json!({"schemaVersion":1,"operation":"admin.scope.create","expectedConfigRevision":0,"input":{"name":"stale"}});
         assert_eq!(
@@ -925,7 +1002,7 @@ mod tests {
 
     #[tokio::test]
     async fn dashboard_http_admission_preserves_status_and_opaque_operation_inputs() {
-        let state = state();
+        let state = Arc::new(state());
         for input in [Value::Null, json!([]), json!({})] {
             assert_eq!(
                 state

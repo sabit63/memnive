@@ -204,7 +204,7 @@ impl CoreDispatcher<'_> {
                 TicketStatus::Unknown => false,
                 TicketStatus::Stale => {
                     return Err(conflict(
-                        "Persona context is unknown or expired after restore. Request memory_persona_context again",
+                        "Persona context is unknown or expired after restore. Request persona context again",
                     ));
                 }
                 TicketStatus::Issued {
@@ -214,9 +214,7 @@ impl CoreDispatcher<'_> {
                     session: origin,
                 } => {
                     if persona_id != access.binding.persona_id || issued != generation {
-                        return Err(conflict(
-                            "Persona changed. Request memory_persona_context again",
-                        ));
+                        return Err(conflict("Persona changed. Request persona context again"));
                     }
                     turn == key && origin == session
                 }
@@ -322,8 +320,10 @@ impl CoreDispatcher<'_> {
         &self,
         scope: ScopeId,
     ) -> DispatchResult<()> {
-        self.for_started_http_pairs(scope, |store, turn, log| {
-            self.capture_http_pair(store, turn, log, false)?;
+        self.for_pending_http_pairs(scope, |store, turn, log| {
+            if turn.started {
+                self.capture_http_pair(store, turn, log, false)?;
+            }
             Ok(())
         })
     }
@@ -344,7 +344,7 @@ impl CoreDispatcher<'_> {
                 "Purge aborted because persona archival is pending",
             ));
         }
-        self.for_started_http_pairs(scope, |store, turn, log| {
+        self.for_pending_http_pairs(scope, |store, turn, log| {
             if let Some(period) = period
                 && !period.contains(turn.prompt.occurred_at)
                 && !turn
@@ -357,7 +357,7 @@ impl CoreDispatcher<'_> {
             // Delivery can retire a stale pair without committing it.
             if !self.deliver_persona(store, &turn.key, Some(&turn.binding))?
                 && store
-                    .started_http_pair(&turn.key, log.scope)
+                    .pending_http_pair(&turn.key, log.scope)
                     .map_err(DispatchError::internal_with_cause)?
                     .is_some()
             {
@@ -372,7 +372,7 @@ impl CoreDispatcher<'_> {
         })
     }
 
-    fn for_started_http_pairs(
+    fn for_pending_http_pairs(
         &self,
         scope: ScopeId,
         visit: impl Fn(&Store, &Turn, &HttpLog) -> DispatchResult<()>,
@@ -389,7 +389,7 @@ impl CoreDispatcher<'_> {
             .map_err(DispatchError::internal_with_cause)?;
         for key in keys {
             if let Some(turn) = store
-                .started_http_pair(&key, Uuid::from_bytes(*scope.as_bytes()))
+                .pending_http_pair(&key, Uuid::from_bytes(*scope.as_bytes()))
                 .map_err(DispatchError::internal_with_cause)?
                 && let Some(log) = turn.http.as_ref().and_then(|pair| pair.log.as_ref())
             {

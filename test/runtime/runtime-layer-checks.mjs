@@ -166,7 +166,11 @@ function layerViolations(sources, file, forbidden) {
 export function workerLayerViolations(sources, file) {
   const violations = layerViolations(sources, file, forbidden);
   // This naming rule deliberately includes comments and literals.
-  if (/\bmemory_(?:read|write|forget|admin)\b/u.test(sources.get(file)))
+  if (
+    /\bmemory_(?:read|write|forget|admin|persona_context)\b/u.test(
+      sources.get(file),
+    )
+  )
     violations.push("MCP tool name");
   return [...new Set(violations)];
 }

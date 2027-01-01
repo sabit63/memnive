@@ -873,7 +873,7 @@ fn unknown_http_ticket_is_unsupplied_before_restore_and_conflicts_afterwards() {
     assert_error("CONFLICT", &error);
     assert_eq!(
         error["error"]["message"],
-        "Persona context is unknown or expired after restore. Request memory_persona_context again"
+        "Persona context is unknown or expired after restore. Request persona context again"
     );
 }
 

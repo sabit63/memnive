@@ -175,14 +175,8 @@ pub(super) async fn run(home: &Path, args: Serve) -> Result<(), Box<dyn std::err
             .await?;
             eprintln!("MCP listening on http://{}/mcp", server.address()?);
             eprintln!("Bearer token file: {}", server.token_path().display());
-            if token_file.is_none() && policy != memnive::mcp::HttpPolicy::Standard {
-                eprintln!(
-                    "Warning: The default mcp.token is shared across listeners. This listener's restrictions do not isolate permissions if another listener uses the same token. Use a separate --token-file."
-                );
-            } else if token_file.is_none() {
-                eprintln!(
-                    "HTTP listeners using the default token in this Memnive home share mcp.token."
-                );
+            for notice in server.token_notices() {
+                eprintln!("{notice}");
             }
             check_for_updates(home);
             let home = home.to_owned();

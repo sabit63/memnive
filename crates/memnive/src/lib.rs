@@ -20,6 +20,9 @@ Save on your own only to work Scopes. Write to the persona notes Scope only when
     };
 }
 
+/// Work is blocked until the Scope grants the required permission.
+pub const SCOPE_PERMISSION_REQUIRED: &str = "SCOPE_PERMISSION_REQUIRED";
+
 mod api;
 pub mod canonical;
 pub mod capture;

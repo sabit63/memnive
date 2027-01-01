@@ -81,8 +81,7 @@ pub(crate) struct Message {
 
 impl Message {
     pub(crate) fn valid(&self) -> bool {
-        self.occurred_at >= 0
-            && chrono::DateTime::from_timestamp_millis(self.occurred_at).is_some()
+        crate::api::UTC_MILLIS.contains(&self.occurred_at)
             && !self.text.trim().is_empty()
             && !self.text.contains('\0')
             && self.text.chars().nth(1_048_576).is_none()
@@ -719,8 +718,7 @@ impl Store {
             .filter(|t| t.reply.is_none() && t.session == session[..40]))
     }
 
-    // Work-only forget must repair links without starting a persona delivery.
-    pub(crate) fn started_http_pair(&self, key: &str, scope: Uuid) -> io::Result<Option<Turn>> {
+    pub(crate) fn pending_http_pair(&self, key: &str, scope: Uuid) -> io::Result<Option<Turn>> {
         let _lock = self.lock()?;
         // A preview must leave unrelated damaged records in place.
         let turn = match self.read_turn(key) {
@@ -728,12 +726,10 @@ impl Store {
             other => other?,
         };
         Ok(turn.filter(|turn| {
-            turn.started
-                && turn
-                    .http
-                    .as_ref()
-                    .and_then(|http| http.log.as_ref())
-                    .is_some_and(|log| log.scope == scope)
+            turn.http
+                .as_ref()
+                .and_then(|http| http.log.as_ref())
+                .is_some_and(|log| log.scope == scope)
         }))
     }
 

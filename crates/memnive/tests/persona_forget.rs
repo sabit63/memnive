@@ -478,6 +478,27 @@ fn persona_releases_old_text_without_a_config_file() {
 }
 
 #[test]
+fn direct_forget_does_not_report_acceptance_before_marker_commit() {
+    let (_temp, paths) = home();
+    let (mut d, _, _, access) = setup(&paths);
+    bind(&paths, Some("mira"));
+    let mut mcp = claude(&mut d, &json!(access));
+    let notes = d.persona_generation("mira").unwrap();
+    let id = sdk(&d, "mira")
+        .record_note(PARTNER, "keep", 1, &Cancel::new())
+        .unwrap();
+    let preview = worker_preview(&mut d, &mut mcp, notes, Uuid::from_bytes(*id.as_bytes()));
+    db(&paths).execute_batch("CREATE TRIGGER stop_marker BEFORE INSERT ON forgotten_input BEGIN SELECT RAISE(ABORT, 'blocked'); END;").unwrap();
+    let result = d.send(&mut mcp, "memory.forget", execute(&preview));
+    assert_error("INTERNAL", &result);
+    assert_ne!(
+        result["error"]["data"]["values"]["kind"],
+        "ForgettingAccepted"
+    );
+    assert_eq!(work_ids(&d, notes), [Uuid::from_bytes(*id.as_bytes())]);
+}
+
+#[test]
 fn background_recovery_finishes_direct_forgetting_without_a_queued_turn() {
     let (_temp, paths) = home();
     let (mut d, store, _, access) = setup(&paths);
@@ -494,7 +515,15 @@ fn background_recovery_finishes_direct_forgetting_without_a_queued_turn() {
         BEGIN SELECT RAISE(ABORT, 'blocked'); END;",
     )
     .unwrap();
-    d.expect_error("INTERNAL", &mut mcp, "memory.forget", execute(&preview));
+    let accepted = d.send(&mut mcp, "memory.forget", execute(&preview));
+    assert_error("FAILED_PRECONDITION", &accepted);
+    let data = &accepted["error"]["data"];
+    assert_eq!(data["retryable"], false);
+    assert_eq!(data["reason"], "CAPTURE_DELIVERY_FAILED");
+    assert_eq!(
+        data["values"],
+        json!({"kind":"ForgettingAccepted","ids":[id.to_string()]})
+    );
     let pending = || {
         db(&paths)
             .query_row(
@@ -2844,6 +2873,124 @@ fn check_remote_link(case: LinkCase) {
     ));
     d.drain_personas();
     assert!(sdk(&d, "mira").list_traces(PARTNER).unwrap().is_empty());
+}
+
+#[test]
+fn relay_capture_rejects_invalid_speaker_and_out_of_range_times_before_staging() {
+    let (_temp, paths) = home();
+    let (mut d, _, scope, _) = setup(&paths);
+    let _lease = serve(&mut d);
+    let (_signal, peer) = terminal_peer();
+    let remote = RemoteTurn::issue(&mut d, &peer);
+    let future = 253_402_300_800_000;
+    for (name, time) in [("system", 1), ("user", future), ("assistant", -1)] {
+        let mut save = remote.save("a");
+        if let Request::Save {
+            speaker,
+            occurred_at,
+            ..
+        } = &mut save
+        {
+            *speaker = name.into();
+            *occurred_at = time;
+        }
+        assert!(matches!(
+            d.relay_capture(&peer, save, None, Instant::now()),
+            Ok(Reply::Invalid)
+        ));
+        assert!(d.pending_delivery.is_none());
+    }
+    for (prompt, reply) in [(future, 1), (1, future), (-1, 1), (1, -1)] {
+        let request = Request::PersonaPrompt {
+            turn: remote.turn.clone(),
+            ticket: remote.ticket.clone(),
+            text: "question".into(),
+            occurred_at: prompt,
+        };
+        let answer = crate::capture::persona::Message {
+            text: "answer".into(),
+            occurred_at: reply,
+        };
+        assert!(matches!(
+            d.relay_capture(&peer, request, Some(answer), Instant::now()),
+            Ok(Reply::Invalid)
+        ));
+    }
+    assert!(work_ids(&d, scope).is_empty());
+    assert!(Store::persona_queue(&paths).unwrap().is_none());
+}
+
+#[test]
+fn purge_finishes_unstarted_http_pairs_before_recovery() {
+    use crate::capture::persona::{Admission, HttpLog, HttpPair, Message, Turn};
+    for bounded in [false, true] {
+        let (_temp, paths) = home();
+        let (mut d, store, scope, _) = setup(&paths);
+        bind(&paths, Some("mira"));
+        let generation = d.initialize_persona("mira").unwrap();
+        d.publish_capture();
+        let epoch = d
+            .config()
+            .unwrap()
+            .scope_permission(ScopeId::from_bytes(scope.into_bytes()))
+            .capture_epoch
+            .unwrap();
+        let mut turn = Turn::pair(
+            "a".repeat(64),
+            crate::platform::persona::PersonaBinding {
+                persona_id: "mira".into(),
+            },
+            generation,
+            "b".repeat(40),
+            Message {
+                text: "question".into(),
+                occurred_at: 1,
+            },
+            Message {
+                text: "answer".into(),
+                occurred_at: 2,
+            },
+            false,
+        );
+        turn.http = Some(HttpPair {
+            fingerprint: "c".repeat(64),
+            log: Some(HttpLog {
+                scope,
+                epoch: Some(epoch),
+                session: Some("d".repeat(64)),
+                source_tag: None,
+                environment: Uuid::from_bytes(*d.environment_id().unwrap().as_bytes()),
+                time_zone: Some("UTC".into()),
+            }),
+        });
+        assert!(matches!(
+            store.receive_pair(&turn).unwrap(),
+            Admission::Pending
+        ));
+        assert!(
+            !store
+                .pending_http_pair(&turn.key, scope)
+                .unwrap()
+                .unwrap()
+                .started
+        );
+        let mut admin = cli(&mut d, "global-admin");
+        let mut input = json!({"scopeId":scope,"confirmedScopeId":scope});
+        if bounded {
+            input["period"] = json!({"from":records::date(2)});
+        }
+        let purged = d.call(&mut admin, "admin.data.purge", input);
+        assert_eq!(purged["recordCount"], if bounded { 1 } else { 2 });
+        assert!(store.pending_http_pair(&turn.key, scope).unwrap().is_none());
+        let mut d = restart_server(d);
+        d.recover_personas();
+        d.drain_personas();
+        assert!(matches!(
+            store.receive_pair(&turn).unwrap(),
+            Admission::Committed
+        ));
+        assert_eq!(work_ids(&d, scope).len(), usize::from(bounded));
+    }
 }
 
 #[test]

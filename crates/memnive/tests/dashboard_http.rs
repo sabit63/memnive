@@ -1124,6 +1124,207 @@ async fn pending_history_keeps_http_alive_allows_admin_and_cancels_on_disconnect
         .expect("history blocked another Dashboard request");
 }
 
+/// The Worker's side of one Dashboard admin request, up to its call.
+async fn admin_call(
+    listener: &mut memnive::ipc::LocalListener,
+    operation: &str,
+) -> (Box<dyn LocalStream>, Value) {
+    let mut peer = listener.accept().await.unwrap();
+    greet(&mut *peer, "global-admin", None).await;
+    let call = receive(&mut *peer).await;
+    assert_eq!(call["method"], "dashboard.admin.execute.v1");
+    assert_eq!(call["params"]["operation"], operation);
+    (peer, call)
+}
+
+/// Whether the Dashboard keeps the Worker socket open and silent for a while.
+async fn stays_open(peer: &mut dyn LocalStream) -> bool {
+    timeout(Duration::from_millis(300), peer.read(&mut [0]))
+        .await
+        .is_err()
+}
+
+#[tokio::test]
+async fn a_protected_write_outlives_its_http_request_and_holds_the_shutdown() {
+    use memnive::{
+        ipc::LocalListener,
+        platform::{PlatformPaths, WorkerLease},
+    };
+    use serde_json::json;
+    use std::sync::Arc;
+
+    let _ports = PORT_TESTS.lock().await;
+    let home = tempfile::tempdir().unwrap();
+    let paths = PlatformPaths::for_home(home.path()).unwrap();
+    let mut listener = LocalListener::bind(Arc::new(WorkerLease::acquire(&paths).unwrap()))
+        .await
+        .unwrap();
+    let exercise = async {
+        let (server, _system_peer) = tokio::join!(
+            DashboardServer::connect_worker(DashboardOptions::default(), paths),
+            async {
+                let mut peer = listener.accept().await.unwrap();
+                greet(&mut *peer, "system-read", None).await;
+                peer
+            }
+        );
+        let mut server = server.unwrap();
+        let _keep_alive = listener.accept().await.unwrap();
+        let address = server.address();
+        let session = BrowserSession::open(&server).await;
+        let post = |operation: &str, input: &Value| {
+            let envelope = json!({"schemaVersion":1,"operation":operation,"input":input,"expectedConfigRevision":0});
+            session.post(address, "/api/dashboard/admin", &envelope.to_string())
+        };
+        let saved = json!({"saved":true});
+
+        // A page that stays gets the answer of the write's task.
+        let restore = post("admin.backup.restore", &json!({}));
+        let (response, ()) = tokio::join!(request(address, &restore), async {
+            let (mut peer, call) = admin_call(&mut listener, "admin.backup.restore").await;
+            assert!(server.has_protected_writes());
+            reply_to(&mut *peer, &call, &saved).await;
+        });
+        assert_eq!(response.status, 200);
+        let body: Value = serde_json::from_slice(&response.body).unwrap();
+        assert_eq!(body["result"], saved);
+        assert!(!server.has_protected_writes());
+
+        // One that goes away does not close the Worker socket, which would ask
+        // the Worker to cancel. The write runs to its end.
+        for (operation, input) in [
+            ("admin.backup.restore", json!({})),
+            ("admin.scope.delete", json!({})),
+            ("admin.persona.delete", json!({"dryRun":false})),
+            ("admin.persona.belief.delete", json!({"dryRun":false})),
+        ] {
+            let mut browser = TcpStream::connect(address).await.unwrap();
+            let message = post(operation, &input);
+            browser.write_all(message.as_bytes()).await.unwrap();
+            let (mut peer, call) = admin_call(&mut listener, operation).await;
+            drop(browser);
+            assert!(stays_open(&mut *peer).await, "{operation}");
+            assert!(server.has_protected_writes(), "{operation}");
+            reply_to(&mut *peer, &call, &saved).await;
+            while server.has_protected_writes() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        }
+
+        // What loses nothing is still given up with its page.
+        for (operation, input) in [
+            ("admin.backup.restore", json!({"dryRun":true})),
+            ("admin.provider.test", json!({})),
+        ] {
+            let mut browser = TcpStream::connect(address).await.unwrap();
+            let message = post(operation, &input);
+            browser.write_all(message.as_bytes()).await.unwrap();
+            let (mut peer, _) = admin_call(&mut listener, operation).await;
+            assert!(!server.has_protected_writes(), "{operation}");
+            drop(browser);
+            assert_eq!(peer.read(&mut [0]).await.unwrap(), 0, "{operation}");
+        }
+
+        // A stop waits for the write, past the second it gives a connection.
+        let mut browser = TcpStream::connect(address).await.unwrap();
+        browser.write_all(restore.as_bytes()).await.unwrap();
+        let (mut peer, call) = admin_call(&mut listener, "admin.backup.restore").await;
+        {
+            let stop = server.shutdown();
+            tokio::pin!(stop);
+            assert!(
+                timeout(Duration::from_millis(1500), stop.as_mut())
+                    .await
+                    .is_err()
+            );
+            assert!(stays_open(&mut *peer).await);
+            reply_to(&mut *peer, &call, &saved).await;
+            stop.await.unwrap();
+        }
+        assert!(!server.has_protected_writes());
+        assert!(TcpStream::connect(address).await.is_err());
+    };
+    timeout(Duration::from_secs(20), exercise)
+        .await
+        .expect("a protected write did not run to its end");
+}
+
+/// `memnive dashboard --http` waits for a protected write after a signal, and
+/// a second signal stops it at once.
+#[cfg(all(feature = "cli", unix))]
+#[tokio::test]
+async fn cli_dashboard_waits_for_a_protected_write_until_a_second_signal() {
+    use memnive::{
+        ipc::LocalListener,
+        platform::{PlatformPaths, WorkerLease},
+    };
+    use serde_json::json;
+    use std::{process::Stdio, sync::Arc};
+    use tokio::io::AsyncBufReadExt;
+
+    const WAITING: &str = "Waiting for running writes to finish. Press Ctrl-C again to stop now.";
+    let signal = |child: &tokio::process::Child| {
+        let pid = child.id().unwrap() as libc::pid_t;
+        // SAFETY: the PID belongs to the running child this test started.
+        assert_eq!(unsafe { libc::kill(pid, libc::SIGTERM) }, 0);
+    };
+    for forced in [false, true] {
+        let home = tempfile::tempdir().unwrap();
+        let paths = PlatformPaths::for_home(home.path()).unwrap();
+        // Stands in for the Worker, so that the write ends when the test says.
+        let mut listener = LocalListener::bind(Arc::new(WorkerLease::acquire(&paths).unwrap()))
+            .await
+            .unwrap();
+        let exercise = async {
+            let mut child = tokio::process::Command::new(env!("CARGO_BIN_EXE_memnive"))
+                .args(["dashboard", "--http", "--port", "0", "--home"])
+                .arg(home.path())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .kill_on_drop(true)
+                .spawn()
+                .unwrap();
+            let mut system = listener.accept().await.unwrap();
+            greet(&mut *system, "system-read", None).await;
+            let _keep_alive = listener.accept().await.unwrap();
+            let mut stdout = tokio::io::BufReader::new(child.stdout.take().unwrap()).lines();
+            let mut stderr = tokio::io::BufReader::new(child.stderr.take().unwrap()).lines();
+            let line = stdout.next_line().await.unwrap().unwrap();
+            let launch_url = line.strip_prefix("Dashboard listening at ").unwrap();
+            let address: SocketAddr = launch_url
+                .strip_prefix("http://")
+                .and_then(|url| url.split_once('/'))
+                .unwrap()
+                .0
+                .parse()
+                .unwrap();
+            let session = BrowserSession::from_launch_url(address, launch_url).await;
+            let envelope = json!({"schemaVersion":1,"operation":"admin.backup.restore","input":{},"expectedConfigRevision":0});
+            let restore = session.post(address, "/api/dashboard/admin", &envelope.to_string());
+            let mut browser = TcpStream::connect(address).await.unwrap();
+            browser.write_all(restore.as_bytes()).await.unwrap();
+            let (mut peer, call) = admin_call(&mut listener, "admin.backup.restore").await;
+
+            signal(&child);
+            assert_eq!(stderr.next_line().await.unwrap().unwrap(), WAITING);
+            assert!(stays_open(&mut *peer).await);
+            assert!(child.try_wait().unwrap().is_none());
+            if forced {
+                signal(&child);
+                assert!(child.wait().await.unwrap().success());
+                assert_eq!(peer.read(&mut [0]).await.unwrap(), 0);
+            } else {
+                reply_to(&mut *peer, &call, &json!({"saved":true})).await;
+                assert!(child.wait().await.unwrap().success());
+            }
+            assert_eq!(stderr.next_line().await.unwrap(), None);
+        };
+        timeout(Duration::from_secs(20), exercise)
+            .await
+            .expect("the Dashboard did not stop as asked");
+    }
+}
+
 #[tokio::test]
 async fn remote_status_is_local_and_old_pages_cannot_write_after_a_round_trip() {
     use memnive::{Worker, WorkerSettings, platform::PlatformPaths};

@@ -6,8 +6,8 @@
 
 use memnive::{
     dashboard_client::{
-        BODY_LIMIT, Endpoint, Failure, REQUEST_LIMIT, Route, SystemConnection, admin_timeout,
-        can_replay, session,
+        BODY_LIMIT, Endpoint, Failure, REQUEST_LIMIT, Route, SystemConnection, abandonable,
+        admin_timeout, can_replay, session,
     },
     platform::PlatformPaths,
 };
@@ -32,6 +32,9 @@ use tokio::{
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// The window's title while its close waits for the protected writes.
+const WAITING_TITLE: &str = "Memnive — Finishing a write…";
+
 #[derive(Default)]
 struct Cancellations {
     running: HashMap<String, watch::Sender<bool>>,
@@ -48,6 +51,8 @@ struct DesktopState {
     protected_writes: watch::Sender<usize>,
     /// Whether an exit already waits for those writes.
     exiting: AtomicBool,
+    /// Whether a close of the window already waits for them.
+    closing: AtomicBool,
 }
 
 /// Counts one protected write until its request ends.
@@ -56,16 +61,6 @@ impl Drop for ProtectedWrite<'_> {
     fn drop(&mut self) {
         self.0.send_modify(|count| *count -= 1);
     }
-}
-
-/// Whether an operation without a deadline is given up when the page goes away.
-/// Reads and previews lose nothing, and a history import can be sent again. Any
-/// other write runs to its end once sent, so it is not left half done.
-fn abandonable(operation: &str, input: &Value) -> bool {
-    can_replay(operation)
-        || operation == "admin.history.import"
-        || input["dryRun"] == true
-        || input["mode"] == "preview"
 }
 
 fn error(status: u16, message: &'static str) -> Value {
@@ -86,19 +81,24 @@ impl DesktopState {
             cancels: Mutex::default(),
             protected_writes: watch::Sender::new(0),
             exiting: AtomicBool::new(false),
+            closing: AtomicBool::new(false),
         }
     }
     fn protect_write(&self) -> ProtectedWrite<'_> {
         self.protected_writes.send_modify(|count| *count += 1);
         ProtectedWrite(&self.protected_writes)
     }
+    /// Waits for the protected writes, leaving the page's other requests alone.
+    async fn protected_writes_done(&self) {
+        let mut writes = self.protected_writes.subscribe();
+        let _ = writes.wait_for(|count| *count == 0).await;
+    }
     /// Before an exit, gives up what the Worker has not been sent and waits
     /// for the protected writes that it has.
     async fn finish_protected_writes(&self) {
         self.page_generation
             .send_modify(|generation| *generation += 1);
-        let mut writes = self.protected_writes.subscribe();
-        let _ = writes.wait_for(|count| *count == 0).await;
+        self.protected_writes_done().await;
     }
     fn cancel(&self, id: &str) {
         let mut cancels = self.cancels.lock().unwrap();
@@ -267,6 +267,9 @@ impl DesktopState {
                     self.cancellable_read(cancel, client.admin(destination, body))
                         .await
                 } else {
+                    // Without a deadline, the page going away gives up what the
+                    // protocol lets a client abandon. Any other write runs to
+                    // its end once sent, so it is not left half done.
                     let abandonable = deadline.is_none() && abandonable(operation, &body["input"]);
                     let _protected =
                         (deadline.is_none() && !abandonable).then(|| self.protect_write());
@@ -442,6 +445,11 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(DesktopState::new(paths, executable))
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                defer_close(window, api);
+            }
+        })
         .on_page_load(|webview, page| {
             if matches!(page.event(), PageLoadEvent::Started) {
                 webview
@@ -491,6 +499,28 @@ fn main() {
             }
             _ => {}
         });
+}
+
+/// Keeps the window open, and says why, until the protected writes end. A
+/// window that closed at once would leave the app running out of sight.
+fn defer_close(window: &tauri::Window, api: &tauri::CloseRequestApi) {
+    let state = window.state::<DesktopState>();
+    if *state.protected_writes.borrow() == 0 {
+        return;
+    }
+    api.prevent_close();
+    if state.closing.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let _ = window.set_title(WAITING_TITLE);
+    let window = window.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = window.state::<DesktopState>();
+        state.protected_writes_done().await;
+        state.closing.store(false, Ordering::Release);
+        // Asked again, so that a write the page started meanwhile defers it.
+        let _ = window.close();
+    });
 }
 
 /// Leaves the app running until its protected writes end, then exits.
@@ -629,12 +659,16 @@ mod tests {
                 ("admin.backup.restore", json!({"dryRun":true}), false),
                 ("admin.knowledge.rebuild", json!({"mode":"preview"}), false),
                 ("admin.scope.delete.preview", json!({}), false),
+                // Export keeps waiting so a written stage cannot be orphaned.
+                ("admin.data.export", json!({}), true),
+                // Testing a provider writes nothing that giving it up would leave half done.
+                ("admin.provider.test", json!({}), false),
             ] {
                 let mut body = json!({
                     "schemaVersion":1, "operation":operation, "input":input,
                     "expectedConfigRevision":0
                 });
-                if operation.starts_with("admin.knowledge.") {
+                if operation.starts_with("admin.knowledge.") || operation == "admin.data.export" {
                     body["scopeId"] = json!("018f47a2-1234-4123-8123-123456789abc");
                 }
                 let request = state.request("/api/dashboard/admin", "POST", body, Some("write"));
@@ -700,10 +734,12 @@ mod tests {
         let exercise = async {
             // Without a protected write, an exit has nothing to wait for.
             state.finish_protected_writes().await;
-            for (operation, input, protected) in [
-                ("admin.backup.restore", json!({}), true),
-                ("admin.backup.restore", json!({"dryRun":true}), false),
-                ("admin.scope.create", json!({}), false),
+            // An exit gives up what is neither protected nor held to a deadline.
+            for (operation, input, protected, abandoned) in [
+                ("admin.backup.restore", json!({}), true, false),
+                ("admin.backup.restore", json!({"dryRun":true}), false, true),
+                ("admin.provider.test", json!({}), false, true),
+                ("admin.scope.create", json!({}), false, false),
             ] {
                 let worker = async {
                     let mut socket = listener.accept().await.unwrap();
@@ -725,7 +761,7 @@ mod tests {
                         .await
                         .is_err();
                     assert_eq!(waits, protected, "{operation} {input}");
-                    if operation == "admin.backup.restore" && !protected {
+                    if abandoned {
                         assert_eq!(socket.read(&mut [0]).await.unwrap(), 0);
                         return;
                     }
@@ -739,7 +775,7 @@ mod tests {
                     }
                 };
                 let (response, ()) = tokio::join!(request(operation, input.clone()), worker);
-                let status = if input["dryRun"] == true { 499 } else { 200 };
+                let status = if abandoned { 499 } else { 200 };
                 assert_eq!(response["status"], status, "{operation} {input}");
                 assert_eq!(count(), 0);
             }
@@ -751,6 +787,61 @@ mod tests {
                 assert_eq!(socket.read(&mut [0]).await.unwrap(), 0);
             });
             assert_eq!(response["status"], 499);
+        };
+        timeout(Duration::from_secs(5), exercise)
+            .await
+            .expect("waiting for the write timed out");
+    }
+
+    #[tokio::test]
+    async fn a_close_waits_for_a_protected_write_and_leaves_the_page_its_requests() {
+        let home = tempfile::tempdir().unwrap();
+        let paths = PlatformPaths::for_home(home.path()).unwrap();
+        let mut listener = LocalListener::bind(Arc::new(WorkerLease::acquire(&paths).unwrap()))
+            .await
+            .unwrap();
+        let state = DesktopState::new(paths, home.path().join("unused-executable"));
+        let body = json!({
+            "schemaVersion":1, "operation":"admin.backup.restore", "input":{},
+            "expectedConfigRevision":0
+        });
+        let exercise = async {
+            // Without a protected write, the window closes at once.
+            state.protected_writes_done().await;
+            let request = state.request("/api/dashboard/admin", "POST", body, Some("write"));
+            let worker = async {
+                let mut socket = listener.accept().await.unwrap();
+                let hello = read_frame(&mut *socket).await;
+                let result = json!({
+                    "protocolVersion":1, "connectionKind":hello["params"]["connectionKind"],
+                    "connectionId":"018f47a2-1234-7123-8123-123456789abc"
+                });
+                let response = json!({"jsonrpc":"2.0","id":hello["id"],"result":result});
+                socket
+                    .write_all(&encode_frame(&response).unwrap())
+                    .await
+                    .unwrap();
+                let call = read_frame(&mut *socket).await;
+                let close = state.protected_writes_done();
+                tokio::pin!(close);
+                assert!(
+                    timeout(Duration::from_millis(50), close.as_mut())
+                        .await
+                        .is_err()
+                );
+                // The page stays in the window, so nothing of it is given up.
+                assert_eq!(*state.page_generation.borrow(), 0);
+                assert!(state.cancels.lock().unwrap().running.contains_key("write"));
+                let response = json!({"jsonrpc":"2.0","id":call["id"],"result":{"saved":true}});
+                socket
+                    .write_all(&encode_frame(&response).unwrap())
+                    .await
+                    .unwrap();
+                close.await;
+            };
+            let (response, ()) = tokio::join!(request, worker);
+            assert_eq!(response["status"], 200);
+            assert_eq!(*state.protected_writes.borrow(), 0);
         };
         timeout(Duration::from_secs(5), exercise)
             .await
@@ -1132,7 +1223,7 @@ mod tests {
 
     /// The Scope page shows this count before it empties a log.
     #[tokio::test]
-    async fn purge_previews_count_a_log_with_an_unbounded_period() {
+    async fn purge_previews_count_a_log_without_a_period() {
         let home = tempfile::tempdir().unwrap();
         memnive::keys::MemoryKeyStore::for_home(home.path())
             .unwrap()
@@ -1172,14 +1263,8 @@ mod tests {
         let main =
             admin("admin.scope.create", json!({"name":"main"}), None).await["scopeId"].take();
         let log = admin("admin.scope.create", json!({"logOf":main}), None).await["scopeId"].take();
-        for (scope, period, count) in [
-            (&main, None, Value::Null),
-            (&log, Some(json!({})), json!(0)),
-        ] {
-            let mut input = json!({"scopeId":scope,"confirmedScopeId":scope,"dryRun":true});
-            if let Some(period) = period {
-                input["period"] = period;
-            }
+        for (scope, count) in [(&main, Value::Null), (&log, json!(0))] {
+            let input = json!({"scopeId":scope,"confirmedScopeId":scope,"dryRun":true});
             let plan = admin("admin.data.purge", input, Some(scope)).await;
             assert_eq!(plan["status"], "planned", "{plan}");
             assert_eq!(plan["recordCount"], count, "{plan}");

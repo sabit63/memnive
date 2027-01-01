@@ -41,6 +41,7 @@ function fixture(t: test.TestContext) {
   let failedSave = false;
   let saving: Promise<void> | undefined;
   let malformed: string | undefined;
+  let held: { operation: string; until: Promise<void> } | undefined;
   window.__TAURI__ = {
     core: {
       async invoke(command, args) {
@@ -74,6 +75,7 @@ function fixture(t: test.TestContext) {
         if (args?.path === "/api/heartbeat") return { status: 204 };
         const body = args?.body as { operation?: string };
         const operation = body.operation ?? "";
+        if (operation === held?.operation) await held.until;
         const values: Record<string, unknown> = {
           "system.status": { workerState: "ready" },
           "system.work": { items: [] },
@@ -161,6 +163,10 @@ function fixture(t: test.TestContext) {
     /** Keeps the save dialog open until the promise settles. */
     holdExport: (until: Promise<void>) => {
       saving = until;
+    },
+    /** Leaves the requests of an operation unanswered until the promise settles. */
+    hold: (operation: string, until: Promise<void>) => {
+      held = { operation, until };
     },
   };
 }
@@ -381,4 +387,58 @@ void test("An export that could not be saved is released with its Scope or view"
   await screen.findByText(message);
   await waitFor(() => assert.equal(released(), 3));
   assert.ok(!screen.queryByRole("button", { name: "Retry" }));
+});
+
+void test("Aborting a native request cancels it once, by the ID it was sent with", async (t) => {
+  const worker = fixture(t);
+  const answer = Promise.withResolvers<void>();
+  worker.hold("admin.scope.list", answer.promise);
+  const view = render(<DesktopDashboard />);
+  /** The cancellation IDs of the Scope list requests, in the order sent. */
+  const sent = () =>
+    worker.calls
+      .filter(
+        ({ command, args }) =>
+          command === "dashboard_request" &&
+          (args?.body as { operation?: string } | null)?.operation ===
+            "admin.scope.list",
+      )
+      .map(({ args }) => args?.cancelId);
+  const cancelled = () =>
+    worker.calls
+      .filter(({ command }) => command === "dashboard_cancel")
+      .map(({ args }) => args);
+  await waitFor(() => assert.equal(sent().length, 1));
+  const [first] = sent();
+  assert.equal(typeof first, "string");
+  assert.deepEqual(cancelled(), []);
+  // A refresh gives up the list it waits for and asks for another.
+  screen.getByRole("button", { name: "Refresh" }).click();
+  await waitFor(() => assert.equal(sent().length, 2));
+  const second = sent()[1];
+  assert.notEqual(second, first);
+  assert.deepEqual(
+    cancelled().filter((args) => args?.cancelId === first),
+    [{ cancelId: first }],
+  );
+  assert.ok(!cancelled().some((args) => args?.cancelId === second));
+  // Leaving the page gives up the second one as well.
+  view.unmount();
+  assert.deepEqual(
+    cancelled().filter((args) => args?.cancelId === second),
+    [{ cancelId: second }],
+  );
+  // Every cancellation names a request that was sent, and none twice: the
+  // late answers do not cancel again.
+  answer.resolve();
+  await new Promise((resolve) => setTimeout(resolve));
+  const requested = new Set(
+    worker.calls
+      .filter(({ command }) => command === "dashboard_request")
+      .map(({ args }) => args?.cancelId),
+  );
+  const ids = cancelled().map((args) => args?.cancelId);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.ok(ids.every((id) => typeof id === "string" && requested.has(id)));
+  assert.equal(ids.filter((id) => id === first || id === second).length, 2);
 });

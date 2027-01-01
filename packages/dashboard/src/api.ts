@@ -35,10 +35,11 @@ export interface DashboardInvokeOptions {
    * - `/admin` with a deadline: Desktop gives it up only before it is sent.
    *   After that it waits for the outcome, up to the deadline, and the
    *   operation can still complete.
-   * - `/admin` without a deadline: Desktop gives up a read, a preview, and a
-   *   history scan or import. It closes its connection and the Worker is asked
-   *   to stop. What was saved until then stays, so an import can remain partly
-   *   applied. Any other write, once sent, runs to its end.
+   * - `/admin` without a deadline: Desktop gives up a read, a preview, an
+   *   export, a Provider test, and a history scan or import. It closes its
+   *   connection and the Worker is asked to stop. What was saved until then
+   *   stays, so an import can remain partly applied. Any other write, once
+   *   sent, runs to its end.
    * After aborting a write, read the state again instead of assuming that
    * nothing changed.
    */
@@ -103,27 +104,6 @@ export type WorkerConnection = "ready" | "error";
 
 type WithoutVersion<T> = T extends unknown ? Omit<T, "schemaVersion"> : never;
 
-/** Writes that delete or replace data and cannot be taken back. */
-const destructiveWrites: ReadonlySet<string> = new Set([
-  "admin.backup.delete",
-  "admin.backup.restore",
-  "admin.data.purge",
-  "admin.knowledge.delete",
-  "admin.knowledge.rebuild",
-  "admin.knowledge.rejudge",
-  "admin.persona.belief.delete",
-  "admin.persona.delete",
-  "admin.scope.delete",
-]);
-
-function isDestructive(method: string, params: JsonRecord): boolean {
-  return (
-    destructiveWrites.has(method) &&
-    params.dryRun !== true &&
-    params.mode !== "preview"
-  );
-}
-
 /** What the user can do where the Dashboard runs, after a failure that asking
  *  again does not resolve. */
 export interface DashboardRecovery {
@@ -143,8 +123,8 @@ export class DashboardApi {
   #destination?: string;
   #session?: Promise<void>;
   readonly #switchListeners = new Set<() => void>();
-  #destructive = 0;
-  readonly #destructiveListeners = new Set<(running: boolean) => void>();
+  #writes = 0;
+  readonly #writeListeners = new Set<(running: boolean) => void>();
 
   /** The secret the server accepted for the session, as its answer names it.
    *  It stays the same for as long as that server runs. */
@@ -208,20 +188,21 @@ export class DashboardApi {
     };
   }
 
-  /** Told when the first destructive write starts and when the last one ends. */
-  onDestructiveWrite(listener: (running: boolean) => void): () => void {
-    this.#destructiveListeners.add(listener);
+  /** Told when the first write starts and when the last one ends. A preview
+   *  writes nothing and is not counted. */
+  onWriteRunning(listener: (running: boolean) => void): () => void {
+    this.#writeListeners.add(listener);
     return () => {
-      this.#destructiveListeners.delete(listener);
+      this.#writeListeners.delete(listener);
     };
   }
 
-  #countDestructive(change: 1 | -1): void {
-    const before = this.#destructive > 0;
-    this.#destructive += change;
-    const running = this.#destructive > 0;
+  #countWrites(change: 1 | -1): void {
+    const before = this.#writes > 0;
+    this.#writes += change;
+    const running = this.#writes > 0;
     if (running === before) return;
-    for (const listener of this.#destructiveListeners) listener(running);
+    for (const listener of this.#writeListeners) listener(running);
   }
 
   #checkDestination(destination?: string): void {
@@ -344,18 +325,12 @@ export class DashboardApi {
       requestBody.expectedConfigRevision = options.expectedConfigRevision;
     }
     if (options.transfer !== undefined) requestBody.transfer = options.transfer;
-    const destructive = isDestructive(method, params);
-    if (destructive) this.#countDestructive(1);
-    try {
-      const workerResult = await this.#workerResult(
-        systemOperation ? "/api/dashboard/system" : "/api/dashboard/admin",
-        requestBody,
-        options.signal,
-      );
-      return systemOperation ? asRecord(workerResult)?.value : workerResult;
-    } finally {
-      if (destructive) this.#countDestructive(-1);
-    }
+    const workerResult = await this.#workerResult(
+      systemOperation ? "/api/dashboard/system" : "/api/dashboard/admin",
+      requestBody,
+      options.signal,
+    );
+    return systemOperation ? asRecord(workerResult)?.value : workerResult;
   }
 
   /** Read using the Worker's contracts and unwrap its successful result. */
@@ -428,7 +403,15 @@ export class DashboardApi {
     params: JsonRecord,
     options: DashboardWriteOptions,
   ): Promise<unknown> {
-    return this.invoke(method, params, options);
+    // A preview writes nothing, so it is not a write that leaving could lose.
+    if (params.dryRun === true || params.mode === "preview")
+      return this.invoke(method, params, options);
+    this.#countWrites(1);
+    try {
+      return await this.invoke(method, params, options);
+    } finally {
+      this.#countWrites(-1);
+    }
   }
 
   /**

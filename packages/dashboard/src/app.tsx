@@ -307,11 +307,11 @@ export function App({
     [api, onReload],
   );
 
-  // Closing the page asks the Worker to stop, which can leave a deletion or a
-  // restore half done.
+  // A write under way either stops with the page or ends where its outcome is
+  // no longer shown.
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    const unsubscribe = api.onDestructiveWrite((running) => {
+    const unsubscribe = api.onWriteRunning((running) => {
       if (running) window.addEventListener("beforeunload", warn);
       else window.removeEventListener("beforeunload", warn);
     });

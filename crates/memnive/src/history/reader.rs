@@ -575,6 +575,7 @@ fn scan_lines(
     let mut offset = 0;
     let mut complete = 0;
     let mut oversized = false;
+    let codex = file.agent == CaptureAgent::Codex;
     file.blocks(part, limit, check, |block| {
         let block_start = offset;
         for byte in block {
@@ -594,6 +595,10 @@ fn scan_lines(
                 oversized = false;
             } else if !oversized {
                 if line.len() == super::parser::MAX_RECORD_BYTES {
+                    // Even an unterminated Codex record can forget an earlier, completed turn.
+                    if codex {
+                        return Err(fail("FILE_INVALID"));
+                    }
                     line.clear();
                     oversized = true;
                 } else {
@@ -607,9 +612,8 @@ fn scan_lines(
     })?;
     // A Codex writer can leave a complete JSON record without a final LF.
     // A partial append must stay outside both the projection and its MAC.
-    if file.agent == CaptureAgent::Codex
+    if codex
         && offset > complete
-        && !oversized
         && std::str::from_utf8(&line).is_ok()
         && serde_json::from_slice::<serde::de::IgnoredAny>(&line).is_ok()
     {

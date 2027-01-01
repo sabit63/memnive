@@ -481,7 +481,15 @@ pub(super) async fn run(prepared: invocation::Prepared) -> u8 {
     let spinner =
         (invocation.method == "admin.history.import" && !json && super::cli_ui::enabled())
             .then(|| super::cli_ui::Spinner::start(super::cli_history::IMPORT_PROGRESS));
-    let reply = if invocation.restart_worker {
+    let reply = if invocation.method == "admin.history.import" {
+        super::cli_history::import_with_signal(
+            &invocation.home,
+            invocation.input.clone(),
+            &request,
+            signal,
+        )
+        .await
+    } else if invocation.restart_worker {
         let Some(reply) = run_restart(&invocation, &request, signal).await else {
             return 130;
         };

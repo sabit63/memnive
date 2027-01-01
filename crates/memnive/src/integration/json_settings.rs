@@ -81,6 +81,16 @@ pub(super) fn edit_hooks(
     Ok(root.to_string())
 }
 
+pub(super) fn preserve_comments(node: &CstNode, preserved: &mut String) {
+    if let Some(comment) = node.as_comment() {
+        preserved.push_str(&comment.raw_value());
+        preserved.push('\n');
+    }
+    for child in node.children() {
+        preserve_comments(&child, preserved);
+    }
+}
+
 // CST removal consumes adjacent trivia. Keep detached comments as a JSONC
 // preamble, even if the enclosing array or object is subsequently removed.
 pub(super) fn remove_item(node: CstNode, preserved: &mut String) {
@@ -101,6 +111,7 @@ pub(super) fn remove_item(node: CstNode, preserved: &mut String) {
             })
             .filter_map(|n| n.as_comment()),
     );
+    preserve_comments(&node, preserved);
     node.remove();
     for comment in comments {
         if comment.parent().is_none() {

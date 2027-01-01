@@ -376,6 +376,11 @@ impl CoreDispatcher<'_> {
                 occurred_at,
                 time_zone,
             } => {
+                if !crate::api::UTC_MILLIS.contains(&occurred_at)
+                    || !matches!(speaker.as_str(), "user" | "assistant")
+                {
+                    return Ok(Reply::Invalid);
+                }
                 let db = ledger(&self.paths.root)?;
                 let previous = receipt(&db, device, &delivery)?;
                 if matches!(previous, Some((_, _, true))) {

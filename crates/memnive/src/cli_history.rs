@@ -24,9 +24,12 @@ use std::{
     io,
     ops::ControlFlow,
     path::Path,
+    time::Duration,
 };
 
 const COMMAND: &str = "history import";
+const IMPORT_METHOD: &str = "admin.history.import";
+const INTERRUPT_GRACE: Duration = Duration::from_secs(2);
 const FORGET_NOTICE: &str = "Importing history can restore forgotten events.";
 pub(super) const IMPORT_PROGRESS: &str = "Importing history";
 const SOURCES: [&str; 3] = ["codex", "claude-code", "agy"];
@@ -129,26 +132,72 @@ pub(super) fn prepare_scan(
     }
 }
 
-impl Worker<'_> {
-    async fn request(&self, method: &str, input: Value, progress: &str) -> Result<Value> {
-        let pending = cli_setup::request(self.home, method, input, None);
-        if !self.mode.interactive() {
-            return pending.await;
-        }
-        let interrupt = super::shutdown_signal()?;
-        let _spinner = cli_ui::interactive(self.mode).then(|| cli_ui::Spinner::start(progress));
-        tokio::select! {
-            result = pending => result,
-            () = interrupt => Err(Error::cancelled()),
-        }
+type ImportReply = (Value, Vec<Value>, u8);
+
+pub(super) async fn import_with_signal(
+    home: &Path,
+    input: Value,
+    request: &str,
+    signal: impl Future<Output = ()>,
+) -> io::Result<ImportReply> {
+    tokio::pin!(signal);
+    let mut client = tokio::select! {
+        biased;
+        () = &mut signal => return Ok((Value::Null, vec![], 130)),
+        client = super::cli_worker::connect_admin(home) => client?,
+    };
+    let pending = client.request(IMPORT_METHOD, input, request);
+    wait_for_import(pending, signal, INTERRUPT_GRACE).await
+}
+
+async fn wait_for_import(
+    pending: impl Future<Output = io::Result<Value>>,
+    signal: impl Future<Output = ()>,
+    grace: Duration,
+) -> io::Result<ImportReply> {
+    let response = async {
+        cli_admin::interpret_reply(IMPORT_METHOD, &pending.await?)
+            .ok_or_else(|| io::Error::other("Invalid Worker response"))
+    };
+    tokio::pin!(response);
+    tokio::select! {
+        biased;
+        result = &mut response => return result,
+        () = signal => {}
     }
+    // IPC cancels by disconnecting, which also closes the reply channel.
+    // Allow a racing final reply before dropping the in-flight request.
+    let (data, mut issues) = match tokio::time::timeout(grace, response).await {
+        Ok(Ok(reply @ (_, _, 0))) => return Ok(reply),
+        Ok(Ok((data, issues, _))) => (data, issues),
+        _ => (Value::Null, vec![]),
+    };
+    if data.get("confirmedRows").is_none() {
+        issues.insert(
+            0,
+            json!({
+                "severity":"error","code":"CANCELLED","category":"CANCELLED",
+                "message":"History import interrupted. Some history may already have been saved."
+            }),
+        );
+    }
+    Ok((data, issues, 130))
 }
 
 impl History for Worker<'_> {
     async fn scan(&mut self, input: Value) -> Result<Scan> {
-        let result = self
-            .request("admin.history.scan", input, "Scanning history")
-            .await?;
+        let pending = cli_setup::request(self.home, "admin.history.scan", input, None);
+        let result = if self.mode.interactive() {
+            let interrupt = super::shutdown_signal()?;
+            let _spinner =
+                cli_ui::interactive(self.mode).then(|| cli_ui::Spinner::start("Scanning history"));
+            tokio::select! {
+                result = pending => result?,
+                () = interrupt => return Err(Error::cancelled()),
+            }
+        } else {
+            pending.await?
+        };
         Ok(serde_json::from_value(result).map_err(io::Error::other)?)
     }
     async fn scopes(&mut self) -> Result<Vec<Value>> {
@@ -166,8 +215,27 @@ impl History for Worker<'_> {
         cli_setup::create_log_scope(self.home, directory, name).await
     }
     async fn import(&mut self, input: Value) -> Result<Value> {
-        self.request("admin.history.import", input, IMPORT_PROGRESS)
-            .await
+        if !memnive_protocol::contract::operation_input(IMPORT_METHOD, &input) {
+            return Err(Error::usage("Invalid command arguments."));
+        }
+        let signal = super::shutdown_signal()?;
+        let _spinner =
+            cli_ui::interactive(self.mode).then(|| cli_ui::Spinner::start(IMPORT_PROGRESS));
+        let id = uuid::Uuid::now_v7().to_string();
+        let (data, issues, status) = import_with_signal(self.home, input, &id, signal).await?;
+        if status == 0 {
+            return Ok(data);
+        }
+        Err(Error {
+            message: issues
+                .first()
+                .and_then(|issue| issue["message"].as_str())
+                .unwrap_or("History import cancelled.")
+                .into(),
+            status,
+            issues,
+            data: Box::new(data),
+        })
     }
 }
 
@@ -236,7 +304,17 @@ async fn prepare(
     };
     let (outro, status) = match selection {
         ControlFlow::Continue(input) => {
-            let result = worker.import(input).await?;
+            let result = match worker.import(input).await {
+                Err(error) if error.status == 130 => {
+                    if ui.styled {
+                        cliclack::outro_cancel(&error.message)?;
+                    } else {
+                        ui.line(&error.message)?;
+                    }
+                    return Ok(ControlFlow::Break(130));
+                }
+                other => other?,
+            };
             let summary = import_summary(&result, &mut ui)?;
             ui.line(&summary)?;
             ("History import complete.", 0)
@@ -524,6 +602,41 @@ fn import_summary(result: &Value, ui: &mut Prompts<'_>) -> Result<String> {
         .sum();
     let chunks = counted(saved, "chunk");
     Ok(format!("History import saved {chunks}."))
+}
+
+#[tokio::test]
+async fn interrupt_reports_a_late_worker_reply_or_warns_when_counts_are_unknown() {
+    let counts = json!({"confirmedRows":4,"confirmedSaved":3});
+    let pending = async {
+        tokio::task::yield_now().await;
+        Ok(
+            json!({"jsonrpc":"2.0","id":"id","error":{"code":-32009,"message":"Interrupted",
+            "data":{"code":"CANCELLED","retryable":false,"values":counts}}}),
+        )
+    };
+    let (data, issues, status) = wait_for_import(pending, async {}, INTERRUPT_GRACE)
+        .await
+        .unwrap();
+    assert_eq!(status, 130);
+    assert_eq!(data, counts);
+    assert!(
+        issues[0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("4 rows processed, 3 saved")
+    );
+
+    let (data, issues, status) = wait_for_import(std::future::pending(), async {}, Duration::ZERO)
+        .await
+        .unwrap();
+    assert_eq!(status, 130);
+    assert!(data.is_null());
+    assert!(
+        issues[0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("may already have been saved")
+    );
 }
 
 #[cfg(test)]

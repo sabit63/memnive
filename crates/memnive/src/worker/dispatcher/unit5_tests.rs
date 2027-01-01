@@ -2514,6 +2514,29 @@ fn generation_starts_when_the_login_shell_reports_the_key_late() {
 }
 
 #[test]
+fn vector_summary_distinguishes_catalog_failure_from_missing_permission() {
+    let (_home, paths) = home();
+    let (mut dispatcher, mut admin) = admin_worker(&paths, None, None);
+    configure(&mut dispatcher, &mut admin, false, true);
+    let mut system = cli(&mut dispatcher, "system-read");
+    let allowed = project(&mut dispatcher, &mut admin, "allowed");
+    let denied = project(&mut dispatcher, &mut admin, "denied");
+    permit(&mut dispatcher, &mut admin, &allowed, false, true);
+    permit(&mut dispatcher, &mut admin, &denied, false, false);
+    std::fs::write(paths.root.join("providers.v1.json"), "{").unwrap();
+    for (scope, expected) in [
+        (&allowed, "PROVIDER_UNAVAILABLE"),
+        (&denied, "SCOPE_PERMISSION_REQUIRED"),
+    ] {
+        let work = scope_work(&mut dispatcher, &mut system, scope);
+        assert_eq!(
+            work_item(&work, "vector", "subject", "memory")["blocked"]["code"],
+            expected
+        );
+    }
+}
+
+#[test]
 fn selected_vector_retry_reports_a_corrupt_catalog() {
     let (_home, paths) = home();
     let (mut dispatcher, mut admin) = admin_worker(&paths, None, None);

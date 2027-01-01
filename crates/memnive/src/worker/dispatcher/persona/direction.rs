@@ -46,13 +46,9 @@ impl CoreDispatcher<'_> {
         // Relay clients protect secrets at the origin. Local IPC callers
         // can bypass MCP, so also mask here before sizing and storing.
         let mut protected;
-        let input = if connection.peer.is_none()
-            && let Some(statement) = input["statement"].as_str()
-        {
-            let masked = self.redactor()?(statement);
-            psynive_core::Psynive::validate_learning_direction(&masked)?;
+        let input = if connection.peer.is_none() && input.get("statement").is_some() {
             protected = input.clone();
-            protected["statement"] = masked.into();
+            super::super::protect(&self.paths.home, &mut protected, None)?;
             &protected
         } else {
             input

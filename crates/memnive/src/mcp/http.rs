@@ -37,8 +37,7 @@ type Token = CtOutput<Sha256>;
 pub struct HttpServer {
     listener: TcpListener,
     policy: HttpPolicy,
-    token_path: PathBuf,
-    token: Token,
+    token: ListenerToken,
 }
 
 impl HttpServer {
@@ -53,12 +52,11 @@ impl HttpServer {
         token_file: Option<&Path>,
         policy: HttpPolicy,
     ) -> io::Result<Self> {
-        let (token_path, token) = listener_token(home, token_file)?;
+        let token = listener_token(home, token_file)?;
         let listener = TcpListener::bind(("127.0.0.1", port)).await?;
         Ok(Self {
             listener,
             policy,
-            token_path,
             token,
         })
     }
@@ -68,7 +66,12 @@ impl HttpServer {
     }
 
     pub fn token_path(&self) -> &Path {
-        &self.token_path
+        &self.token.path
+    }
+
+    /// Startup notices for the token actually loaded, without its contents.
+    pub fn token_notices(&self) -> impl Iterator<Item = &'static str> {
+        self.token.notices(self.policy)
     }
 
     pub async fn serve<F>(mut self, connect: impl Fn() -> F + Send + Sync + 'static)
@@ -76,7 +79,7 @@ impl HttpServer {
         F: Future<Output = io::Result<McpServer>> + Send + 'static,
     {
         let state = Arc::new(State {
-            token: self.token,
+            token: self.token.digest,
             policy: self.policy,
             connect,
             sessions: Mutex::default(),
@@ -96,26 +99,55 @@ impl HttpServer {
     }
 }
 
-fn listener_token(home: &Path, token_file: Option<&Path>) -> io::Result<(PathBuf, Token)> {
+struct ListenerToken {
+    path: PathBuf,
+    digest: Token,
+    shared_default: bool,
+    short: bool,
+}
+
+impl ListenerToken {
+    fn notices(&self, policy: HttpPolicy) -> impl Iterator<Item = &'static str> {
+        let shared = self.shared_default.then_some(match policy {
+            HttpPolicy::Standard => "HTTP listeners using the default token in this Memnive home share mcp.token.",
+            _ => "Warning: The default mcp.token is shared across listeners. This listener's restrictions do not isolate permissions if another listener uses the same token. Use a separate --token-file.",
+        });
+        let weak = self.short.then_some(
+            "Warning: The MCP Bearer token has fewer than 16 characters excluding padding. Use a new --token-file to generate a random token."
+        );
+        shared.into_iter().chain(weak)
+    }
+}
+
+fn listener_token(home: &Path, token_file: Option<&Path>) -> io::Result<ListenerToken> {
     let root = platform::PlatformPaths::for_home(home)?.root;
     platform::validate_private_directory(&root)?;
+    let default_token_path = root.join("mcp.token");
     let token_path = match token_file {
         Some(path) => std::path::absolute(path)?,
-        None => root.join("mcp.token"),
+        None => default_token_path.clone(),
     };
     let parent = token_path
         .parent()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "Expected a token file path"))?;
-    let token = load_token(parent, &token_path).map_err(|error| {
+    let (digest, short) = load_token(parent, &token_path).map_err(|error| {
         io::Error::new(
             error.kind(),
             format!("MCP token file {}: {error}", token_path.display()),
         )
     })?;
-    Ok((token_path, token))
+    let shared_default = token_path == default_token_path
+        || (token_path.file_name() == default_token_path.file_name()
+            && platform::same_directory(parent, &root));
+    Ok(ListenerToken {
+        path: token_path,
+        digest,
+        shared_default,
+        short,
+    })
 }
 
-fn load_token(parent: &Path, path: &Path) -> io::Result<Token> {
+fn load_token(parent: &Path, path: &Path) -> io::Result<(Token, bool)> {
     platform::validate_private_directory(parent)?;
     let file = match platform::read_private_file(path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -155,7 +187,7 @@ fn load_token(parent: &Path, path: &Path) -> io::Result<Token> {
             "expected a single Bearer token",
         ));
     }
-    Ok(digest(token))
+    Ok((digest(token), data.len() < 16))
 }
 
 struct State<C> {
@@ -231,11 +263,7 @@ where
         let Ok(mut server) = (self.connect)().await else {
             return empty(503);
         };
-        // Keep read-only HTTP connections limited to work scopes even with a custom connector.
-        if server.admin
-            || (self.policy == HttpPolicy::ReadOnly
-                && (server.persona_mcp() || server.conversations.is_some()))
-        {
+        if !self.policy.accepts(&server) {
             return empty(503);
         }
         server.http = Some(self.policy);

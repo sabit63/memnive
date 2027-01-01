@@ -140,6 +140,30 @@ mod tests {
     }
 
     #[test]
+    fn gemini_preserves_comments_inside_owned_groups_and_shared_hooks() {
+        let text = r#"{"hooks":{"BeforeAgent":[
+            { /* group */ "hooks":[{"command":"memnive __hook --host gemini --connection id"}]},
+            {"hooks":[{"command":"other"}, {
+                // command
+                "command":"memnive __hook --host gemini --connection id"
+            }]}
+        ]}}"#;
+        let updated = plan("id", Some(text), &PersonaSelection::Inherit)
+            .unwrap()
+            .replacement
+            .unwrap();
+        assert!(extract(&updated, "id").unwrap().is_some());
+        let removed = remove(text, "id").unwrap();
+        assert_eq!(extract(&removed, "id").unwrap(), None);
+        for edited in [updated, removed] {
+            assert!(edited.contains("other"));
+            for comment in ["/* group */", "// command"] {
+                assert_eq!(edited.matches(comment).count(), 1, "{edited}");
+            }
+        }
+    }
+
+    #[test]
     fn gemini_keeps_inline_comments_before_owned_groups_and_commands() {
         let text = r#"{"hooks":{"BeforeAgent":[/* group */ {"hooks":[{"command":"memnive __hook --host gemini --connection id"}]}, {"hooks":[{"command":"other"}, /* command */ {"command":"memnive __hook --host gemini --connection id"}]}]}}"#;
         let removed = remove(text, "id").unwrap();

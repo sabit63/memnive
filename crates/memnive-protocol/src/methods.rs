@@ -22,6 +22,7 @@ pub enum RelayWrite {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Attribute {
     Replay,
+    Abandonable,
     Revision,
     RevisionUnlessDryRun,
     PersonaToggle,
@@ -86,7 +87,7 @@ operations! {
     ("admin.data.import", [G, 0, 0, 0], G | S, Both, Never, NoDeadline, Transfer),
     ("admin.data.purge", [G, 0, S, 0], G | S, Upstream, UnlessDryRun, Revision, NoDeadline),
     ("admin.database.status", [G, 0, S | R, 0], G | S, Upstream, Never, Replay),
-    ("admin.history.import", [G, 0, G, 0], G, Both, Always, Revision, NoDeadline, Transfer),
+    ("admin.history.import", [G, 0, G, 0], G, Both, Always, Revision, NoDeadline, Transfer, Abandonable),
     ("admin.history.scan", [G, 0, G, 0], G, Both, Never, Replay, NoDeadline, Transfer),
     ("admin.integration.add", [G, 0, 0, 0], G | S, Local, Never),
     ("admin.integration.list", [G, 0, 0, 0], G | S, Local, Never),
@@ -128,7 +129,7 @@ operations! {
     ("admin.provider.list", [G | S, 0, S | R, 0], G | S, Upstream, Never, Replay),
     ("admin.provider.remove", [G, 0, G, 0], G | S, Upstream, Always, Revision, WakeLanes),
     ("admin.provider.select", [G, 0, G, 0], G, Upstream, Apply, Revision),
-    ("admin.provider.test", [G, 0, G, 0], G, Both, Never, Revision, NoDeadline),
+    ("admin.provider.test", [G, 0, G, 0], G, Both, Never, Revision, NoDeadline, Abandonable),
     ("admin.provider.update", [G, 0, G, 0], G, Both, Always, Revision),
     ("admin.remote.code", [G, 0, G, 0], G, Local, Always, Revision),
     ("admin.remote.devices", [G, 0, G, 0], G, Local, Never, Replay),
@@ -164,7 +165,7 @@ operations! {
     ("persona.context", [0, 0, 0, S], 0, Local, Never; Context),
     ("persona.direction.show", [0, S, 0, 0], 0, Upstream, Never, Replay),
     ("persona.direction.update", [0, S, 0, 0], 0, Upstream, Always),
-    ("persona.http-context", [0, S, 0, 0], 0, Upstream, Never),
+    ("persona.http-context", [0, S, 0, 0], 0, Upstream, Always),
     ("persona.http-turn", [0, S, 0, 0], 0, Upstream, Always, MemoryCommandOrSession, WakeLanes, TimeZone),
     ("profile.history", [S | R, S, S | R, 0], 0, Upstream, Never, Replay, MemoryRead),
     ("profile.list", [S | R, S, S | R, 0], 0, Upstream, Never, Replay, MemoryRead),
@@ -222,6 +223,14 @@ pub fn relay_write(method: &str) -> RelayWrite {
 /// A disconnected client may repeat the request without knowing its outcome.
 pub fn can_replay(method: &str) -> bool {
     has(method, Attribute::Replay)
+}
+
+/// Whether a client may stop waiting for an already dispatched operation.
+pub fn abandonable(method: &str, input: &serde_json::Value) -> bool {
+    can_replay(method)
+        || has(method, Attribute::Abandonable)
+        || input["dryRun"] == true
+        || input["mode"] == "preview"
 }
 
 /// Dashboard mutations can require a config revision on apply while allowing previews without one.
@@ -399,6 +408,32 @@ mod tests {
         }
         assert!(!can_replay("unknown"));
         assert!(!can_replay("dashboard.admin.execute.v1"));
+    }
+
+    #[test]
+    fn abandonment_includes_previews_and_selected_non_replayable_operations() {
+        for &(method, _, _) in PERMISSIONS {
+            assert_eq!(
+                abandonable(method, &json!({})),
+                can_replay(method)
+                    || matches!(method, "admin.history.import" | "admin.provider.test"),
+                "{method}"
+            );
+        }
+        assert!(abandonable("admin.data.purge", &json!({"dryRun":true})));
+        assert!(!abandonable("admin.data.purge", &json!({"dryRun":false})));
+        assert!(abandonable(
+            "admin.knowledge.rebuild",
+            &json!({"mode":"preview"})
+        ));
+        assert!(!abandonable(
+            "admin.knowledge.rebuild",
+            &json!({"mode":"execute"})
+        ));
+        assert!(!abandonable(
+            "admin.provider.select",
+            &json!({"mode":"apply"})
+        ));
     }
 
     #[test]

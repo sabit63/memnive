@@ -291,8 +291,11 @@ async fn apply_installer(
         }
         report.data["outcome"] = json!(outcome);
         if target.is_none() {
-            report.data["targetVersion"] =
-                installer["data"]["receipt"]["current"]["version"].clone();
+            report.data["targetVersion"] = json!(
+                installer["data"]["receipt"]["current"]["version"]
+                    .as_str()
+                    .unwrap_or(&requested_version)
+            );
             report.data["updateAvailable"] = json!(outcome != Some("unchanged"));
         }
     }
@@ -316,20 +319,8 @@ async fn apply_installer(
                     && after.current.release_id != current.release_id
                     && applied_id.is_none_or(|id| id == after.current.release_id) =>
             {
-                let mut message = String::from(
-                    "If `serve --http` is running, restart it to use the updated binary and Worker.",
-                );
-                if !status.success() {
-                    message.push_str(
-                        " Integration refresh was skipped. Run `memnive install` if needed.",
-                    );
-                }
-                report.issues.push(json!({
-                    "severity": "warning",
-                    "code": "MCP_HTTP_RESTART_REQUIRED",
-                    "category": "FAILED_PRECONDITION",
-                    "message": message
-                }));
+                let root = memnive::platform::PlatformPaths::for_home(&paths.home)?.root;
+                report.activation_warnings(&root, status.success());
                 if refresh_enabled {
                     refresh(paths, &after.current, json_mode, &mut report).await;
                 }
@@ -400,6 +391,26 @@ fn checkout_version(directory: &Path) -> Result<String> {
 }
 
 impl Report {
+    fn activation_warnings(&mut self, root: &Path, installer_succeeded: bool) {
+        if root.join("mcp.token").is_file() {
+            self.issues.push(json!({
+                "severity": "warning",
+                "code": "MCP_HTTP_RESTART_REQUIRED",
+                "category": "FAILED_PRECONDITION",
+                "message": "If `serve --http` is running, restart it to use the updated binary and Worker."
+            }));
+        }
+        if !installer_succeeded {
+            self.issues.push(json!({
+                "severity": "warning",
+                "code": "INTEGRATION_REFRESH_SKIPPED",
+                "category": "FAILED_PRECONDITION",
+                "message": "Integration refresh was skipped. Run `memnive install` if needed.",
+                "remediationCommand": "memnive install"
+            }));
+        }
+    }
+
     fn installer_error(&mut self, reason: &str) {
         self.status = 70;
         self.data["outcome"] = json!("error");
@@ -669,6 +680,69 @@ fn verify_checksum(script: &[u8], sums: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn report() -> Report {
+        Report {
+            data: json!({}),
+            issues: vec![],
+            status: 0,
+            ran_installer: false,
+        }
+    }
+
+    #[tokio::test]
+    async fn local_dry_run_json_reports_the_checkout_version_without_a_receipt() {
+        let home = tempfile::tempdir().unwrap();
+        let paths = Paths::new(home.path(), &Default::default()).unwrap();
+        let before = cli_release::tests::receipt(&paths, &"1".repeat(64), "0.2.5");
+        fs::create_dir_all(&paths.data).unwrap();
+        fs::write(&paths.receipt, serde_json::to_vec(&before).unwrap()).unwrap();
+        let checkout = tempfile::tempdir().unwrap();
+        fs::write(
+            checkout.path().join("Cargo.toml"),
+            "[workspace.package]\nversion = '0.2.6'\n",
+        )
+        .unwrap();
+        fs::write(
+            checkout.path().join(INSTALLER),
+            r#"echo '{"data":{"outcome":"planned","source":"local"}}'"#,
+        )
+        .unwrap();
+        let change = Change {
+            dry_run: true,
+            confirm: crate::cli_args::Confirm {
+                json: true,
+                yes: false,
+            },
+        };
+        let result = apply_installer(&paths, &before, change, checkout.path(), None, report())
+            .await
+            .unwrap();
+        assert_eq!(result.status, 0, "{:?}", result.issues);
+        assert_eq!(result.data["outcome"], "planned");
+        assert_eq!(result.data["targetVersion"], "0.2.6");
+    }
+
+    #[test]
+    fn activation_warnings_separate_http_restart_from_skipped_refresh() {
+        let root = tempfile::tempdir().unwrap();
+        for token in [false, true] {
+            if token {
+                fs::write(root.path().join("mcp.token"), "unused").unwrap();
+            }
+            for success in [false, true] {
+                let mut report = report();
+                report.activation_warnings(root.path(), success);
+                let issue = |code: &str| report.issues.iter().find(|issue| issue["code"] == code);
+                let restart = issue("MCP_HTTP_RESTART_REQUIRED");
+                assert_eq!(restart.is_some(), token);
+                if let Some(restart) = restart {
+                    assert!(!restart["message"].as_str().unwrap().contains("refresh"));
+                }
+                assert_eq!(issue("INTEGRATION_REFRESH_SKIPPED").is_some(), !success);
+            }
+        }
+    }
 
     #[test]
     fn remote_modes_require_standalone_before_downgrade() {

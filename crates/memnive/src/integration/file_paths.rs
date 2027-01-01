@@ -164,11 +164,10 @@ pub(super) fn replace(
             .tempfile_in(parent)
             .map_err(Error::io)?
     };
-    // The replacement keeps the temp file's owner. Name the user explicitly
-    // so elevation and token default groups cannot change it.
+    // Keep the contents private from creation through destination verification.
     #[cfg(windows)]
     let mut temp = tempfile::Builder::new()
-        .make_in(parent, crate::platform::windows::create_integration_file)
+        .make_in(parent, crate::platform::windows::create_private_file)
         .map_err(Error::io)?;
     temp.write_all(text.as_bytes()).map_err(Error::io)?;
     verify()?;
@@ -180,23 +179,47 @@ pub(super) fn replace(
 
 #[cfg(all(test, windows))]
 #[test]
-fn replacement_inherits_the_directory_acl() {
-    use crate::platform::{ensure_private_directory, read_private_file, read_private_sqlite_file};
+fn replacement_preserves_the_original_dacl_and_new_files_are_private() {
+    use crate::platform::{read_private_file, windows::FileDacl};
     let home = tempfile::tempdir().unwrap();
-    ensure_private_directory(home.path()).unwrap();
+    let user = crate::test_private::user_sid();
+    crate::test_private::set_acl(
+        home.path(),
+        &format!("O:{user}D:P(A;OICI;FA;;;{user})(A;OICI;FR;;;WD)"),
+    );
     let path = home.path().join("config.toml");
-    crate::platform::open_private_file(&path, true).unwrap();
-    replace(&path, "new", None, || Ok(())).unwrap();
+    let check_temp = || {
+        let temp = fs::read_dir(home.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|file| file != &path)
+            .unwrap();
+        read_private_file(&temp).unwrap();
+        Ok(())
+    };
+    let original = replace(&path, "first", None, check_temp).unwrap();
+    read_private_file(&path).unwrap();
+    replace(&path, "new", Some(&original), check_temp).unwrap();
+    read_private_file(&path).unwrap();
     assert_eq!(
         fs::read_to_string(resolve(&path, true).unwrap()).unwrap(),
         "new"
     );
-    // This validator requires inherited user-only ACEs for unprotected files.
-    read_private_sqlite_file(&path).unwrap();
-    assert_eq!(
-        read_private_file(&path).unwrap_err().kind(),
-        std::io::ErrorKind::PermissionDenied
-    );
+
+    // A distinct custom ACL proves replacement actually copies the original.
+    crate::test_private::set_acl(&path, &format!("O:{user}D:P(A;;FA;;;{user})(A;;FR;;;SY)"));
+    let dacl = || FileDacl::read(&fs::File::open(&path).unwrap()).unwrap();
+    let before = dacl();
+    let (_, original) = FileState::read(&path).unwrap().unwrap();
+    replace(&path, "custom", Some(&original), check_temp).unwrap();
+    assert_eq!(dacl(), before);
+
+    fs::remove_file(&path).unwrap();
+    fs::write(&path, "inherited").unwrap();
+    let before = dacl();
+    let (_, original) = FileState::read(&path).unwrap().unwrap();
+    replace(&path, "updated", Some(&original), check_temp).unwrap();
+    assert_eq!(dacl(), before);
 }
 
 #[cfg(all(test, windows))]

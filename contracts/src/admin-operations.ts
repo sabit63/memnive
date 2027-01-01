@@ -316,7 +316,12 @@ const DataImportInputSchema = z.strictObject({
 const DataPurgeInputSchema = ScopeIdInputSchema.extend({
   confirmedScopeId: CoreIdSchema,
   confirmedName: ScopeNameSchema.optional(),
-  period: UsagePeriodSchema.optional(),
+  period: z
+    .union([
+      UsagePeriodSchema.required({ from: true }),
+      UsagePeriodSchema.required({ to: true }),
+    ])
+    .optional(),
   dryRun: z.boolean().meta({ default: false }).optional(),
 });
 const DataExportOutputSchema = ScopeIdInputSchema.extend({

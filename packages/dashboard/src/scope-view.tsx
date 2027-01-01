@@ -371,7 +371,6 @@ export function ScopeView({
                     api={api}
                     id={stringValue(scope.scopeId)}
                     scopeName={stringValue(scope.name, "")}
-                    log={scope === pair.log}
                     name={deletionName(pair, scope)}
                     revision={revision}
                     busy={busy}
@@ -561,7 +560,6 @@ function DeleteData({
   api,
   id,
   scopeName,
-  log,
   name,
   revision,
   busy,
@@ -571,7 +569,6 @@ function DeleteData({
   id: string;
   /** The Scope's own name as stored, which confirms that its records go. */
   scopeName: string;
-  log: boolean;
   /** How the messages name what is deleted. */
   name: string;
   revision?: number;
@@ -616,9 +613,6 @@ function DeleteData({
           scopeId: id,
           confirmedScopeId: id,
           dryRun: true,
-          // The Worker counts the records of a period only, and takes a
-          // period only for a log. One without bounds covers every record.
-          ...(log && { period: {} }),
         },
         { scopeId: id, scopeScoped: true, expectedConfigRevision, signal },
       );

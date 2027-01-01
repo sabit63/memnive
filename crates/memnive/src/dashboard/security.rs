@@ -45,18 +45,21 @@ impl BrowserAuth {
         let Some(cookies) = header(headers, "cookie") else {
             return false;
         };
-        let mut tokens = cookies.split(';').filter_map(|pair| {
-            let (name, value) = pair.trim().split_once('=')?;
-            (name == self.cookie_name).then_some(value)
-        });
-        let Some(token) = tokens.next() else {
+        let credential = self
+            .credential
+            .lock()
+            .expect("dashboard credential lock poisoned");
+        let Credential::Session(expected) = &*credential else {
             return false;
         };
-        tokens.next().is_none()
-            && matches!(
-                &*self.credential.lock().expect("dashboard credential lock poisoned"),
-                Credential::Session(expected) if *expected == digest(token)
-            )
+        // Another loopback server can set a cookie of this name, and the
+        // browser then sends both. One that carries the session is enough:
+        // the secret of `valid_csrf`, not the cookie, tells the ports apart.
+        cookies.split(';').any(|pair| {
+            pair.trim()
+                .split_once('=')
+                .is_some_and(|(name, value)| name == self.cookie_name && *expected == digest(value))
+        })
     }
 }
 

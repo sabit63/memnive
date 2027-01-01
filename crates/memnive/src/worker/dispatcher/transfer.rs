@@ -12,6 +12,19 @@ use std::path::Path;
 pub(in crate::worker) type Call<'a> = dyn Fn(Transfer) -> DispatchResult<TransferReply> + 'a;
 
 impl CoreDispatcher<'_> {
+    // Automatic forget can run off the dispatcher thread. Hold this guard
+    // through the batch commit so no deletion can race the counter check.
+    pub(super) fn lock_import(
+        &self,
+        deletions: u64,
+    ) -> DispatchResult<std::sync::MutexGuard<'_, ()>> {
+        let delivery = self.work.lock_capture_delivery();
+        if deletions != self.work.deletions() {
+            return Err(conflict("Data was deleted during import"));
+        }
+        Ok(delivery)
+    }
+
     pub(super) fn transfer(
         &self,
         request: &Value,
@@ -55,13 +68,9 @@ impl CoreDispatcher<'_> {
                 self.jsonl_transfer(method, &input, conn, action)
             }
             "admin.history.scan" | "admin.history.import" => {
-                let _delivery =
-                    (method == "admin.history.import").then(|| self.work.lock_capture_delivery());
-                if method == "admin.history.import"
-                    && conn.deletions_at_open != self.work.deletions()
-                {
-                    return Err(conflict("Data was deleted during history import"));
-                }
+                let _delivery = (method == "admin.history.import")
+                    .then(|| self.lock_import(conn.deletions_at_open))
+                    .transpose()?;
                 self.history_transfer(method, &input, peer, action)
             }
             "admin.scope.delete.preview" if matches!(action, Transfer::Inspect) => {

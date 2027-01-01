@@ -49,25 +49,34 @@ impl Work {
         config: &Config,
         scopes: &[ScopeId],
     ) -> memnive_core::Result<Vec<Value>> {
-        let generation = self.selected(Capability::Generation, config);
-        let vector = self.selected(Capability::Vector, config);
-        let vector_target = vector.as_ref().map(|provider| self.target(provider));
+        let generation = self.try_selected(Capability::Generation, config);
+        let vector = self.try_selected(Capability::Vector, config);
+        let vector_target = vector
+            .as_ref()
+            .ok()
+            .and_then(Option::as_ref)
+            .map(|provider| self.target(provider));
         let mut items = Vec::new();
         for capability in Capability::ALL {
-            let (provider, kinds): (_, &[Kind]) = match capability {
-                Capability::Generation => (generation.as_ref(), &Stage::ALL.map(Kind::Llm)),
-                Capability::Vector => (vector.as_ref(), &SUBJECTS.map(Kind::Vector)),
+            let (selection, kinds): (_, &[Kind]) = match capability {
+                Capability::Generation => (&generation, &Stage::ALL.map(Kind::Llm)),
+                Capability::Vector => (&vector, &SUBJECTS.map(Kind::Vector)),
             };
+            let provider = selection.as_ref().ok().and_then(Option::as_ref);
             for &scope in scopes {
                 let permitted = capability.permitted(config, scope);
                 let target = vector_target.filter(|_| Capability::Vector.permitted(config, scope));
                 for &kind in kinds {
                     let key = (scope, kind);
                     let status = if permitted {
-                        WorkStatus::read(core, cancel, config, key, target)?
+                        let mut status = WorkStatus::read(core, cancel, config, key, target)?;
+                        if selection.is_err() {
+                            status.blocked = Some("PROVIDER_UNAVAILABLE");
+                        }
+                        status
                     } else {
                         WorkStatus {
-                            blocked: Some("SCOPE_PERMISSION_REQUIRED"),
+                            blocked: Some(crate::SCOPE_PERMISSION_REQUIRED),
                             ..WorkStatus::default()
                         }
                     };
