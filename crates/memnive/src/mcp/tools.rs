@@ -399,13 +399,18 @@ impl McpServer {
         // Persona selection and capture policy can change between calls.
         if (self.tool_source.is_some()
             || self.persona_mcp()
-            || matches!(call, Some((_, "session" | "capture" | "capture_turn"))))
+            || matches!(
+                call,
+                Some((_, "session" | "status" | "capture" | "capture_turn"))
+            ))
             && let Some(client) = &mut self.client
         {
             client.session = None;
         }
-        // Forget has one contract and performs its own work-only lookup.
-        if self.tool_source.is_none() || matches!(call, Some(("memory_forget", _))) {
+        // Forget and status have the same input with or without a persona and resolve their own grants.
+        if self.tool_source.is_none()
+            || matches!(call, Some(("memory_forget", _) | ("memory_read", "status")))
+        {
             return Ok(self.persona_mcp());
         }
         // Use the live grants for both schema selection and the operation itself.
@@ -510,6 +515,7 @@ impl McpServer {
                 "memory_read" if action == "session" => {
                     Ok(policy.session(self.session(&request).await?))
                 }
+                "memory_read" if action == "status" => self.status(&request).await,
                 "memory_read" => self.read(&input, &request).await,
                 "memory_persona_context" => self.http_persona(name, &input, &request).await,
                 "memory_write" if action == "persona_turn" => {

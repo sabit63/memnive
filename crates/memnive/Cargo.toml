@@ -80,6 +80,7 @@ clap = { version = "4.6.10", features = ["derive", "env"], optional = true }
 clap_complete = { version = "4.6.12", optional = true }
 
 [dev-dependencies]
+shlex = "2.0.1"
 plist = { version = "1.11.0", default-features = false }
 wat = "1.264.0"
 memnive-core = { workspace = true, features = ["testing"] }

@@ -1409,6 +1409,73 @@ mod tests {
     use super::*;
 
     #[test]
+    fn status_commands_parse_as_cli_invocations() {
+        use memnive::status_command::{Issue, Kind, ReadScope, command};
+
+        let parse = |issue| {
+            let example = command(issue)
+                .expect("server command")
+                .replace("<provider-id>", "-demo");
+            Cli::try_parse_from(shlex::split(&example).unwrap())
+                .unwrap_or_else(|error| panic!("{example}: {error}"))
+                .command
+        };
+        for kind in [
+            Kind::Llm("plan"),
+            Kind::Llm("contents"),
+            Kind::Llm("entity"),
+            Kind::Vector("memory"),
+        ] {
+            let id = "01900000-0000-4000-8000-000000000001";
+            for (name, expected) in [
+                ("work", "work"),
+                ("--example", "--example"),
+                ("Chris's $(work)", "Chris's $(work)"),
+                ("01900000-0000-4000-8000-000000000002", id),
+            ] {
+                let scope = ReadScope { name, id };
+                let Command::Admin(Admin::Scope(Scope::Update {
+                    scope: target,
+                    confirm,
+                    ..
+                })) = parse(Issue::Permission { scope, kind })
+                else {
+                    panic!("expected scope update");
+                };
+                assert_eq!(target.as_deref(), Some(expected));
+                assert!(!confirm.yes);
+
+                let Command::Admin(Admin::Work(Work::Retry {
+                    scope: target,
+                    confirm,
+                    ..
+                })) = parse(Issue::SavedFailure { scope, kind })
+                else {
+                    panic!("expected work retry");
+                };
+                assert_eq!(
+                    target.as_deref(),
+                    matches!(kind, Kind::Llm(_)).then_some(expected)
+                );
+                assert!(!confirm.yes);
+            }
+            parse(Issue::Reason(
+                "PROVIDER_UNAVAILABLE",
+                Some(kind.capability()),
+            ));
+        }
+        for code in [
+            "PROVIDER_UNAVAILABLE",
+            "EMBEDDING_REQUIRED",
+            "CREDENTIAL_MISSING",
+            "AUTHENTICATION_FAILED",
+            "MODEL_UNAVAILABLE",
+        ] {
+            parse(Issue::Reason(code, None));
+        }
+    }
+
+    #[test]
     fn update_local_accepts_an_optional_directory_and_excludes_other_actions() {
         let parse = |args: &[&str]| Cli::try_parse_from(["memnive", "update"].iter().chain(args));
         for (args, dir) in [

@@ -132,6 +132,7 @@ fn memory_read_description_lists_arguments_by_action() {
 - get: ref*, charBudget, scopes
 - sources: ref*, charBudget, scopes
 - session: no arguments
+- status: no arguments
 - continuation of search, find, context, recent, remembered, related, get, sources: cursor*, charBudget"
     );
 }
@@ -570,6 +571,267 @@ async fn connect_test_accepts_real_memory_read_session_result() {
 
     assert!(result.get("structuredContent").is_none(), "{result}");
     assert!(valid_mcp_memory_status(&result), "{result}");
+}
+
+#[tokio::test]
+async fn status_only_reports_readable_work_and_omits_provider_identity() {
+    use crate::{
+        platform::config::{self, Config},
+        providers::registry::{Provider, Registry},
+    };
+    let db = TestDb::new();
+    let work = db.scope("work");
+    let _ = db.scope("other");
+    let hidden = db.scope("private-project");
+    let _ = db.memory(work, "visible");
+    let _ = db.memory(hidden, "private");
+    let home = home(&db);
+    let root = PlatformPaths::for_home(home.path()).unwrap().root;
+    let id = "private-generation-id";
+    let path = root.join("providers.v1.json");
+    let registry = Registry::new(&path);
+    let provider = Provider::new(
+        json!({"providerId":id,"kind":"generation","model":"gpt-6-luna"}),
+        "2025-01-01T00:00:00Z".into(),
+    )
+    .unwrap();
+    registry.add(registry.read().unwrap(), &provider).unwrap();
+    let mut config = Config::default();
+    config.provider_selection.generation = Some(id.into());
+    config::save(&root.join("config.json"), &config).unwrap();
+    let worker = start(home.path()).await;
+    let mut mcp = server(home.path(), false).await;
+    let request = uuid::Uuid::now_v7().to_string();
+    let raw = mcp
+        .read_worker("system.status", json!({}), &request, None)
+        .await
+        .unwrap();
+    assert_eq!(raw["providerHealth"][0]["providerId"], id);
+    assert_eq!(raw["work"]["blocked"], false);
+    let result = read(&mut mcp, json!({"action":"status"})).await;
+    worker.shutdown().await.unwrap();
+    assert!(result.get("structuredContent").is_none());
+    let body = ok(&result);
+    for expected in [
+        "Worker: reachable",
+        "Storage: available",
+        "FTS:",
+        "Vector:",
+        "Provider generation:",
+        "`work` llm stage=plan",
+        "`work` vector subject=memory",
+        "no permission",
+        "memnive admin scope update 'work' --allow-generation true",
+        "memnive admin scope update 'work' --allow-embedding true",
+    ] {
+        assert!(body.contains(expected), "{expected}: {body}");
+    }
+    for excluded in [
+        "blocked",
+        "private-project",
+        &hidden.to_string(),
+        &work.to_string(),
+        id,
+        home.path().to_str().unwrap(),
+        "ingestion",
+        "local",
+        "pendingScopeDeletions",
+        "pendingCount",
+        "pendingBytes",
+        "lastCallAt",
+        "lastSuccessAt",
+        "lastFailureAt",
+    ] {
+        assert!(!body.contains(excluded), "{excluded}: {body}");
+    }
+}
+
+const LAST_CALL: &str = "2026-02-03T04:05:06Z";
+
+fn worker_status() -> Value {
+    let ingestion = json!({"pendingCount":731,"pendingBytes":732,"pendingForgetCount":733});
+    json!({
+        "workerState":"ready","storage":{"state":"available"},"ingestion":ingestion,
+        "local":{"workerState":"ready","ingestion":ingestion},"pendingScopeDeletions":734,
+        "upstream":{"state":"connected","clientVersion":"private-version"},
+        "capabilities":{"fts":"ready","vector":"degraded"},
+        "work":{"pending":true,"running":true,"blocked":true},"reasons":["PROVIDER_UNAVAILABLE"],
+        "providerHealth":[{"capability":"vector","providerId":"private-vector",
+            "observation":{"state":"error","failureCode":"CREDENTIAL_MISSING",
+            "lastCallAt":LAST_CALL,"lastSuccessAt":LAST_CALL,"lastFailureAt":LAST_CALL}}]
+    })
+}
+
+#[tokio::test]
+async fn status_shows_retries_without_home_counts_targets_or_call_times() {
+    let mut session = reconnect::session();
+    session["readScopes"][0]["name"] = json!("Chris's $(work)");
+    let next = "2026-02-04T05:06:07Z";
+    let target = "a".repeat(64);
+    let row = json!({"scopeId":session["readScopes"][0]["id"],"stateSince":LAST_CALL,
+        "pending":{"count":100,"more":true},"running":true,"nextAttemptAt":next,
+        "kind":"llm","stage":"plan","blocked":{"code":"TIMEOUT","values":{"count":5}}});
+    let mut vector = row.clone();
+    vector.as_object_mut().unwrap().remove("stage");
+    vector["kind"] = json!("vector");
+    vector["subject"] = json!("memory");
+    vector["targetId"] = json!(target);
+    let mut waiting = row.clone();
+    waiting["blocked"] = json!({"code":"VECTORS_PENDING","values":{}});
+    let body = status_with_work(session, json!([row, vector, waiting])).await;
+    assert!(!body.contains("--yes"), "{body}");
+    for expected in [
+        "Upstream: connected",
+        "Reason: PROVIDER_UNAVAILABLE",
+        "Provider vector: error (CREDENTIAL_MISSING)",
+        "memnive provider test -- <provider-id>",
+        "pending=100 more=true running=true",
+        next,
+        "blocked (TIMEOUT) failed=5",
+        r"memnive admin work retry --kind llm --scope 'Chris'\''s $(work)' --stage plan",
+        "memnive admin work retry --kind vector --selected` (all Scopes)",
+    ] {
+        assert!(body.contains(expected), "{expected}: {body}");
+    }
+    assert!(body.trim_end().ends_with("blocked (VECTORS_PENDING)"));
+    for excluded in [LAST_CALL, &target, "private-", "731", "732", "733", "734"] {
+        assert!(!body.contains(excluded), "{excluded}: {body}");
+    }
+}
+
+#[tokio::test]
+async fn status_reports_storage_unavailable_from_session_alone() {
+    let home = tempfile::tempdir().unwrap();
+    let (mut server, mut peer) = reconnect::connected(home.path());
+    let mut session = reconnect::session();
+    session["readScopes"] = json!([]);
+    session["diagnostics"] = json!([{"code":"STORAGE_UNAVAILABLE","values":{}}]);
+    let (result, request) =
+        tokio::join!(read(&mut server, json!({"action":"status"})), async move {
+            reply_to_read(&mut peer, &session).await
+        });
+    assert_eq!(request["method"], "session.get");
+    assert_eq!(ok(&result), "Worker: reachable\nStorage: unavailable\n");
+}
+
+#[tokio::test]
+async fn status_only_skips_work_on_failed_precondition() {
+    let home = tempfile::tempdir().unwrap();
+    for code in ["FAILED_PRECONDITION", "STORAGE_UNAVAILABLE"] {
+        let (mut server, mut peer) = reconnect::connected(home.path());
+        let (result, ()) = tokio::join!(read(&mut server, json!({"action":"status"})), async {
+            reply_to_read(&mut peer, &reconnect::session()).await;
+            reply_to_read(&mut peer, &worker_status()).await;
+            let request = reconnect::receive(&mut peer).await;
+            assert_eq!(request["method"], "system.work");
+            let failure = super::failure(
+                request["requestId"].as_str().unwrap(),
+                code,
+                "Unavailable",
+                false,
+            );
+            reconnect::reply(&mut peer, &request, &failure).await;
+        });
+        if code == "FAILED_PRECONDITION" {
+            let body = ok(&result);
+            assert!(body.contains("Reason: PROVIDER_UNAVAILABLE"));
+            assert!(body.contains("Storage: available"));
+            assert!(!body.contains("Background work"));
+        } else {
+            error(&result, code);
+        }
+    }
+}
+
+async fn status_with_work(session: Value, items: Value) -> String {
+    let home = tempfile::tempdir().unwrap();
+    let (mut server, mut peer) = reconnect::connected(home.path());
+    let (result, ()) = tokio::join!(read(&mut server, json!({"action":"status"})), async {
+        reply_to_read(&mut peer, &session).await;
+        reply_to_read(&mut peer, &worker_status()).await;
+        reply_to_read(&mut peer, &json!({"items":items})).await;
+    });
+    ok(&result).to_owned()
+}
+
+#[tokio::test]
+async fn status_uses_readable_scope_id_for_uuid_names() {
+    let mut session = reconnect::session();
+    let id = session["readScopes"][0]["id"].as_str().unwrap().to_owned();
+    let name = "01900000-0000-4000-8000-000000000002";
+    session["readScopes"][0]["name"] = json!(name);
+    let items = json!([
+        {"scopeId":id,"kind":"llm","stage":"plan","stateSince":LAST_CALL,
+         "pending":{"count":1,"more":false},"running":false,"blocked":{"code":"TIMEOUT","values":{"count":1}}},
+        {"scopeId":id,"kind":"vector","subject":"memory","stateSince":LAST_CALL,
+         "pending":{"count":0,"more":false},"running":false,"blocked":{"code":"SCOPE_PERMISSION_REQUIRED","values":{}}}
+    ]);
+    let body = status_with_work(session, items).await;
+    assert!(body.contains(&format!("`{name}` llm stage=plan")), "{body}");
+    assert!(
+        body.contains(&format!("--scope '{id}' --stage plan")),
+        "{body}"
+    );
+    assert!(
+        body.contains(&format!("scope update '{id}' --allow-embedding true")),
+        "{body}"
+    );
+}
+
+#[tokio::test]
+async fn status_checks_embedding_permission_in_the_same_scope() {
+    let mut session = reconnect::session();
+    let other = "01900000-0000-4000-8000-000000000002";
+    session["readScopes"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":other,"name":"other"}));
+    let id = &session["readScopes"][0]["id"];
+    let entity = json!({"scopeId":id,"kind":"llm","stage":"entity","stateSince":LAST_CALL,
+        "pending":{"count":1,"more":false},"running":false,"blocked":{"code":"EMBEDDING_REQUIRED","values":{}}});
+    let mut second = entity.clone();
+    second["scopeId"] = json!(other);
+    let items = json!([entity,second,
+        {"scopeId":id,"kind":"vector","subject":"memory","stateSince":LAST_CALL,
+         "pending":{"count":0,"more":false},"running":false,"blocked":{"code":"SCOPE_PERMISSION_REQUIRED","values":{}}}
+    ]);
+    let body = status_with_work(session, items).await;
+    for (scope, command) in [
+        ("work", "scope update 'work' --allow-embedding true"),
+        ("other", "provider select --vector=<provider-id>"),
+    ] {
+        let prefix = format!("`{scope}` llm stage=entity");
+        let row = body
+            .split("\n- ")
+            .find(|row| row.starts_with(&prefix))
+            .unwrap();
+        assert!(row.contains(command), "{body}");
+    }
+}
+
+#[tokio::test]
+async fn status_without_read_scopes_or_a_worker_only_reports_reachability() {
+    let home = tempfile::tempdir().unwrap();
+    let (mut server, mut peer) = reconnect::connected(home.path());
+    let mut session = reconnect::session();
+    session["readScopes"] = json!([]);
+    let (result, request) =
+        tokio::join!(read(&mut server, json!({"action":"status"})), async move {
+            reply_to_read(&mut peer, &session).await
+        });
+    assert_eq!(request["method"], "session.get");
+    assert_eq!(ok(&result), "Worker: reachable\n");
+    let result = read(&mut server, json!({"action":"status"})).await;
+    assert_eq!(ok(&result), "Worker: unreachable\n");
+    error(
+        &read(&mut server, json!({"action":"status","scope":"work"})).await,
+        "INVALID_ARGUMENT",
+    );
+    server.tool_source = Some("cli".into());
+    let result = server
+        .cui_call("memory_read", json!({"action":"status"}))
+        .await;
+    assert_eq!(result, json!({"ok":true,"text":"Worker: unreachable\n"}));
 }
 
 #[tokio::test]
@@ -2074,14 +2336,18 @@ async fn cui_live_list_read_write_forget_and_structured_errors() {
 }
 
 #[tokio::test]
-async fn cui_offline_upstream_rejects_list_and_capture_without_spooling() {
+async fn cui_offline_upstream_rejects_list_status_and_capture_without_spooling() {
     let home = tempfile::tempdir().unwrap();
-    for list in [true, false] {
+    for action in ["list", "status", "capture"] {
         let (mut tools, mut peer) = reconnect::connected(home.path());
         tools.tool_source = Some("cli".into());
         let request = async {
-            if list {
+            if action == "list" {
                 tools.cui_list().await
+            } else if action == "status" {
+                tools
+                    .cui_call("memory_read", json!({"action":"status"}))
+                    .await
             } else {
                 let input = json!({"action":"capture","conversationId":"chat","speaker":"user","content":"offline"});
                 tools.cui_call("memory_write", input).await
@@ -2099,7 +2365,7 @@ async fn cui_offline_upstream_rejects_list_and_capture_without_spooling() {
             reconnect::reply(&mut peer, &query, &failure).await;
         };
         let (result, ()) = tokio::join!(request, offline);
-        let schema = if list {
+        let schema = if action == "list" {
             memnive_protocol::contract::cui_tools_list()
         } else {
             memnive_protocol::contract::cui_tool_call()

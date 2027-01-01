@@ -10,6 +10,7 @@ pub use http::HttpServer;
 mod markdown;
 mod reads;
 mod reference;
+mod status;
 mod stdio;
 #[cfg(test)]
 mod tests;
