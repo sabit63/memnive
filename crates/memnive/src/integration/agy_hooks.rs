@@ -118,19 +118,13 @@ pub(super) fn plan(
             object.append(NAME, json_settings::input(value));
         }
     }
-    Ok(Change {
-        component: "hook".into(),
-        locator: LOCATOR.into(),
-        action: if current.is_some() {
-            "update"
-        } else {
-            "create"
-        }
-        .into(),
-        expected: current.map(str::to_owned),
-        replacement: Some(root.to_string()),
+    Ok(Change::write(
+        "hook",
+        LOCATOR,
+        current.map(str::to_owned),
+        root.to_string(),
         managed,
-    })
+    ))
 }
 
 pub(super) fn remove(text: &str, id: &str) -> Result<String> {

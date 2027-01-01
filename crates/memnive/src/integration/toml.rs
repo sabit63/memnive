@@ -100,15 +100,6 @@ pub(crate) fn parse(content: &str) -> Result<Document<&str>> {
     })
 }
 
-#[cfg(test)]
-pub(super) fn validate(content: &str) -> Result<()> {
-    parse(content).map(|_| ())
-}
-
-pub(crate) fn validate_edit(content: &str, message: &str, remediation: &str) -> Result<()> {
-    parse_edit(content, message, remediation).map(|_| ())
-}
-
 pub(crate) fn parse_edit<'a>(
     content: &'a str,
     message: &str,
@@ -609,7 +600,7 @@ pub(super) fn untrust(content: &str, hashes: &[String]) -> Result<String> {
     for edit in merged.into_iter().rev() {
         result.replace_range(edit, "");
     }
-    validate_edit(
+    parse_edit(
         &result,
         "Removing Hook trust would make Codex config.toml invalid.",
         "Check the hooks.state tables and remove the Memnive Hook trust entries manually.",

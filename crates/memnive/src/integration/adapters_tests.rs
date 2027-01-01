@@ -96,8 +96,8 @@ async fn codex_toml_rejects_mcp_removal_that_reparents_settings() {
     let files = empty_files(home.path());
     let change = plan_toml_block("mcp", REPARENT_TEST_PREFIX).unwrap();
     let original = format!("{}{REPARENT_TEST_SUFFIX}", change.replacement.unwrap());
-    toml::validate(&original).unwrap();
-    toml::validate(&format!("{REPARENT_TEST_PREFIX}{REPARENT_TEST_SUFFIX}")).unwrap();
+    toml::parse(&original).unwrap();
+    toml::parse(&format!("{REPARENT_TEST_PREFIX}{REPARENT_TEST_SUFFIX}")).unwrap();
     files.write(REPARENT_TEST_LOCATOR, Some(&original)).unwrap();
     let record = json!({
         "integrationId":REPARENT_TEST_ID,"adapterId":"codex","adapterVersion":"1.3.0",
@@ -446,7 +446,7 @@ fn codex_toml_rejects_edits_that_reparent_settings() {
     ] {
         let change = plan_toml_block(component, prefix).unwrap();
         let original = format!("{}{suffix}", change.replacement.unwrap());
-        toml::validate(&original).unwrap();
+        toml::parse(&original).unwrap();
         let updated = plan_toml_block(component, &original)
             .unwrap()
             .replacement
@@ -632,7 +632,7 @@ fn codex_toml_invalid_input_or_edit_leaves_config_untouched() {
         let error = plan(id, "codex", &["mcp".into()], &existing, &|| "memnive").unwrap_err();
         assert_eq!(error.reason, "CODEX_CONFIG_INVALID", "{text}");
         if valid {
-            toml::validate(text).unwrap();
+            toml::parse(text).unwrap();
             assert!(error.message.contains("mcp_servers"));
             assert!(
                 error.details["remediation"]
@@ -642,7 +642,7 @@ fn codex_toml_invalid_input_or_edit_leaves_config_untouched() {
             );
         } else {
             for error in [
-                toml::validate(text).unwrap_err(),
+                toml::parse(text).unwrap_err(),
                 toml::trust(text, &[json!({"key":"key","currentHash":"sha256:new"})]).unwrap_err(),
                 toml::untrust(text, &["sha256:new".into()]).unwrap_err(),
             ] {
@@ -661,7 +661,7 @@ fn codex_toml_invalid_input_or_edit_leaves_config_untouched() {
     );
     files.write(config, Some(&text)).unwrap();
     let existing = files.read_all(vec![config.into()]).unwrap().contents;
-    toml::validate(&text).unwrap();
+    toml::parse(&text).unwrap();
     let error = remove(&text, id, "mcp", config).unwrap_err();
     assert_eq!(error.reason, "CODEX_CONFIG_INVALID");
     assert!(error.details["remediation"].as_str().is_some());
@@ -755,7 +755,7 @@ fn codex_toml_untrust_removes_consecutive_inline_entries_at_the_end() {
         );
         let untrusted = toml::untrust(&trusted, &["sha256:a".into(), "sha256:b".into()]).unwrap();
         assert_eq!(untrusted, "hooks = { state.k1.other = true }\n");
-        toml::validate(&untrusted).unwrap();
+        toml::parse(&untrusted).unwrap();
     }
 }
 
@@ -1926,12 +1926,7 @@ async fn claude_direct_lifecycle_preserves_settings_and_ownership() {
     task.set_operation("test", json!({"integrationId":id}));
     super::super::test_support::fake_mcp_server(&home.path().join("bin"));
     assert_eq!(direct_execute(&mut task).await.unwrap()["status"], "tested");
-    let text = task
-        .files
-        .read("user:.claude/settings.json")
-        .unwrap()
-        .unwrap();
-    let settings: Value = serde_json::from_str(&text).unwrap();
+    let settings = installed_claude_settings(&task);
     assert_eq!(
         settings
             .as_object()
@@ -1946,14 +1941,7 @@ async fn claude_direct_lifecycle_preserves_settings_and_ownership() {
     assert_eq!(removed["status"], "removed");
     assert!(task.records.is_empty());
     assert!(task.files.read(CLAUDE_MCP).unwrap().is_none());
-    let settings: Value = serde_json::from_str(
-        &task
-            .files
-            .read("user:.claude/settings.json")
-            .unwrap()
-            .unwrap(),
-    )
-    .unwrap();
+    let settings = installed_claude_settings(&task);
     assert_eq!(
         settings["hooks"]
             .as_object()
@@ -2653,7 +2641,6 @@ mod windows {
 
 #[tokio::test]
 async fn removal_accepts_absent_components_and_any_instructions_block_but_rejects_modified_mcp() {
-    use super::super::{Files, Input};
     for adapter in ["codex", "claude-code"] {
         for (mcp, instructions) in [
             ("absent", "absent"),
@@ -2663,10 +2650,7 @@ async fn removal_accepts_absent_components_and_any_instructions_block_but_reject
             ("modified", "intact"),
         ] {
             let home = tempfile::tempdir().unwrap();
-            let files = Files {
-                home: home.path().into(),
-                environment: BTreeMap::new(),
-            };
+            let files = empty_files(home.path());
             let id = uuid::Uuid::now_v7().to_string();
             let names = vec!["mcp".into(), "instructions".into()];
             let changes = plan(&id, adapter, &names, &BTreeMap::new(), &|| "memnive").unwrap();
@@ -2709,16 +2693,12 @@ async fn removal_accepts_absent_components_and_any_instructions_block_but_reject
             }
             let before = files.read(&instructions_locator).unwrap();
             let record = json!({"integrationId":id,"adapterId":adapter,"adapterVersion":"2.0.0","adapterApiVersion":1,"host":if adapter=="codex"{"codex"}else{"claude_code"},"hostVersion":"2.1.322","target":"user","components":names,"createdAt":"2026-11-13T00:00:00Z","managed":managed});
-            let mut task = Input {
-                operation: "admin.integration.remove".into(),
-                request: uuid::Uuid::now_v7(),
-                input: json!({"integrationId":id,"dryRun":true}),
-                records: vec![record],
-                catalog_before: None,
-                catalog: home.path().join("data/integrations.v1.json"),
+            let mut task = record_task(
                 files,
-                now: 0,
-            };
+                "remove",
+                json!({"integrationId":id,"dryRun":true}),
+                record,
+            );
             for dry in [true, false] {
                 task.input["dryRun"] = json!(dry);
                 let result = direct_execute(&mut task).await;
@@ -2759,7 +2739,6 @@ async fn removal_accepts_absent_components_and_any_instructions_block_but_reject
 
 #[tokio::test]
 async fn codex_hook_removal_untrusts_inline_or_json_hooks_and_rolls_back_both_files() {
-    use super::super::{Files, Input};
     for json_hooks in [false, true] {
         for (action, absent, fail_save) in [
             ("remove", false, false),
@@ -2768,10 +2747,7 @@ async fn codex_hook_removal_untrusts_inline_or_json_hooks_and_rolls_back_both_fi
             ("update", false, true),
         ] {
             let home = tempfile::tempdir().unwrap();
-            let files = Files {
-                home: home.path().into(),
-                environment: BTreeMap::new(),
-            };
+            let files = empty_files(home.path());
             let id = uuid::Uuid::now_v7().to_string();
             let names = vec!["mcp".into(), "hook".into()];
             let existing = if json_hooks {
@@ -2807,16 +2783,12 @@ async fn codex_hook_removal_untrusts_inline_or_json_hooks_and_rolls_back_both_fi
             files.write(config_locator, Some(&format!("{config}[hooks.state.\"old-position\"]\ntrusted_hash = \"{trusted}\"\n{unrelated}"))).unwrap();
             managed["hook"]["trustedHashes"] = json!([trusted]);
             let record = json!({"integrationId":id,"adapterId":"codex","adapterVersion":"1.3.0","adapterApiVersion":1,"host":"codex","hostVersion":"0.154.0","target":"user","components":names,"createdAt":"2026-11-13T00:00:00Z","managed":managed});
-            let mut task = Input {
-                operation: format!("admin.integration.{action}"),
-                request: uuid::Uuid::now_v7(),
-                input: json!({"integrationId":id,"component":"hook","action":"remove"}),
-                records: vec![record],
-                catalog_before: None,
-                catalog: home.path().join("data/integrations.v1.json"),
+            let mut task = record_task(
                 files,
-                now: 0,
-            };
+                action,
+                json!({"integrationId":id,"component":"hook","action":"remove"}),
+                record,
+            );
             let before = task
                 .files
                 .read_all(vec![config_locator.into(), "user:.codex/hooks.json".into()])
@@ -3233,16 +3205,6 @@ async fn codex_removal_clears_previous_and_current_trust_and_preserves_other_hoo
 #[cfg(unix)]
 #[tokio::test]
 async fn codex_refresh_renews_trust_and_updates_only_installed_components() {
-    check_codex_hook_refresh(|id, fresh| {
-        let (previous_events, _) = fresh.split_once("[[hooks.PostToolUse]]").unwrap();
-        let (_, end) = marker(id, "hook");
-        format!("{previous_events}{end}")
-    })
-    .await;
-}
-
-#[cfg(unix)]
-async fn check_codex_hook_refresh(stale_block: impl FnOnce(&str, &str) -> String) {
     let home = tempfile::tempdir().unwrap();
     let mut task = direct_codex_task(home.path());
     direct_execute(&mut task).await.unwrap();
@@ -3254,7 +3216,9 @@ async fn check_codex_hook_refresh(stale_block: impl FnOnce(&str, &str) -> String
     let instructions_locator = "user:.codex/AGENTS.md";
     let user_config = "model = \"retained\"\n";
     let fresh_block = inline_hooks(&id, &PersonaSelection::Inherit);
-    let installed = stale_block(&id, &fresh_block);
+    let (previous_events, _) = fresh_block.split_once("[[hooks.PostToolUse]]").unwrap();
+    let (_, end) = marker(&id, "hook");
+    let installed = format!("{previous_events}{end}");
     let mcp = extract(
         &task.files.read(config).unwrap().unwrap(),
         &id,

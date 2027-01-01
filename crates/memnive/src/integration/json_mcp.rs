@@ -24,7 +24,7 @@ pub(super) struct Config {
     agent: Agent,
     pub(super) locator: &'static str,
     pub(super) args: [&'static str; 3],
-    invalid_reason: &'static str,
+    pub(super) invalid_reason: &'static str,
 }
 
 fn comments(nodes: &[CstNode]) -> usize {
@@ -41,10 +41,6 @@ pub(super) fn for_locator(locator: &str) -> Option<&'static Config> {
 }
 
 impl Config {
-    pub(super) fn invalid_reason(&self) -> &'static str {
-        self.invalid_reason
-    }
-
     fn invalid(&self, cause: impl std::fmt::Display) -> Error {
         Error::with(
             self.invalid_reason,
@@ -176,19 +172,13 @@ impl Config {
                 } else {
                     adapters::replace_instructions(current)
                 };
-                Ok(Change {
-                    component: component.into(),
-                    locator: locator.into(),
-                    action: if current.is_some() {
-                        "update"
-                    } else {
-                        "create"
-                    }
-                    .into(),
-                    expected: current.map(str::to_owned),
-                    replacement: Some(next),
+                Ok(Change::write(
+                    component,
+                    locator,
+                    current.map(str::to_owned),
+                    next,
                     managed,
-                })
+                ))
             })
             .collect()
     }

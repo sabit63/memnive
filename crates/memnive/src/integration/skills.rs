@@ -1,6 +1,6 @@
 use super::{Agent, Change, Error, Files, Result, hash};
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 const NAMES: [&str; 7] = [
@@ -183,19 +183,7 @@ pub(super) fn locators(agent: Agent) -> impl Iterator<Item = String> {
 }
 
 fn install_change(locator: String, expected: Option<String>, text: String) -> Change {
-    Change {
-        component: "skills".into(),
-        action: if expected.is_some() {
-            "update"
-        } else {
-            "create"
-        }
-        .into(),
-        locator,
-        expected,
-        replacement: Some(text.clone()),
-        managed: text,
-    }
+    Change::write("skills", locator, expected, text.clone(), text)
 }
 
 fn removal_changes(owned: BTreeMap<String, Option<String>>) -> Vec<Change> {
@@ -279,13 +267,8 @@ pub(super) fn recorded_locators(record: &Value) -> impl Iterator<Item = String> 
     recorded_files(record).map(|(locator, _)| locator)
 }
 
-pub(super) fn refresh_locators(record: &Value) -> Vec<String> {
-    let agent = recorded_agent(record);
-    recorded_locators(record)
-        .chain(locators(agent))
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect()
+pub(super) fn refresh_locators(record: &Value) -> impl Iterator<Item = String> {
+    recorded_locators(record).chain(locators(recorded_agent(record)))
 }
 
 fn checked_with(

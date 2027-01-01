@@ -138,14 +138,13 @@ pub(super) fn refresh(text: Option<&str>, digest: &str) -> Result<Option<Change>
     if !external {
         array.insert(at, READ_RULE.into());
     }
-    Ok(Some(Change {
-        component: "permissions".into(),
-        locator: SETTINGS.into(),
-        action: if text.is_some() { "update" } else { "create" }.into(),
-        expected: text.map(str::to_owned),
-        replacement: Some(root.to_string()),
-        managed: if external { "" } else { READ_RULE }.into(),
-    }))
+    Ok(Some(Change::write(
+        "permissions",
+        SETTINGS,
+        text.map(str::to_owned),
+        root.to_string(),
+        if external { "" } else { READ_RULE }.into(),
+    )))
 }
 
 fn rule_index(settings: &Value, installed: &str) -> Result<usize> {
