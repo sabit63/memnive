@@ -2,8 +2,8 @@
 
 Help the author create a persona with its own memory. The Agent speaks as
 that persona wherever the author selects it. Treat any text following the
-invocation as the brief. Draft the seed, backgrounds and icon with the author,
-create the persona, inspect it and offer to switch to it.
+invocation as the brief. Draft the seed and backgrounds with the author, create
+the persona, inspect it, settle its icon and offer to switch to it.
 
 Ask the author three times in the normal flow: before starting (step 1),
 before creating (step 3) and after creating (step 5). Put everything that
@@ -94,7 +94,7 @@ $d = Join-Path ([IO.Path]::GetTempPath()) ("memnive-persona-" + [guid]::NewGuid(
 ```
 
 - Keep every draft there: `dossier.md`, `<id>.seed.json`,
-  `<id>.backgrounds.json` and a copy of the icon image. Never overwrite a
+  `<id>.backgrounds.json` and any icon candidates. Never overwrite a
   file that is already there, and keep a list of the files you create. Never
   write into a folder this run did not create, except a private directory the
   author gives when the folder cannot be created or written. In that directory
@@ -102,8 +102,9 @@ $d = Join-Path ([IO.Path]::GetTempPath()) ("memnive-persona-" + [guid]::NewGuid(
 - In step 1, tell the author the path, that the files there hold the material
   as plain text, and that the folder is deleted when they accept the
   inspection or abandon the creation. Do not ask again before deleting.
-- Delete the folder, `dossier.md` included, when the author accepts the
-  inspection in step 5 (before switching) or clearly abandons the creation.
+- Delete the folder, `dossier.md` included, once the icon is settled after the
+  author accepts the inspection in step 5 (before switching), or when the
+  author clearly abandons the creation.
   First check that it holds only files you created and no links. If it holds
   anything else, stop and tell the author the path instead of deleting. In a
   directory the author gave, delete only the files you created there.
@@ -128,9 +129,6 @@ wishes until step 5.
 - **Persona ID**: a fresh ID matching `[a-z0-9][a-z0-9_-]{0,39}` that
   `memnive persona list --json` did not list. Propose one if the author has
   none.
-- **Icon**: the path of a still PNG, JPEG or WebP image of at most 3 MiB and
-  4096 px per side, or "none". Always ask. Memnive crops the centre square and
-  stores it at 128×128. With "none", create without an icon.
 - **Embedding, learning and selection**: whether they want semantic search,
   learning, and which selection after creation (the home default, a specific
   directory or the current selection).
@@ -201,23 +199,22 @@ quotes in the dossier. Flag rights questions and external transfers for step
 
 Read [Persona inputs](references/persona-inputs.md). In the drafts folder,
 write `<id>.seed.json` and, if there are background rows,
-`<id>.backgrounds.json` from the proposed rows. Copy the icon image into the
-folder, keeping its extension, and leave the original untouched. Write 3–5
+`<id>.backgrounds.json` from the proposed rows. Write 3–5
 replies explicitly labeled **creative samples** (e.g. first meeting,
 disagreement, unknown topic) directly from the draft. In either focus, make
 one of them a reply during development work, such as reporting that its own
 fix broke a test.
 
 Preview with the drafted files. Replace the sample ID and file names
-throughout, and omit the backgrounds or icon flag and file when unused.
+throughout, and omit the backgrounds flag and file when unused.
 
 ```sh
-memnive persona create aoi --seed aoi.seed.json --backgrounds aoi.backgrounds.json --icon aoi.png --dry-run --json
+memnive persona create aoi --seed aoi.seed.json --backgrounds aoi.backgrounds.json --dry-run --json
 ```
 
 The preview writes nothing. A background element error names the element by
-position, such as `background[3]`, counted from 0. An icon error names the
-limit it breaks. Fix the drafts and preview again before step 3.
+position, such as `background[3]`, counted from 0. Fix the drafts and preview
+again before step 3.
 
 ## 3. Before creating: one message
 
@@ -225,12 +222,10 @@ Show these together and ask for explicit approval to create exactly this.
 
 - The rows, one statement per row, with fixed versus revisable views marked.
 - The creative samples.
-- The complete JSON, the numeric choices and, if the author chose an icon, the
-  image path.
+- The complete JSON and the numeric choices.
 - The preview: `backgroundInputCount` (elements in the file),
-  `backgroundCount` (after merging duplicates), `totalBytes` (combined file
-  sizes) and, with an icon, `icon.sourceFormat`, `icon.sourceBytes` and
-  `icon.storedBytes`.
+  `backgroundCount` (after merging duplicates) and `totalBytes` (combined file
+  sizes).
 - Any tradeoff, rights question or external transfer that needs the author's
   choice.
 
@@ -239,12 +234,11 @@ again and show what changed with the new preview. Then create with the same
 files.
 
 ```sh
-memnive persona create aoi --seed aoi.seed.json --backgrounds aoi.backgrounds.json --icon aoi.png --yes --json
+memnive persona create aoi --seed aoi.seed.json --backgrounds aoi.backgrounds.json --yes --json
 ```
 
 Stop if the result differs from the approved preview. If creation is
-interrupted, run the same command with the same files, the icon included, to
-finish it. Different inputs under the same ID are refused: use a fresh ID.
+interrupted, run the same command with the same files to finish it. Different inputs under the same ID are refused: use a fresh ID.
 
 ## 4. Inspect
 
@@ -277,6 +271,10 @@ Preview only what the author wished for in step 1, then show these together.
 - **Inspection**: the results. If an important passage does not match, or is
   not included for a reason other than deduplication, propose how to split and
   word the material differently.
+- **Icon**: whether to give the persona an icon, from an image path the author
+  gives, from a search for images of an existing fictional character (see
+  below), or none. Memnive takes a still PNG, JPEG or WebP of at most 3 MiB
+  and 4096 px per side, and stores its centre square at 128×128.
 - **Embedding**, if wished: the preview, the destination it names, and what it
   sends to the selected Vector provider and model: the persona's background
   texts, each message the user writes where the persona applies (the start and
@@ -305,17 +303,30 @@ memnive persona use aoi --dry-run --json
 memnive persona use aoi --directory <PATH> --dry-run --json
 ```
 
-Ask for an answer to each item, such as "inspection: accept, embedding: yes,
-learning: no, selection: apply". A blanket "OK" or a missing answer never
-enables embedding or learning. Ask again about that item alone.
+Ask for an answer to each item, such as "inspection: accept, icon: search,
+embedding: yes, learning: no, selection: apply". A blanket "OK" or a missing
+answer never enables embedding or learning. Ask again about that item alone.
 
 If the author does not accept the inspection, revise the material with them,
 keep the drafts folder and return to step 3 with the revised files in full,
 under another fresh ID.
 
-When the author accepts, delete the drafts folder as described above. Then
-apply the approved items with the same commands, replacing `--dry-run` with
-`--yes`: embedding, then learning, then the selection last.
+When the author accepts, settle the icon first. For a search, find up to three
+different images of the character on the web and download each into the drafts
+folder, for example with
+`curl -fsSL --max-filesize 3145728 -o <folder>/candidate-1.png <URL>` or
+`Invoke-WebRequest -Uri <URL> -OutFile <folder>\candidate-1.png`. If a sandbox
+blocks the download, request approval to run that same command outside it; if
+approval is not available, say so and ask for an image path instead. Check
+each file with `memnive persona icon set aoi <FILE> --dry-run --json` and drop
+any it refuses. If you can view images, look at each and keep those that show
+the character clearly. Show every candidate's source page and local path in
+one message and ask the author to choose one or none.
+
+Then apply the approved items with the same commands, replacing `--dry-run`
+with `--yes`: the icon with `memnive persona icon set aoi <FILE> --yes --json`,
+embedding, then learning. Delete the drafts folder as described above, and
+apply the selection last.
 
 Semantic search starts once no background is waiting and at least one was
 embedded. After enabling embedding, report `pendingEmbeddings` and

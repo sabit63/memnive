@@ -68,12 +68,12 @@ Gemini CLI でターンを特定できない場合は推測せず、理由を拒
 
 ### 人格用 2 種
 
-どちらも利用者の明示的な呼出しでローカルの管理 CLI を使います。MCP ツールは使いません。資料を読む前に開始場所で `memnive persona status --json` を実行し、会話の保存先を確認します。リモート端末では進めません。
+どちらも利用者の明示的な呼出しでローカルの管理 CLI を使います。MCP ツールは使いません。アイコンは人格を作った後に決め、既存のキャラクターでは利用者が望めば Web から候補の画像を取ってきます。資料を読む前に開始場所で `memnive persona status --json` を実行し、会話の保存先を確認します。リモート端末では進めません。
 
-| SKILL                                                                                                   | 用途                             | 前提                                 | 主な管理 CLI                                          |
-| ------------------------------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------ | ----------------------------------------------------- |
-| [`memnive-create-persona`](../../crates/memnive/src/integration/skills/memnive-create-persona/SKILL.md) | 新しい人格を作る                 | 作者と Seed・背景の内容を確認        | `memnive persona create`                              |
-| [`memnive-fork-persona`](../../crates/memnive/src/integration/skills/memnive-fork-persona/SKILL.md)     | 既存の人格から独立した人格を作る | 手元の元人格と、利用を許可された資料 | `memnive persona fork-source`・`memnive persona fork` |
+| SKILL                                                                                                   | 用途                             | 前提                                 | 主な管理 CLI                                                                  |
+| ------------------------------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------ | ----------------------------------------------------------------------------- |
+| [`memnive-create-persona`](../../crates/memnive/src/integration/skills/memnive-create-persona/SKILL.md) | 新しい人格を作る                 | 作者と Seed・背景の内容を確認        | `memnive persona create`・`memnive persona icon set`                          |
+| [`memnive-fork-persona`](../../crates/memnive/src/integration/skills/memnive-fork-persona/SKILL.md)     | 既存の人格から独立した人格を作る | 手元の元人格と、利用を許可された資料 | `memnive persona fork-source`・`memnive persona fork`・`memnive persona icon` |
 
 ### 人格のアイコン
 

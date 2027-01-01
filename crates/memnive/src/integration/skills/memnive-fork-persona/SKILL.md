@@ -38,16 +38,17 @@ mktemp -d "${TMPDIR:-/tmp}/memnive-persona.XXXXXXXX"
 $d = Join-Path ([IO.Path]::GetTempPath()) ("memnive-persona-" + [guid]::NewGuid().ToString("N")); New-Item -ItemType Directory -Path $d | Out-Null; $d
 ```
 
-- Keep the edited seed and the additions there. Never overwrite a file that is
-  already there, and keep a list of the files you create. Never
-  write into a folder this run did not create, except a private directory the
-  user gives when the folder cannot be created or written. In that directory
-  write only new files, and never delete the directory itself.
+- Keep the edited seed, the additions and any icon candidates there. Never
+  overwrite a file that is already there, and keep a list of the files you
+  create. Never write into a folder this run did not create, except a private
+  directory the user gives when the folder cannot be created or written. In
+  that directory write only new files, and never delete the directory itself.
 - In step 1, tell the user the path, that the files there hold the material as
   plain text, and that the folder is deleted when they accept the new persona
   or abandon the fork. Do not ask again before deleting.
-- Delete the folder when the user accepts the inspection in step 4 (before
-  switching) or clearly abandons the fork. First check that it holds only
+- Delete the folder once the icon is settled after the user accepts the
+  inspection in step 4 (before switching), or when the user clearly abandons
+  the fork. First check that it holds only
   files you created and no links. If it holds anything else, stop and tell the
   user the path instead of deleting. In a directory the user gave, delete only
   the files you created there.
@@ -68,8 +69,6 @@ Ask these together. Do not run a preview or read the source before consent.
 - Explicit consent to read the source, and which private layers may be
   reviewed: notes, backgrounds, conversations (with the recent range) and
   learned beliefs. Explain that copied text can enter this agent's context.
-- Whether to copy the source's icon to the new persona (`--copy-icon`).
-  Without it the new persona starts without an icon.
 - Whether to enable `--work-boundary` on the new persona.
 
 Stop on access denial.
@@ -108,7 +107,9 @@ request. Use `--additional-notes FILE` for an array of strings and
 `partner_id` also means private. Draft every addition as private and keep
 private guidance out of the seed for the first preview.
 
-Preview with all proposed options, for example
+Always pass `--copy-icon`, so the new persona starts with the source's icon
+if it has one; the icon is decided after forking. Preview with all proposed
+options, for example
 
 ```sh
 memnive persona fork SOURCE NEW_ID --seed seed.json --notes none --backgrounds none --direction-policy effective --copy-icon --dry-run --json
@@ -150,11 +151,31 @@ changed, discuss `memnive persona recover --dry-run` before any cleanup.
 
 Verify with `memnive persona inspect NEW_ID --json`. Show the result together
 with the preview of `memnive persona use NEW_ID --dry-run --json`, and ask for
-an answer to each item: whether the user accepts the new persona, and whether
-to switch to it.
+an answer to each item:
 
-When the user accepts, delete the drafts folder as described above. Apply the
-switch last, only if approved, with `--yes --json`. After switching, verify
+- whether the user accepts the new persona;
+- its icon: keep the copied one (or none, if the source had none), an image
+  path the user gives, a search for images of an existing fictional character,
+  or remove it. Memnive takes a still PNG, JPEG or WebP of at most 3 MiB and
+  4096 px per side, and stores its centre square at 128×128;
+- whether to switch to it.
+
+When the user accepts, settle the icon first. For a search, find up to three
+different images of the character on the web and download each into the drafts
+folder, for example with
+`curl -fsSL --max-filesize 3145728 -o <folder>/candidate-1.png <URL>` or
+`Invoke-WebRequest -Uri <URL> -OutFile <folder>\candidate-1.png`. If a sandbox
+blocks the download, request approval to run that same command outside it; if
+approval is not available, say so and ask for an image path instead. Check
+each file with `memnive persona icon set NEW_ID <FILE> --dry-run --json` and
+drop any it refuses. If you can view images, look at each and keep those that
+show the character clearly. Show every candidate's source page and local path
+in one message and ask the user to choose one or none.
+
+Apply the icon with `memnive persona icon set NEW_ID <FILE> --yes --json`, or
+remove it with `memnive persona icon clear NEW_ID --yes --json`. Then delete
+the drafts folder as described above. Apply the switch last, only if approved,
+with `--yes --json`. After switching, verify
 `memnive persona status --json` including host overrides and recommend a new
 conversation.
 
