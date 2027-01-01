@@ -12,8 +12,11 @@
         "type": "boolean"
       },
       "icon": {
+        "contentEncoding": "base64",
+        "format": "base64",
         "maxLength": 4194304,
         "minLength": 1,
+        "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
         "type": "string"
       },
       "personaId": {

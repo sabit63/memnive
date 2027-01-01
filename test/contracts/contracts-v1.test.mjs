@@ -29,14 +29,47 @@ test("persona icon updates require an upload or explicit null", () => {
   check(
     "admin.persona.icon.update",
     "input",
-    [{ personaId, icon }, { personaId, icon: null, dryRun: true }],
-    [{ personaId }, { personaId, icon: "" }, { personaId, icon: false }],
+    [
+      { personaId, icon },
+      { personaId, icon: null, dryRun: true },
+    ],
+    [
+      { personaId },
+      { personaId, icon: "" },
+      { personaId, icon: false },
+      { personaId, icon: "data:image/png;base64," + icon },
+    ],
   );
   check(
     "admin.persona.icon.update",
     "output",
-    [{ personaId, icon }, { personaId, icon: null }],
-    [{ personaId }, { personaId, icon: "x".repeat(128 * 1024 + 1) }],
+    [
+      { personaId, icon },
+      { personaId, icon: null },
+    ],
+    [{ personaId }, { personaId, icon: "x".repeat(128 * 1024 + 4) }],
+  );
+  const inventory = (image) => ({
+    personaId,
+    configRevision: 0,
+    personaDirectories: {},
+    personas: [
+      {
+        personaId,
+        seedName: "Mira",
+        available: true,
+        workBoundary: false,
+        embeddingEnabled: false,
+        learningEnabled: false,
+        ...image,
+      },
+    ],
+  });
+  check(
+    "admin.persona.inventory",
+    "output",
+    [inventory({ icon }), inventory({ icon: null })],
+    [inventory({}), inventory({ icon: "data:image/png;base64," + icon })],
   );
 });
 

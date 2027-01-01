@@ -393,8 +393,15 @@ export const PersonaContextMetricsSchema = z.strictObject({
   }),
 });
 
-const IconInputSchema = z.string().min(1).max(4 * 1024 * 1024);
-const StoredIconSchema = z.string().min(1).max(128 * 1024).nullable();
+const IconInputSchema = z
+  .base64()
+  .min(1)
+  .max(4 * 1024 * 1024);
+const StoredIconSchema = z
+  .base64()
+  .min(1)
+  .max(128 * 1024)
+  .nullable();
 
 const ForkSelectorSchema = z.union([
   z.enum(["all", "none"]),
