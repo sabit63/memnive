@@ -625,6 +625,8 @@ fn installer_args(
     if !change.confirm.json && refresh_requested(change) {
         // Older release installers can ignore this hint without parsing a new flag.
         command.env(cli_release::UPDATE_WILL_REFRESH, "1");
+    } else {
+        command.env_remove(cli_release::UPDATE_WILL_REFRESH);
     }
     command.arg(script);
     if let Some((_, version)) = release {

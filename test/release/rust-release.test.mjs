@@ -563,8 +563,13 @@ test(
     assert.equal(JSON.parse(await receipt()).current.version, newer);
     await assert.rejects(readFile(refreshed), { code: "ENOENT" });
 
+    // An inherited hint must not hide the line when no refresh follows.
     const manual = await command(path, ["update", version, "--yes"], {
-      env: { ...env, MEMNIVE_NO_INSTALL_REFRESH: "1" },
+      env: {
+        ...env,
+        MEMNIVE_NO_INSTALL_REFRESH: "1",
+        MEMNIVE_UPDATE_WILL_REFRESH: "1",
+      },
       json: false,
     });
     assert.match(manual, /^Next: .* install --home/mu);
