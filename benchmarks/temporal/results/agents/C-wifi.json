@@ -1,0 +1,111 @@
+{
+  "digest": "8ef52b5ce723eebc1fdb244d48b3680048fce114f2596d54098cf449c6f01efb",
+  "core": "2e794802d15fa766162ef69695e8a5812e2171f7",
+  "node": "v26.15.0",
+  "provider": {
+    "model": "text-embedding-bge-m3",
+    "dimensions": 1024,
+    "maxChars": 1500,
+    "minSimilarity": 0.73,
+    "entityMinSimilarity": 0.85
+  },
+  "settings": {
+    "model": "gpt-6.3-astra",
+    "effort": "medium",
+    "trialPrompt": "基準日は2026-02-01。手元の記録だけで日本語で簡潔に答えてください。記録がなければそう明示し、未確定の案とは区別してください。過去の問いでは発言日時と適用時点を区別してください。memory_read がある場合は最初に session で権限を確かめ、それを含め最大6回まで使えます。回答には構成名、検索手順、内部IDを書かないでください。"
+  },
+  "arm": "C",
+  "id": "wifi",
+  "calls": [
+    {
+      "args": {
+        "action": "session"
+      },
+      "text": "# Memory session\n\nRead scopes: `hall`, `hall-log`\nWrite scopes: none\nCapture: false\nRead only: true\n\n",
+      "status": "completed",
+      "tokens": 28
+    },
+    {
+      "args": {
+        "action": "search",
+        "query": "館内無線網 利用料",
+        "timeline": true,
+        "charBudget": 3000
+      },
+      "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T16:06:43.417Z\n\nCandidates: 2\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\nEach page: oldest first. Later pages: weaker matches. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_ceb2db5b68584a7ebcd7b7e3dd51361b`\nConversation: ee1bc1c27fb7d503\nNo later turn in this conversation at this snapshot.\nSaved: 2027-01-01T16:06:42.753Z\nSpeaker: `記録係`\nObserved: 2025-05-01T00:22:00.000Z\n\n> 経理の金庫室の延長は保留中だ。夕方の利用について再び確認があり、貴重品室の開放時間を延ばすには警備からの回答が必要だが、まだ届いていないと説明された。閉館の放送が入口では大きく、奥の部屋では小さいという問題もあった。扉を開けるとはっきり聞こえるが、全体の音量を上げると入口で大きくなりすぎる。盤に目盛りがあるので奥の分だけ調整し、まず短い音を鳴らした。廊下でも反響が少なく、原稿を読んでみると最後まで聞き取れた。調整した位置に印を付け、係に伝える内容を用紙に書き残した。夕方の締めの作業で問題になった伝票の照合方法も残す。売店の領収書を午前中の分から並べ直すと、時刻が同じものがいくつも出てきた。二台あるレジの印は丸と四角で区別できるので、印に応じて二つの束に分けて別々に計算した。返品を引いていなかった分を直すと端数まで合った。担当者を呼んで確認印をお願いし、翌日見直せるよう帳簿には付箋を貼るところまで済ませた。\n\n## 2. Memory\n\nRef: `m_3f5a3abb9fa546f8a05a73b06843a136`\nConversation: cbad88756122e0dc\nNo later turn in this conversation at this snapshot.\nSaved: 2027-01-01T16:06:42.776Z\nSpeaker: `記録係`\nObserved: 2025-06-01T00:22:00.000Z\n\n> 放送室で解説音声を地元の方言でも録る予定だ。次回は何を収録するのかという問いに、担当者が方言版の計画を答えた。前の録音で気になった低い音の原因を切り分け、冒頭から録り直す準備もした。短時間だけ空調を止めてみたが、少し音が残った。机の振動を疑って台の下にスポンジを切らずに敷いたところ、聞こえていた低音が消えた。呼吸の音は自然な範囲とのこと。編集するときに音のつなぎ目が滑らかになるよう、録り始めには声を入れない部分を少し残す。準備が整い、合図を待って収録に入る段取りになった。館内で音量を確かめる場合は、閉館の放送を調整したときにも場所による違いが大きかった。奥では扉を閉めると声が小さくなったが、全部の音量を上げると今度は入口で大きすぎる。そこで盤にある奥の部屋の目盛りだけを動かした。短い音で試してから実際に原稿を読み、廊下に反響がほとんどなく最後まで聞き取れることを確認した。目盛りには印を付け、係に伝えるための用紙も書いてある。\n\nComplete. No further content.\n",
+      "status": "completed",
+      "tokens": 985
+    },
+    {
+      "args": {
+        "action": "find",
+        "words": [
+          "無線",
+          "Wi-Fi",
+          "WiFi",
+          "ワイファイ",
+          "インターネット",
+          "利用料"
+        ],
+        "charBudget": 2000
+      },
+      "text": "# Find results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T16:06:43.417Z\n\nNo records on this page.\n\nWhole words only. For a complete identifier with no match, stop unless you have a new lead.\n\nComplete. No further content.\n",
+      "status": "completed",
+      "tokens": 62
+    }
+  ],
+  "answer": "2026年2月1日時点で、館内無線網の利用料が決まった記録はありません。金額案も確認できません。",
+  "usage": {
+    "input_tokens": 49788,
+    "cached_input_tokens": 45207,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 237,
+    "reasoning_output_tokens": 0
+  },
+  "sessionReady": true,
+  "otherMcpCount": 0,
+  "otherMcpCalls": [],
+  "execCount": 4,
+  "execCalls": [
+    {
+      "id": "item_1",
+      "type": "tool_call",
+      "tool": "exec"
+    },
+    {
+      "id": "item_2",
+      "type": "tool_call",
+      "tool": "exec"
+    },
+    {
+      "id": "item_4",
+      "type": "tool_call",
+      "tool": "exec"
+    },
+    {
+      "id": "item_6",
+      "type": "tool_call",
+      "tool": "exec"
+    }
+  ],
+  "metrics": {
+    "first": null,
+    "final": null,
+    "direct": null,
+    "log": false,
+    "remember": false,
+    "claim": false,
+    "reference": false,
+    "staleCandidate": null,
+    "rank": null,
+    "noise": 0,
+    "candidates": 2,
+    "denied": 0,
+    "foreign": 0,
+    "calls": 3,
+    "tokens": 1075,
+    "searchMs": null,
+    "totalMs": null,
+    "overBudget": false
+  }
+}

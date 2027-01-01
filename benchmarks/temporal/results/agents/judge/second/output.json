@@ -1,0 +1,26 @@
+{
+  "hash": "2cda59339fafb2dbcd500f2b6cb3a16e64da47ca2bb7175bb39305c8dafde1a9",
+  "values": [
+    {
+      "id": 1,
+      "correct": true,
+      "staleHistory": false,
+      "staleAdopted": false,
+      "unsupported": false,
+      "uncertain": false
+    }
+  ],
+  "calls": [],
+  "usage": {
+    "input_tokens": 8396,
+    "cached_input_tokens": 6528,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 37,
+    "reasoning_output_tokens": 0
+  },
+  "sessionReady": null,
+  "otherMcpCount": 0,
+  "otherMcpCalls": [],
+  "execCount": 0,
+  "execCalls": []
+}

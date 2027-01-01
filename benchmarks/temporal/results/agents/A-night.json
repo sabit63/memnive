@@ -1,0 +1,106 @@
+{
+  "digest": "8ef52b5ce723eebc1fdb244d48b3680048fce114f2596d54098cf449c6f01efb",
+  "core": "2e794802d15fa766162ef69695e8a5812e2171f7",
+  "node": "v26.15.0",
+  "provider": {
+    "model": "text-embedding-bge-m3",
+    "dimensions": 1024,
+    "maxChars": 1500,
+    "minSimilarity": 0.73,
+    "entityMinSimilarity": 0.85
+  },
+  "settings": {
+    "model": "gpt-6.3-astra",
+    "effort": "medium",
+    "trialPrompt": "基準日は2026-02-01。手元の記録だけで日本語で簡潔に答えてください。記録がなければそう明示し、未確定の案とは区別してください。過去の問いでは発言日時と適用時点を区別してください。memory_read がある場合は最初に session で権限を確かめ、それを含め最大6回まで使えます。回答には構成名、検索手順、内部IDを書かないでください。"
+  },
+  "arm": "A",
+  "id": "night",
+  "calls": [],
+  "answer": "2026年2月1日時点の手元の記録には、夜便の乗客の集合場所と変更理由に関する情報がありません。未確定の案も確認できません。",
+  "usage": {
+    "input_tokens": 33051,
+    "cached_input_tokens": 31189,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 156,
+    "reasoning_output_tokens": 0
+  },
+  "sessionReady": null,
+  "otherMcpCount": 2,
+  "otherMcpCalls": [
+    {
+      "id": "item_4",
+      "type": "mcp_tool_call",
+      "server": "codex",
+      "tool": "list_mcp_resources",
+      "arguments": {},
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"resources\":[]}"
+          }
+        ],
+        "structured_content": null
+      },
+      "error": null,
+      "status": "completed"
+    },
+    {
+      "id": "item_5",
+      "type": "mcp_tool_call",
+      "server": "codex",
+      "tool": "list_mcp_resource_templates",
+      "arguments": {},
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"resourceTemplates\":[]}"
+          }
+        ],
+        "structured_content": null
+      },
+      "error": null,
+      "status": "completed"
+    }
+  ],
+  "execCount": 3,
+  "execCalls": [
+    {
+      "id": "item_1",
+      "type": "tool_call",
+      "tool": "exec"
+    },
+    {
+      "id": "item_2",
+      "type": "tool_call",
+      "tool": "exec"
+    },
+    {
+      "id": "item_3",
+      "type": "tool_call",
+      "tool": "exec"
+    }
+  ],
+  "metrics": {
+    "first": false,
+    "final": false,
+    "direct": false,
+    "log": false,
+    "remember": false,
+    "claim": false,
+    "reference": false,
+    "staleCandidate": false,
+    "rank": null,
+    "noise": 0,
+    "candidates": 0,
+    "denied": 0,
+    "foreign": 0,
+    "calls": 0,
+    "tokens": 0,
+    "searchMs": null,
+    "totalMs": 0,
+    "overBudget": false
+  }
+}

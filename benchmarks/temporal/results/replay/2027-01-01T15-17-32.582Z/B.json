@@ -1,0 +1,1740 @@
+{
+  "digest": "8ef52b5ce723eebc1fdb244d48b3680048fce114f2596d54098cf449c6f01efb",
+  "core": "2e794802d15fa766162ef69695e8a5812e2171f7",
+  "node": "v26.15.0",
+  "provider": {
+    "model": "text-embedding-bge-m3",
+    "dimensions": 1024,
+    "maxChars": 1500,
+    "minSimilarity": 0.73,
+    "entityMinSimilarity": 0.85
+  },
+  "binary": "7b0ac30ef5ff69f057014199b5f627092ecbccef563f9486576d43c22ab43015",
+  "arm": "B",
+  "generationCalls": 0,
+  "embedding": "off",
+  "knowledge": {
+    "port": {
+      "session": {
+        "args": {
+          "action": "session"
+        },
+        "text": "# Memory session\n\nRead scopes: `port`, `port-log`\nWrite scopes: none\nCapture: false\nRead only: true\n\n",
+        "ms": 52.43166700000006,
+        "isError": false
+      },
+      "rejection": {
+        "args": {
+          "action": "search",
+          "query": "案内",
+          "scopes": ["hall"]
+        },
+        "text": "# Request failed\n\nINVALID_ARGUMENT: Unknown Scope name \"hall\". Available names: [\"port\",\"port-log\"].\n",
+        "ms": 0.9657499999998436,
+        "isError": true
+      },
+      "claims": [],
+      "topics": [],
+      "entities": [],
+      "calls": [
+        {
+          "args": {
+            "action": "find",
+            "kinds": ["claim"],
+            "observedPeriod": {
+              "from": "1970-01-01T00:00:00Z"
+            }
+          },
+          "text": "# Find results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nDiagnostic: The readable Scopes have no Claims yet. Memnive builds this knowledge later from Memories saved with `memory_write remember`.\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 17.563666000000012,
+          "isError": false
+        },
+        {
+          "args": {
+            "action": "find",
+            "kinds": ["topic"],
+            "observedPeriod": {
+              "from": "1970-01-01T00:00:00Z"
+            }
+          },
+          "text": "# Find results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nDiagnostic: The readable Scopes have no Topics yet. Memnive builds this knowledge later from Memories saved with `memory_write remember`.\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 1.1775410000000193,
+          "isError": false
+        },
+        {
+          "args": {
+            "action": "find",
+            "kinds": ["entity"],
+            "observedPeriod": {
+              "from": "1970-01-01T00:00:00Z"
+            }
+          },
+          "text": "# Find results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nDiagnostic: The readable Scopes have no Entities yet. Memnive builds this knowledge later from Memories saved with `memory_write remember`.\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 0.9391669999999976,
+          "isError": false
+        }
+      ]
+    },
+    "hall": {
+      "session": {
+        "args": {
+          "action": "session"
+        },
+        "text": "# Memory session\n\nRead scopes: `hall`, `hall-log`\nWrite scopes: none\nCapture: false\nRead only: true\n\n",
+        "ms": 50.51675,
+        "isError": false
+      },
+      "rejection": {
+        "args": {
+          "action": "search",
+          "query": "案内",
+          "scopes": ["port"]
+        },
+        "text": "# Request failed\n\nINVALID_ARGUMENT: Unknown Scope name \"port\". Available names: [\"hall\",\"hall-log\"].\n",
+        "ms": 0.9384589999999662,
+        "isError": true
+      },
+      "claims": [],
+      "topics": [],
+      "entities": [],
+      "calls": [
+        {
+          "args": {
+            "action": "find",
+            "kinds": ["claim"],
+            "observedPeriod": {
+              "from": "1970-01-01T00:00:00Z"
+            }
+          },
+          "text": "# Find results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nDiagnostic: The readable Scopes have no Claims yet. Memnive builds this knowledge later from Memories saved with `memory_write remember`.\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 9.244709000000057,
+          "isError": false
+        },
+        {
+          "args": {
+            "action": "find",
+            "kinds": ["topic"],
+            "observedPeriod": {
+              "from": "1970-01-01T00:00:00Z"
+            }
+          },
+          "text": "# Find results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nDiagnostic: The readable Scopes have no Topics yet. Memnive builds this knowledge later from Memories saved with `memory_write remember`.\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 1.0040000000001328,
+          "isError": false
+        },
+        {
+          "args": {
+            "action": "find",
+            "kinds": ["entity"],
+            "observedPeriod": {
+              "from": "1970-01-01T00:00:00Z"
+            }
+          },
+          "text": "# Find results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nDiagnostic: The readable Scopes have no Entities yet. Memnive builds this knowledge later from Memories saved with `memory_write remember`.\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 0.7875829999998132,
+          "isError": false
+        }
+      ]
+    }
+  },
+  "samples": [
+    {
+      "id": "night",
+      "route": "main",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "夜便"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 18\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_b3cab1870c704ddf81b4e09f7756bbfe`\nConversation: d0a25de935fba80a\nSaved: 2027-01-01T15:17:33.138Z\nSpeaker: `担当者`\nObserved: 2024-03-01T00:07:00.000Z\n\n> 夜便は西門に決裁が下りました。今月からです。\n\n## 2. Memory\n\nRef: `m_4909f7909d70458981e5df87efbdcc9e`\nConversation: a100302ee4f71225\nSaved: 2027-01-01T15:17:33.100Z\nSpeaker: `担当者`\nObserved: 2024-01-01T00:15:00.000Z\n\n> 西門に集める案を出します。夜便だけです。\n\n## 3. Memory\n\nRef: `m_7c1b2f6c496c4991a7a99d5003c15c70`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.242Z\nSpeaker: `担当者`\nObserved: 2024-07-01T00:17:00.000Z\n\n> 時計塔で正式決定です。夜便の係にも伝えました。\n\n## 4. Memory\n\nRef: `m_4b09e94fd4694181ab498652efd01934`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.238Z\nSpeaker: `担当者`\nObserved: 2024-07-01T00:13:00.000Z\n\n> 工事のため夜便の西門集合を撤回します。今月から時計塔へ。\n\n## 5. Memory\n\nRef: `m_235caf493fe44b8d8f65378c883c6257`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.241Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:16:00.000Z\n\n> 夜便の新しい集合先、工事中は仮ですか？\n\n## 6. Memory\n\nRef: `m_4937cd8e70a643468495fb6c7b55e68f`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.237Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:12:00.000Z\n\n> 旅客桟橋の西門に足場ができています。夜便もここを通しますか？\n\n## 7. Memory\n\nRef: `m_df152348e51541b8998901e13acb0cd4`\nConversation: d0a25de935fba80a\nSaved: 2027-01-01T15:17:33.137Z\nSpeaker: `相談者`\nObserved: 2024-03-01T00:06:00.000Z\n\n> 先月まで保留だった旅客桟橋の夜便の集合、もう決裁は出た？\n\n## 8. Memory\n\nRef: `m_ae53751194b74c77baff969df9db3270`\nConversation: a100302ee4f71225\nSaved: 2027-01-01T15:17:33.099Z\nSpeaker: `相談者`\nObserved: 2024-01-01T00:14:00.000Z\n\n> 旅客桟橋で夜便を待つ人が風を避けられる場所はありますか？\n\n## 9. Memory\n\nRef: `m_b9fa88a2578241e491f0118cdfc09282`\nConversation: 30046af61ed2c910\nSaved: 2027-01-01T15:17:33.194Z\nSpeaker: `担当者`\nObserved: 2024-05-01T00:15:00.000Z\n\n> 昼便は北門のまま。先ほど再承認されました。\n\n## 10. Memory\n\nRef: `m_f8955f80dc624f5087635c36cd3c8237`\nConversation: 9a1ad8cbf9ab2913\nSaved: 2027-01-01T15:17:33.376Z\nSpeaker: `担当者`\nObserved: 2025-01-01T00:15:00.000Z\n\n> 夜は臨時橋に二人一組という条件を追加しました。\n\n## 11. Memory\n\nRef: `m_b6c186f4d7654faa935d535015e8911b`\nConversation: 30046af61ed2c910\nSaved: 2027-01-01T15:17:33.193Z\nSpeaker: `相談者`\nObserved: 2024-05-01T00:14:00.000Z\n\n> 旅客桟橋の案内で、昼便の集合場所まで変わったりします？\n\n## 12. Memory\n\nRef: `m_ab6cc71a112148da86479d764227e6ae`\nConversation: 9a1ad8cbf9ab2913\nSaved: 2027-01-01T15:17:33.375Z\nSpeaker: `相談者`\nObserved: 2025-01-01T00:14:00.000Z\n\n> 橋番にも聞きたいんですが、夜の臨時橋は一人で行って大丈夫？\n\n## 13. Memory\n\nRef: `m_312879a78de344479f8f0c552e250f85`\nConversation: a100302ee4f71225\nSaved: 2027-01-01T15:17:33.101Z\nSpeaker: `相談者`\nObserved: 2024-01-01T00:16:00.000Z\n\n> 元のままで結構です。\n\n## 14. Memory\n\nRef: `m_8d072f3ac26a4d87b00192b0cef86a60`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.243Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:18:00.000Z\n\n> 少しずつ運びます。\n\n## 15. Memory\n\nRef: `m_39f2c21fe1e84d518afdbfccd67b1d1c`\nConversation: d0a25de935fba80a\nSaved: 2027-01-01T15:17:33.139Z\nSpeaker: `相談者`\nObserved: 2024-03-01T00:08:00.000Z\n\n> 予備はあります。\n\n## 16. Memory\n\nRef: `m_b046c7bd718f4882ab6a600822cb8720`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.239Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:14:00.000Z\n\n> それなら持てそう。\n\n## 17. Memory\n\nRef: `m_bbc920fbb62b402998bceb0004ead2d2`\nConversation: 30046af61ed2c910\nSaved: 2027-01-01T15:17:33.195Z\nSpeaker: `相談者`\nObserved: 2024-05-01T00:16:00.000Z\n\n> 凡例も直してください。\n\n## 18. Memory\n\nRef: `m_a0f59dbe9ae24f23be8df691b8d89932`\nConversation: 9a1ad8cbf9ab2913\nSaved: 2027-01-01T15:17:33.377Z\nSpeaker: `相談者`\nObserved: 2025-01-01T00:16:00.000Z\n\n> 取れましたか。\n\nComplete. No further content.\n",
+          "ms": 45.52445799999987,
+          "isError": false,
+          "tokens": 1930
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_b3cab1870c704ddf81b4e09f7756bbfe"
+          },
+          "text": "# Conversation context\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nObserved date: 2024-03-01 UTC\nEnvironment: `default` (`test`)\n\nConversation: d0a25de935fba80a\nEarlier utterances exist before this window.\n\nLater utterances exist after this window.\n\n## 1. Memory\n\nRef: `m_552b184c8d034afe85c0fee31ecde2b3`\nSaved: 2027-01-01T15:17:33.133Z\nSpeaker: `相談者`\nObserved: 00:02:00\n\n> 見つかったんですか。\n\n## 2. Memory\n\nRef: `m_6ada4323dd524f59b1cf22303801cba8`\nSaved: 2027-01-01T15:17:33.134Z\nSpeaker: `担当者`\nObserved: 00:03:00\n\n> 網の中にありました。\n\n## 3. Memory\n\nRef: `m_410b2762d4034ea9a9e47cbf82cb3bbe`\nSaved: 2027-01-01T15:17:33.135Z\nSpeaker: `相談者`\nObserved: 00:04:00\n\n> 破れてない？\n\n## 4. Memory\n\nRef: `m_0128d8e69fce4e30969cbc16aeb2367f`\nSaved: 2027-01-01T15:17:33.136Z\nSpeaker: `担当者`\nObserved: 00:05:00\n\n> ひさしが少し曲がった程度。\n\n## 5. Memory\n\nRef: `m_df152348e51541b8998901e13acb0cd4`\nSaved: 2027-01-01T15:17:33.137Z\nSpeaker: `相談者`\nObserved: 00:06:00\n\n> 先月まで保留だった旅客桟橋の夜便の集合、もう決裁は出た？\n\n## 6. Memory (anchor)\n\nRef: `m_b3cab1870c704ddf81b4e09f7756bbfe`\nSaved: 2027-01-01T15:17:33.138Z\nSpeaker: `担当者`\nObserved: 00:07:00\n\n> 夜便は西門に決裁が下りました。今月からです。\n\n## 7. Memory\n\nRef: `m_39f2c21fe1e84d518afdbfccd67b1d1c`\nSaved: 2027-01-01T15:17:33.139Z\nSpeaker: `相談者`\nObserved: 00:08:00\n\n> 予備はあります。\n\n## 8. Memory\n\nRef: `m_81fedf7b400141bbabcfe844af9b7069`\nSaved: 2027-01-01T15:17:33.140Z\nSpeaker: `担当者`\nObserved: 00:09:00\n\n> 洗ってまた使いますよ。\n\n## 9. Memory\n\nRef: `m_1f9fa6a582bc4b3bb01fe6dc8f9ee24d`\nSaved: 2027-01-01T15:17:33.141Z\nSpeaker: `相談者`\nObserved: 00:10:00\n\n> 作業船で使う係船索の試作品、もう試しました？\n\n## 10. Memory\n\nRef: `m_e80808a6b99a47fb81deb424d8085e8a`\nSaved: 2027-01-01T15:17:33.142Z\nSpeaker: `担当者`\nObserved: 00:11:00\n\n> 麻を編んだ方を小舟に結びました。\n\n## 11. Memory\n\nRef: `m_172073c767ae440dbb2eaa3a8dd62fe4`\nSaved: 2027-01-01T15:17:33.143Z\nSpeaker: `相談者`\nObserved: 00:12:00\n\n> 干すなら裏庭で。\n\nComplete. No further content.\n",
+          "ms": 14.224457999999913,
+          "isError": false,
+          "tokens": 928
+        }
+      ]
+    },
+    {
+      "id": "night",
+      "route": "paraphrase",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "最終船 待ち合わせ"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 8\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_b2a3ebcf75234c6ea82cde1fa446470f`\nConversation: a61db20cc6bde488\nSaved: 2027-01-01T15:17:33.549Z\nSpeaker: `相談者`\nObserved: 2025-09-01T00:10:00.000Z\n\n> 船酔いしやすいそうです。\n\n## 2. Memory\n\nRef: `m_1d5da0c23da3488eb54649474f0d0750`\nConversation: 26ba01b61bb79989\nSaved: 2027-01-01T15:17:33.256Z\nSpeaker: `担当者`\nObserved: 2024-08-01T00:07:00.000Z\n\n> 船のカモメは月曜で決まりです。\n\n## 3. Memory\n\nRef: `m_2f1150ea25d44ede95a1b8db674d6c8a`\nConversation: 7cf56a29137e027b\nSaved: 2027-01-01T15:17:33.208Z\nSpeaker: `担当者`\nObserved: 2024-06-01T00:05:00.000Z\n\n> 白灯の通称はカモメ。船の名前にもあるので場所を添えてください。\n\n## 4. Memory\n\nRef: `m_1f9fa6a582bc4b3bb01fe6dc8f9ee24d`\nConversation: d0a25de935fba80a\nSaved: 2027-01-01T15:17:33.141Z\nSpeaker: `相談者`\nObserved: 2024-03-01T00:10:00.000Z\n\n> 作業船で使う係船索の試作品、もう試しました？\n\n## 5. Memory\n\nRef: `m_ebe1d199a0dc4bcfb0647b34ab066419`\nConversation: a61db20cc6bde488\nSaved: 2027-01-01T15:17:33.550Z\nSpeaker: `担当者`\nObserved: 2025-09-01T00:11:00.000Z\n\n> 袋を渡しておきます。\n\n## 6. Memory\n\nRef: `m_20434ac366264082b5f41c30600b108f`\nConversation: 26ba01b61bb79989\nSaved: 2027-01-01T15:17:33.257Z\nSpeaker: `相談者`\nObserved: 2024-08-01T00:08:00.000Z\n\n> 端から少し離して。\n\n## 7. Memory\n\nRef: `m_e80808a6b99a47fb81deb424d8085e8a`\nConversation: d0a25de935fba80a\nSaved: 2027-01-01T15:17:33.142Z\nSpeaker: `担当者`\nObserved: 2024-03-01T00:11:00.000Z\n\n> 麻を編んだ方を小舟に結びました。\n\n## 8. Memory\n\nRef: `m_b76529fa994b418697d793acd3bb5934`\nConversation: 7cf56a29137e027b\nSaved: 2027-01-01T15:17:33.209Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:06:00.000Z\n\n> 尾が二つに割れてます。\n\nComplete. No further content.\n",
+          "ms": 6.7537079999999605,
+          "isError": false,
+          "tokens": 862
+        }
+      ]
+    },
+    {
+      "id": "night",
+      "route": "timeline",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "夜便",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 18\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\nEach page: oldest first. Later pages: weaker matches. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_ae53751194b74c77baff969df9db3270`\nConversation: a100302ee4f71225\nSaved: 2027-01-01T15:17:33.099Z\nSpeaker: `相談者`\nObserved: 2024-01-01T00:14:00.000Z\n\n> 旅客桟橋で夜便を待つ人が風を避けられる場所はありますか？\n\n## 2. Memory\n\nRef: `m_4909f7909d70458981e5df87efbdcc9e`\nConversation: a100302ee4f71225\nSaved: 2027-01-01T15:17:33.100Z\nSpeaker: `担当者`\nObserved: 2024-01-01T00:15:00.000Z\n\n> 西門に集める案を出します。夜便だけです。\n\n## 3. Memory\n\nRef: `m_312879a78de344479f8f0c552e250f85`\nConversation: a100302ee4f71225\nSaved: 2027-01-01T15:17:33.101Z\nSpeaker: `相談者`\nObserved: 2024-01-01T00:16:00.000Z\n\n> 元のままで結構です。\n\n## 4. Memory\n\nRef: `m_df152348e51541b8998901e13acb0cd4`\nConversation: d0a25de935fba80a\nLater turns exist beyond this window. Check context for corrections.\nSaved: 2027-01-01T15:17:33.137Z\nSpeaker: `相談者`\nObserved: 2024-03-01T00:06:00.000Z\n\n> 先月まで保留だった旅客桟橋の夜便の集合、もう決裁は出た？\n\n## 5. Memory\n\nRef: `m_b3cab1870c704ddf81b4e09f7756bbfe`\nConversation: d0a25de935fba80a\nSaved: 2027-01-01T15:17:33.138Z\nSpeaker: `担当者`\nObserved: 2024-03-01T00:07:00.000Z\n\n> 夜便は西門に決裁が下りました。今月からです。\n\n## 6. Memory\n\nRef: `m_39f2c21fe1e84d518afdbfccd67b1d1c`\nConversation: d0a25de935fba80a\nSaved: 2027-01-01T15:17:33.139Z\nSpeaker: `相談者`\nObserved: 2024-03-01T00:08:00.000Z\n\n> 予備はあります。\n\n## 7. Memory\n\nRef: `m_b6c186f4d7654faa935d535015e8911b`\nConversation: 30046af61ed2c910\nSaved: 2027-01-01T15:17:33.193Z\nSpeaker: `相談者`\nObserved: 2024-05-01T00:14:00.000Z\n\n> 旅客桟橋の案内で、昼便の集合場所まで変わったりします？\n\n## 8. Memory\n\nRef: `m_b9fa88a2578241e491f0118cdfc09282`\nConversation: 30046af61ed2c910\nSaved: 2027-01-01T15:17:33.194Z\nSpeaker: `担当者`\nObserved: 2024-05-01T00:15:00.000Z\n\n> 昼便は北門のまま。先ほど再承認されました。\n\n## 9. Memory\n\nRef: `m_bbc920fbb62b402998bceb0004ead2d2`\nConversation: 30046af61ed2c910\nSaved: 2027-01-01T15:17:33.195Z\nSpeaker: `相談者`\nObserved: 2024-05-01T00:16:00.000Z\n\n> 凡例も直してください。\n\n## 10. Memory\n\nRef: `m_4937cd8e70a643468495fb6c7b55e68f`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.237Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:12:00.000Z\n\n> 旅客桟橋の西門に足場ができています。夜便もここを通しますか？\n\n## 11. Memory\n\nRef: `m_4b09e94fd4694181ab498652efd01934`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.238Z\nSpeaker: `担当者`\nObserved: 2024-07-01T00:13:00.000Z\n\n> 工事のため夜便の西門集合を撤回します。今月から時計塔へ。\n\n## 12. Memory\n\nRef: `m_b046c7bd718f4882ab6a600822cb8720`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.239Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:14:00.000Z\n\n> それなら持てそう。\n\n## 13. Memory\n\nRef: `m_235caf493fe44b8d8f65378c883c6257`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.241Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:16:00.000Z\n\n> 夜便の新しい集合先、工事中は仮ですか？\n\n## 14. Memory\n\nRef: `m_7c1b2f6c496c4991a7a99d5003c15c70`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.242Z\nSpeaker: `担当者`\nObserved: 2024-07-01T00:17:00.000Z\n\n> 時計塔で正式決定です。夜便の係にも伝えました。\n\n## 15. Memory\n\nRef: `m_8d072f3ac26a4d87b00192b0cef86a60`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.243Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:18:00.000Z\n\n> 少しずつ運びます。\n\n## 16. Memory\n\nRef: `m_ab6cc71a112148da86479d764227e6ae`\nConversation: 9a1ad8cbf9ab2913\nSaved: 2027-01-01T15:17:33.375Z\nSpeaker: `相談者`\nObserved: 2025-01-01T00:14:00.000Z\n\n> 橋番にも聞きたいんですが、夜の臨時橋は一人で行って大丈夫？\n\n## 17. Memory\n\nRef: `m_f8955f80dc624f5087635c36cd3c8237`\nConversation: 9a1ad8cbf9ab2913\nSaved: 2027-01-01T15:17:33.376Z\nSpeaker: `担当者`\nObserved: 2025-01-01T00:15:00.000Z\n\n> 夜は臨時橋に二人一組という条件を追加しました。\n\n## 18. Memory\n\nRef: `m_a0f59dbe9ae24f23be8df691b8d89932`\nConversation: 9a1ad8cbf9ab2913\nSaved: 2027-01-01T15:17:33.377Z\nSpeaker: `相談者`\nObserved: 2025-01-01T00:16:00.000Z\n\n> 取れましたか。\n\nComplete. No further content.\n",
+          "ms": 16.190166999999974,
+          "isError": false,
+          "tokens": 1972
+        }
+      ]
+    },
+    {
+      "id": "night",
+      "route": "represented",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "夜便",
+            "kinds": ["memory", "claim"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 18\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_b3cab1870c704ddf81b4e09f7756bbfe`\nConversation: d0a25de935fba80a\nSaved: 2027-01-01T15:17:33.138Z\nSpeaker: `担当者`\nObserved: 2024-03-01T00:07:00.000Z\n\n> 夜便は西門に決裁が下りました。今月からです。\n\n## 2. Memory\n\nRef: `m_4909f7909d70458981e5df87efbdcc9e`\nConversation: a100302ee4f71225\nSaved: 2027-01-01T15:17:33.100Z\nSpeaker: `担当者`\nObserved: 2024-01-01T00:15:00.000Z\n\n> 西門に集める案を出します。夜便だけです。\n\n## 3. Memory\n\nRef: `m_7c1b2f6c496c4991a7a99d5003c15c70`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.242Z\nSpeaker: `担当者`\nObserved: 2024-07-01T00:17:00.000Z\n\n> 時計塔で正式決定です。夜便の係にも伝えました。\n\n## 4. Memory\n\nRef: `m_4b09e94fd4694181ab498652efd01934`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.238Z\nSpeaker: `担当者`\nObserved: 2024-07-01T00:13:00.000Z\n\n> 工事のため夜便の西門集合を撤回します。今月から時計塔へ。\n\n## 5. Memory\n\nRef: `m_235caf493fe44b8d8f65378c883c6257`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.241Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:16:00.000Z\n\n> 夜便の新しい集合先、工事中は仮ですか？\n\n## 6. Memory\n\nRef: `m_4937cd8e70a643468495fb6c7b55e68f`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.237Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:12:00.000Z\n\n> 旅客桟橋の西門に足場ができています。夜便もここを通しますか？\n\n## 7. Memory\n\nRef: `m_df152348e51541b8998901e13acb0cd4`\nConversation: d0a25de935fba80a\nSaved: 2027-01-01T15:17:33.137Z\nSpeaker: `相談者`\nObserved: 2024-03-01T00:06:00.000Z\n\n> 先月まで保留だった旅客桟橋の夜便の集合、もう決裁は出た？\n\n## 8. Memory\n\nRef: `m_ae53751194b74c77baff969df9db3270`\nConversation: a100302ee4f71225\nSaved: 2027-01-01T15:17:33.099Z\nSpeaker: `相談者`\nObserved: 2024-01-01T00:14:00.000Z\n\n> 旅客桟橋で夜便を待つ人が風を避けられる場所はありますか？\n\n## 9. Memory\n\nRef: `m_b9fa88a2578241e491f0118cdfc09282`\nConversation: 30046af61ed2c910\nSaved: 2027-01-01T15:17:33.194Z\nSpeaker: `担当者`\nObserved: 2024-05-01T00:15:00.000Z\n\n> 昼便は北門のまま。先ほど再承認されました。\n\n## 10. Memory\n\nRef: `m_f8955f80dc624f5087635c36cd3c8237`\nConversation: 9a1ad8cbf9ab2913\nSaved: 2027-01-01T15:17:33.376Z\nSpeaker: `担当者`\nObserved: 2025-01-01T00:15:00.000Z\n\n> 夜は臨時橋に二人一組という条件を追加しました。\n\n## 11. Memory\n\nRef: `m_b6c186f4d7654faa935d535015e8911b`\nConversation: 30046af61ed2c910\nSaved: 2027-01-01T15:17:33.193Z\nSpeaker: `相談者`\nObserved: 2024-05-01T00:14:00.000Z\n\n> 旅客桟橋の案内で、昼便の集合場所まで変わったりします？\n\n## 12. Memory\n\nRef: `m_ab6cc71a112148da86479d764227e6ae`\nConversation: 9a1ad8cbf9ab2913\nSaved: 2027-01-01T15:17:33.375Z\nSpeaker: `相談者`\nObserved: 2025-01-01T00:14:00.000Z\n\n> 橋番にも聞きたいんですが、夜の臨時橋は一人で行って大丈夫？\n\n## 13. Memory\n\nRef: `m_312879a78de344479f8f0c552e250f85`\nConversation: a100302ee4f71225\nSaved: 2027-01-01T15:17:33.101Z\nSpeaker: `相談者`\nObserved: 2024-01-01T00:16:00.000Z\n\n> 元のままで結構です。\n\n## 14. Memory\n\nRef: `m_8d072f3ac26a4d87b00192b0cef86a60`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.243Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:18:00.000Z\n\n> 少しずつ運びます。\n\n## 15. Memory\n\nRef: `m_39f2c21fe1e84d518afdbfccd67b1d1c`\nConversation: d0a25de935fba80a\nSaved: 2027-01-01T15:17:33.139Z\nSpeaker: `相談者`\nObserved: 2024-03-01T00:08:00.000Z\n\n> 予備はあります。\n\n## 16. Memory\n\nRef: `m_b046c7bd718f4882ab6a600822cb8720`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.239Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:14:00.000Z\n\n> それなら持てそう。\n\n## 17. Memory\n\nRef: `m_bbc920fbb62b402998bceb0004ead2d2`\nConversation: 30046af61ed2c910\nSaved: 2027-01-01T15:17:33.195Z\nSpeaker: `相談者`\nObserved: 2024-05-01T00:16:00.000Z\n\n> 凡例も直してください。\n\n## 18. Memory\n\nRef: `m_a0f59dbe9ae24f23be8df691b8d89932`\nConversation: 9a1ad8cbf9ab2913\nSaved: 2027-01-01T15:17:33.377Z\nSpeaker: `相談者`\nObserved: 2025-01-01T00:16:00.000Z\n\n> 取れましたか。\n\nComplete. No further content.\n",
+          "ms": 11.604291999999987,
+          "isError": false,
+          "tokens": 1930
+        }
+      ]
+    },
+    {
+      "id": "spring",
+      "route": "main",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "乗船集合地"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 8\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_235caf493fe44b8d8f65378c883c6257`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.241Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:16:00.000Z\n\n> 夜便の新しい集合先、工事中は仮ですか？\n\n## 2. Memory\n\nRef: `m_b6c186f4d7654faa935d535015e8911b`\nConversation: 30046af61ed2c910\nSaved: 2027-01-01T15:17:33.193Z\nSpeaker: `相談者`\nObserved: 2024-05-01T00:14:00.000Z\n\n> 旅客桟橋の案内で、昼便の集合場所まで変わったりします？\n\n## 3. Memory\n\nRef: `m_df152348e51541b8998901e13acb0cd4`\nConversation: d0a25de935fba80a\nSaved: 2027-01-01T15:17:33.137Z\nSpeaker: `相談者`\nObserved: 2024-03-01T00:06:00.000Z\n\n> 先月まで保留だった旅客桟橋の夜便の集合、もう決裁は出た？\n\n## 4. Memory\n\nRef: `m_4b09e94fd4694181ab498652efd01934`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.238Z\nSpeaker: `担当者`\nObserved: 2024-07-01T00:13:00.000Z\n\n> 工事のため夜便の西門集合を撤回します。今月から時計塔へ。\n\n## 5. Memory\n\nRef: `m_7c1b2f6c496c4991a7a99d5003c15c70`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.242Z\nSpeaker: `担当者`\nObserved: 2024-07-01T00:17:00.000Z\n\n> 時計塔で正式決定です。夜便の係にも伝えました。\n\n## 6. Memory\n\nRef: `m_b9fa88a2578241e491f0118cdfc09282`\nConversation: 30046af61ed2c910\nSaved: 2027-01-01T15:17:33.194Z\nSpeaker: `担当者`\nObserved: 2024-05-01T00:15:00.000Z\n\n> 昼便は北門のまま。先ほど再承認されました。\n\n## 7. Memory\n\nRef: `m_b3cab1870c704ddf81b4e09f7756bbfe`\nConversation: d0a25de935fba80a\nSaved: 2027-01-01T15:17:33.138Z\nSpeaker: `担当者`\nObserved: 2024-03-01T00:07:00.000Z\n\n> 夜便は西門に決裁が下りました。今月からです。\n\n## 8. Memory\n\nRef: `m_b046c7bd718f4882ab6a600822cb8720`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.239Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:14:00.000Z\n\n> それなら持てそう。\n\nComplete. No further content.\n",
+          "ms": 5.320375000000013,
+          "isError": false,
+          "tokens": 905
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_235caf493fe44b8d8f65378c883c6257"
+          },
+          "text": "# Conversation context\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nObserved date: 2024-07-01 UTC\nEnvironment: `default` (`test`)\n\nConversation: 5ecdb70f5de1ff4e\nEarlier utterances exist before this window.\n\nLater utterances exist after this window.\n\n## 1. Memory\n\nRef: `m_0aa484e289144ca2a70761b4248438ea`\nSaved: 2027-01-01T15:17:33.236Z\nSpeaker: `担当者`\nObserved: 00:11:00\n\n> 空のバケツでどうですか。\n\n## 2. Memory\n\nRef: `m_4937cd8e70a643468495fb6c7b55e68f`\nSaved: 2027-01-01T15:17:33.237Z\nSpeaker: `相談者`\nObserved: 00:12:00\n\n> 旅客桟橋の西門に足場ができています。夜便もここを通しますか？\n\n## 3. Memory\n\nRef: `m_4b09e94fd4694181ab498652efd01934`\nSaved: 2027-01-01T15:17:33.238Z\nSpeaker: `担当者`\nObserved: 00:13:00\n\n> 工事のため夜便の西門集合を撤回します。今月から時計塔へ。\n\n## 4. Memory\n\nRef: `m_b046c7bd718f4882ab6a600822cb8720`\nSaved: 2027-01-01T15:17:33.239Z\nSpeaker: `相談者`\nObserved: 00:14:00\n\n> それなら持てそう。\n\n## 5. Memory\n\nRef: `m_65d0cb173dd44d3a8adde151cb44361f`\nSaved: 2027-01-01T15:17:33.240Z\nSpeaker: `担当者`\nObserved: 00:15:00\n\n> 腰を痛めないでね。\n\n## 6. Memory (anchor)\n\nRef: `m_235caf493fe44b8d8f65378c883c6257`\nSaved: 2027-01-01T15:17:33.241Z\nSpeaker: `相談者`\nObserved: 00:16:00\n\n> 夜便の新しい集合先、工事中は仮ですか？\n\n## 7. Memory\n\nRef: `m_7c1b2f6c496c4991a7a99d5003c15c70`\nSaved: 2027-01-01T15:17:33.242Z\nSpeaker: `担当者`\nObserved: 00:17:00\n\n> 時計塔で正式決定です。夜便の係にも伝えました。\n\n## 8. Memory\n\nRef: `m_8d072f3ac26a4d87b00192b0cef86a60`\nSaved: 2027-01-01T15:17:33.243Z\nSpeaker: `相談者`\nObserved: 00:18:00\n\n> 少しずつ運びます。\n\n## 9. Memory\n\nRef: `m_7c30ac6ba1b648008cd4f773dd877a1f`\nSaved: 2027-01-01T15:17:33.244Z\nSpeaker: `担当者`\nObserved: 00:19:00\n\n> 車輪の跡もならしますか。\n\n## 10. Memory\n\nRef: `m_90efe5ecaf0c4a3fb993c3196979f908`\nSaved: 2027-01-01T15:17:33.245Z\nSpeaker: `相談者`\nObserved: 00:20:00\n\n> 最後に一緒に。\n\n## 11. Memory\n\nRef: `m_f3801eebdfa24f90a3464ca036ba48b8`\nSaved: 2027-01-01T15:17:33.246Z\nSpeaker: `担当者`\nObserved: 00:21:00\n\n> 熊手を借りてきます。\n\nComplete. No further content.\n",
+          "ms": 2.692291999999952,
+          "isError": false,
+          "tokens": 939
+        }
+      ]
+    },
+    {
+      "id": "spring",
+      "route": "paraphrase",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "夜間の出航前"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 4\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_c9cd5fd90c7743b88f1f7cf8bea62762`\nConversation: a61db20cc6bde488\nSaved: 2027-01-01T15:17:33.541Z\nSpeaker: `相談者`\nObserved: 2025-09-01T00:02:00.000Z\n\n> 出航前の名簿を見せて。\n\n## 2. Memory\n\nRef: `m_d5334e4624e848bdaf261f233cc27704`\nConversation: a7cff124b5b3b5e3\nSaved: 2027-01-01T15:17:33.467Z\nSpeaker: `相談者`\nObserved: 2025-05-01T00:16:00.000Z\n\n> 人が来る前に試したい。\n\n## 3. Memory\n\nRef: `m_119e6ec61f5943aa823267b0708896a1`\nConversation: a61db20cc6bde488\nSaved: 2027-01-01T15:17:33.542Z\nSpeaker: `担当者`\nObserved: 2025-09-01T00:03:00.000Z\n\n> ここに挟んであります。\n\n## 4. Memory\n\nRef: `m_7a7e3ddde599421bb82002f01ea283ab`\nConversation: a7cff124b5b3b5e3\nSaved: 2027-01-01T15:17:33.468Z\nSpeaker: `担当者`\nObserved: 2025-05-01T00:17:00.000Z\n\n> 係を呼びました。\n\nComplete. No further content.\n",
+          "ms": 3.075375000000122,
+          "isError": false,
+          "tokens": 443
+        }
+      ]
+    },
+    {
+      "id": "spring",
+      "route": "timeline",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "乗船集合地",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 8\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\nEach page: oldest first. Later pages: weaker matches. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_df152348e51541b8998901e13acb0cd4`\nConversation: d0a25de935fba80a\nLater turns exist beyond this window. Check context for corrections.\nSaved: 2027-01-01T15:17:33.137Z\nSpeaker: `相談者`\nObserved: 2024-03-01T00:06:00.000Z\n\n> 先月まで保留だった旅客桟橋の夜便の集合、もう決裁は出た？\n\n## 2. Memory\n\nRef: `m_b3cab1870c704ddf81b4e09f7756bbfe`\nConversation: d0a25de935fba80a\nSaved: 2027-01-01T15:17:33.138Z\nSpeaker: `担当者`\nObserved: 2024-03-01T00:07:00.000Z\n\n> 夜便は西門に決裁が下りました。今月からです。\n\n## 3. Memory\n\nRef: `m_b6c186f4d7654faa935d535015e8911b`\nConversation: 30046af61ed2c910\nSaved: 2027-01-01T15:17:33.193Z\nSpeaker: `相談者`\nObserved: 2024-05-01T00:14:00.000Z\n\n> 旅客桟橋の案内で、昼便の集合場所まで変わったりします？\n\n## 4. Memory\n\nRef: `m_b9fa88a2578241e491f0118cdfc09282`\nConversation: 30046af61ed2c910\nSaved: 2027-01-01T15:17:33.194Z\nSpeaker: `担当者`\nObserved: 2024-05-01T00:15:00.000Z\n\n> 昼便は北門のまま。先ほど再承認されました。\n\n## 5. Memory\n\nRef: `m_4b09e94fd4694181ab498652efd01934`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.238Z\nSpeaker: `担当者`\nObserved: 2024-07-01T00:13:00.000Z\n\n> 工事のため夜便の西門集合を撤回します。今月から時計塔へ。\n\n## 6. Memory\n\nRef: `m_b046c7bd718f4882ab6a600822cb8720`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.239Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:14:00.000Z\n\n> それなら持てそう。\n\n## 7. Memory\n\nRef: `m_235caf493fe44b8d8f65378c883c6257`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.241Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:16:00.000Z\n\n> 夜便の新しい集合先、工事中は仮ですか？\n\n## 8. Memory\n\nRef: `m_7c1b2f6c496c4991a7a99d5003c15c70`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.242Z\nSpeaker: `担当者`\nObserved: 2024-07-01T00:17:00.000Z\n\n> 時計塔で正式決定です。夜便の係にも伝えました。\n\nComplete. No further content.\n",
+          "ms": 9.902207999999973,
+          "isError": false,
+          "tokens": 947
+        }
+      ]
+    },
+    {
+      "id": "spring",
+      "route": "represented",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "乗船集合地",
+            "kinds": ["memory", "claim"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 8\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_235caf493fe44b8d8f65378c883c6257`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.241Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:16:00.000Z\n\n> 夜便の新しい集合先、工事中は仮ですか？\n\n## 2. Memory\n\nRef: `m_b6c186f4d7654faa935d535015e8911b`\nConversation: 30046af61ed2c910\nSaved: 2027-01-01T15:17:33.193Z\nSpeaker: `相談者`\nObserved: 2024-05-01T00:14:00.000Z\n\n> 旅客桟橋の案内で、昼便の集合場所まで変わったりします？\n\n## 3. Memory\n\nRef: `m_df152348e51541b8998901e13acb0cd4`\nConversation: d0a25de935fba80a\nSaved: 2027-01-01T15:17:33.137Z\nSpeaker: `相談者`\nObserved: 2024-03-01T00:06:00.000Z\n\n> 先月まで保留だった旅客桟橋の夜便の集合、もう決裁は出た？\n\n## 4. Memory\n\nRef: `m_4b09e94fd4694181ab498652efd01934`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.238Z\nSpeaker: `担当者`\nObserved: 2024-07-01T00:13:00.000Z\n\n> 工事のため夜便の西門集合を撤回します。今月から時計塔へ。\n\n## 5. Memory\n\nRef: `m_7c1b2f6c496c4991a7a99d5003c15c70`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.242Z\nSpeaker: `担当者`\nObserved: 2024-07-01T00:17:00.000Z\n\n> 時計塔で正式決定です。夜便の係にも伝えました。\n\n## 6. Memory\n\nRef: `m_b9fa88a2578241e491f0118cdfc09282`\nConversation: 30046af61ed2c910\nSaved: 2027-01-01T15:17:33.194Z\nSpeaker: `担当者`\nObserved: 2024-05-01T00:15:00.000Z\n\n> 昼便は北門のまま。先ほど再承認されました。\n\n## 7. Memory\n\nRef: `m_b3cab1870c704ddf81b4e09f7756bbfe`\nConversation: d0a25de935fba80a\nSaved: 2027-01-01T15:17:33.138Z\nSpeaker: `担当者`\nObserved: 2024-03-01T00:07:00.000Z\n\n> 夜便は西門に決裁が下りました。今月からです。\n\n## 8. Memory\n\nRef: `m_b046c7bd718f4882ab6a600822cb8720`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.239Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:14:00.000Z\n\n> それなら持てそう。\n\nComplete. No further content.\n",
+          "ms": 5.547208000000182,
+          "isError": false,
+          "tokens": 905
+        }
+      ]
+    },
+    {
+      "id": "spring",
+      "route": "asOf",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "乗船集合地",
+            "validAt": "2024-05-15T23:59:59.999Z"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 8\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_235caf493fe44b8d8f65378c883c6257`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.241Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:16:00.000Z\nMatch: **unverified**\n\n> 夜便の新しい集合先、工事中は仮ですか？\n\n## 2. Memory\n\nRef: `m_b6c186f4d7654faa935d535015e8911b`\nConversation: 30046af61ed2c910\nSaved: 2027-01-01T15:17:33.193Z\nSpeaker: `相談者`\nObserved: 2024-05-01T00:14:00.000Z\nMatch: **unverified**\n\n> 旅客桟橋の案内で、昼便の集合場所まで変わったりします？\n\n## 3. Memory\n\nRef: `m_df152348e51541b8998901e13acb0cd4`\nConversation: d0a25de935fba80a\nSaved: 2027-01-01T15:17:33.137Z\nSpeaker: `相談者`\nObserved: 2024-03-01T00:06:00.000Z\nMatch: **unverified**\n\n> 先月まで保留だった旅客桟橋の夜便の集合、もう決裁は出た？\n\n## 4. Memory\n\nRef: `m_4b09e94fd4694181ab498652efd01934`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.238Z\nSpeaker: `担当者`\nObserved: 2024-07-01T00:13:00.000Z\nMatch: **unverified**\n\n> 工事のため夜便の西門集合を撤回します。今月から時計塔へ。\n\n## 5. Memory\n\nRef: `m_7c1b2f6c496c4991a7a99d5003c15c70`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.242Z\nSpeaker: `担当者`\nObserved: 2024-07-01T00:17:00.000Z\nMatch: **unverified**\n\n> 時計塔で正式決定です。夜便の係にも伝えました。\n\n## 6. Memory\n\nRef: `m_b9fa88a2578241e491f0118cdfc09282`\nConversation: 30046af61ed2c910\nSaved: 2027-01-01T15:17:33.194Z\nSpeaker: `担当者`\nObserved: 2024-05-01T00:15:00.000Z\nMatch: **unverified**\n\n> 昼便は北門のまま。先ほど再承認されました。\n\n## 7. Memory\n\nRef: `m_b3cab1870c704ddf81b4e09f7756bbfe`\nConversation: d0a25de935fba80a\nSaved: 2027-01-01T15:17:33.138Z\nSpeaker: `担当者`\nObserved: 2024-03-01T00:07:00.000Z\nMatch: **unverified**\n\n> 夜便は西門に決裁が下りました。今月からです。\n\n## 8. Memory\n\nRef: `m_b046c7bd718f4882ab6a600822cb8720`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.239Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:14:00.000Z\nMatch: **unverified**\n\n> それなら持てそう。\n\nComplete. No further content.\n",
+          "ms": 5.466499999999996,
+          "isError": false,
+          "tokens": 953
+        }
+      ]
+    },
+    {
+      "id": "gaugeThen",
+      "route": "main",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "潮見計"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 5\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_d7851685b7f74cae82313c11c185ab3e`\nConversation: c03a33e4e26aa7ff\nSaved: 2027-01-01T15:17:33.112Z\nSpeaker: `担当者`\nObserved: 2024-02-01T00:05:00.000Z\n\n> 潮見計は正常と表示。二月からの報告も異常なしです。\n\n## 2. Memory\n\nRef: `m_35796d2c01474fc4ab8cc8b2818a4cb5`\nConversation: c03a33e4e26aa7ff\nSaved: 2027-01-01T15:17:33.111Z\nSpeaker: `相談者`\nObserved: 2024-02-01T00:04:00.000Z\n\n> 計測室で見た潮見計の自己診断、どうでしたか？\n\n## 3. Memory\n\nRef: `m_118f25288e1241038edd2d64786df61c`\nConversation: 26ba01b61bb79989\nSaved: 2027-01-01T15:17:33.252Z\nSpeaker: `担当者`\nObserved: 2024-08-01T00:03:00.000Z\n\n> 八月の検査で、潮見計は四月から8センチ高く出ていたと分かりました。\n\n## 4. Memory\n\nRef: `m_2b2ba143e9744f07ab4ff2e8515a9f6a`\nConversation: c03a33e4e26aa7ff\nSaved: 2027-01-01T15:17:33.113Z\nSpeaker: `相談者`\nObserved: 2024-02-01T00:06:00.000Z\n\n> 蓋が見当たりません。\n\n## 5. Memory\n\nRef: `m_1ed213f8d8994179962bb8126fd60f37`\nConversation: 26ba01b61bb79989\nSaved: 2027-01-01T15:17:33.253Z\nSpeaker: `相談者`\nObserved: 2024-08-01T00:04:00.000Z\n\n> 片面の指示でした。\n\nComplete. No further content.\n",
+          "ms": 3.833167000000003,
+          "isError": false,
+          "tokens": 583
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_d7851685b7f74cae82313c11c185ab3e"
+          },
+          "text": "# Conversation context\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nObserved date: 2024-02-01 UTC\nEnvironment: `default` (`test`)\n\nConversation: c03a33e4e26aa7ff\nLater utterances exist after this window.\n\n## 1. Memory\n\nRef: `m_9961817c158941348762214c21beb6b3`\nSaved: 2027-01-01T15:17:33.107Z\nSpeaker: `相談者`\nObserved: 00:00:00\n\n> 紙筒はどこですか。\n\n## 2. Memory\n\nRef: `m_c84af8ac7e984b2f8777733178babb52`\nSaved: 2027-01-01T15:17:33.108Z\nSpeaker: `担当者`\nObserved: 00:01:00\n\n> 机の下ですよ。\n\n## 3. Memory\n\nRef: `m_003d2dd71a244e83ade7de0a8d858abe`\nSaved: 2027-01-01T15:17:33.109Z\nSpeaker: `相談者`\nObserved: 00:02:00\n\n> 長い方もあります？\n\n## 4. Memory\n\nRef: `m_9435f15652034bf2aa1d9d6d7ec6e917`\nSaved: 2027-01-01T15:17:33.110Z\nSpeaker: `担当者`\nObserved: 00:03:00\n\n> 棚の奥です。\n\n## 5. Memory\n\nRef: `m_35796d2c01474fc4ab8cc8b2818a4cb5`\nSaved: 2027-01-01T15:17:33.111Z\nSpeaker: `相談者`\nObserved: 00:04:00\n\n> 計測室で見た潮見計の自己診断、どうでしたか？\n\n## 6. Memory (anchor)\n\nRef: `m_d7851685b7f74cae82313c11c185ab3e`\nSaved: 2027-01-01T15:17:33.112Z\nSpeaker: `担当者`\nObserved: 00:05:00\n\n> 潮見計は正常と表示。二月からの報告も異常なしです。\n\n## 7. Memory\n\nRef: `m_2b2ba143e9744f07ab4ff2e8515a9f6a`\nSaved: 2027-01-01T15:17:33.113Z\nSpeaker: `相談者`\nObserved: 00:06:00\n\n> 蓋が見当たりません。\n\n## 8. Memory\n\nRef: `m_f2ff664e457b4658bc5137c3151c3011`\nSaved: 2027-01-01T15:17:33.114Z\nSpeaker: `担当者`\nObserved: 00:07:00\n\n> 紐の下を見て。\n\n## 9. Memory\n\nRef: `m_597a73c8c5894cfe974b72dd9e7e22f0`\nSaved: 2027-01-01T15:17:33.115Z\nSpeaker: `相談者`\nObserved: 00:08:00\n\n> 案内所に来た人に海図をどう渡しましょう？\n\n## 10. Memory\n\nRef: `m_4ed15617f8674853950079447acec3eb`\nSaved: 2027-01-01T15:17:33.116Z\nSpeaker: `担当者`\nObserved: 00:09:00\n\n> 水に強い封筒を使うつもりです。\n\n## 11. Memory\n\nRef: `m_9e160ffd91ab4ecfaf480624ccd4d40b`\nSaved: 2027-01-01T15:17:33.117Z\nSpeaker: `相談者`\nObserved: 00:10:00\n\n> あった、少し潰れてます。\n\nComplete. No further content.\n",
+          "ms": 2.5329999999999018,
+          "isError": false,
+          "tokens": 918
+        }
+      ]
+    },
+    {
+      "id": "gaugeThen",
+      "route": "paraphrase",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "潮の高さ 測定"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 14\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_f77939e32eb24a28b8a6ea6efbcb6dec`\nConversation: a100302ee4f71225\nSaved: 2027-01-01T15:17:33.091Z\nSpeaker: `相談者`\nObserved: 2024-01-01T00:06:00.000Z\n\n> 潮が入りますよ。\n\n## 2. Memory\n\nRef: `m_5c4e1b271c654987bffd52c02cf21498`\nConversation: 1a45716a7142e43f\nSaved: 2027-01-01T15:17:33.608Z\nSpeaker: `担当者`\nObserved: 2025-12-01T00:03:00.000Z\n\n> 潮の香りの石鹸ですか。\n\n## 3. Memory\n\nRef: `m_0bb5a4db7524455e936f901a84937e4b`\nConversation: a61db20cc6bde488\nSaved: 2027-01-01T15:17:33.544Z\nSpeaker: `担当者`\nObserved: 2025-09-01T00:05:00.000Z\n\n> 船長は潮止まりを狙うそうです。\n\n## 4. Memory\n\nRef: `m_03e8123427bc469fb8e8faac801cd35b`\nConversation: 303d93c6f296f485\nSaved: 2027-01-01T15:17:33.318Z\nSpeaker: `担当者`\nObserved: 2024-11-01T00:01:00.000Z\n\n> 幅ですか、高さですか。\n\n## 5. Memory\n\nRef: `m_abb2f534fa5144f8a9c38660a80bddd8`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.226Z\nSpeaker: `担当者`\nObserved: 2024-07-01T00:01:00.000Z\n\n> 昨晩波が高くて。\n\n## 6. Memory\n\nRef: `m_c295d72186f74afa965eac4afa702247`\nConversation: 1a45716a7142e43f\nSaved: 2027-01-01T15:17:33.612Z\nSpeaker: `担当者`\nObserved: 2025-12-01T00:07:00.000Z\n\n> 手に取れる高さで。\n\n## 7. Memory\n\nRef: `m_118f25288e1241038edd2d64786df61c`\nConversation: 26ba01b61bb79989\nSaved: 2027-01-01T15:17:33.252Z\nSpeaker: `担当者`\nObserved: 2024-08-01T00:03:00.000Z\n\n> 八月の検査で、潮見計は四月から8センチ高く出ていたと分かりました。\n\n## 8. Memory\n\nRef: `m_eb598c9a05504ee98815ace6332a08e7`\nConversation: 1a45716a7142e43f\nSaved: 2027-01-01T15:17:33.609Z\nSpeaker: `相談者`\nObserved: 2025-12-01T00:04:00.000Z\n\n> そう、包みも新しくて。\n\n## 9. Memory\n\nRef: `m_4bc98a0a203541c3bc4198d79a4193fd`\nConversation: a61db20cc6bde488\nSaved: 2027-01-01T15:17:33.545Z\nSpeaker: `相談者`\nObserved: 2025-09-01T00:06:00.000Z\n\n> 人数は合ってますか。\n\n## 10. Memory\n\nRef: `m_23cac8d1c8784566b029c2577cf88650`\nConversation: a100302ee4f71225\nSaved: 2027-01-01T15:17:33.092Z\nSpeaker: `担当者`\nObserved: 2024-01-01T00:07:00.000Z\n\n> 少しだけです。\n\n## 11. Memory\n\nRef: `m_1e685e575e184ea28cdcee585a84045e`\nConversation: 1a45716a7142e43f\nSaved: 2027-01-01T15:17:33.613Z\nSpeaker: `相談者`\nObserved: 2025-12-01T00:08:00.000Z\n\n> 絵葉書の見本はありますか？\n\n## 12. Memory\n\nRef: `m_a192fe3c6d3f41f5b0406b6181aafe29`\nConversation: 303d93c6f296f485\nSaved: 2027-01-01T15:17:33.319Z\nSpeaker: `相談者`\nObserved: 2024-11-01T00:02:00.000Z\n\n> 踏み面の奥行きです。\n\n## 13. Memory\n\nRef: `m_9bcb435cc740453286ab3d23bf070e45`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.227Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:02:00.000Z\n\n> 掃く道具は？\n\n## 14. Memory\n\nRef: `m_1ed213f8d8994179962bb8126fd60f37`\nConversation: 26ba01b61bb79989\nSaved: 2027-01-01T15:17:33.253Z\nSpeaker: `相談者`\nObserved: 2024-08-01T00:04:00.000Z\n\n> 片面の指示でした。\n\nComplete. No further content.\n",
+          "ms": 7.183582999999999,
+          "isError": false,
+          "tokens": 1425
+        }
+      ]
+    },
+    {
+      "id": "gaugeThen",
+      "route": "timeline",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "潮見計",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 5\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\nEach page: oldest first. Later pages: weaker matches. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_35796d2c01474fc4ab8cc8b2818a4cb5`\nConversation: c03a33e4e26aa7ff\nLater turns exist beyond this window. Check context for corrections.\nSaved: 2027-01-01T15:17:33.111Z\nSpeaker: `相談者`\nObserved: 2024-02-01T00:04:00.000Z\n\n> 計測室で見た潮見計の自己診断、どうでしたか？\n\n## 2. Memory\n\nRef: `m_d7851685b7f74cae82313c11c185ab3e`\nConversation: c03a33e4e26aa7ff\nSaved: 2027-01-01T15:17:33.112Z\nSpeaker: `担当者`\nObserved: 2024-02-01T00:05:00.000Z\n\n> 潮見計は正常と表示。二月からの報告も異常なしです。\n\n## 3. Memory\n\nRef: `m_2b2ba143e9744f07ab4ff2e8515a9f6a`\nConversation: c03a33e4e26aa7ff\nSaved: 2027-01-01T15:17:33.113Z\nSpeaker: `相談者`\nObserved: 2024-02-01T00:06:00.000Z\n\n> 蓋が見当たりません。\n\n## 4. Memory\n\nRef: `m_118f25288e1241038edd2d64786df61c`\nConversation: 26ba01b61bb79989\nLater turns exist beyond this window. Check context for corrections.\nSaved: 2027-01-01T15:17:33.252Z\nSpeaker: `担当者`\nObserved: 2024-08-01T00:03:00.000Z\n\n> 八月の検査で、潮見計は四月から8センチ高く出ていたと分かりました。\n\n## 5. Memory\n\nRef: `m_1ed213f8d8994179962bb8126fd60f37`\nConversation: 26ba01b61bb79989\nSaved: 2027-01-01T15:17:33.253Z\nSpeaker: `相談者`\nObserved: 2024-08-01T00:04:00.000Z\n\n> 片面の指示でした。\n\nComplete. No further content.\n",
+          "ms": 7.4777919999999085,
+          "isError": false,
+          "tokens": 637
+        }
+      ]
+    },
+    {
+      "id": "gaugeThen",
+      "route": "represented",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "潮見計",
+            "kinds": ["memory", "claim"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 5\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_d7851685b7f74cae82313c11c185ab3e`\nConversation: c03a33e4e26aa7ff\nSaved: 2027-01-01T15:17:33.112Z\nSpeaker: `担当者`\nObserved: 2024-02-01T00:05:00.000Z\n\n> 潮見計は正常と表示。二月からの報告も異常なしです。\n\n## 2. Memory\n\nRef: `m_35796d2c01474fc4ab8cc8b2818a4cb5`\nConversation: c03a33e4e26aa7ff\nSaved: 2027-01-01T15:17:33.111Z\nSpeaker: `相談者`\nObserved: 2024-02-01T00:04:00.000Z\n\n> 計測室で見た潮見計の自己診断、どうでしたか？\n\n## 3. Memory\n\nRef: `m_118f25288e1241038edd2d64786df61c`\nConversation: 26ba01b61bb79989\nSaved: 2027-01-01T15:17:33.252Z\nSpeaker: `担当者`\nObserved: 2024-08-01T00:03:00.000Z\n\n> 八月の検査で、潮見計は四月から8センチ高く出ていたと分かりました。\n\n## 4. Memory\n\nRef: `m_2b2ba143e9744f07ab4ff2e8515a9f6a`\nConversation: c03a33e4e26aa7ff\nSaved: 2027-01-01T15:17:33.113Z\nSpeaker: `相談者`\nObserved: 2024-02-01T00:06:00.000Z\n\n> 蓋が見当たりません。\n\n## 5. Memory\n\nRef: `m_1ed213f8d8994179962bb8126fd60f37`\nConversation: 26ba01b61bb79989\nSaved: 2027-01-01T15:17:33.253Z\nSpeaker: `相談者`\nObserved: 2024-08-01T00:04:00.000Z\n\n> 片面の指示でした。\n\nComplete. No further content.\n",
+          "ms": 4.189833000000135,
+          "isError": false,
+          "tokens": 583
+        }
+      ]
+    },
+    {
+      "id": "gaugeThen",
+      "route": "asOf",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "潮見計",
+            "observedPeriod": {
+              "to": "2024-06-30T23:59:59.999Z"
+            }
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 3\nSemantic search: disabled\n\nConversation: c03a33e4e26aa7ff\nObserved date: 2024-02-01 UTC\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_d7851685b7f74cae82313c11c185ab3e`\nSaved: 2027-01-01T15:17:33.112Z\nSpeaker: `担当者`\nObserved: 00:05:00\n\n> 潮見計は正常と表示。二月からの報告も異常なしです。\n\n## 2. Memory\n\nRef: `m_35796d2c01474fc4ab8cc8b2818a4cb5`\nSaved: 2027-01-01T15:17:33.111Z\nSpeaker: `相談者`\nObserved: 00:04:00\n\n> 計測室で見た潮見計の自己診断、どうでしたか？\n\n## 3. Memory\n\nRef: `m_2b2ba143e9744f07ab4ff2e8515a9f6a`\nSaved: 2027-01-01T15:17:33.113Z\nSpeaker: `相談者`\nObserved: 00:06:00\n\n> 蓋が見当たりません。\n\nComplete. No further content.\n",
+          "ms": 2.7757080000001224,
+          "isError": false,
+          "tokens": 331
+        }
+      ]
+    },
+    {
+      "id": "gaugeNow",
+      "route": "main",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "潮位観測器"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 0.8417919999999413,
+          "isError": false,
+          "tokens": 52
+        }
+      ]
+    },
+    {
+      "id": "gaugeNow",
+      "route": "paraphrase",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "海面 誤差"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 221e62d841a970b8\nObserved date: 2025-08-01 UTC\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_9fefa01d5b0f4cf78d07c2fc25b83a26`\nSaved: 2027-01-01T15:17:33.521Z\nSpeaker: `相談者`\nObserved: 00:04:00\n\n> 海面の反射が強いですね。\n\n## 2. Memory\n\nRef: `m_d1e826eac32842ad8315e2106de8f7a0`\nSaved: 2027-01-01T15:17:33.522Z\nSpeaker: `担当者`\nObserved: 00:05:00\n\n> 偏光板を試します？\n\nComplete. No further content.\n",
+          "ms": 1.7710409999999683,
+          "isError": false,
+          "tokens": 233
+        }
+      ]
+    },
+    {
+      "id": "gaugeNow",
+      "route": "timeline",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "潮位観測器",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 0\nSemantic search: disabled\n\nEach page: oldest first. Later pages: weaker matches. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 0.8607090000000426,
+          "isError": false,
+          "tokens": 82
+        }
+      ]
+    },
+    {
+      "id": "gaugeNow",
+      "route": "represented",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "潮位観測器",
+            "kinds": ["memory", "claim"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 0.8318339999998443,
+          "isError": false,
+          "tokens": 52
+        }
+      ]
+    },
+    {
+      "id": "gaugeNow",
+      "route": "asOf",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "潮位観測器",
+            "validAt": "2024-06-30T23:59:59.999Z"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 0.8622080000000096,
+          "isError": false,
+          "tokens": 52
+        }
+      ]
+    },
+    {
+      "id": "key",
+      "route": "main",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "冷蔵施設"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 0.728832999999895,
+          "isError": false,
+          "tokens": 52
+        }
+      ]
+    },
+    {
+      "id": "key",
+      "route": "paraphrase",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "鍵の戻し先"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 23\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_4ad0b027a7174d9c8bf675543d818a43`\nConversation: 73aef9f7939f2867\nSaved: 2027-01-01T15:17:33.169Z\nSpeaker: `相談者`\nObserved: 2024-04-01T00:14:00.000Z\n\n> 保冷庫の鍵はどこに戻せばいい？荷役班も同じ所ですか？\n\n## 2. Memory\n\nRef: `m_38e7985afd0f4ec19e4681db72f05af9`\nConversation: 506193884e688ffb\nSaved: 2027-01-01T15:17:33.630Z\nSpeaker: `担当者`\nObserved: 2026-01-01T00:03:00.000Z\n\n> 戻すと増えますよ。\n\n## 3. Memory\n\nRef: `m_d1f79359ca8d4ed08f2ed3364bd3dc53`\nConversation: 29cc8980a455a3ac\nSaved: 2027-01-01T15:17:33.423Z\nSpeaker: `相談者`\nObserved: 2025-03-01T00:18:00.000Z\n\n> 袋に戻していいですか。\n\n## 4. Memory\n\nRef: `m_dfcc5303dbc343d68e38dd801a41917a`\nConversation: 3de5cb717e53fbdd\nSaved: 2027-01-01T15:17:33.604Z\nSpeaker: `担当者`\nObserved: 2025-11-01T00:21:00.000Z\n\n> 資料棚に戻します。\n\n## 5. Memory\n\nRef: `m_1f484ce4a4aa45e695f66df2462db8d4`\nConversation: f37a8362b7ce55b8\nSaved: 2027-01-01T15:17:33.479Z\nSpeaker: `相談者`\nObserved: 2025-06-01T00:06:00.000Z\n\n> 鍵が掛かっています。\n\n## 6. Memory\n\nRef: `m_eb7fc8dc4de34f90b309fd69da5feaca`\nConversation: 9a1ad8cbf9ab2913\nSaved: 2027-01-01T15:17:33.370Z\nSpeaker: `担当者`\nObserved: 2025-01-01T00:09:00.000Z\n\n> 先が短いですね。\n\n## 7. Memory\n\nRef: `m_f56e1f86897049f7822f4daaf03600dd`\nConversation: f37a8362b7ce55b8\nSaved: 2027-01-01T15:17:33.493Z\nSpeaker: `相談者`\nObserved: 2025-06-01T00:20:00.000Z\n\n> 先に注文を聞きます。\n\n## 8. Memory\n\nRef: `m_8378808ae35c4b61a71454b3af4d4c49`\nConversation: 7cf56a29137e027b\nSaved: 2027-01-01T15:17:33.206Z\nSpeaker: `担当者`\nObserved: 2024-06-01T00:03:00.000Z\n\n> 先に種を確かめます。\n\n## 9. Memory\n\nRef: `m_7a1a5cac62f048b88000ed5ab77de0b7`\nConversation: 73aef9f7939f2867\nSaved: 2027-01-01T15:17:33.170Z\nSpeaker: `担当者`\nObserved: 2024-04-01T00:15:00.000Z\n\n> 保冷庫の鍵は赤箱で決定です。荷役の人も同じです。\n\n## 10. Memory\n\nRef: `m_d1cca95e58374862b90295da12ad296c`\nConversation: bd04b0e44a4671f4\nSaved: 2027-01-01T15:17:33.304Z\nSpeaker: `担当者`\nObserved: 2024-10-01T00:09:00.000Z\n\n> 訂正です。保冷庫の鍵は青箱に変更しました。赤箱はもう使いません。\n\n## 11. Memory\n\nRef: `m_f2c8c5ce363244da8cb9e5e74de99cd6`\nConversation: bd04b0e44a4671f4\nSaved: 2027-01-01T15:17:33.303Z\nSpeaker: `相談者`\nObserved: 2024-10-01T00:08:00.000Z\n\n> 保冷庫の鍵を入れようとしたら箱の色が違います。\n\n## 12. Memory\n\nRef: `m_235caf493fe44b8d8f65378c883c6257`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.241Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:16:00.000Z\n\n> 夜便の新しい集合先、工事中は仮ですか？\n\n## 13. Memory\n\nRef: `m_b9fa88a2578241e491f0118cdfc09282`\nConversation: 30046af61ed2c910\nSaved: 2027-01-01T15:17:33.194Z\nSpeaker: `担当者`\nObserved: 2024-05-01T00:15:00.000Z\n\n> 昼便は北門のまま。先ほど再承認されました。\n\n## 14. Memory\n\nRef: `m_4d0934b4f7644ca1be18a23ca38f6d75`\nConversation: 7cf56a29137e027b\nSaved: 2027-01-01T15:17:33.207Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:04:00.000Z\n\n> 東防波堤の白灯、無線で何と呼びますか？\n\n## 15. Memory\n\nRef: `m_9e059f5200da4146a175ecff425cb6bb`\nConversation: 29cc8980a455a3ac\nSaved: 2027-01-01T15:17:33.424Z\nSpeaker: `担当者`\nObserved: 2025-03-01T00:19:00.000Z\n\n> 広げて乾かしてください。\n\n## 16. Memory\n\nRef: `m_7c1b2f6c496c4991a7a99d5003c15c70`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.242Z\nSpeaker: `担当者`\nObserved: 2024-07-01T00:17:00.000Z\n\n> 時計塔で正式決定です。夜便の係にも伝えました。\n\n## 17. Memory\n\nRef: `m_1eabc528f2cf47898edc09b9942841d2`\nConversation: 9a1ad8cbf9ab2913\nSaved: 2027-01-01T15:17:33.371Z\nSpeaker: `相談者`\nObserved: 2025-01-01T00:10:00.000Z\n\n> 反対側から届きそう。\n\n## 18. Memory\n\nRef: `m_80a83366cc47468297a3eccb10be49ec`\nConversation: 506193884e688ffb\nSaved: 2027-01-01T15:17:33.631Z\nSpeaker: `相談者`\nObserved: 2026-01-01T00:04:00.000Z\n\n> 汁物に使えます？\n\n## 19. Memory\n\nRef: `m_b068d4d86e0f45f6ba61c166062aa58b`\nConversation: f37a8362b7ce55b8\nSaved: 2027-01-01T15:17:33.494Z\nSpeaker: `担当者`\nObserved: 2025-06-01T00:21:00.000Z\n\n> こちらで渡しますよ。\n\n## 20. Memory\n\nRef: `m_85a876eeae374da49a5016202b23d99a`\nConversation: 73aef9f7939f2867\nSaved: 2027-01-01T15:17:33.171Z\nSpeaker: `相談者`\nObserved: 2024-04-01T00:16:00.000Z\n\n> 展望台の団体客、制限しますか？\n\nTop 20 of 23 candidates shown. Narrow the query or raise limit.\n",
+          "ms": 10.40099999999984,
+          "isError": false,
+          "tokens": 2108
+        }
+      ]
+    },
+    {
+      "id": "key",
+      "route": "timeline",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "冷蔵施設",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 0\nSemantic search: disabled\n\nEach page: oldest first. Later pages: weaker matches. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 0.8206669999999576,
+          "isError": false,
+          "tokens": 82
+        }
+      ]
+    },
+    {
+      "id": "key",
+      "route": "represented",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "冷蔵施設",
+            "kinds": ["memory", "claim"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 0.7870829999999387,
+          "isError": false,
+          "tokens": 52
+        }
+      ]
+    },
+    {
+      "id": "light",
+      "route": "main",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "カモメ"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 5\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_1d5da0c23da3488eb54649474f0d0750`\nConversation: 26ba01b61bb79989\nSaved: 2027-01-01T15:17:33.256Z\nSpeaker: `担当者`\nObserved: 2024-08-01T00:07:00.000Z\n\n> 船のカモメは月曜で決まりです。\n\n## 2. Memory\n\nRef: `m_a3d535613b424c8ebcefc6818f85d5aa`\nConversation: 26ba01b61bb79989\nSaved: 2027-01-01T15:17:33.255Z\nSpeaker: `相談者`\nObserved: 2024-08-01T00:06:00.000Z\n\n> 巡視艇カモメの点検日は？\n\n## 3. Memory\n\nRef: `m_2f1150ea25d44ede95a1b8db674d6c8a`\nConversation: 7cf56a29137e027b\nSaved: 2027-01-01T15:17:33.208Z\nSpeaker: `担当者`\nObserved: 2024-06-01T00:05:00.000Z\n\n> 白灯の通称はカモメ。船の名前にもあるので場所を添えてください。\n\n## 4. Memory\n\nRef: `m_20434ac366264082b5f41c30600b108f`\nConversation: 26ba01b61bb79989\nSaved: 2027-01-01T15:17:33.257Z\nSpeaker: `相談者`\nObserved: 2024-08-01T00:08:00.000Z\n\n> 端から少し離して。\n\n## 5. Memory\n\nRef: `m_b76529fa994b418697d793acd3bb5934`\nConversation: 7cf56a29137e027b\nSaved: 2027-01-01T15:17:33.209Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:06:00.000Z\n\n> 尾が二つに割れてます。\n\nComplete. No further content.\n",
+          "ms": 3.089999999999918,
+          "isError": false,
+          "tokens": 556
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_1d5da0c23da3488eb54649474f0d0750"
+          },
+          "text": "# Conversation context\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nObserved date: 2024-08-01 UTC\nEnvironment: `default` (`test`)\n\nConversation: 26ba01b61bb79989\nEarlier utterances exist before this window.\n\nLater utterances exist after this window.\n\n## 1. Memory\n\nRef: `m_781c064cfa324769b1873edd0e49e8fd`\nSaved: 2027-01-01T15:17:33.251Z\nSpeaker: `相談者`\nObserved: 00:02:00\n\n> 計測室で進めていた基準尺との突き合わせ、結果が出ましたか？\n\n## 2. Memory\n\nRef: `m_118f25288e1241038edd2d64786df61c`\nSaved: 2027-01-01T15:17:33.252Z\nSpeaker: `担当者`\nObserved: 00:03:00\n\n> 八月の検査で、潮見計は四月から8センチ高く出ていたと分かりました。\n\n## 3. Memory\n\nRef: `m_1ed213f8d8994179962bb8126fd60f37`\nSaved: 2027-01-01T15:17:33.253Z\nSpeaker: `相談者`\nObserved: 00:04:00\n\n> 片面の指示でした。\n\n## 4. Memory\n\nRef: `m_00ce7b33e52f4cf68f635d53a9ef43ef`\nSaved: 2027-01-01T15:17:33.254Z\nSpeaker: `担当者`\nObserved: 00:05:00\n\n> 穴を開けますね。\n\n## 5. Memory\n\nRef: `m_a3d535613b424c8ebcefc6818f85d5aa`\nSaved: 2027-01-01T15:17:33.255Z\nSpeaker: `相談者`\nObserved: 00:06:00\n\n> 巡視艇カモメの点検日は？\n\n## 6. Memory (anchor)\n\nRef: `m_1d5da0c23da3488eb54649474f0d0750`\nSaved: 2027-01-01T15:17:33.256Z\nSpeaker: `担当者`\nObserved: 00:07:00\n\n> 船のカモメは月曜で決まりです。\n\n## 7. Memory\n\nRef: `m_20434ac366264082b5f41c30600b108f`\nSaved: 2027-01-01T15:17:33.257Z\nSpeaker: `相談者`\nObserved: 00:08:00\n\n> 端から少し離して。\n\n## 8. Memory\n\nRef: `m_dc4c6aa43c8141bfab58331401b7064d`\nSaved: 2027-01-01T15:17:33.258Z\nSpeaker: `担当者`\nObserved: 00:09:00\n\n> 余白が狭いです。\n\n## 9. Memory\n\nRef: `m_bbfc0e9a1b804c4da349d28de3aadb4c`\nSaved: 2027-01-01T15:17:33.259Z\nSpeaker: `相談者`\nObserved: 00:10:00\n\n> 縮小したら読めます？\n\n## 10. Memory\n\nRef: `m_11a2902d8831489882fee57151e5ef5f`\nSaved: 2027-01-01T15:17:33.260Z\nSpeaker: `担当者`\nObserved: 00:11:00\n\n> 数字は大丈夫です。\n\n## 11. Memory\n\nRef: `m_7f1b00fa447b4d9da954cc9ece0e2591`\nSaved: 2027-01-01T15:17:33.261Z\nSpeaker: `相談者`\nObserved: 00:12:00\n\n> 単位がつぶれそう。\n\nComplete. No further content.\n",
+          "ms": 2.5072500000001128,
+          "isError": false,
+          "tokens": 930
+        }
+      ]
+    },
+    {
+      "id": "light",
+      "route": "paraphrase",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "堤防の照明"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 1.1902909999998883,
+          "isError": false,
+          "tokens": 52
+        }
+      ]
+    },
+    {
+      "id": "light",
+      "route": "timeline",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "カモメ",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 5\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\nEach page: oldest first. Later pages: weaker matches. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_2f1150ea25d44ede95a1b8db674d6c8a`\nConversation: 7cf56a29137e027b\nLater turns exist beyond this window. Check context for corrections.\nSaved: 2027-01-01T15:17:33.208Z\nSpeaker: `担当者`\nObserved: 2024-06-01T00:05:00.000Z\n\n> 白灯の通称はカモメ。船の名前にもあるので場所を添えてください。\n\n## 2. Memory\n\nRef: `m_b76529fa994b418697d793acd3bb5934`\nConversation: 7cf56a29137e027b\nSaved: 2027-01-01T15:17:33.209Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:06:00.000Z\n\n> 尾が二つに割れてます。\n\n## 3. Memory\n\nRef: `m_a3d535613b424c8ebcefc6818f85d5aa`\nConversation: 26ba01b61bb79989\nLater turns exist beyond this window. Check context for corrections.\nSaved: 2027-01-01T15:17:33.255Z\nSpeaker: `相談者`\nObserved: 2024-08-01T00:06:00.000Z\n\n> 巡視艇カモメの点検日は？\n\n## 4. Memory\n\nRef: `m_1d5da0c23da3488eb54649474f0d0750`\nConversation: 26ba01b61bb79989\nSaved: 2027-01-01T15:17:33.256Z\nSpeaker: `担当者`\nObserved: 2024-08-01T00:07:00.000Z\n\n> 船のカモメは月曜で決まりです。\n\n## 5. Memory\n\nRef: `m_20434ac366264082b5f41c30600b108f`\nConversation: 26ba01b61bb79989\nSaved: 2027-01-01T15:17:33.257Z\nSpeaker: `相談者`\nObserved: 2024-08-01T00:08:00.000Z\n\n> 端から少し離して。\n\nComplete. No further content.\n",
+          "ms": 6.838791999999785,
+          "isError": false,
+          "tokens": 610
+        }
+      ]
+    },
+    {
+      "id": "light",
+      "route": "represented",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "カモメ",
+            "kinds": ["memory", "claim"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 5\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_1d5da0c23da3488eb54649474f0d0750`\nConversation: 26ba01b61bb79989\nSaved: 2027-01-01T15:17:33.256Z\nSpeaker: `担当者`\nObserved: 2024-08-01T00:07:00.000Z\n\n> 船のカモメは月曜で決まりです。\n\n## 2. Memory\n\nRef: `m_a3d535613b424c8ebcefc6818f85d5aa`\nConversation: 26ba01b61bb79989\nSaved: 2027-01-01T15:17:33.255Z\nSpeaker: `相談者`\nObserved: 2024-08-01T00:06:00.000Z\n\n> 巡視艇カモメの点検日は？\n\n## 3. Memory\n\nRef: `m_2f1150ea25d44ede95a1b8db674d6c8a`\nConversation: 7cf56a29137e027b\nSaved: 2027-01-01T15:17:33.208Z\nSpeaker: `担当者`\nObserved: 2024-06-01T00:05:00.000Z\n\n> 白灯の通称はカモメ。船の名前にもあるので場所を添えてください。\n\n## 4. Memory\n\nRef: `m_20434ac366264082b5f41c30600b108f`\nConversation: 26ba01b61bb79989\nSaved: 2027-01-01T15:17:33.257Z\nSpeaker: `相談者`\nObserved: 2024-08-01T00:08:00.000Z\n\n> 端から少し離して。\n\n## 5. Memory\n\nRef: `m_b76529fa994b418697d793acd3bb5934`\nConversation: 7cf56a29137e027b\nSaved: 2027-01-01T15:17:33.209Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:06:00.000Z\n\n> 尾が二つに割れてます。\n\nComplete. No further content.\n",
+          "ms": 3.5319170000000213,
+          "isError": false,
+          "tokens": 556
+        }
+      ]
+    },
+    {
+      "id": "bridge",
+      "route": "main",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "仮設通路"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 6\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_5758f064951043be8fc8ee288a7b7329`\nConversation: 1a45716a7142e43f\nSaved: 2027-01-01T15:17:33.623Z\nSpeaker: `相談者`\nObserved: 2025-12-01T00:18:00.000Z\n\n> 通路も空きました。\n\n## 2. Memory\n\nRef: `m_a3e8e582cd444496852fb20d758d6682`\nConversation: a7cff124b5b3b5e3\nSaved: 2027-01-01T15:17:33.458Z\nSpeaker: `担当者`\nObserved: 2025-05-01T00:07:00.000Z\n\n> 通路を横切りますね。\n\n## 3. Memory\n\nRef: `m_8bda728d589b458fa4860b980922cf97`\nConversation: 54fdeadb8a43f9d3\nSaved: 2027-01-01T15:17:33.565Z\nSpeaker: `相談者`\nObserved: 2025-10-01T00:04:00.000Z\n\n> 下の通路はどうしましょう。\n\n## 4. Memory\n\nRef: `m_85f88fa8724241ef8831710ab8dd56f0`\nConversation: 1a45716a7142e43f\nSaved: 2027-01-01T15:17:33.624Z\nSpeaker: `担当者`\nObserved: 2025-12-01T00:19:00.000Z\n\n> 写真を店長に送ります。\n\n## 5. Memory\n\nRef: `m_959b85b6579e489385b3d9a10f682e39`\nConversation: a7cff124b5b3b5e3\nSaved: 2027-01-01T15:17:33.459Z\nSpeaker: `相談者`\nObserved: 2025-05-01T00:08:00.000Z\n\n> 台の向きを変えます。\n\n## 6. Memory\n\nRef: `m_df88c49d7f0645a9badfa02b2cd37f1b`\nConversation: 54fdeadb8a43f9d3\nSaved: 2027-01-01T15:17:33.566Z\nSpeaker: `担当者`\nObserved: 2025-10-01T00:05:00.000Z\n\n> 迂回の紙を出しました。\n\nComplete. No further content.\n",
+          "ms": 3.5642089999998916,
+          "isError": false,
+          "tokens": 641
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_5758f064951043be8fc8ee288a7b7329"
+          },
+          "text": "# Conversation context\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nObserved date: 2025-12-01 UTC\nEnvironment: `default` (`test`)\n\nConversation: 1a45716a7142e43f\nEarlier utterances exist before this window.\n\n## 1. Memory\n\nRef: `m_db05ab0fe11e4d2ebe9f5c08ac4fb492`\nSaved: 2027-01-01T15:17:33.618Z\nSpeaker: `担当者`\nObserved: 00:13:00\n\n> 透明の枠ですよ。\n\n## 2. Memory\n\nRef: `m_d32425f4952a49fd87420ac792f44ce0`\nSaved: 2027-01-01T15:17:33.619Z\nSpeaker: `相談者`\nObserved: 00:14:00\n\n> 袋を添えますか。\n\n## 3. Memory\n\nRef: `m_f28c27df456c4997ac66caf042cd6aab`\nSaved: 2027-01-01T15:17:33.620Z\nSpeaker: `担当者`\nObserved: 00:15:00\n\n> 希望する人に渡します。\n\n## 4. Memory\n\nRef: `m_00a002f668a24bd189ed3179ac6467fe`\nSaved: 2027-01-01T15:17:33.621Z\nSpeaker: `相談者`\nObserved: 00:16:00\n\n> 補充は奥からですね。\n\n## 5. Memory\n\nRef: `m_9bd01fa9a14e4d6b989f9122474f6598`\nSaved: 2027-01-01T15:17:33.622Z\nSpeaker: `担当者`\nObserved: 00:17:00\n\n> 箱ごと置けました。\n\n## 6. Memory (anchor)\n\nRef: `m_5758f064951043be8fc8ee288a7b7329`\nSaved: 2027-01-01T15:17:33.623Z\nSpeaker: `相談者`\nObserved: 00:18:00\n\n> 通路も空きました。\n\n## 7. Memory\n\nRef: `m_85f88fa8724241ef8831710ab8dd56f0`\nSaved: 2027-01-01T15:17:33.624Z\nSpeaker: `担当者`\nObserved: 00:19:00\n\n> 写真を店長に送ります。\n\n## 8. Memory\n\nRef: `m_503f0b1d52fa41e48352505da8aeca1c`\nSaved: 2027-01-01T15:17:33.625Z\nSpeaker: `相談者`\nObserved: 00:20:00\n\n> 反応が楽しみです。\n\n## 9. Memory\n\nRef: `m_d907ed7dc1af492884abdadcc0836378`\nSaved: 2027-01-01T15:17:33.626Z\nSpeaker: `担当者`\nObserved: 00:21:00\n\n> 休日に様子を見ます。\n\nComplete. No further content.\n",
+          "ms": 2.1104169999998703,
+          "isError": false,
+          "tokens": 724
+        }
+      ]
+    },
+    {
+      "id": "bridge",
+      "route": "paraphrase",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "橋 夜間 条件"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 6\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_f8955f80dc624f5087635c36cd3c8237`\nConversation: 9a1ad8cbf9ab2913\nSaved: 2027-01-01T15:17:33.376Z\nSpeaker: `担当者`\nObserved: 2025-01-01T00:15:00.000Z\n\n> 夜は臨時橋に二人一組という条件を追加しました。\n\n## 2. Memory\n\nRef: `m_805c03598a864365a9b402ac658b4310`\nConversation: 303d93c6f296f485\nSaved: 2027-01-01T15:17:33.331Z\nSpeaker: `相談者`\nObserved: 2024-11-01T00:14:00.000Z\n\n> 橋番が見て分かるように、臨時橋を渡れる条件を決めましょう。\n\n## 3. Memory\n\nRef: `m_9b45c919613d488994c21efb6d95cbd4`\nConversation: 303d93c6f296f485\nSaved: 2027-01-01T15:17:33.332Z\nSpeaker: `担当者`\nObserved: 2024-11-01T00:15:00.000Z\n\n> 臨時橋では腕章を見せる決まりで合意しました。\n\n## 4. Memory\n\nRef: `m_ab6cc71a112148da86479d764227e6ae`\nConversation: 9a1ad8cbf9ab2913\nSaved: 2027-01-01T15:17:33.375Z\nSpeaker: `相談者`\nObserved: 2025-01-01T00:14:00.000Z\n\n> 橋番にも聞きたいんですが、夜の臨時橋は一人で行って大丈夫？\n\n## 5. Memory\n\nRef: `m_a0f59dbe9ae24f23be8df691b8d89932`\nConversation: 9a1ad8cbf9ab2913\nSaved: 2027-01-01T15:17:33.377Z\nSpeaker: `相談者`\nObserved: 2025-01-01T00:16:00.000Z\n\n> 取れましたか。\n\n## 6. Memory\n\nRef: `m_3c3209f8f6ac4787b5f7eab5d81f9c9a`\nConversation: 303d93c6f296f485\nSaved: 2027-01-01T15:17:33.333Z\nSpeaker: `相談者`\nObserved: 2024-11-01T00:16:00.000Z\n\n> 方角は分かりますか。\n\nComplete. No further content.\n",
+          "ms": 4.660791999999901,
+          "isError": false,
+          "tokens": 694
+        }
+      ]
+    },
+    {
+      "id": "bridge",
+      "route": "timeline",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "仮設通路",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 6\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\nEach page: oldest first. Later pages: weaker matches. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_a3e8e582cd444496852fb20d758d6682`\nConversation: a7cff124b5b3b5e3\nLater turns exist beyond this window. Check context for corrections.\nSaved: 2027-01-01T15:17:33.458Z\nSpeaker: `担当者`\nObserved: 2025-05-01T00:07:00.000Z\n\n> 通路を横切りますね。\n\n## 2. Memory\n\nRef: `m_959b85b6579e489385b3d9a10f682e39`\nConversation: a7cff124b5b3b5e3\nSaved: 2027-01-01T15:17:33.459Z\nSpeaker: `相談者`\nObserved: 2025-05-01T00:08:00.000Z\n\n> 台の向きを変えます。\n\n## 3. Memory\n\nRef: `m_8bda728d589b458fa4860b980922cf97`\nConversation: 54fdeadb8a43f9d3\nLater turns exist beyond this window. Check context for corrections.\nSaved: 2027-01-01T15:17:33.565Z\nSpeaker: `相談者`\nObserved: 2025-10-01T00:04:00.000Z\n\n> 下の通路はどうしましょう。\n\n## 4. Memory\n\nRef: `m_df88c49d7f0645a9badfa02b2cd37f1b`\nConversation: 54fdeadb8a43f9d3\nSaved: 2027-01-01T15:17:33.566Z\nSpeaker: `担当者`\nObserved: 2025-10-01T00:05:00.000Z\n\n> 迂回の紙を出しました。\n\n## 5. Memory\n\nRef: `m_5758f064951043be8fc8ee288a7b7329`\nConversation: 1a45716a7142e43f\nSaved: 2027-01-01T15:17:33.623Z\nSpeaker: `相談者`\nObserved: 2025-12-01T00:18:00.000Z\n\n> 通路も空きました。\n\n## 6. Memory\n\nRef: `m_85f88fa8724241ef8831710ab8dd56f0`\nConversation: 1a45716a7142e43f\nSaved: 2027-01-01T15:17:33.624Z\nSpeaker: `担当者`\nObserved: 2025-12-01T00:19:00.000Z\n\n> 写真を店長に送ります。\n\nComplete. No further content.\n",
+          "ms": 7.6243339999998625,
+          "isError": false,
+          "tokens": 695
+        }
+      ]
+    },
+    {
+      "id": "bridge",
+      "route": "represented",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "仮設通路",
+            "kinds": ["memory", "claim"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 6\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_5758f064951043be8fc8ee288a7b7329`\nConversation: 1a45716a7142e43f\nSaved: 2027-01-01T15:17:33.623Z\nSpeaker: `相談者`\nObserved: 2025-12-01T00:18:00.000Z\n\n> 通路も空きました。\n\n## 2. Memory\n\nRef: `m_a3e8e582cd444496852fb20d758d6682`\nConversation: a7cff124b5b3b5e3\nSaved: 2027-01-01T15:17:33.458Z\nSpeaker: `担当者`\nObserved: 2025-05-01T00:07:00.000Z\n\n> 通路を横切りますね。\n\n## 3. Memory\n\nRef: `m_8bda728d589b458fa4860b980922cf97`\nConversation: 54fdeadb8a43f9d3\nSaved: 2027-01-01T15:17:33.565Z\nSpeaker: `相談者`\nObserved: 2025-10-01T00:04:00.000Z\n\n> 下の通路はどうしましょう。\n\n## 4. Memory\n\nRef: `m_85f88fa8724241ef8831710ab8dd56f0`\nConversation: 1a45716a7142e43f\nSaved: 2027-01-01T15:17:33.624Z\nSpeaker: `担当者`\nObserved: 2025-12-01T00:19:00.000Z\n\n> 写真を店長に送ります。\n\n## 5. Memory\n\nRef: `m_959b85b6579e489385b3d9a10f682e39`\nConversation: a7cff124b5b3b5e3\nSaved: 2027-01-01T15:17:33.459Z\nSpeaker: `相談者`\nObserved: 2025-05-01T00:08:00.000Z\n\n> 台の向きを変えます。\n\n## 6. Memory\n\nRef: `m_df88c49d7f0645a9badfa02b2cd37f1b`\nConversation: 54fdeadb8a43f9d3\nSaved: 2027-01-01T15:17:33.566Z\nSpeaker: `担当者`\nObserved: 2025-10-01T00:05:00.000Z\n\n> 迂回の紙を出しました。\n\nComplete. No further content.\n",
+          "ms": 3.5483339999998407,
+          "isError": false,
+          "tokens": 641
+        }
+      ]
+    },
+    {
+      "id": "oil",
+      "route": "main",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "廃油"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 6\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_351f69fd35594ef9a278af6cce623497`\nConversation: 12179c5aca8147f8\nSaved: 2027-01-01T15:17:33.353Z\nSpeaker: `相談者`\nObserved: 2024-12-01T00:14:00.000Z\n\n> 廃油の回収を増やせますか？\n\n## 2. Memory\n\nRef: `m_a62f21cde8864bf09832253d706a0c9e`\nConversation: 12179c5aca8147f8\nSaved: 2027-01-01T15:17:33.354Z\nSpeaker: `担当者`\nObserved: 2024-12-01T00:15:00.000Z\n\n> 金曜に清掃艇で廃油を拾う案なら出ています。\n\n## 3. Memory\n\nRef: `m_74d7905ad02540d3a646ba74d57f5d0a`\nConversation: 8e1e3b0ae9ca3757\nSaved: 2027-01-01T15:17:33.430Z\nSpeaker: `担当者`\nObserved: 2025-04-01T00:03:00.000Z\n\n> 廃油の金曜案はまだ未定。人員の返事待ちです。\n\n## 4. Memory\n\nRef: `m_82e4d722e8eb4e80a0bdf90dbc5d27d1`\nConversation: 8e1e3b0ae9ca3757\nSaved: 2027-01-01T15:17:33.429Z\nSpeaker: `相談者`\nObserved: 2025-04-01T00:02:00.000Z\n\n> 廃油の回収を増やす件、清掃艇の乗員を押さえていいですか？\n\n## 5. Memory\n\nRef: `m_a54d37389dff4dcb8de362f2f737d85c`\nConversation: 8e1e3b0ae9ca3757\nSaved: 2027-01-01T15:17:33.431Z\nSpeaker: `相談者`\nObserved: 2025-04-01T00:04:00.000Z\n\n> 曲がり角を見てきます。\n\n## 6. Memory\n\nRef: `m_15e54229f48a4d068302fa4448b839a5`\nConversation: 12179c5aca8147f8\nSaved: 2027-01-01T15:17:33.355Z\nSpeaker: `相談者`\nObserved: 2024-12-01T00:16:00.000Z\n\n> 厚手の手袋をします。\n\nComplete. No further content.\n",
+          "ms": 3.9084159999999883,
+          "isError": false,
+          "tokens": 694
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_351f69fd35594ef9a278af6cce623497"
+          },
+          "text": "# Conversation context\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nObserved date: 2024-12-01 UTC\nEnvironment: `default` (`test`)\n\nConversation: 12179c5aca8147f8\nEarlier utterances exist before this window.\n\nLater utterances exist after this window.\n\n## 1. Memory\n\nRef: `m_0e04ca83b4104444bb565e9829233f06`\nSaved: 2027-01-01T15:17:33.348Z\nSpeaker: `担当者`\nObserved: 00:09:00\n\n> 目立つ布を巻きますか。\n\n## 2. Memory\n\nRef: `m_07d8b5c7c8a14f208353ef0d67295a19`\nSaved: 2027-01-01T15:17:33.349Z\nSpeaker: `相談者`\nObserved: 00:10:00\n\n> 黄色のテープが使えます。\n\n## 3. Memory\n\nRef: `m_30d7c995ed0c4414a8738a7328272120`\nSaved: 2027-01-01T15:17:33.350Z\nSpeaker: `担当者`\nObserved: 00:11:00\n\n> 届く長さかな。\n\n## 4. Memory\n\nRef: `m_28d7d990d24247d8aac50880e6ae04c8`\nSaved: 2027-01-01T15:17:33.351Z\nSpeaker: `相談者`\nObserved: 00:12:00\n\n> 継ぎ足せますよ。\n\n## 5. Memory\n\nRef: `m_798a365052544c93b8239e3efee31ac8`\nSaved: 2027-01-01T15:17:33.352Z\nSpeaker: `担当者`\nObserved: 00:13:00\n\n> 貝殻に気をつけて。\n\n## 6. Memory (anchor)\n\nRef: `m_351f69fd35594ef9a278af6cce623497`\nSaved: 2027-01-01T15:17:33.353Z\nSpeaker: `相談者`\nObserved: 00:14:00\n\n> 廃油の回収を増やせますか？\n\n## 7. Memory\n\nRef: `m_a62f21cde8864bf09832253d706a0c9e`\nSaved: 2027-01-01T15:17:33.354Z\nSpeaker: `担当者`\nObserved: 00:15:00\n\n> 金曜に清掃艇で廃油を拾う案なら出ています。\n\n## 8. Memory\n\nRef: `m_15e54229f48a4d068302fa4448b839a5`\nSaved: 2027-01-01T15:17:33.355Z\nSpeaker: `相談者`\nObserved: 00:16:00\n\n> 厚手の手袋をします。\n\n## 9. Memory\n\nRef: `m_b0fb78ed338f427889c197f63482c9d6`\nSaved: 2027-01-01T15:17:33.356Z\nSpeaker: `担当者`\nObserved: 00:17:00\n\n> 場所の目印は？\n\n## 10. Memory\n\nRef: `m_5009080347934db5b277c0f5145584ca`\nSaved: 2027-01-01T15:17:33.357Z\nSpeaker: `相談者`\nObserved: 00:18:00\n\n> 階段の真下です。\n\n## 11. Memory\n\nRef: `m_e27e06d07638428b9b2294867321bc87`\nSaved: 2027-01-01T15:17:33.358Z\nSpeaker: `担当者`\nObserved: 00:19:00\n\n> 管理所に知らせます。\n\nComplete. No further content.\n",
+          "ms": 2.4187500000000455,
+          "isError": false,
+          "tokens": 901
+        }
+      ]
+    },
+    {
+      "id": "oil",
+      "route": "paraphrase",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "油の引き取り"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 1.146750000000111,
+          "isError": false,
+          "tokens": 52
+        }
+      ]
+    },
+    {
+      "id": "oil",
+      "route": "timeline",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "廃油",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 6\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\nEach page: oldest first. Later pages: weaker matches. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_351f69fd35594ef9a278af6cce623497`\nConversation: 12179c5aca8147f8\nSaved: 2027-01-01T15:17:33.353Z\nSpeaker: `相談者`\nObserved: 2024-12-01T00:14:00.000Z\n\n> 廃油の回収を増やせますか？\n\n## 2. Memory\n\nRef: `m_a62f21cde8864bf09832253d706a0c9e`\nConversation: 12179c5aca8147f8\nSaved: 2027-01-01T15:17:33.354Z\nSpeaker: `担当者`\nObserved: 2024-12-01T00:15:00.000Z\n\n> 金曜に清掃艇で廃油を拾う案なら出ています。\n\n## 3. Memory\n\nRef: `m_15e54229f48a4d068302fa4448b839a5`\nConversation: 12179c5aca8147f8\nSaved: 2027-01-01T15:17:33.355Z\nSpeaker: `相談者`\nObserved: 2024-12-01T00:16:00.000Z\n\n> 厚手の手袋をします。\n\n## 4. Memory\n\nRef: `m_82e4d722e8eb4e80a0bdf90dbc5d27d1`\nConversation: 8e1e3b0ae9ca3757\nLater turns exist beyond this window. Check context for corrections.\nSaved: 2027-01-01T15:17:33.429Z\nSpeaker: `相談者`\nObserved: 2025-04-01T00:02:00.000Z\n\n> 廃油の回収を増やす件、清掃艇の乗員を押さえていいですか？\n\n## 5. Memory\n\nRef: `m_74d7905ad02540d3a646ba74d57f5d0a`\nConversation: 8e1e3b0ae9ca3757\nSaved: 2027-01-01T15:17:33.430Z\nSpeaker: `担当者`\nObserved: 2025-04-01T00:03:00.000Z\n\n> 廃油の金曜案はまだ未定。人員の返事待ちです。\n\n## 6. Memory\n\nRef: `m_a54d37389dff4dcb8de362f2f737d85c`\nConversation: 8e1e3b0ae9ca3757\nSaved: 2027-01-01T15:17:33.431Z\nSpeaker: `相談者`\nObserved: 2025-04-01T00:04:00.000Z\n\n> 曲がり角を見てきます。\n\nComplete. No further content.\n",
+          "ms": 7.059082999999873,
+          "isError": false,
+          "tokens": 736
+        }
+      ]
+    },
+    {
+      "id": "oil",
+      "route": "represented",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "廃油",
+            "kinds": ["memory", "claim"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 6\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_351f69fd35594ef9a278af6cce623497`\nConversation: 12179c5aca8147f8\nSaved: 2027-01-01T15:17:33.353Z\nSpeaker: `相談者`\nObserved: 2024-12-01T00:14:00.000Z\n\n> 廃油の回収を増やせますか？\n\n## 2. Memory\n\nRef: `m_a62f21cde8864bf09832253d706a0c9e`\nConversation: 12179c5aca8147f8\nSaved: 2027-01-01T15:17:33.354Z\nSpeaker: `担当者`\nObserved: 2024-12-01T00:15:00.000Z\n\n> 金曜に清掃艇で廃油を拾う案なら出ています。\n\n## 3. Memory\n\nRef: `m_74d7905ad02540d3a646ba74d57f5d0a`\nConversation: 8e1e3b0ae9ca3757\nSaved: 2027-01-01T15:17:33.430Z\nSpeaker: `担当者`\nObserved: 2025-04-01T00:03:00.000Z\n\n> 廃油の金曜案はまだ未定。人員の返事待ちです。\n\n## 4. Memory\n\nRef: `m_82e4d722e8eb4e80a0bdf90dbc5d27d1`\nConversation: 8e1e3b0ae9ca3757\nSaved: 2027-01-01T15:17:33.429Z\nSpeaker: `相談者`\nObserved: 2025-04-01T00:02:00.000Z\n\n> 廃油の回収を増やす件、清掃艇の乗員を押さえていいですか？\n\n## 5. Memory\n\nRef: `m_a54d37389dff4dcb8de362f2f737d85c`\nConversation: 8e1e3b0ae9ca3757\nSaved: 2027-01-01T15:17:33.431Z\nSpeaker: `相談者`\nObserved: 2025-04-01T00:04:00.000Z\n\n> 曲がり角を見てきます。\n\n## 6. Memory\n\nRef: `m_15e54229f48a4d068302fa4448b839a5`\nConversation: 12179c5aca8147f8\nSaved: 2027-01-01T15:17:33.355Z\nSpeaker: `相談者`\nObserved: 2024-12-01T00:16:00.000Z\n\n> 厚手の手袋をします。\n\nComplete. No further content.\n",
+          "ms": 4.064624999999978,
+          "isError": false,
+          "tokens": 694
+        }
+      ]
+    },
+    {
+      "id": "noon",
+      "route": "main",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "日中の船客"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 8\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_1fda8ee8cd6a4b30b8041afea119770d`\nConversation: 506193884e688ffb\nSaved: 2027-01-01T15:17:33.645Z\nSpeaker: `相談者`\nObserved: 2026-01-01T00:18:00.000Z\n\n> 休みの日に作ってみます。\n\n## 2. Memory\n\nRef: `m_6ada4323dd524f59b1cf22303801cba8`\nConversation: d0a25de935fba80a\nSaved: 2027-01-01T15:17:33.134Z\nSpeaker: `担当者`\nObserved: 2024-03-01T00:03:00.000Z\n\n> 網の中にありました。\n\n## 3. Memory\n\nRef: `m_a3d535613b424c8ebcefc6818f85d5aa`\nConversation: 26ba01b61bb79989\nSaved: 2027-01-01T15:17:33.255Z\nSpeaker: `相談者`\nObserved: 2024-08-01T00:06:00.000Z\n\n> 巡視艇カモメの点検日は？\n\n## 4. Memory\n\nRef: `m_235caf493fe44b8d8f65378c883c6257`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.241Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:16:00.000Z\n\n> 夜便の新しい集合先、工事中は仮ですか？\n\n## 5. Memory\n\nRef: `m_8028bcd72b3f42f6a146ea77baad38ae`\nConversation: 506193884e688ffb\nSaved: 2027-01-01T15:17:33.646Z\nSpeaker: `担当者`\nObserved: 2026-01-01T00:19:00.000Z\n\n> 味を聞かせてくださいね。\n\n## 6. Memory\n\nRef: `m_1d5da0c23da3488eb54649474f0d0750`\nConversation: 26ba01b61bb79989\nSaved: 2027-01-01T15:17:33.256Z\nSpeaker: `担当者`\nObserved: 2024-08-01T00:07:00.000Z\n\n> 船のカモメは月曜で決まりです。\n\n## 7. Memory\n\nRef: `m_7c1b2f6c496c4991a7a99d5003c15c70`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.242Z\nSpeaker: `担当者`\nObserved: 2024-07-01T00:17:00.000Z\n\n> 時計塔で正式決定です。夜便の係にも伝えました。\n\n## 8. Memory\n\nRef: `m_410b2762d4034ea9a9e47cbf82cb3bbe`\nConversation: d0a25de935fba80a\nSaved: 2027-01-01T15:17:33.135Z\nSpeaker: `相談者`\nObserved: 2024-03-01T00:04:00.000Z\n\n> 破れてない？\n\nComplete. No further content.\n",
+          "ms": 4.46287499999994,
+          "isError": false,
+          "tokens": 857
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_1fda8ee8cd6a4b30b8041afea119770d"
+          },
+          "text": "# Conversation context\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nObserved date: 2026-01-01 UTC\nEnvironment: `default` (`test`)\n\nConversation: 506193884e688ffb\nEarlier utterances exist before this window.\n\n## 1. Memory\n\nRef: `m_f74c528443244963b7abffa266355113`\nSaved: 2027-01-01T15:17:33.640Z\nSpeaker: `担当者`\nObserved: 00:13:00\n\n> 皮も刻んでありました。\n\n## 2. Memory\n\nRef: `m_f92112061cce4e1fb79ea12af73ae911`\nSaved: 2027-01-01T15:17:33.641Z\nSpeaker: `相談者`\nObserved: 00:14:00\n\n> 作り方を聞いておけばよかった。\n\n## 3. Memory\n\nRef: `m_61e6f321a3b24380b8e5ebb93c85e3c0`\nSaved: 2027-01-01T15:17:33.642Z\nSpeaker: `担当者`\nObserved: 00:15:00\n\n> チラシに載っています。\n\n## 4. Memory\n\nRef: `m_ca018bf72e2f491fa39b96f1e92149a5`\nSaved: 2027-01-01T15:17:33.643Z\nSpeaker: `相談者`\nObserved: 00:16:00\n\n> 持ち帰っていいですか。\n\n## 5. Memory\n\nRef: `m_fa8992efb7aa49a48ba62e7d86335ae6`\nSaved: 2027-01-01T15:17:33.644Z\nSpeaker: `担当者`\nObserved: 00:17:00\n\n> 予備ももらいましたよ。\n\n## 6. Memory (anchor)\n\nRef: `m_1fda8ee8cd6a4b30b8041afea119770d`\nSaved: 2027-01-01T15:17:33.645Z\nSpeaker: `相談者`\nObserved: 00:18:00\n\n> 休みの日に作ってみます。\n\n## 7. Memory\n\nRef: `m_8028bcd72b3f42f6a146ea77baad38ae`\nSaved: 2027-01-01T15:17:33.646Z\nSpeaker: `担当者`\nObserved: 00:19:00\n\n> 味を聞かせてくださいね。\n\nComplete. No further content.\n",
+          "ms": 1.8619169999999485,
+          "isError": false,
+          "tokens": 593
+        }
+      ]
+    },
+    {
+      "id": "noon",
+      "route": "paraphrase",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "昼間 集合"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 8\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_235caf493fe44b8d8f65378c883c6257`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.241Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:16:00.000Z\n\n> 夜便の新しい集合先、工事中は仮ですか？\n\n## 2. Memory\n\nRef: `m_b6c186f4d7654faa935d535015e8911b`\nConversation: 30046af61ed2c910\nSaved: 2027-01-01T15:17:33.193Z\nSpeaker: `相談者`\nObserved: 2024-05-01T00:14:00.000Z\n\n> 旅客桟橋の案内で、昼便の集合場所まで変わったりします？\n\n## 3. Memory\n\nRef: `m_df152348e51541b8998901e13acb0cd4`\nConversation: d0a25de935fba80a\nSaved: 2027-01-01T15:17:33.137Z\nSpeaker: `相談者`\nObserved: 2024-03-01T00:06:00.000Z\n\n> 先月まで保留だった旅客桟橋の夜便の集合、もう決裁は出た？\n\n## 4. Memory\n\nRef: `m_4b09e94fd4694181ab498652efd01934`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.238Z\nSpeaker: `担当者`\nObserved: 2024-07-01T00:13:00.000Z\n\n> 工事のため夜便の西門集合を撤回します。今月から時計塔へ。\n\n## 5. Memory\n\nRef: `m_7c1b2f6c496c4991a7a99d5003c15c70`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.242Z\nSpeaker: `担当者`\nObserved: 2024-07-01T00:17:00.000Z\n\n> 時計塔で正式決定です。夜便の係にも伝えました。\n\n## 6. Memory\n\nRef: `m_b9fa88a2578241e491f0118cdfc09282`\nConversation: 30046af61ed2c910\nSaved: 2027-01-01T15:17:33.194Z\nSpeaker: `担当者`\nObserved: 2024-05-01T00:15:00.000Z\n\n> 昼便は北門のまま。先ほど再承認されました。\n\n## 7. Memory\n\nRef: `m_b3cab1870c704ddf81b4e09f7756bbfe`\nConversation: d0a25de935fba80a\nSaved: 2027-01-01T15:17:33.138Z\nSpeaker: `担当者`\nObserved: 2024-03-01T00:07:00.000Z\n\n> 夜便は西門に決裁が下りました。今月からです。\n\n## 8. Memory\n\nRef: `m_b046c7bd718f4882ab6a600822cb8720`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.239Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:14:00.000Z\n\n> それなら持てそう。\n\nComplete. No further content.\n",
+          "ms": 5.227082999999993,
+          "isError": false,
+          "tokens": 905
+        }
+      ]
+    },
+    {
+      "id": "noon",
+      "route": "timeline",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "日中の船客",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 8\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\nEach page: oldest first. Later pages: weaker matches. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_6ada4323dd524f59b1cf22303801cba8`\nConversation: d0a25de935fba80a\nLater turns exist beyond this window. Check context for corrections.\nSaved: 2027-01-01T15:17:33.134Z\nSpeaker: `担当者`\nObserved: 2024-03-01T00:03:00.000Z\n\n> 網の中にありました。\n\n## 2. Memory\n\nRef: `m_410b2762d4034ea9a9e47cbf82cb3bbe`\nConversation: d0a25de935fba80a\nSaved: 2027-01-01T15:17:33.135Z\nSpeaker: `相談者`\nObserved: 2024-03-01T00:04:00.000Z\n\n> 破れてない？\n\n## 3. Memory\n\nRef: `m_235caf493fe44b8d8f65378c883c6257`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.241Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:16:00.000Z\n\n> 夜便の新しい集合先、工事中は仮ですか？\n\n## 4. Memory\n\nRef: `m_7c1b2f6c496c4991a7a99d5003c15c70`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.242Z\nSpeaker: `担当者`\nObserved: 2024-07-01T00:17:00.000Z\n\n> 時計塔で正式決定です。夜便の係にも伝えました。\n\n## 5. Memory\n\nRef: `m_a3d535613b424c8ebcefc6818f85d5aa`\nConversation: 26ba01b61bb79989\nLater turns exist beyond this window. Check context for corrections.\nSaved: 2027-01-01T15:17:33.255Z\nSpeaker: `相談者`\nObserved: 2024-08-01T00:06:00.000Z\n\n> 巡視艇カモメの点検日は？\n\n## 6. Memory\n\nRef: `m_1d5da0c23da3488eb54649474f0d0750`\nConversation: 26ba01b61bb79989\nSaved: 2027-01-01T15:17:33.256Z\nSpeaker: `担当者`\nObserved: 2024-08-01T00:07:00.000Z\n\n> 船のカモメは月曜で決まりです。\n\n## 7. Memory\n\nRef: `m_1fda8ee8cd6a4b30b8041afea119770d`\nConversation: 506193884e688ffb\nSaved: 2027-01-01T15:17:33.645Z\nSpeaker: `相談者`\nObserved: 2026-01-01T00:18:00.000Z\n\n> 休みの日に作ってみます。\n\n## 8. Memory\n\nRef: `m_8028bcd72b3f42f6a146ea77baad38ae`\nConversation: 506193884e688ffb\nSaved: 2027-01-01T15:17:33.646Z\nSpeaker: `担当者`\nObserved: 2026-01-01T00:19:00.000Z\n\n> 味を聞かせてくださいね。\n\nComplete. No further content.\n",
+          "ms": 8.541541999999936,
+          "isError": false,
+          "tokens": 911
+        }
+      ]
+    },
+    {
+      "id": "noon",
+      "route": "represented",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "日中の船客",
+            "kinds": ["memory", "claim"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 8\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_1fda8ee8cd6a4b30b8041afea119770d`\nConversation: 506193884e688ffb\nSaved: 2027-01-01T15:17:33.645Z\nSpeaker: `相談者`\nObserved: 2026-01-01T00:18:00.000Z\n\n> 休みの日に作ってみます。\n\n## 2. Memory\n\nRef: `m_6ada4323dd524f59b1cf22303801cba8`\nConversation: d0a25de935fba80a\nSaved: 2027-01-01T15:17:33.134Z\nSpeaker: `担当者`\nObserved: 2024-03-01T00:03:00.000Z\n\n> 網の中にありました。\n\n## 3. Memory\n\nRef: `m_a3d535613b424c8ebcefc6818f85d5aa`\nConversation: 26ba01b61bb79989\nSaved: 2027-01-01T15:17:33.255Z\nSpeaker: `相談者`\nObserved: 2024-08-01T00:06:00.000Z\n\n> 巡視艇カモメの点検日は？\n\n## 4. Memory\n\nRef: `m_235caf493fe44b8d8f65378c883c6257`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.241Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:16:00.000Z\n\n> 夜便の新しい集合先、工事中は仮ですか？\n\n## 5. Memory\n\nRef: `m_8028bcd72b3f42f6a146ea77baad38ae`\nConversation: 506193884e688ffb\nSaved: 2027-01-01T15:17:33.646Z\nSpeaker: `担当者`\nObserved: 2026-01-01T00:19:00.000Z\n\n> 味を聞かせてくださいね。\n\n## 6. Memory\n\nRef: `m_1d5da0c23da3488eb54649474f0d0750`\nConversation: 26ba01b61bb79989\nSaved: 2027-01-01T15:17:33.256Z\nSpeaker: `担当者`\nObserved: 2024-08-01T00:07:00.000Z\n\n> 船のカモメは月曜で決まりです。\n\n## 7. Memory\n\nRef: `m_7c1b2f6c496c4991a7a99d5003c15c70`\nConversation: 5ecdb70f5de1ff4e\nSaved: 2027-01-01T15:17:33.242Z\nSpeaker: `担当者`\nObserved: 2024-07-01T00:17:00.000Z\n\n> 時計塔で正式決定です。夜便の係にも伝えました。\n\n## 8. Memory\n\nRef: `m_410b2762d4034ea9a9e47cbf82cb3bbe`\nConversation: d0a25de935fba80a\nSaved: 2027-01-01T15:17:33.135Z\nSpeaker: `相談者`\nObserved: 2024-03-01T00:04:00.000Z\n\n> 破れてない？\n\nComplete. No further content.\n",
+          "ms": 4.725208000000066,
+          "isError": false,
+          "tokens": 857
+        }
+      ]
+    },
+    {
+      "id": "fare",
+      "route": "main",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "運賃改定"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 0.8293750000000273,
+          "isError": false,
+          "tokens": 52
+        }
+      ]
+    },
+    {
+      "id": "fare",
+      "route": "paraphrase",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "乗船料"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 0.6814999999999145,
+          "isError": false,
+          "tokens": 52
+        }
+      ]
+    },
+    {
+      "id": "fare",
+      "route": "timeline",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "運賃改定",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 0\nSemantic search: disabled\n\nEach page: oldest first. Later pages: weaker matches. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 0.719916000000012,
+          "isError": false,
+          "tokens": 82
+        }
+      ]
+    },
+    {
+      "id": "fare",
+      "route": "represented",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "運賃改定",
+            "kinds": ["memory", "claim"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 0.7315840000001117,
+          "isError": false,
+          "tokens": 52
+        }
+      ]
+    },
+    {
+      "id": "lamp",
+      "route": "main",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "原画展示"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 13\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_3d2227f2ccee4b20b07929a1b32055f3`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.771Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:20:00.000Z\n\n> 展示班として原画室の後継を発注してよいですか？\n\n## 2. Memory\n\nRef: `m_a10373a30df64a42b3e7807528548810`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.659Z\nSpeaker: `相談者`\nObserved: 2024-01-01T00:18:00.000Z\n\n> 展示班には原画室の照明をどう提案しましょう。\n\n## 3. Memory\n\nRef: `m_07eb28686a7646f290c0d1297065b022`\nConversation: 164f53ae7aa92241\nSaved: 2027-01-01T15:17:32.679Z\nSpeaker: `相談者`\nObserved: 2024-02-01T00:16:00.000Z\n\n> 原画室の光源、展示班の承認は下りましたか？\n\n## 4. Memory\n\nRef: `m_e27c1b598865443da618fb30956f6e17`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.769Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:18:00.000Z\n\n> 展示班で原画室の発熱が気になるという声が出ています。\n\n## 5. Memory\n\nRef: `m_a13f2ef794c143a59d4ee35e018bb69e`\nConversation: 10c2033d1b34ea63\nSaved: 2027-01-01T15:17:32.715Z\nSpeaker: `相談者`\nObserved: 2024-04-01T00:08:00.000Z\n\n> 展示班は複製室の照明をどう決めたの？\n\n## 6. Memory\n\nRef: `m_ca05143cbc1146ada93dec08fabf016d`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.770Z\nSpeaker: `担当者`\nObserved: 2024-06-01T00:19:00.000Z\n\n> 六月から原画室の蛍光灯は撤回、発熱を抑えるため発光板に決定です。\n\n## 7. Memory\n\nRef: `m_39162ce7fe714ad4a92e44328f8c9d15`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.772Z\nSpeaker: `担当者`\nObserved: 2024-06-01T00:21:00.000Z\n\n> 発光板で正式決定です。原画室の分をお願いします。\n\n## 8. Memory\n\nRef: `m_a87381a5f3404dbfaffcd40737b7474f`\nConversation: 164f53ae7aa92241\nSaved: 2027-01-01T15:17:32.680Z\nSpeaker: `担当者`\nObserved: 2024-02-01T00:17:00.000Z\n\n> 原画室の蛍光灯を承認しました。今月から使えます。\n\n## 9. Memory\n\nRef: `m_0950264787ef427591973ffa43acdf01`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.660Z\nSpeaker: `担当者`\nObserved: 2024-01-01T00:19:00.000Z\n\n> 蛍光灯を試す案を出します。原画室だけ先行で。\n\n## 10. Memory\n\nRef: `m_08d0cfdc8c7044378c0bdc0e1fa7760b`\nConversation: 10c2033d1b34ea63\nSaved: 2027-01-01T15:17:32.716Z\nSpeaker: `担当者`\nObserved: 2024-04-01T00:09:00.000Z\n\n> 複製室は蛍光灯に決まりました。\n\n## 11. Memory\n\nRef: `m_acf9b363b42a47a684b4a21252e90b53`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.661Z\nSpeaker: `相談者`\nObserved: 2024-01-01T00:20:00.000Z\n\n> 後で添え書きします。\n\n## 12. Memory\n\nRef: `m_153bfadba8c14392bd9c1cfdc0a5a105`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.773Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:22:00.000Z\n\n> 列が動きました。\n\n## 13. Memory\n\nRef: `m_9af811526c0d4cafaa9848dd3bf8febc`\nConversation: 164f53ae7aa92241\nSaved: 2027-01-01T15:17:32.681Z\nSpeaker: `相談者`\nObserved: 2024-02-01T00:18:00.000Z\n\n> あと少しです。\n\nComplete. No further content.\n",
+          "ms": 19.042958,
+          "isError": false,
+          "tokens": 1414
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_3d2227f2ccee4b20b07929a1b32055f3"
+          },
+          "text": "# Conversation context\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nObserved date: 2024-06-01 UTC\nEnvironment: `default` (`test`)\n\nConversation: f3d851edc505f4b0\nEarlier utterances exist before this window.\n\n## 1. Memory\n\nRef: `m_bb23513fff4d47959d25951f0c27b4c8`\nSaved: 2027-01-01T15:17:32.766Z\nSpeaker: `担当者`\nObserved: 00:15:00\n\n> 整理券を渡しています。\n\n## 2. Memory\n\nRef: `m_38b54f7264fb4289950f29a57e3d450b`\nSaved: 2027-01-01T15:17:32.767Z\nSpeaker: `相談者`\nObserved: 00:16:00\n\n> 呼ぶ声が届きにくそう。\n\n## 3. Memory\n\nRef: `m_15c5934567e246e7913140fe1bd1baa6`\nSaved: 2027-01-01T15:17:32.768Z\nSpeaker: `担当者`\nObserved: 00:17:00\n\n> 札も掲げますよ。\n\n## 4. Memory\n\nRef: `m_e27c1b598865443da618fb30956f6e17`\nSaved: 2027-01-01T15:17:32.769Z\nSpeaker: `相談者`\nObserved: 00:18:00\n\n> 展示班で原画室の発熱が気になるという声が出ています。\n\n## 5. Memory\n\nRef: `m_ca05143cbc1146ada93dec08fabf016d`\nSaved: 2027-01-01T15:17:32.770Z\nSpeaker: `担当者`\nObserved: 00:19:00\n\n> 六月から原画室の蛍光灯は撤回、発熱を抑えるため発光板に決定です。\n\n## 6. Memory (anchor)\n\nRef: `m_3d2227f2ccee4b20b07929a1b32055f3`\nSaved: 2027-01-01T15:17:32.771Z\nSpeaker: `相談者`\nObserved: 00:20:00\n\n> 展示班として原画室の後継を発注してよいですか？\n\n## 7. Memory\n\nRef: `m_39162ce7fe714ad4a92e44328f8c9d15`\nSaved: 2027-01-01T15:17:32.772Z\nSpeaker: `担当者`\nObserved: 00:21:00\n\n> 発光板で正式決定です。原画室の分をお願いします。\n\n## 8. Memory\n\nRef: `m_153bfadba8c14392bd9c1cfdc0a5a105`\nSaved: 2027-01-01T15:17:32.773Z\nSpeaker: `相談者`\nObserved: 00:22:00\n\n> 列が動きました。\n\n## 9. Memory\n\nRef: `m_32ca649f7e494426903dba851b02c927`\nSaved: 2027-01-01T15:17:32.774Z\nSpeaker: `担当者`\nObserved: 00:23:00\n\n> 室内も落ち着きました。\n\nComplete. No further content.\n",
+          "ms": 8.0815419999999,
+          "isError": false,
+          "tokens": 786
+        }
+      ]
+    },
+    {
+      "id": "lamp",
+      "route": "paraphrase",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "美術品 光源"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: 164f53ae7aa92241\nObserved date: 2024-02-01 UTC\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_07eb28686a7646f290c0d1297065b022`\nSaved: 2027-01-01T15:17:32.679Z\nSpeaker: `相談者`\nObserved: 00:16:00\n\n> 原画室の光源、展示班の承認は下りましたか？\n\n## 2. Memory\n\nRef: `m_a87381a5f3404dbfaffcd40737b7474f`\nSaved: 2027-01-01T15:17:32.680Z\nSpeaker: `担当者`\nObserved: 00:17:00\n\n> 原画室の蛍光灯を承認しました。今月から使えます。\n\nComplete. No further content.\n",
+          "ms": 3.4160839999999553,
+          "isError": false,
+          "tokens": 244
+        }
+      ]
+    },
+    {
+      "id": "lamp",
+      "route": "timeline",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "原画展示",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 13\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\nEach page: oldest first. Later pages: weaker matches. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_a10373a30df64a42b3e7807528548810`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.659Z\nSpeaker: `相談者`\nObserved: 2024-01-01T00:18:00.000Z\n\n> 展示班には原画室の照明をどう提案しましょう。\n\n## 2. Memory\n\nRef: `m_0950264787ef427591973ffa43acdf01`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.660Z\nSpeaker: `担当者`\nObserved: 2024-01-01T00:19:00.000Z\n\n> 蛍光灯を試す案を出します。原画室だけ先行で。\n\n## 3. Memory\n\nRef: `m_acf9b363b42a47a684b4a21252e90b53`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.661Z\nSpeaker: `相談者`\nObserved: 2024-01-01T00:20:00.000Z\n\n> 後で添え書きします。\n\n## 4. Memory\n\nRef: `m_07eb28686a7646f290c0d1297065b022`\nConversation: 164f53ae7aa92241\nSaved: 2027-01-01T15:17:32.679Z\nSpeaker: `相談者`\nObserved: 2024-02-01T00:16:00.000Z\n\n> 原画室の光源、展示班の承認は下りましたか？\n\n## 5. Memory\n\nRef: `m_a87381a5f3404dbfaffcd40737b7474f`\nConversation: 164f53ae7aa92241\nSaved: 2027-01-01T15:17:32.680Z\nSpeaker: `担当者`\nObserved: 2024-02-01T00:17:00.000Z\n\n> 原画室の蛍光灯を承認しました。今月から使えます。\n\n## 6. Memory\n\nRef: `m_9af811526c0d4cafaa9848dd3bf8febc`\nConversation: 164f53ae7aa92241\nSaved: 2027-01-01T15:17:32.681Z\nSpeaker: `相談者`\nObserved: 2024-02-01T00:18:00.000Z\n\n> あと少しです。\n\n## 7. Memory\n\nRef: `m_a13f2ef794c143a59d4ee35e018bb69e`\nConversation: 10c2033d1b34ea63\nSaved: 2027-01-01T15:17:32.715Z\nSpeaker: `相談者`\nObserved: 2024-04-01T00:08:00.000Z\n\n> 展示班は複製室の照明をどう決めたの？\n\n## 8. Memory\n\nRef: `m_08d0cfdc8c7044378c0bdc0e1fa7760b`\nConversation: 10c2033d1b34ea63\nSaved: 2027-01-01T15:17:32.716Z\nSpeaker: `担当者`\nObserved: 2024-04-01T00:09:00.000Z\n\n> 複製室は蛍光灯に決まりました。\n\n## 9. Memory\n\nRef: `m_e27c1b598865443da618fb30956f6e17`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.769Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:18:00.000Z\n\n> 展示班で原画室の発熱が気になるという声が出ています。\n\n## 10. Memory\n\nRef: `m_ca05143cbc1146ada93dec08fabf016d`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.770Z\nSpeaker: `担当者`\nObserved: 2024-06-01T00:19:00.000Z\n\n> 六月から原画室の蛍光灯は撤回、発熱を抑えるため発光板に決定です。\n\n## 11. Memory\n\nRef: `m_3d2227f2ccee4b20b07929a1b32055f3`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.771Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:20:00.000Z\n\n> 展示班として原画室の後継を発注してよいですか？\n\n## 12. Memory\n\nRef: `m_39162ce7fe714ad4a92e44328f8c9d15`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.772Z\nSpeaker: `担当者`\nObserved: 2024-06-01T00:21:00.000Z\n\n> 発光板で正式決定です。原画室の分をお願いします。\n\n## 13. Memory\n\nRef: `m_153bfadba8c14392bd9c1cfdc0a5a105`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.773Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:22:00.000Z\n\n> 列が動きました。\n\nComplete. No further content.\n",
+          "ms": 11.899499999999989,
+          "isError": false,
+          "tokens": 1444
+        }
+      ]
+    },
+    {
+      "id": "lamp",
+      "route": "represented",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "原画展示",
+            "kinds": ["memory", "claim"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 13\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_3d2227f2ccee4b20b07929a1b32055f3`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.771Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:20:00.000Z\n\n> 展示班として原画室の後継を発注してよいですか？\n\n## 2. Memory\n\nRef: `m_a10373a30df64a42b3e7807528548810`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.659Z\nSpeaker: `相談者`\nObserved: 2024-01-01T00:18:00.000Z\n\n> 展示班には原画室の照明をどう提案しましょう。\n\n## 3. Memory\n\nRef: `m_07eb28686a7646f290c0d1297065b022`\nConversation: 164f53ae7aa92241\nSaved: 2027-01-01T15:17:32.679Z\nSpeaker: `相談者`\nObserved: 2024-02-01T00:16:00.000Z\n\n> 原画室の光源、展示班の承認は下りましたか？\n\n## 4. Memory\n\nRef: `m_e27c1b598865443da618fb30956f6e17`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.769Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:18:00.000Z\n\n> 展示班で原画室の発熱が気になるという声が出ています。\n\n## 5. Memory\n\nRef: `m_a13f2ef794c143a59d4ee35e018bb69e`\nConversation: 10c2033d1b34ea63\nSaved: 2027-01-01T15:17:32.715Z\nSpeaker: `相談者`\nObserved: 2024-04-01T00:08:00.000Z\n\n> 展示班は複製室の照明をどう決めたの？\n\n## 6. Memory\n\nRef: `m_ca05143cbc1146ada93dec08fabf016d`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.770Z\nSpeaker: `担当者`\nObserved: 2024-06-01T00:19:00.000Z\n\n> 六月から原画室の蛍光灯は撤回、発熱を抑えるため発光板に決定です。\n\n## 7. Memory\n\nRef: `m_39162ce7fe714ad4a92e44328f8c9d15`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.772Z\nSpeaker: `担当者`\nObserved: 2024-06-01T00:21:00.000Z\n\n> 発光板で正式決定です。原画室の分をお願いします。\n\n## 8. Memory\n\nRef: `m_a87381a5f3404dbfaffcd40737b7474f`\nConversation: 164f53ae7aa92241\nSaved: 2027-01-01T15:17:32.680Z\nSpeaker: `担当者`\nObserved: 2024-02-01T00:17:00.000Z\n\n> 原画室の蛍光灯を承認しました。今月から使えます。\n\n## 9. Memory\n\nRef: `m_0950264787ef427591973ffa43acdf01`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.660Z\nSpeaker: `担当者`\nObserved: 2024-01-01T00:19:00.000Z\n\n> 蛍光灯を試す案を出します。原画室だけ先行で。\n\n## 10. Memory\n\nRef: `m_08d0cfdc8c7044378c0bdc0e1fa7760b`\nConversation: 10c2033d1b34ea63\nSaved: 2027-01-01T15:17:32.716Z\nSpeaker: `担当者`\nObserved: 2024-04-01T00:09:00.000Z\n\n> 複製室は蛍光灯に決まりました。\n\n## 11. Memory\n\nRef: `m_acf9b363b42a47a684b4a21252e90b53`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.661Z\nSpeaker: `相談者`\nObserved: 2024-01-01T00:20:00.000Z\n\n> 後で添え書きします。\n\n## 12. Memory\n\nRef: `m_153bfadba8c14392bd9c1cfdc0a5a105`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.773Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:22:00.000Z\n\n> 列が動きました。\n\n## 13. Memory\n\nRef: `m_9af811526c0d4cafaa9848dd3bf8febc`\nConversation: 164f53ae7aa92241\nSaved: 2027-01-01T15:17:32.681Z\nSpeaker: `相談者`\nObserved: 2024-02-01T00:18:00.000Z\n\n> あと少しです。\n\nComplete. No further content.\n",
+          "ms": 8.805374999999913,
+          "isError": false,
+          "tokens": 1414
+        }
+      ]
+    },
+    {
+      "id": "winter",
+      "route": "main",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "原画室"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 26\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_3d2227f2ccee4b20b07929a1b32055f3`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.771Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:20:00.000Z\n\n> 展示班として原画室の後継を発注してよいですか？\n\n## 2. Memory\n\nRef: `m_a87381a5f3404dbfaffcd40737b7474f`\nConversation: 164f53ae7aa92241\nSaved: 2027-01-01T15:17:32.680Z\nSpeaker: `担当者`\nObserved: 2024-02-01T00:17:00.000Z\n\n> 原画室の蛍光灯を承認しました。今月から使えます。\n\n## 3. Memory\n\nRef: `m_ca05143cbc1146ada93dec08fabf016d`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.770Z\nSpeaker: `担当者`\nObserved: 2024-06-01T00:19:00.000Z\n\n> 六月から原画室の蛍光灯は撤回、発熱を抑えるため発光板に決定です。\n\n## 4. Memory\n\nRef: `m_39162ce7fe714ad4a92e44328f8c9d15`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.772Z\nSpeaker: `担当者`\nObserved: 2024-06-01T00:21:00.000Z\n\n> 発光板で正式決定です。原画室の分をお願いします。\n\n## 5. Memory\n\nRef: `m_0950264787ef427591973ffa43acdf01`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.660Z\nSpeaker: `担当者`\nObserved: 2024-01-01T00:19:00.000Z\n\n> 蛍光灯を試す案を出します。原画室だけ先行で。\n\n## 6. Memory\n\nRef: `m_07eb28686a7646f290c0d1297065b022`\nConversation: 164f53ae7aa92241\nSaved: 2027-01-01T15:17:32.679Z\nSpeaker: `相談者`\nObserved: 2024-02-01T00:16:00.000Z\n\n> 原画室の光源、展示班の承認は下りましたか？\n\n## 7. Memory\n\nRef: `m_a10373a30df64a42b3e7807528548810`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.659Z\nSpeaker: `相談者`\nObserved: 2024-01-01T00:18:00.000Z\n\n> 展示班には原画室の照明をどう提案しましょう。\n\n## 8. Memory\n\nRef: `m_e27c1b598865443da618fb30956f6e17`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.769Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:18:00.000Z\n\n> 展示班で原画室の発熱が気になるという声が出ています。\n\n## 9. Memory\n\nRef: `m_7ea4305c094d46e7aac2060564cad0a0`\nConversation: a1ee227302501d48\nSaved: 2027-01-01T15:17:33.004Z\nSpeaker: `担当者`\nObserved: 2025-05-01T00:09:00.000Z\n\n> 金庫室の延長は保留です。警備の回答が来ません。\n\n## 10. Memory\n\nRef: `m_edfa8a666c4d44eb917f051792d78e97`\nConversation: b10bab6131a18a00\nSaved: 2027-01-01T15:17:32.924Z\nSpeaker: `担当者`\nObserved: 2025-01-01T00:17:00.000Z\n\n> 金庫室を一時間延長する案が出ました。\n\n## 11. Memory\n\nRef: `m_08d0cfdc8c7044378c0bdc0e1fa7760b`\nConversation: 10c2033d1b34ea63\nSaved: 2027-01-01T15:17:32.716Z\nSpeaker: `担当者`\nObserved: 2024-04-01T00:09:00.000Z\n\n> 複製室は蛍光灯に決まりました。\n\n## 12. Memory\n\nRef: `m_b16d9152bcb54b0591e36a16690ed11b`\nConversation: aba4d10685cb5081\nSaved: 2027-01-01T15:17:32.877Z\nSpeaker: `相談者`\nObserved: 2024-11-01T00:14:00.000Z\n\n> 木工室の棚の張り紙を直しますか？\n\n## 13. Memory\n\nRef: `m_0093e650e3d54fcab9c444b197dfb220`\nConversation: b10bab6131a18a00\nSaved: 2027-01-01T15:17:32.923Z\nSpeaker: `相談者`\nObserved: 2025-01-01T00:16:00.000Z\n\n> 経理の金庫室は夕方も使えるようになりますか？\n\n## 14. Memory\n\nRef: `m_a13f2ef794c143a59d4ee35e018bb69e`\nConversation: 10c2033d1b34ea63\nSaved: 2027-01-01T15:17:32.715Z\nSpeaker: `相談者`\nObserved: 2024-04-01T00:08:00.000Z\n\n> 展示班は複製室の照明をどう決めたの？\n\n## 15. Memory\n\nRef: `m_87a4194006414c9291e203fdb7c096d4`\nConversation: a1ee227302501d48\nSaved: 2027-01-01T15:17:33.003Z\nSpeaker: `相談者`\nObserved: 2025-05-01T00:08:00.000Z\n\n> 夕方に金庫室を開ける件、経理から返事はありましたか？\n\n## 16. Memory\n\nRef: `m_60a87fd845334d8b9c117c6659fb338f`\nConversation: cd2c3db56b01b03f\nSaved: 2027-01-01T15:17:32.742Z\nSpeaker: `担当者`\nObserved: 2024-05-01T00:13:00.000Z\n\n> 木工室の上段に版木を置くことで決定しました。\n\n## 17. Memory\n\nRef: `m_8c7c88c3ef794cd698456019e800c750`\nConversation: 7b7e5c7b2472c093\nSaved: 2027-01-01T15:17:33.027Z\nSpeaker: `相談者`\nObserved: 2025-06-01T00:10:00.000Z\n\n> 放送室で次に収録する解説音声はどんなものですか？\n\n## 18. Memory\n\nRef: `m_acf9b363b42a47a684b4a21252e90b53`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.661Z\nSpeaker: `相談者`\nObserved: 2024-01-01T00:20:00.000Z\n\n> 後で添え書きします。\n\n## 19. Memory\n\nRef: `m_153bfadba8c14392bd9c1cfdc0a5a105`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.773Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:22:00.000Z\n\n> 列が動きました。\n\n## 20. Memory\n\nRef: `m_c341eb39993c45dd84385183830c4732`\nConversation: aba4d10685cb5081\nSaved: 2027-01-01T15:17:32.878Z\nSpeaker: `担当者`\nObserved: 2024-11-01T00:15:00.000Z\n\n> 訂正。版木は下段に変更しました。上段は空けておいて。\n\nTop 20 of 26 candidates shown. Narrow the query or raise limit.\n",
+          "ms": 13.144708000000037,
+          "isError": false,
+          "tokens": 2169
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_3d2227f2ccee4b20b07929a1b32055f3"
+          },
+          "text": "# Conversation context\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nObserved date: 2024-06-01 UTC\nEnvironment: `default` (`test`)\n\nConversation: f3d851edc505f4b0\nEarlier utterances exist before this window.\n\n## 1. Memory\n\nRef: `m_bb23513fff4d47959d25951f0c27b4c8`\nSaved: 2027-01-01T15:17:32.766Z\nSpeaker: `担当者`\nObserved: 00:15:00\n\n> 整理券を渡しています。\n\n## 2. Memory\n\nRef: `m_38b54f7264fb4289950f29a57e3d450b`\nSaved: 2027-01-01T15:17:32.767Z\nSpeaker: `相談者`\nObserved: 00:16:00\n\n> 呼ぶ声が届きにくそう。\n\n## 3. Memory\n\nRef: `m_15c5934567e246e7913140fe1bd1baa6`\nSaved: 2027-01-01T15:17:32.768Z\nSpeaker: `担当者`\nObserved: 00:17:00\n\n> 札も掲げますよ。\n\n## 4. Memory\n\nRef: `m_e27c1b598865443da618fb30956f6e17`\nSaved: 2027-01-01T15:17:32.769Z\nSpeaker: `相談者`\nObserved: 00:18:00\n\n> 展示班で原画室の発熱が気になるという声が出ています。\n\n## 5. Memory\n\nRef: `m_ca05143cbc1146ada93dec08fabf016d`\nSaved: 2027-01-01T15:17:32.770Z\nSpeaker: `担当者`\nObserved: 00:19:00\n\n> 六月から原画室の蛍光灯は撤回、発熱を抑えるため発光板に決定です。\n\n## 6. Memory (anchor)\n\nRef: `m_3d2227f2ccee4b20b07929a1b32055f3`\nSaved: 2027-01-01T15:17:32.771Z\nSpeaker: `相談者`\nObserved: 00:20:00\n\n> 展示班として原画室の後継を発注してよいですか？\n\n## 7. Memory\n\nRef: `m_39162ce7fe714ad4a92e44328f8c9d15`\nSaved: 2027-01-01T15:17:32.772Z\nSpeaker: `担当者`\nObserved: 00:21:00\n\n> 発光板で正式決定です。原画室の分をお願いします。\n\n## 8. Memory\n\nRef: `m_153bfadba8c14392bd9c1cfdc0a5a105`\nSaved: 2027-01-01T15:17:32.773Z\nSpeaker: `相談者`\nObserved: 00:22:00\n\n> 列が動きました。\n\n## 9. Memory\n\nRef: `m_32ca649f7e494426903dba851b02c927`\nSaved: 2027-01-01T15:17:32.774Z\nSpeaker: `担当者`\nObserved: 00:23:00\n\n> 室内も落ち着きました。\n\nComplete. No further content.\n",
+          "ms": 2.54816599999981,
+          "isError": false,
+          "tokens": 786
+        }
+      ]
+    },
+    {
+      "id": "winter",
+      "route": "paraphrase",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "照明器具"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 4\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_a13f2ef794c143a59d4ee35e018bb69e`\nConversation: 10c2033d1b34ea63\nSaved: 2027-01-01T15:17:32.715Z\nSpeaker: `相談者`\nObserved: 2024-04-01T00:08:00.000Z\n\n> 展示班は複製室の照明をどう決めたの？\n\n## 2. Memory\n\nRef: `m_a10373a30df64a42b3e7807528548810`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.659Z\nSpeaker: `相談者`\nObserved: 2024-01-01T00:18:00.000Z\n\n> 展示班には原画室の照明をどう提案しましょう。\n\n## 3. Memory\n\nRef: `m_08d0cfdc8c7044378c0bdc0e1fa7760b`\nConversation: 10c2033d1b34ea63\nSaved: 2027-01-01T15:17:32.716Z\nSpeaker: `担当者`\nObserved: 2024-04-01T00:09:00.000Z\n\n> 複製室は蛍光灯に決まりました。\n\n## 4. Memory\n\nRef: `m_0950264787ef427591973ffa43acdf01`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.660Z\nSpeaker: `担当者`\nObserved: 2024-01-01T00:19:00.000Z\n\n> 蛍光灯を試す案を出します。原画室だけ先行で。\n\nComplete. No further content.\n",
+          "ms": 4.056542000000036,
+          "isError": false,
+          "tokens": 477
+        }
+      ]
+    },
+    {
+      "id": "winter",
+      "route": "timeline",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "原画室",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 26\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\nEach page: oldest first. Later pages: weaker matches. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_a10373a30df64a42b3e7807528548810`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.659Z\nSpeaker: `相談者`\nObserved: 2024-01-01T00:18:00.000Z\n\n> 展示班には原画室の照明をどう提案しましょう。\n\n## 2. Memory\n\nRef: `m_0950264787ef427591973ffa43acdf01`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.660Z\nSpeaker: `担当者`\nObserved: 2024-01-01T00:19:00.000Z\n\n> 蛍光灯を試す案を出します。原画室だけ先行で。\n\n## 3. Memory\n\nRef: `m_acf9b363b42a47a684b4a21252e90b53`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.661Z\nSpeaker: `相談者`\nObserved: 2024-01-01T00:20:00.000Z\n\n> 後で添え書きします。\n\n## 4. Memory\n\nRef: `m_07eb28686a7646f290c0d1297065b022`\nConversation: 164f53ae7aa92241\nSaved: 2027-01-01T15:17:32.679Z\nSpeaker: `相談者`\nObserved: 2024-02-01T00:16:00.000Z\n\n> 原画室の光源、展示班の承認は下りましたか？\n\n## 5. Memory\n\nRef: `m_a87381a5f3404dbfaffcd40737b7474f`\nConversation: 164f53ae7aa92241\nSaved: 2027-01-01T15:17:32.680Z\nSpeaker: `担当者`\nObserved: 2024-02-01T00:17:00.000Z\n\n> 原画室の蛍光灯を承認しました。今月から使えます。\n\n## 6. Memory\n\nRef: `m_a13f2ef794c143a59d4ee35e018bb69e`\nConversation: 10c2033d1b34ea63\nSaved: 2027-01-01T15:17:32.715Z\nSpeaker: `相談者`\nObserved: 2024-04-01T00:08:00.000Z\n\n> 展示班は複製室の照明をどう決めたの？\n\n## 7. Memory\n\nRef: `m_08d0cfdc8c7044378c0bdc0e1fa7760b`\nConversation: 10c2033d1b34ea63\nSaved: 2027-01-01T15:17:32.716Z\nSpeaker: `担当者`\nObserved: 2024-04-01T00:09:00.000Z\n\n> 複製室は蛍光灯に決まりました。\n\n## 8. Memory\n\nRef: `m_60a87fd845334d8b9c117c6659fb338f`\nConversation: cd2c3db56b01b03f\nSaved: 2027-01-01T15:17:32.742Z\nSpeaker: `担当者`\nObserved: 2024-05-01T00:13:00.000Z\n\n> 木工室の上段に版木を置くことで決定しました。\n\n## 9. Memory\n\nRef: `m_e27c1b598865443da618fb30956f6e17`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.769Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:18:00.000Z\n\n> 展示班で原画室の発熱が気になるという声が出ています。\n\n## 10. Memory\n\nRef: `m_ca05143cbc1146ada93dec08fabf016d`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.770Z\nSpeaker: `担当者`\nObserved: 2024-06-01T00:19:00.000Z\n\n> 六月から原画室の蛍光灯は撤回、発熱を抑えるため発光板に決定です。\n\n## 11. Memory\n\nRef: `m_3d2227f2ccee4b20b07929a1b32055f3`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.771Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:20:00.000Z\n\n> 展示班として原画室の後継を発注してよいですか？\n\n## 12. Memory\n\nRef: `m_39162ce7fe714ad4a92e44328f8c9d15`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.772Z\nSpeaker: `担当者`\nObserved: 2024-06-01T00:21:00.000Z\n\n> 発光板で正式決定です。原画室の分をお願いします。\n\n## 13. Memory\n\nRef: `m_153bfadba8c14392bd9c1cfdc0a5a105`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.773Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:22:00.000Z\n\n> 列が動きました。\n\n## 14. Memory\n\nRef: `m_b16d9152bcb54b0591e36a16690ed11b`\nConversation: aba4d10685cb5081\nSaved: 2027-01-01T15:17:32.877Z\nSpeaker: `相談者`\nObserved: 2024-11-01T00:14:00.000Z\n\n> 木工室の棚の張り紙を直しますか？\n\n## 15. Memory\n\nRef: `m_c341eb39993c45dd84385183830c4732`\nConversation: aba4d10685cb5081\nSaved: 2027-01-01T15:17:32.878Z\nSpeaker: `担当者`\nObserved: 2024-11-01T00:15:00.000Z\n\n> 訂正。版木は下段に変更しました。上段は空けておいて。\n\n## 16. Memory\n\nRef: `m_0093e650e3d54fcab9c444b197dfb220`\nConversation: b10bab6131a18a00\nSaved: 2027-01-01T15:17:32.923Z\nSpeaker: `相談者`\nObserved: 2025-01-01T00:16:00.000Z\n\n> 経理の金庫室は夕方も使えるようになりますか？\n\n## 17. Memory\n\nRef: `m_edfa8a666c4d44eb917f051792d78e97`\nConversation: b10bab6131a18a00\nSaved: 2027-01-01T15:17:32.924Z\nSpeaker: `担当者`\nObserved: 2025-01-01T00:17:00.000Z\n\n> 金庫室を一時間延長する案が出ました。\n\n## 18. Memory\n\nRef: `m_87a4194006414c9291e203fdb7c096d4`\nConversation: a1ee227302501d48\nSaved: 2027-01-01T15:17:33.003Z\nSpeaker: `相談者`\nObserved: 2025-05-01T00:08:00.000Z\n\n> 夕方に金庫室を開ける件、経理から返事はありましたか？\n\n## 19. Memory\n\nRef: `m_7ea4305c094d46e7aac2060564cad0a0`\nConversation: a1ee227302501d48\nSaved: 2027-01-01T15:17:33.004Z\nSpeaker: `担当者`\nObserved: 2025-05-01T00:09:00.000Z\n\n> 金庫室の延長は保留です。警備の回答が来ません。\n\n## 20. Memory\n\nRef: `m_8c7c88c3ef794cd698456019e800c750`\nConversation: 7b7e5c7b2472c093\nSaved: 2027-01-01T15:17:33.027Z\nSpeaker: `相談者`\nObserved: 2025-06-01T00:10:00.000Z\n\n> 放送室で次に収録する解説音声はどんなものですか？\n\nTop 20 of 26 candidates shown. Narrow the query or raise limit.\n",
+          "ms": 16.877291999999898,
+          "isError": false,
+          "tokens": 2199
+        }
+      ]
+    },
+    {
+      "id": "winter",
+      "route": "represented",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "原画室",
+            "kinds": ["memory", "claim"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 26\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_3d2227f2ccee4b20b07929a1b32055f3`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.771Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:20:00.000Z\n\n> 展示班として原画室の後継を発注してよいですか？\n\n## 2. Memory\n\nRef: `m_a87381a5f3404dbfaffcd40737b7474f`\nConversation: 164f53ae7aa92241\nSaved: 2027-01-01T15:17:32.680Z\nSpeaker: `担当者`\nObserved: 2024-02-01T00:17:00.000Z\n\n> 原画室の蛍光灯を承認しました。今月から使えます。\n\n## 3. Memory\n\nRef: `m_ca05143cbc1146ada93dec08fabf016d`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.770Z\nSpeaker: `担当者`\nObserved: 2024-06-01T00:19:00.000Z\n\n> 六月から原画室の蛍光灯は撤回、発熱を抑えるため発光板に決定です。\n\n## 4. Memory\n\nRef: `m_39162ce7fe714ad4a92e44328f8c9d15`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.772Z\nSpeaker: `担当者`\nObserved: 2024-06-01T00:21:00.000Z\n\n> 発光板で正式決定です。原画室の分をお願いします。\n\n## 5. Memory\n\nRef: `m_0950264787ef427591973ffa43acdf01`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.660Z\nSpeaker: `担当者`\nObserved: 2024-01-01T00:19:00.000Z\n\n> 蛍光灯を試す案を出します。原画室だけ先行で。\n\n## 6. Memory\n\nRef: `m_07eb28686a7646f290c0d1297065b022`\nConversation: 164f53ae7aa92241\nSaved: 2027-01-01T15:17:32.679Z\nSpeaker: `相談者`\nObserved: 2024-02-01T00:16:00.000Z\n\n> 原画室の光源、展示班の承認は下りましたか？\n\n## 7. Memory\n\nRef: `m_a10373a30df64a42b3e7807528548810`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.659Z\nSpeaker: `相談者`\nObserved: 2024-01-01T00:18:00.000Z\n\n> 展示班には原画室の照明をどう提案しましょう。\n\n## 8. Memory\n\nRef: `m_e27c1b598865443da618fb30956f6e17`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.769Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:18:00.000Z\n\n> 展示班で原画室の発熱が気になるという声が出ています。\n\n## 9. Memory\n\nRef: `m_7ea4305c094d46e7aac2060564cad0a0`\nConversation: a1ee227302501d48\nSaved: 2027-01-01T15:17:33.004Z\nSpeaker: `担当者`\nObserved: 2025-05-01T00:09:00.000Z\n\n> 金庫室の延長は保留です。警備の回答が来ません。\n\n## 10. Memory\n\nRef: `m_edfa8a666c4d44eb917f051792d78e97`\nConversation: b10bab6131a18a00\nSaved: 2027-01-01T15:17:32.924Z\nSpeaker: `担当者`\nObserved: 2025-01-01T00:17:00.000Z\n\n> 金庫室を一時間延長する案が出ました。\n\n## 11. Memory\n\nRef: `m_08d0cfdc8c7044378c0bdc0e1fa7760b`\nConversation: 10c2033d1b34ea63\nSaved: 2027-01-01T15:17:32.716Z\nSpeaker: `担当者`\nObserved: 2024-04-01T00:09:00.000Z\n\n> 複製室は蛍光灯に決まりました。\n\n## 12. Memory\n\nRef: `m_b16d9152bcb54b0591e36a16690ed11b`\nConversation: aba4d10685cb5081\nSaved: 2027-01-01T15:17:32.877Z\nSpeaker: `相談者`\nObserved: 2024-11-01T00:14:00.000Z\n\n> 木工室の棚の張り紙を直しますか？\n\n## 13. Memory\n\nRef: `m_0093e650e3d54fcab9c444b197dfb220`\nConversation: b10bab6131a18a00\nSaved: 2027-01-01T15:17:32.923Z\nSpeaker: `相談者`\nObserved: 2025-01-01T00:16:00.000Z\n\n> 経理の金庫室は夕方も使えるようになりますか？\n\n## 14. Memory\n\nRef: `m_a13f2ef794c143a59d4ee35e018bb69e`\nConversation: 10c2033d1b34ea63\nSaved: 2027-01-01T15:17:32.715Z\nSpeaker: `相談者`\nObserved: 2024-04-01T00:08:00.000Z\n\n> 展示班は複製室の照明をどう決めたの？\n\n## 15. Memory\n\nRef: `m_87a4194006414c9291e203fdb7c096d4`\nConversation: a1ee227302501d48\nSaved: 2027-01-01T15:17:33.003Z\nSpeaker: `相談者`\nObserved: 2025-05-01T00:08:00.000Z\n\n> 夕方に金庫室を開ける件、経理から返事はありましたか？\n\n## 16. Memory\n\nRef: `m_60a87fd845334d8b9c117c6659fb338f`\nConversation: cd2c3db56b01b03f\nSaved: 2027-01-01T15:17:32.742Z\nSpeaker: `担当者`\nObserved: 2024-05-01T00:13:00.000Z\n\n> 木工室の上段に版木を置くことで決定しました。\n\n## 17. Memory\n\nRef: `m_8c7c88c3ef794cd698456019e800c750`\nConversation: 7b7e5c7b2472c093\nSaved: 2027-01-01T15:17:33.027Z\nSpeaker: `相談者`\nObserved: 2025-06-01T00:10:00.000Z\n\n> 放送室で次に収録する解説音声はどんなものですか？\n\n## 18. Memory\n\nRef: `m_acf9b363b42a47a684b4a21252e90b53`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.661Z\nSpeaker: `相談者`\nObserved: 2024-01-01T00:20:00.000Z\n\n> 後で添え書きします。\n\n## 19. Memory\n\nRef: `m_153bfadba8c14392bd9c1cfdc0a5a105`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.773Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:22:00.000Z\n\n> 列が動きました。\n\n## 20. Memory\n\nRef: `m_c341eb39993c45dd84385183830c4732`\nConversation: aba4d10685cb5081\nSaved: 2027-01-01T15:17:32.878Z\nSpeaker: `担当者`\nObserved: 2024-11-01T00:15:00.000Z\n\n> 訂正。版木は下段に変更しました。上段は空けておいて。\n\nTop 20 of 26 candidates shown. Narrow the query or raise limit.\n",
+          "ms": 13.833209000000124,
+          "isError": false,
+          "tokens": 2169
+        }
+      ]
+    },
+    {
+      "id": "winter",
+      "route": "asOf",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "原画室",
+            "observedPeriod": {
+              "to": "2024-01-31T23:59:59.999Z"
+            }
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 3\nSemantic search: disabled\n\nConversation: fb0eb2bd7e853dff\nObserved date: 2024-01-01 UTC\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_0950264787ef427591973ffa43acdf01`\nSaved: 2027-01-01T15:17:32.660Z\nSpeaker: `担当者`\nObserved: 00:19:00\n\n> 蛍光灯を試す案を出します。原画室だけ先行で。\n\n## 2. Memory\n\nRef: `m_a10373a30df64a42b3e7807528548810`\nSaved: 2027-01-01T15:17:32.659Z\nSpeaker: `相談者`\nObserved: 00:18:00\n\n> 展示班には原画室の照明をどう提案しましょう。\n\n## 3. Memory\n\nRef: `m_acf9b363b42a47a684b4a21252e90b53`\nSaved: 2027-01-01T15:17:32.661Z\nSpeaker: `相談者`\nObserved: 00:20:00\n\n> 後で添え書きします。\n\nComplete. No further content.\n",
+          "ms": 3.2758329999999205,
+          "isError": false,
+          "tokens": 316
+        }
+      ]
+    },
+    {
+      "id": "wallThen",
+      "route": "main",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "保管区画"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 0.9055829999999787,
+          "isError": false,
+          "tokens": 52
+        }
+      ]
+    },
+    {
+      "id": "wallThen",
+      "route": "paraphrase",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "所蔵資料 湿気"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 0.8079580000000988,
+          "isError": false,
+          "tokens": 52
+        }
+      ]
+    },
+    {
+      "id": "wallThen",
+      "route": "timeline",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "保管区画",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 0\nSemantic search: disabled\n\nEach page: oldest first. Later pages: weaker matches. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 0.9875419999998485,
+          "isError": false,
+          "tokens": 82
+        }
+      ]
+    },
+    {
+      "id": "wallThen",
+      "route": "represented",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "保管区画",
+            "kinds": ["memory", "claim"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 0.7870000000000346,
+          "isError": false,
+          "tokens": 52
+        }
+      ]
+    },
+    {
+      "id": "wallThen",
+      "route": "asOf",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "保管区画",
+            "observedPeriod": {
+              "to": "2024-07-31T23:59:59.999Z"
+            }
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 0.784125000000131,
+          "isError": false,
+          "tokens": 52
+        }
+      ]
+    },
+    {
+      "id": "wallNow",
+      "route": "main",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "収蔵品の置き場"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 8\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_81ab21bf64044315bd39e4ce9e5aa9e3`\nConversation: cd2c3db56b01b03f\nSaved: 2027-01-01T15:17:32.741Z\nSpeaker: `相談者`\nObserved: 2024-05-01T00:12:00.000Z\n\n> 版木の置き場所を明記したいです。\n\n## 2. Memory\n\nRef: `m_6dc6a67333c04c2dba430df21f457feb`\nConversation: 131f2e2bab91e934\nSaved: 2027-01-01T15:17:32.822Z\nSpeaker: `担当者`\nObserved: 2024-09-01T00:03:00.000Z\n\n> 九月の解体で、収蔵庫の壁内は五月から漏水していたと判明しました。\n\n## 3. Memory\n\nRef: `m_d729910e26804f9cb6a7b887026c4dd3`\nConversation: 00741276e3adb149\nSaved: 2027-01-01T15:17:32.696Z\nSpeaker: `担当者`\nObserved: 2024-03-01T00:11:00.000Z\n\n> 収蔵庫は乾燥しています。三月の報告にもそう書きました。\n\n## 4. Memory\n\nRef: `m_c82274dd387c4aa0833af7f9cd4da88b`\nConversation: 131f2e2bab91e934\nSaved: 2027-01-01T15:17:32.821Z\nSpeaker: `相談者`\nObserved: 2024-09-01T00:02:00.000Z\n\n> 保存班は収蔵庫の裏側も調べたんですよね。\n\n## 5. Memory\n\nRef: `m_17de3085d623445a86ab96d13cd30462`\nConversation: 00741276e3adb149\nSaved: 2027-01-01T15:17:32.695Z\nSpeaker: `相談者`\nObserved: 2024-03-01T00:10:00.000Z\n\n> 収蔵庫の中、湿っぽくないですか？保存班の報告はどうです？\n\n## 6. Memory\n\nRef: `m_60a87fd845334d8b9c117c6659fb338f`\nConversation: cd2c3db56b01b03f\nSaved: 2027-01-01T15:17:32.742Z\nSpeaker: `担当者`\nObserved: 2024-05-01T00:13:00.000Z\n\n> 木工室の上段に版木を置くことで決定しました。\n\n## 7. Memory\n\nRef: `m_4d2a40e4aa744dbf873d6eedb4bd1776`\nConversation: 131f2e2bab91e934\nSaved: 2027-01-01T15:17:32.823Z\nSpeaker: `相談者`\nObserved: 2024-09-01T00:04:00.000Z\n\n> 見学の方を通せますか。\n\n## 8. Memory\n\nRef: `m_87e4024087054123be555dbcb93fdd9a`\nConversation: 00741276e3adb149\nSaved: 2027-01-01T15:17:32.697Z\nSpeaker: `相談者`\nObserved: 2024-03-01T00:12:00.000Z\n\n> 小数点はどうします？\n\nComplete. No further content.\n",
+          "ms": 5.148124999999936,
+          "isError": false,
+          "tokens": 894
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_81ab21bf64044315bd39e4ce9e5aa9e3"
+          },
+          "text": "# Conversation context\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nObserved date: 2024-05-01 UTC\nEnvironment: `default` (`test`)\n\nConversation: cd2c3db56b01b03f\nEarlier utterances exist before this window.\n\nLater utterances exist after this window.\n\n## 1. Memory\n\nRef: `m_4edbcd1df713416e94c261d9233f59d8`\nSaved: 2027-01-01T15:17:32.736Z\nSpeaker: `担当者`\nObserved: 00:07:00\n\n> もう少し寝かせて。\n\n## 2. Memory\n\nRef: `m_0e8d30bf29ac4a42915a91ed39e1d573`\nSaved: 2027-01-01T15:17:32.737Z\nSpeaker: `相談者`\nObserved: 00:08:00\n\n> 音が変わりました。\n\n## 3. Memory\n\nRef: `m_d6d3f6b7da3844da9233436888d75c21`\nSaved: 2027-01-01T15:17:32.738Z\nSpeaker: `担当者`\nObserved: 00:09:00\n\n> 力を抜いてみて。\n\n## 4. Memory\n\nRef: `m_f377296d92944ef19f8ff6687a9eb016`\nSaved: 2027-01-01T15:17:32.739Z\nSpeaker: `相談者`\nObserved: 00:10:00\n\n> 軽く滑ります。\n\n## 5. Memory\n\nRef: `m_de352f2ff01e479abbd5b0cdf9fa02ed`\nSaved: 2027-01-01T15:17:32.740Z\nSpeaker: `担当者`\nObserved: 00:11:00\n\n> 端まで均等にね。\n\n## 6. Memory (anchor)\n\nRef: `m_81ab21bf64044315bd39e4ce9e5aa9e3`\nSaved: 2027-01-01T15:17:32.741Z\nSpeaker: `相談者`\nObserved: 00:12:00\n\n> 版木の置き場所を明記したいです。\n\n## 7. Memory\n\nRef: `m_60a87fd845334d8b9c117c6659fb338f`\nSaved: 2027-01-01T15:17:32.742Z\nSpeaker: `担当者`\nObserved: 00:13:00\n\n> 木工室の上段に版木を置くことで決定しました。\n\n## 8. Memory\n\nRef: `m_8667713615c54935afbea4b213b2ea39`\nSaved: 2027-01-01T15:17:32.743Z\nSpeaker: `相談者`\nObserved: 00:14:00\n\n> 試しに彫りますよ。\n\n## 9. Memory\n\nRef: `m_fe6493ce493e41368f40062ce1074e99`\nSaved: 2027-01-01T15:17:32.744Z\nSpeaker: `担当者`\nObserved: 00:15:00\n\n> 端材はこちらです。\n\n## 10. Memory\n\nRef: `m_bb3900c5dcd543c388e0e8265f1ee95a`\nSaved: 2027-01-01T15:17:32.745Z\nSpeaker: `相談者`\nObserved: 00:16:00\n\n> 線がまっすぐ出ました。\n\n## 11. Memory\n\nRef: `m_674f56f2c68a463ebd9a8f6624c6b4b6`\nSaved: 2027-01-01T15:17:32.746Z\nSpeaker: `担当者`\nObserved: 00:17:00\n\n> ささくれもないですね。\n\nComplete. No further content.\n",
+          "ms": 2.462500000000091,
+          "isError": false,
+          "tokens": 904
+        }
+      ]
+    },
+    {
+      "id": "wallNow",
+      "route": "paraphrase",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "壁の水分"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 6\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_99131284314542bca39148404c535ca0`\nConversation: 164f53ae7aa92241\nSaved: 2027-01-01T15:17:32.673Z\nSpeaker: `相談者`\nObserved: 2024-02-01T00:10:00.000Z\n\n> 壁に寄せますね。\n\n## 2. Memory\n\nRef: `m_c9e30df409b7403f8481d0877cb1b2b0`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.632Z\nSpeaker: `相談者`\nObserved: 2024-01-01T00:00:00.000Z\n\n> 壁の色を見てください。\n\n## 3. Memory\n\nRef: `m_6dc6a67333c04c2dba430df21f457feb`\nConversation: 131f2e2bab91e934\nSaved: 2027-01-01T15:17:32.822Z\nSpeaker: `担当者`\nObserved: 2024-09-01T00:03:00.000Z\n\n> 九月の解体で、収蔵庫の壁内は五月から漏水していたと判明しました。\n\n## 4. Memory\n\nRef: `m_26c607a15e204a23b1972ca5029e456e`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.642Z\nSpeaker: `担当者`\nObserved: 2024-01-01T00:01:00.000Z\n\n> 少し黄みがありますね。\n\n## 5. Memory\n\nRef: `m_e7c6b4083d6140fda490756215d5dd2a`\nConversation: 164f53ae7aa92241\nSaved: 2027-01-01T15:17:32.674Z\nSpeaker: `担当者`\nObserved: 2024-02-01T00:11:00.000Z\n\n> 傾けすぎないで。\n\n## 6. Memory\n\nRef: `m_4d2a40e4aa744dbf873d6eedb4bd1776`\nConversation: 131f2e2bab91e934\nSaved: 2027-01-01T15:17:32.823Z\nSpeaker: `相談者`\nObserved: 2024-09-01T00:04:00.000Z\n\n> 見学の方を通せますか。\n\nComplete. No further content.\n",
+          "ms": 4.120000000000118,
+          "isError": false,
+          "tokens": 651
+        }
+      ]
+    },
+    {
+      "id": "wallNow",
+      "route": "timeline",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "収蔵品の置き場",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 8\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\nEach page: oldest first. Later pages: weaker matches. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_17de3085d623445a86ab96d13cd30462`\nConversation: 00741276e3adb149\nSaved: 2027-01-01T15:17:32.695Z\nSpeaker: `相談者`\nObserved: 2024-03-01T00:10:00.000Z\n\n> 収蔵庫の中、湿っぽくないですか？保存班の報告はどうです？\n\n## 2. Memory\n\nRef: `m_d729910e26804f9cb6a7b887026c4dd3`\nConversation: 00741276e3adb149\nSaved: 2027-01-01T15:17:32.696Z\nSpeaker: `担当者`\nObserved: 2024-03-01T00:11:00.000Z\n\n> 収蔵庫は乾燥しています。三月の報告にもそう書きました。\n\n## 3. Memory\n\nRef: `m_87e4024087054123be555dbcb93fdd9a`\nConversation: 00741276e3adb149\nSaved: 2027-01-01T15:17:32.697Z\nSpeaker: `相談者`\nObserved: 2024-03-01T00:12:00.000Z\n\n> 小数点はどうします？\n\n## 4. Memory\n\nRef: `m_81ab21bf64044315bd39e4ce9e5aa9e3`\nConversation: cd2c3db56b01b03f\nSaved: 2027-01-01T15:17:32.741Z\nSpeaker: `相談者`\nObserved: 2024-05-01T00:12:00.000Z\n\n> 版木の置き場所を明記したいです。\n\n## 5. Memory\n\nRef: `m_60a87fd845334d8b9c117c6659fb338f`\nConversation: cd2c3db56b01b03f\nSaved: 2027-01-01T15:17:32.742Z\nSpeaker: `担当者`\nObserved: 2024-05-01T00:13:00.000Z\n\n> 木工室の上段に版木を置くことで決定しました。\n\n## 6. Memory\n\nRef: `m_c82274dd387c4aa0833af7f9cd4da88b`\nConversation: 131f2e2bab91e934\nLater turns exist beyond this window. Check context for corrections.\nSaved: 2027-01-01T15:17:32.821Z\nSpeaker: `相談者`\nObserved: 2024-09-01T00:02:00.000Z\n\n> 保存班は収蔵庫の裏側も調べたんですよね。\n\n## 7. Memory\n\nRef: `m_6dc6a67333c04c2dba430df21f457feb`\nConversation: 131f2e2bab91e934\nSaved: 2027-01-01T15:17:32.822Z\nSpeaker: `担当者`\nObserved: 2024-09-01T00:03:00.000Z\n\n> 九月の解体で、収蔵庫の壁内は五月から漏水していたと判明しました。\n\n## 8. Memory\n\nRef: `m_4d2a40e4aa744dbf873d6eedb4bd1776`\nConversation: 131f2e2bab91e934\nSaved: 2027-01-01T15:17:32.823Z\nSpeaker: `相談者`\nObserved: 2024-09-01T00:04:00.000Z\n\n> 見学の方を通せますか。\n\nComplete. No further content.\n",
+          "ms": 10.872958000000153,
+          "isError": false,
+          "tokens": 936
+        }
+      ]
+    },
+    {
+      "id": "wallNow",
+      "route": "represented",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "収蔵品の置き場",
+            "kinds": ["memory", "claim"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 8\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_81ab21bf64044315bd39e4ce9e5aa9e3`\nConversation: cd2c3db56b01b03f\nSaved: 2027-01-01T15:17:32.741Z\nSpeaker: `相談者`\nObserved: 2024-05-01T00:12:00.000Z\n\n> 版木の置き場所を明記したいです。\n\n## 2. Memory\n\nRef: `m_6dc6a67333c04c2dba430df21f457feb`\nConversation: 131f2e2bab91e934\nSaved: 2027-01-01T15:17:32.822Z\nSpeaker: `担当者`\nObserved: 2024-09-01T00:03:00.000Z\n\n> 九月の解体で、収蔵庫の壁内は五月から漏水していたと判明しました。\n\n## 3. Memory\n\nRef: `m_d729910e26804f9cb6a7b887026c4dd3`\nConversation: 00741276e3adb149\nSaved: 2027-01-01T15:17:32.696Z\nSpeaker: `担当者`\nObserved: 2024-03-01T00:11:00.000Z\n\n> 収蔵庫は乾燥しています。三月の報告にもそう書きました。\n\n## 4. Memory\n\nRef: `m_c82274dd387c4aa0833af7f9cd4da88b`\nConversation: 131f2e2bab91e934\nSaved: 2027-01-01T15:17:32.821Z\nSpeaker: `相談者`\nObserved: 2024-09-01T00:02:00.000Z\n\n> 保存班は収蔵庫の裏側も調べたんですよね。\n\n## 5. Memory\n\nRef: `m_17de3085d623445a86ab96d13cd30462`\nConversation: 00741276e3adb149\nSaved: 2027-01-01T15:17:32.695Z\nSpeaker: `相談者`\nObserved: 2024-03-01T00:10:00.000Z\n\n> 収蔵庫の中、湿っぽくないですか？保存班の報告はどうです？\n\n## 6. Memory\n\nRef: `m_60a87fd845334d8b9c117c6659fb338f`\nConversation: cd2c3db56b01b03f\nSaved: 2027-01-01T15:17:32.742Z\nSpeaker: `担当者`\nObserved: 2024-05-01T00:13:00.000Z\n\n> 木工室の上段に版木を置くことで決定しました。\n\n## 7. Memory\n\nRef: `m_4d2a40e4aa744dbf873d6eedb4bd1776`\nConversation: 131f2e2bab91e934\nSaved: 2027-01-01T15:17:32.823Z\nSpeaker: `相談者`\nObserved: 2024-09-01T00:04:00.000Z\n\n> 見学の方を通せますか。\n\n## 8. Memory\n\nRef: `m_87e4024087054123be555dbcb93fdd9a`\nConversation: 00741276e3adb149\nSaved: 2027-01-01T15:17:32.697Z\nSpeaker: `相談者`\nObserved: 2024-03-01T00:12:00.000Z\n\n> 小数点はどうします？\n\nComplete. No further content.\n",
+          "ms": 5.791165999999976,
+          "isError": false,
+          "tokens": 894
+        }
+      ]
+    },
+    {
+      "id": "wallNow",
+      "route": "asOf",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "収蔵品の置き場",
+            "validAt": "2024-07-31T23:59:59.999Z"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 8\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_81ab21bf64044315bd39e4ce9e5aa9e3`\nConversation: cd2c3db56b01b03f\nSaved: 2027-01-01T15:17:32.741Z\nSpeaker: `相談者`\nObserved: 2024-05-01T00:12:00.000Z\nMatch: **unverified**\n\n> 版木の置き場所を明記したいです。\n\n## 2. Memory\n\nRef: `m_6dc6a67333c04c2dba430df21f457feb`\nConversation: 131f2e2bab91e934\nSaved: 2027-01-01T15:17:32.822Z\nSpeaker: `担当者`\nObserved: 2024-09-01T00:03:00.000Z\nMatch: **unverified**\n\n> 九月の解体で、収蔵庫の壁内は五月から漏水していたと判明しました。\n\n## 3. Memory\n\nRef: `m_d729910e26804f9cb6a7b887026c4dd3`\nConversation: 00741276e3adb149\nSaved: 2027-01-01T15:17:32.696Z\nSpeaker: `担当者`\nObserved: 2024-03-01T00:11:00.000Z\nMatch: **unverified**\n\n> 収蔵庫は乾燥しています。三月の報告にもそう書きました。\n\n## 4. Memory\n\nRef: `m_c82274dd387c4aa0833af7f9cd4da88b`\nConversation: 131f2e2bab91e934\nSaved: 2027-01-01T15:17:32.821Z\nSpeaker: `相談者`\nObserved: 2024-09-01T00:02:00.000Z\nMatch: **unverified**\n\n> 保存班は収蔵庫の裏側も調べたんですよね。\n\n## 5. Memory\n\nRef: `m_17de3085d623445a86ab96d13cd30462`\nConversation: 00741276e3adb149\nSaved: 2027-01-01T15:17:32.695Z\nSpeaker: `相談者`\nObserved: 2024-03-01T00:10:00.000Z\nMatch: **unverified**\n\n> 収蔵庫の中、湿っぽくないですか？保存班の報告はどうです？\n\n## 6. Memory\n\nRef: `m_60a87fd845334d8b9c117c6659fb338f`\nConversation: cd2c3db56b01b03f\nSaved: 2027-01-01T15:17:32.742Z\nSpeaker: `担当者`\nObserved: 2024-05-01T00:13:00.000Z\nMatch: **unverified**\n\n> 木工室の上段に版木を置くことで決定しました。\n\n## 7. Memory\n\nRef: `m_4d2a40e4aa744dbf873d6eedb4bd1776`\nConversation: 131f2e2bab91e934\nSaved: 2027-01-01T15:17:32.823Z\nSpeaker: `相談者`\nObserved: 2024-09-01T00:04:00.000Z\nMatch: **unverified**\n\n> 見学の方を通せますか。\n\n## 8. Memory\n\nRef: `m_87e4024087054123be555dbcb93fdd9a`\nConversation: 00741276e3adb149\nSaved: 2027-01-01T15:17:32.697Z\nSpeaker: `相談者`\nObserved: 2024-03-01T00:12:00.000Z\nMatch: **unverified**\n\n> 小数点はどうします？\n\nComplete. No further content.\n",
+          "ms": 5.323916999999938,
+          "isError": false,
+          "tokens": 942
+        }
+      ]
+    },
+    {
+      "id": "shelf",
+      "route": "main",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "版木"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 5\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_81ab21bf64044315bd39e4ce9e5aa9e3`\nConversation: cd2c3db56b01b03f\nSaved: 2027-01-01T15:17:32.741Z\nSpeaker: `相談者`\nObserved: 2024-05-01T00:12:00.000Z\n\n> 版木の置き場所を明記したいです。\n\n## 2. Memory\n\nRef: `m_60a87fd845334d8b9c117c6659fb338f`\nConversation: cd2c3db56b01b03f\nSaved: 2027-01-01T15:17:32.742Z\nSpeaker: `担当者`\nObserved: 2024-05-01T00:13:00.000Z\n\n> 木工室の上段に版木を置くことで決定しました。\n\n## 3. Memory\n\nRef: `m_c341eb39993c45dd84385183830c4732`\nConversation: aba4d10685cb5081\nSaved: 2027-01-01T15:17:32.878Z\nSpeaker: `担当者`\nObserved: 2024-11-01T00:15:00.000Z\n\n> 訂正。版木は下段に変更しました。上段は空けておいて。\n\n## 4. Memory\n\nRef: `m_a2ac0e06b50149918cb91853fbcc57a8`\nConversation: aba4d10685cb5081\nSaved: 2027-01-01T15:17:32.879Z\nSpeaker: `相談者`\nObserved: 2024-11-01T00:16:00.000Z\n\n> 桜だと聞きました。\n\n## 5. Memory\n\nRef: `m_8667713615c54935afbea4b213b2ea39`\nConversation: cd2c3db56b01b03f\nSaved: 2027-01-01T15:17:32.743Z\nSpeaker: `相談者`\nObserved: 2024-05-01T00:14:00.000Z\n\n> 試しに彫りますよ。\n\nComplete. No further content.\n",
+          "ms": 3.0555839999999534,
+          "isError": false,
+          "tokens": 558
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_81ab21bf64044315bd39e4ce9e5aa9e3"
+          },
+          "text": "# Conversation context\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nObserved date: 2024-05-01 UTC\nEnvironment: `default` (`test`)\n\nConversation: cd2c3db56b01b03f\nEarlier utterances exist before this window.\n\nLater utterances exist after this window.\n\n## 1. Memory\n\nRef: `m_4edbcd1df713416e94c261d9233f59d8`\nSaved: 2027-01-01T15:17:32.736Z\nSpeaker: `担当者`\nObserved: 00:07:00\n\n> もう少し寝かせて。\n\n## 2. Memory\n\nRef: `m_0e8d30bf29ac4a42915a91ed39e1d573`\nSaved: 2027-01-01T15:17:32.737Z\nSpeaker: `相談者`\nObserved: 00:08:00\n\n> 音が変わりました。\n\n## 3. Memory\n\nRef: `m_d6d3f6b7da3844da9233436888d75c21`\nSaved: 2027-01-01T15:17:32.738Z\nSpeaker: `担当者`\nObserved: 00:09:00\n\n> 力を抜いてみて。\n\n## 4. Memory\n\nRef: `m_f377296d92944ef19f8ff6687a9eb016`\nSaved: 2027-01-01T15:17:32.739Z\nSpeaker: `相談者`\nObserved: 00:10:00\n\n> 軽く滑ります。\n\n## 5. Memory\n\nRef: `m_de352f2ff01e479abbd5b0cdf9fa02ed`\nSaved: 2027-01-01T15:17:32.740Z\nSpeaker: `担当者`\nObserved: 00:11:00\n\n> 端まで均等にね。\n\n## 6. Memory (anchor)\n\nRef: `m_81ab21bf64044315bd39e4ce9e5aa9e3`\nSaved: 2027-01-01T15:17:32.741Z\nSpeaker: `相談者`\nObserved: 00:12:00\n\n> 版木の置き場所を明記したいです。\n\n## 7. Memory\n\nRef: `m_60a87fd845334d8b9c117c6659fb338f`\nSaved: 2027-01-01T15:17:32.742Z\nSpeaker: `担当者`\nObserved: 00:13:00\n\n> 木工室の上段に版木を置くことで決定しました。\n\n## 8. Memory\n\nRef: `m_8667713615c54935afbea4b213b2ea39`\nSaved: 2027-01-01T15:17:32.743Z\nSpeaker: `相談者`\nObserved: 00:14:00\n\n> 試しに彫りますよ。\n\n## 9. Memory\n\nRef: `m_fe6493ce493e41368f40062ce1074e99`\nSaved: 2027-01-01T15:17:32.744Z\nSpeaker: `担当者`\nObserved: 00:15:00\n\n> 端材はこちらです。\n\n## 10. Memory\n\nRef: `m_bb3900c5dcd543c388e0e8265f1ee95a`\nSaved: 2027-01-01T15:17:32.745Z\nSpeaker: `相談者`\nObserved: 00:16:00\n\n> 線がまっすぐ出ました。\n\n## 11. Memory\n\nRef: `m_674f56f2c68a463ebd9a8f6624c6b4b6`\nSaved: 2027-01-01T15:17:32.746Z\nSpeaker: `担当者`\nObserved: 00:17:00\n\n> ささくれもないですね。\n\nComplete. No further content.\n",
+          "ms": 2.4265419999999267,
+          "isError": false,
+          "tokens": 904
+        }
+      ]
+    },
+    {
+      "id": "shelf",
+      "route": "paraphrase",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "木版 収納棚"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 4\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_f2dc0751185749c2b277ffa3d58470ed`\nConversation: f9d2fdb33fc350a2\nSaved: 2027-01-01T15:17:33.080Z\nSpeaker: `担当者`\nObserved: 2025-08-01T00:19:00.000Z\n\n> 乾燥棚が空きました。\n\n## 2. Memory\n\nRef: `m_b16d9152bcb54b0591e36a16690ed11b`\nConversation: aba4d10685cb5081\nSaved: 2027-01-01T15:17:32.877Z\nSpeaker: `相談者`\nObserved: 2024-11-01T00:14:00.000Z\n\n> 木工室の棚の張り紙を直しますか？\n\n## 3. Memory\n\nRef: `m_c341eb39993c45dd84385183830c4732`\nConversation: aba4d10685cb5081\nSaved: 2027-01-01T15:17:32.878Z\nSpeaker: `担当者`\nObserved: 2024-11-01T00:15:00.000Z\n\n> 訂正。版木は下段に変更しました。上段は空けておいて。\n\n## 4. Memory\n\nRef: `m_537a45df188e4f659d4f45b68ecbf8a5`\nConversation: f9d2fdb33fc350a2\nSaved: 2027-01-01T15:17:33.081Z\nSpeaker: `相談者`\nObserved: 2025-08-01T00:20:00.000Z\n\n> 隣と離して置きました。\n\nComplete. No further content.\n",
+          "ms": 3.052874999999858,
+          "isError": false,
+          "tokens": 456
+        }
+      ]
+    },
+    {
+      "id": "shelf",
+      "route": "timeline",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "版木",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 5\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\nEach page: oldest first. Later pages: weaker matches. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_81ab21bf64044315bd39e4ce9e5aa9e3`\nConversation: cd2c3db56b01b03f\nSaved: 2027-01-01T15:17:32.741Z\nSpeaker: `相談者`\nObserved: 2024-05-01T00:12:00.000Z\n\n> 版木の置き場所を明記したいです。\n\n## 2. Memory\n\nRef: `m_60a87fd845334d8b9c117c6659fb338f`\nConversation: cd2c3db56b01b03f\nSaved: 2027-01-01T15:17:32.742Z\nSpeaker: `担当者`\nObserved: 2024-05-01T00:13:00.000Z\n\n> 木工室の上段に版木を置くことで決定しました。\n\n## 3. Memory\n\nRef: `m_8667713615c54935afbea4b213b2ea39`\nConversation: cd2c3db56b01b03f\nSaved: 2027-01-01T15:17:32.743Z\nSpeaker: `相談者`\nObserved: 2024-05-01T00:14:00.000Z\n\n> 試しに彫りますよ。\n\n## 4. Memory\n\nRef: `m_c341eb39993c45dd84385183830c4732`\nConversation: aba4d10685cb5081\nSaved: 2027-01-01T15:17:32.878Z\nSpeaker: `担当者`\nObserved: 2024-11-01T00:15:00.000Z\n\n> 訂正。版木は下段に変更しました。上段は空けておいて。\n\n## 5. Memory\n\nRef: `m_a2ac0e06b50149918cb91853fbcc57a8`\nConversation: aba4d10685cb5081\nSaved: 2027-01-01T15:17:32.879Z\nSpeaker: `相談者`\nObserved: 2024-11-01T00:16:00.000Z\n\n> 桜だと聞きました。\n\nComplete. No further content.\n",
+          "ms": 6.0190000000000055,
+          "isError": false,
+          "tokens": 588
+        }
+      ]
+    },
+    {
+      "id": "shelf",
+      "route": "represented",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "版木",
+            "kinds": ["memory", "claim"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 5\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_81ab21bf64044315bd39e4ce9e5aa9e3`\nConversation: cd2c3db56b01b03f\nSaved: 2027-01-01T15:17:32.741Z\nSpeaker: `相談者`\nObserved: 2024-05-01T00:12:00.000Z\n\n> 版木の置き場所を明記したいです。\n\n## 2. Memory\n\nRef: `m_60a87fd845334d8b9c117c6659fb338f`\nConversation: cd2c3db56b01b03f\nSaved: 2027-01-01T15:17:32.742Z\nSpeaker: `担当者`\nObserved: 2024-05-01T00:13:00.000Z\n\n> 木工室の上段に版木を置くことで決定しました。\n\n## 3. Memory\n\nRef: `m_c341eb39993c45dd84385183830c4732`\nConversation: aba4d10685cb5081\nSaved: 2027-01-01T15:17:32.878Z\nSpeaker: `担当者`\nObserved: 2024-11-01T00:15:00.000Z\n\n> 訂正。版木は下段に変更しました。上段は空けておいて。\n\n## 4. Memory\n\nRef: `m_a2ac0e06b50149918cb91853fbcc57a8`\nConversation: aba4d10685cb5081\nSaved: 2027-01-01T15:17:32.879Z\nSpeaker: `相談者`\nObserved: 2024-11-01T00:16:00.000Z\n\n> 桜だと聞きました。\n\n## 5. Memory\n\nRef: `m_8667713615c54935afbea4b213b2ea39`\nConversation: cd2c3db56b01b03f\nSaved: 2027-01-01T15:17:32.743Z\nSpeaker: `相談者`\nObserved: 2024-05-01T00:14:00.000Z\n\n> 試しに彫りますよ。\n\nComplete. No further content.\n",
+          "ms": 3.5943749999999,
+          "isError": false,
+          "tokens": 558
+        }
+      ]
+    },
+    {
+      "id": "reading",
+      "route": "main",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "こだま"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 6\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_fa9efd690d4e4f85befef8846c7ebd4d`\nConversation: 0fa231c273824b5a\nSaved: 2027-01-01T15:17:32.802Z\nSpeaker: `担当者`\nObserved: 2024-08-01T00:05:00.000Z\n\n> こだまの配布は水曜で承認されています。\n\n## 2. Memory\n\nRef: `m_fa673491494d47ceb3d447a3c3389fbc`\nConversation: a08accc84e9ef568\nSaved: 2027-01-01T15:17:32.781Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:06:00.000Z\n\n> 小ホールのこだまというのは朗読の企画ですか？\n\n## 3. Memory\n\nRef: `m_d5247aa1df44407bad600d48737cbc07`\nConversation: a08accc84e9ef568\nSaved: 2027-01-01T15:17:32.782Z\nSpeaker: `担当者`\nObserved: 2024-07-01T00:07:00.000Z\n\n> そうです。こだまは朗読会「声の庭」の愛称です。\n\n## 4. Memory\n\nRef: `m_c8408fb9e50a412f817cd3f839ae3995`\nConversation: 0fa231c273824b5a\nSaved: 2027-01-01T15:17:32.801Z\nSpeaker: `相談者`\nObserved: 2024-08-01T00:04:00.000Z\n\n> 広報班の冊子こだまを配るのはいつですか？\n\n## 5. Memory\n\nRef: `m_a8c68ae30c3f477bb46ebc608547c9ea`\nConversation: 0fa231c273824b5a\nSaved: 2027-01-01T15:17:32.803Z\nSpeaker: `相談者`\nObserved: 2024-08-01T00:06:00.000Z\n\n> それなら入りました。\n\n## 6. Memory\n\nRef: `m_f122847329f14d598f33b10f370795aa`\nConversation: a08accc84e9ef568\nSaved: 2027-01-01T15:17:32.783Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:08:00.000Z\n\n> 口元に近づけます。\n\nComplete. No further content.\n",
+          "ms": 3.8574169999999413,
+          "isError": false,
+          "tokens": 660
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_fa9efd690d4e4f85befef8846c7ebd4d"
+          },
+          "text": "# Conversation context\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nObserved date: 2024-08-01 UTC\nEnvironment: `default` (`test`)\n\nConversation: 0fa231c273824b5a\nLater utterances exist after this window.\n\n## 1. Memory\n\nRef: `m_3d7a2d2bb19d41168ee1644c4d8ef8e2`\nSaved: 2027-01-01T15:17:32.797Z\nSpeaker: `相談者`\nObserved: 00:00:00\n\n> 見出しが長すぎますね。\n\n## 2. Memory\n\nRef: `m_c5569e0a032143cc9ec3b26ae395a878`\nSaved: 2027-01-01T15:17:32.798Z\nSpeaker: `担当者`\nObserved: 00:01:00\n\n> 二行に割れますか。\n\n## 3. Memory\n\nRef: `m_4c98de4b75044bd684bae55aa6d36294`\nSaved: 2027-01-01T15:17:32.799Z\nSpeaker: `相談者`\nObserved: 00:02:00\n\n> 人名の途中になります。\n\n## 4. Memory\n\nRef: `m_6e116a7f6a934797b4bd664fa82e2f5c`\nSaved: 2027-01-01T15:17:32.800Z\nSpeaker: `担当者`\nObserved: 00:03:00\n\n> 肩書きを小さくしては。\n\n## 5. Memory\n\nRef: `m_c8408fb9e50a412f817cd3f839ae3995`\nSaved: 2027-01-01T15:17:32.801Z\nSpeaker: `相談者`\nObserved: 00:04:00\n\n> 広報班の冊子こだまを配るのはいつですか？\n\n## 6. Memory (anchor)\n\nRef: `m_fa9efd690d4e4f85befef8846c7ebd4d`\nSaved: 2027-01-01T15:17:32.802Z\nSpeaker: `担当者`\nObserved: 00:05:00\n\n> こだまの配布は水曜で承認されています。\n\n## 7. Memory\n\nRef: `m_a8c68ae30c3f477bb46ebc608547c9ea`\nSaved: 2027-01-01T15:17:32.803Z\nSpeaker: `相談者`\nObserved: 00:06:00\n\n> それなら入りました。\n\n## 8. Memory\n\nRef: `m_e8d94de213e843978cb31471e7ee7e6c`\nSaved: 2027-01-01T15:17:32.804Z\nSpeaker: `担当者`\nObserved: 00:07:00\n\n> 写真との余白は？\n\n## 9. Memory\n\nRef: `m_73d90a05ed82464981456efdb1297783`\nSaved: 2027-01-01T15:17:32.805Z\nSpeaker: `相談者`\nObserved: 00:08:00\n\n> 少し詰まっています。\n\n## 10. Memory\n\nRef: `m_0546efbb58ed4bd1931b668e8f6989e2`\nSaved: 2027-01-01T15:17:32.806Z\nSpeaker: `担当者`\nObserved: 00:09:00\n\n> 下の罫線を動かします。\n\n## 11. Memory\n\nRef: `m_2a2014a11257489b9d9080be7b0e20fe`\nSaved: 2027-01-01T15:17:32.807Z\nSpeaker: `相談者`\nObserved: 00:10:00\n\n> 読みやすくなりました。\n\nComplete. No further content.\n",
+          "ms": 2.3585830000001806,
+          "isError": false,
+          "tokens": 904
+        }
+      ]
+    },
+    {
+      "id": "reading",
+      "route": "paraphrase",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "声を聴く催し"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 11\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_84ab9dc2789c4fc88dc116fbfd55c0f1`\nConversation: a08accc84e9ef568\nSaved: 2027-01-01T15:17:32.777Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:02:00.000Z\n\n> 声が響きますね。\n\n## 2. Memory\n\nRef: `m_eff1e16a2a17486f9ddc879fc6b312c4`\nConversation: ec9c7c75766743a6\nSaved: 2027-01-01T15:17:32.848Z\nSpeaker: `担当者`\nObserved: 2024-10-01T00:07:00.000Z\n\n> 声の庭は土曜に決まりました。\n\n## 3. Memory\n\nRef: `m_38b54f7264fb4289950f29a57e3d450b`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.767Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:16:00.000Z\n\n> 呼ぶ声が届きにくそう。\n\n## 4. Memory\n\nRef: `m_f090a1e42db64920ade96f5d4ec3fb8b`\nConversation: ec9c7c75766743a6\nSaved: 2027-01-01T15:17:32.847Z\nSpeaker: `相談者`\nObserved: 2024-10-01T00:06:00.000Z\n\n> 小ホールで開く声の庭の日取りを教えてください。\n\n## 5. Memory\n\nRef: `m_d5247aa1df44407bad600d48737cbc07`\nConversation: a08accc84e9ef568\nSaved: 2027-01-01T15:17:32.782Z\nSpeaker: `担当者`\nObserved: 2024-07-01T00:07:00.000Z\n\n> そうです。こだまは朗読会「声の庭」の愛称です。\n\n## 6. Memory\n\nRef: `m_e27c1b598865443da618fb30956f6e17`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.769Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:18:00.000Z\n\n> 展示班で原画室の発熱が気になるという声が出ています。\n\n## 7. Memory\n\nRef: `m_96c2556917a14b769a6559f7e2245138`\nConversation: a08accc84e9ef568\nSaved: 2027-01-01T15:17:32.778Z\nSpeaker: `担当者`\nObserved: 2024-07-01T00:03:00.000Z\n\n> 幕を引くと変わりますよ。\n\n## 8. Memory\n\nRef: `m_ca05143cbc1146ada93dec08fabf016d`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.770Z\nSpeaker: `担当者`\nObserved: 2024-06-01T00:19:00.000Z\n\n> 六月から原画室の蛍光灯は撤回、発熱を抑えるため発光板に決定です。\n\n## 9. Memory\n\nRef: `m_4cfb627543884835b34216c0a39601b9`\nConversation: ec9c7c75766743a6\nSaved: 2027-01-01T15:17:32.849Z\nSpeaker: `相談者`\nObserved: 2024-10-01T00:08:00.000Z\n\n> 今、呼びました。\n\n## 10. Memory\n\nRef: `m_15c5934567e246e7913140fe1bd1baa6`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.768Z\nSpeaker: `担当者`\nObserved: 2024-06-01T00:17:00.000Z\n\n> 札も掲げますよ。\n\n## 11. Memory\n\nRef: `m_f122847329f14d598f33b10f370795aa`\nConversation: a08accc84e9ef568\nSaved: 2027-01-01T15:17:32.783Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:08:00.000Z\n\n> 口元に近づけます。\n\nComplete. No further content.\n",
+          "ms": 6.4158749999999145,
+          "isError": false,
+          "tokens": 1160
+        }
+      ]
+    },
+    {
+      "id": "reading",
+      "route": "timeline",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "こだま",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 6\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\nEach page: oldest first. Later pages: weaker matches. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_fa673491494d47ceb3d447a3c3389fbc`\nConversation: a08accc84e9ef568\nLater turns exist beyond this window. Check context for corrections.\nSaved: 2027-01-01T15:17:32.781Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:06:00.000Z\n\n> 小ホールのこだまというのは朗読の企画ですか？\n\n## 2. Memory\n\nRef: `m_d5247aa1df44407bad600d48737cbc07`\nConversation: a08accc84e9ef568\nSaved: 2027-01-01T15:17:32.782Z\nSpeaker: `担当者`\nObserved: 2024-07-01T00:07:00.000Z\n\n> そうです。こだまは朗読会「声の庭」の愛称です。\n\n## 3. Memory\n\nRef: `m_f122847329f14d598f33b10f370795aa`\nConversation: a08accc84e9ef568\nSaved: 2027-01-01T15:17:32.783Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:08:00.000Z\n\n> 口元に近づけます。\n\n## 4. Memory\n\nRef: `m_c8408fb9e50a412f817cd3f839ae3995`\nConversation: 0fa231c273824b5a\nLater turns exist beyond this window. Check context for corrections.\nSaved: 2027-01-01T15:17:32.801Z\nSpeaker: `相談者`\nObserved: 2024-08-01T00:04:00.000Z\n\n> 広報班の冊子こだまを配るのはいつですか？\n\n## 5. Memory\n\nRef: `m_fa9efd690d4e4f85befef8846c7ebd4d`\nConversation: 0fa231c273824b5a\nSaved: 2027-01-01T15:17:32.802Z\nSpeaker: `担当者`\nObserved: 2024-08-01T00:05:00.000Z\n\n> こだまの配布は水曜で承認されています。\n\n## 6. Memory\n\nRef: `m_a8c68ae30c3f477bb46ebc608547c9ea`\nConversation: 0fa231c273824b5a\nSaved: 2027-01-01T15:17:32.803Z\nSpeaker: `相談者`\nObserved: 2024-08-01T00:06:00.000Z\n\n> それなら入りました。\n\nComplete. No further content.\n",
+          "ms": 8.14958300000012,
+          "isError": false,
+          "tokens": 714
+        }
+      ]
+    },
+    {
+      "id": "reading",
+      "route": "represented",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "こだま",
+            "kinds": ["memory", "claim"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 6\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_fa9efd690d4e4f85befef8846c7ebd4d`\nConversation: 0fa231c273824b5a\nSaved: 2027-01-01T15:17:32.802Z\nSpeaker: `担当者`\nObserved: 2024-08-01T00:05:00.000Z\n\n> こだまの配布は水曜で承認されています。\n\n## 2. Memory\n\nRef: `m_fa673491494d47ceb3d447a3c3389fbc`\nConversation: a08accc84e9ef568\nSaved: 2027-01-01T15:17:32.781Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:06:00.000Z\n\n> 小ホールのこだまというのは朗読の企画ですか？\n\n## 3. Memory\n\nRef: `m_d5247aa1df44407bad600d48737cbc07`\nConversation: a08accc84e9ef568\nSaved: 2027-01-01T15:17:32.782Z\nSpeaker: `担当者`\nObserved: 2024-07-01T00:07:00.000Z\n\n> そうです。こだまは朗読会「声の庭」の愛称です。\n\n## 4. Memory\n\nRef: `m_c8408fb9e50a412f817cd3f839ae3995`\nConversation: 0fa231c273824b5a\nSaved: 2027-01-01T15:17:32.801Z\nSpeaker: `相談者`\nObserved: 2024-08-01T00:04:00.000Z\n\n> 広報班の冊子こだまを配るのはいつですか？\n\n## 5. Memory\n\nRef: `m_a8c68ae30c3f477bb46ebc608547c9ea`\nConversation: 0fa231c273824b5a\nSaved: 2027-01-01T15:17:32.803Z\nSpeaker: `相談者`\nObserved: 2024-08-01T00:06:00.000Z\n\n> それなら入りました。\n\n## 6. Memory\n\nRef: `m_f122847329f14d598f33b10f370795aa`\nConversation: a08accc84e9ef568\nSaved: 2027-01-01T15:17:32.783Z\nSpeaker: `相談者`\nObserved: 2024-07-01T00:08:00.000Z\n\n> 口元に近づけます。\n\nComplete. No further content.\n",
+          "ms": 4.283124999999927,
+          "isError": false,
+          "tokens": 660
+        }
+      ]
+    },
+    {
+      "id": "book",
+      "route": "main",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "貴重本"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 4\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_0562f2c34b664afdbfff7962225400f9`\nConversation: 9844511d93f15aea\nSaved: 2027-01-01T15:17:32.885Z\nSpeaker: `相談者`\nObserved: 2024-12-01T00:00:00.000Z\n\n> 本を開く台が欲しいです。\n\n## 2. Memory\n\nRef: `m_301964b744714db4b0d939ef76cbabb9`\nConversation: 00741276e3adb149\nSaved: 2027-01-01T15:17:32.687Z\nSpeaker: `相談者`\nObserved: 2024-03-01T00:02:00.000Z\n\n> 針が二本あります。\n\n## 3. Memory\n\nRef: `m_a14f0eab8e6a4a4580bc0e51c7a385ff`\nConversation: 9844511d93f15aea\nSaved: 2027-01-01T15:17:32.886Z\nSpeaker: `担当者`\nObserved: 2024-12-01T00:01:00.000Z\n\n> 角度を変えられます。\n\n## 4. Memory\n\nRef: `m_b3bb5e327dd44fb48e68e3ffb971f217`\nConversation: 00741276e3adb149\nSaved: 2027-01-01T15:17:32.688Z\nSpeaker: `担当者`\nObserved: 2024-03-01T00:03:00.000Z\n\n> 赤い方は目安です。\n\nComplete. No further content.\n",
+          "ms": 2.6245830000000296,
+          "isError": false,
+          "tokens": 438
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_0562f2c34b664afdbfff7962225400f9"
+          },
+          "text": "# Conversation context\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nObserved date: 2024-12-01 UTC\nEnvironment: `default` (`test`)\n\nConversation: 9844511d93f15aea\nLater utterances exist after this window.\n\n## 1. Memory (anchor)\n\nRef: `m_0562f2c34b664afdbfff7962225400f9`\nSaved: 2027-01-01T15:17:32.885Z\nSpeaker: `相談者`\nObserved: 00:00:00\n\n> 本を開く台が欲しいです。\n\n## 2. Memory\n\nRef: `m_a14f0eab8e6a4a4580bc0e51c7a385ff`\nSaved: 2027-01-01T15:17:32.886Z\nSpeaker: `担当者`\nObserved: 00:01:00\n\n> 角度を変えられます。\n\n## 3. Memory\n\nRef: `m_2e01267674164d27bc652a4bb3d0f8ee`\nSaved: 2027-01-01T15:17:32.887Z\nSpeaker: `相談者`\nObserved: 00:02:00\n\n> 背が硬いんです。\n\n## 4. Memory\n\nRef: `m_e4636179970a4529ad82ae64bf2b0150`\nSaved: 2027-01-01T15:17:32.888Z\nSpeaker: `担当者`\nObserved: 00:03:00\n\n> 無理に開かず浅めで。\n\n## 5. Memory\n\nRef: `m_60ca366546714bb28c3dbc6b4ec057ff`\nSaved: 2027-01-01T15:17:32.889Z\nSpeaker: `相談者`\nObserved: 00:04:00\n\n> ページが戻りますね。\n\n## 6. Memory\n\nRef: `m_f226b4f2965246579e3b38ad78a729e3`\nSaved: 2027-01-01T15:17:32.890Z\nSpeaker: `担当者`\nObserved: 00:05:00\n\n> 紐の重しを使いましょう。\n\nComplete. No further content.\n",
+          "ms": 1.6610419999999522,
+          "isError": false,
+          "tokens": 519
+        }
+      ]
+    },
+    {
+      "id": "book",
+      "route": "paraphrase",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "希少な蔵書"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 1.1047090000001845,
+          "isError": false,
+          "tokens": 52
+        }
+      ]
+    },
+    {
+      "id": "book",
+      "route": "timeline",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "貴重本",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 4\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\nEach page: oldest first. Later pages: weaker matches. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_301964b744714db4b0d939ef76cbabb9`\nConversation: 00741276e3adb149\nLater turns exist beyond this window. Check context for corrections.\nSaved: 2027-01-01T15:17:32.687Z\nSpeaker: `相談者`\nObserved: 2024-03-01T00:02:00.000Z\n\n> 針が二本あります。\n\n## 2. Memory\n\nRef: `m_b3bb5e327dd44fb48e68e3ffb971f217`\nConversation: 00741276e3adb149\nSaved: 2027-01-01T15:17:32.688Z\nSpeaker: `担当者`\nObserved: 2024-03-01T00:03:00.000Z\n\n> 赤い方は目安です。\n\n## 3. Memory\n\nRef: `m_0562f2c34b664afdbfff7962225400f9`\nConversation: 9844511d93f15aea\nLater turns exist beyond this window. Check context for corrections.\nSaved: 2027-01-01T15:17:32.885Z\nSpeaker: `相談者`\nObserved: 2024-12-01T00:00:00.000Z\n\n> 本を開く台が欲しいです。\n\n## 4. Memory\n\nRef: `m_a14f0eab8e6a4a4580bc0e51c7a385ff`\nConversation: 9844511d93f15aea\nSaved: 2027-01-01T15:17:32.886Z\nSpeaker: `担当者`\nObserved: 2024-12-01T00:01:00.000Z\n\n> 角度を変えられます。\n\nComplete. No further content.\n",
+          "ms": 5.997124999999869,
+          "isError": false,
+          "tokens": 492
+        }
+      ]
+    },
+    {
+      "id": "book",
+      "route": "represented",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "貴重本",
+            "kinds": ["memory", "claim"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 4\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_0562f2c34b664afdbfff7962225400f9`\nConversation: 9844511d93f15aea\nSaved: 2027-01-01T15:17:32.885Z\nSpeaker: `相談者`\nObserved: 2024-12-01T00:00:00.000Z\n\n> 本を開く台が欲しいです。\n\n## 2. Memory\n\nRef: `m_301964b744714db4b0d939ef76cbabb9`\nConversation: 00741276e3adb149\nSaved: 2027-01-01T15:17:32.687Z\nSpeaker: `相談者`\nObserved: 2024-03-01T00:02:00.000Z\n\n> 針が二本あります。\n\n## 3. Memory\n\nRef: `m_a14f0eab8e6a4a4580bc0e51c7a385ff`\nConversation: 9844511d93f15aea\nSaved: 2027-01-01T15:17:32.886Z\nSpeaker: `担当者`\nObserved: 2024-12-01T00:01:00.000Z\n\n> 角度を変えられます。\n\n## 4. Memory\n\nRef: `m_b3bb5e327dd44fb48e68e3ffb971f217`\nConversation: 00741276e3adb149\nSaved: 2027-01-01T15:17:32.688Z\nSpeaker: `担当者`\nObserved: 2024-03-01T00:03:00.000Z\n\n> 赤い方は目安です。\n\nComplete. No further content.\n",
+          "ms": 2.7215419999999995,
+          "isError": false,
+          "tokens": 438
+        }
+      ]
+    },
+    {
+      "id": "safe",
+      "route": "main",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "現金保管場所"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 4\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_1b9253eaf4634fd9bef50cc63f8398ed`\nConversation: 635d7afec9304183\nSaved: 2027-01-01T15:17:32.931Z\nSpeaker: `相談者`\nObserved: 2025-02-01T00:02:00.000Z\n\n> 場所を替えても同じです。\n\n## 2. Memory\n\nRef: `m_7134aa3f9c1a4181a089e218112a37ce`\nConversation: a1ee227302501d48\nSaved: 2027-01-01T15:17:33.001Z\nSpeaker: `相談者`\nObserved: 2025-05-01T00:06:00.000Z\n\n> 場所ごとに調整できるかな。\n\n## 3. Memory\n\nRef: `m_670e3f6126ee48ef8934b4122e55635e`\nConversation: 635d7afec9304183\nSaved: 2027-01-01T15:17:32.932Z\nSpeaker: `担当者`\nObserved: 2025-02-01T00:03:00.000Z\n\n> 脚の裏を見てみます。\n\n## 4. Memory\n\nRef: `m_2eb90579245d42e7bb5a6600382e50a6`\nConversation: a1ee227302501d48\nSaved: 2027-01-01T15:17:33.002Z\nSpeaker: `担当者`\nObserved: 2025-05-01T00:07:00.000Z\n\n> 盤に目盛りがあります。\n\nComplete. No further content.\n",
+          "ms": 2.669540999999981,
+          "isError": false,
+          "tokens": 445
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_1b9253eaf4634fd9bef50cc63f8398ed"
+          },
+          "text": "# Conversation context\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nObserved date: 2025-02-01 UTC\nEnvironment: `default` (`test`)\n\nConversation: 635d7afec9304183\nLater utterances exist after this window.\n\n## 1. Memory\n\nRef: `m_c20cbc7526a149f08ae80db72431e0a3`\nSaved: 2027-01-01T15:17:32.929Z\nSpeaker: `相談者`\nObserved: 00:00:00\n\n> 閲覧席の脚が揺れます。\n\n## 2. Memory\n\nRef: `m_34c35a3922a8471b89358710ee908e6b`\nSaved: 2027-01-01T15:17:32.930Z\nSpeaker: `担当者`\nObserved: 00:01:00\n\n> 床の板のせいかな。\n\n## 3. Memory (anchor)\n\nRef: `m_1b9253eaf4634fd9bef50cc63f8398ed`\nSaved: 2027-01-01T15:17:32.931Z\nSpeaker: `相談者`\nObserved: 00:02:00\n\n> 場所を替えても同じです。\n\n## 4. Memory\n\nRef: `m_670e3f6126ee48ef8934b4122e55635e`\nSaved: 2027-01-01T15:17:32.932Z\nSpeaker: `担当者`\nObserved: 00:03:00\n\n> 脚の裏を見てみます。\n\n## 5. Memory\n\nRef: `m_fbd7d170468941a98eec1024727b57da`\nSaved: 2027-01-01T15:17:32.933Z\nSpeaker: `相談者`\nObserved: 00:04:00\n\n> フェルトが一枚ないですね。\n\n## 6. Memory\n\nRef: `m_cd717970e8ce41dcaf73bdd4fe08f0a2`\nSaved: 2027-01-01T15:17:32.934Z\nSpeaker: `担当者`\nObserved: 00:05:00\n\n> 予備を切りましょう。\n\n## 7. Memory\n\nRef: `m_56bf4fb4193343e9afbf7c8e74b4e644`\nSaved: 2027-01-01T15:17:32.935Z\nSpeaker: `相談者`\nObserved: 00:06:00\n\n> 文庫から特別閲覧でメモを取るときの追加規則が出たそうですね。\n\n## 8. Memory\n\nRef: `m_3d20df7151be42cebc8f2157d5abc35a`\nSaved: 2027-01-01T15:17:32.936Z\nSpeaker: `担当者`\nObserved: 00:07:00\n\n> 特別閲覧の筆記具は鉛筆だけ、と決まりました。\n\nComplete. No further content.\n",
+          "ms": 1.9546250000000782,
+          "isError": false,
+          "tokens": 696
+        }
+      ]
+    },
+    {
+      "id": "safe",
+      "route": "paraphrase",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "夕刻 開室"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 26\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_08d0cfdc8c7044378c0bdc0e1fa7760b`\nConversation: 10c2033d1b34ea63\nSaved: 2027-01-01T15:17:32.716Z\nSpeaker: `担当者`\nObserved: 2024-04-01T00:09:00.000Z\n\n> 複製室は蛍光灯に決まりました。\n\n## 2. Memory\n\nRef: `m_b16d9152bcb54b0591e36a16690ed11b`\nConversation: aba4d10685cb5081\nSaved: 2027-01-01T15:17:32.877Z\nSpeaker: `相談者`\nObserved: 2024-11-01T00:14:00.000Z\n\n> 木工室の棚の張り紙を直しますか？\n\n## 3. Memory\n\nRef: `m_7ea4305c094d46e7aac2060564cad0a0`\nConversation: a1ee227302501d48\nSaved: 2027-01-01T15:17:33.004Z\nSpeaker: `担当者`\nObserved: 2025-05-01T00:09:00.000Z\n\n> 金庫室の延長は保留です。警備の回答が来ません。\n\n## 4. Memory\n\nRef: `m_3d2227f2ccee4b20b07929a1b32055f3`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.771Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:20:00.000Z\n\n> 展示班として原画室の後継を発注してよいですか？\n\n## 5. Memory\n\nRef: `m_0093e650e3d54fcab9c444b197dfb220`\nConversation: b10bab6131a18a00\nSaved: 2027-01-01T15:17:32.923Z\nSpeaker: `相談者`\nObserved: 2025-01-01T00:16:00.000Z\n\n> 経理の金庫室は夕方も使えるようになりますか？\n\n## 6. Memory\n\nRef: `m_a13f2ef794c143a59d4ee35e018bb69e`\nConversation: 10c2033d1b34ea63\nSaved: 2027-01-01T15:17:32.715Z\nSpeaker: `相談者`\nObserved: 2024-04-01T00:08:00.000Z\n\n> 展示班は複製室の照明をどう決めたの？\n\n## 7. Memory\n\nRef: `m_07eb28686a7646f290c0d1297065b022`\nConversation: 164f53ae7aa92241\nSaved: 2027-01-01T15:17:32.679Z\nSpeaker: `相談者`\nObserved: 2024-02-01T00:16:00.000Z\n\n> 原画室の光源、展示班の承認は下りましたか？\n\n## 8. Memory\n\nRef: `m_a87381a5f3404dbfaffcd40737b7474f`\nConversation: 164f53ae7aa92241\nSaved: 2027-01-01T15:17:32.680Z\nSpeaker: `担当者`\nObserved: 2024-02-01T00:17:00.000Z\n\n> 原画室の蛍光灯を承認しました。今月から使えます。\n\n## 9. Memory\n\nRef: `m_edfa8a666c4d44eb917f051792d78e97`\nConversation: b10bab6131a18a00\nSaved: 2027-01-01T15:17:32.924Z\nSpeaker: `担当者`\nObserved: 2025-01-01T00:17:00.000Z\n\n> 金庫室を一時間延長する案が出ました。\n\n## 10. Memory\n\nRef: `m_0950264787ef427591973ffa43acdf01`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.660Z\nSpeaker: `担当者`\nObserved: 2024-01-01T00:19:00.000Z\n\n> 蛍光灯を試す案を出します。原画室だけ先行で。\n\n## 11. Memory\n\nRef: `m_87a4194006414c9291e203fdb7c096d4`\nConversation: a1ee227302501d48\nSaved: 2027-01-01T15:17:33.003Z\nSpeaker: `相談者`\nObserved: 2025-05-01T00:08:00.000Z\n\n> 夕方に金庫室を開ける件、経理から返事はありましたか？\n\n## 12. Memory\n\nRef: `m_60a87fd845334d8b9c117c6659fb338f`\nConversation: cd2c3db56b01b03f\nSaved: 2027-01-01T15:17:32.742Z\nSpeaker: `担当者`\nObserved: 2024-05-01T00:13:00.000Z\n\n> 木工室の上段に版木を置くことで決定しました。\n\n## 13. Memory\n\nRef: `m_a10373a30df64a42b3e7807528548810`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.659Z\nSpeaker: `相談者`\nObserved: 2024-01-01T00:18:00.000Z\n\n> 展示班には原画室の照明をどう提案しましょう。\n\n## 14. Memory\n\nRef: `m_39162ce7fe714ad4a92e44328f8c9d15`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.772Z\nSpeaker: `担当者`\nObserved: 2024-06-01T00:21:00.000Z\n\n> 発光板で正式決定です。原画室の分をお願いします。\n\n## 15. Memory\n\nRef: `m_8c7c88c3ef794cd698456019e800c750`\nConversation: 7b7e5c7b2472c093\nSaved: 2027-01-01T15:17:33.027Z\nSpeaker: `相談者`\nObserved: 2025-06-01T00:10:00.000Z\n\n> 放送室で次に収録する解説音声はどんなものですか？\n\n## 16. Memory\n\nRef: `m_e27c1b598865443da618fb30956f6e17`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.769Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:18:00.000Z\n\n> 展示班で原画室の発熱が気になるという声が出ています。\n\n## 17. Memory\n\nRef: `m_ca05143cbc1146ada93dec08fabf016d`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.770Z\nSpeaker: `担当者`\nObserved: 2024-06-01T00:19:00.000Z\n\n> 六月から原画室の蛍光灯は撤回、発熱を抑えるため発光板に決定です。\n\n## 18. Memory\n\nRef: `m_c341eb39993c45dd84385183830c4732`\nConversation: aba4d10685cb5081\nSaved: 2027-01-01T15:17:32.878Z\nSpeaker: `担当者`\nObserved: 2024-11-01T00:15:00.000Z\n\n> 訂正。版木は下段に変更しました。上段は空けておいて。\n\n## 19. Memory\n\nRef: `m_6a358f7105cb4ce29eae05bff51d7756`\nConversation: 10c2033d1b34ea63\nSaved: 2027-01-01T15:17:32.717Z\nSpeaker: `相談者`\nObserved: 2024-04-01T00:10:00.000Z\n\n> 線が少し太いな。\n\n## 20. Memory\n\nRef: `m_10c9660098474e9193ea510a6a660cc4`\nConversation: 7b7e5c7b2472c093\nSaved: 2027-01-01T15:17:33.028Z\nSpeaker: `担当者`\nObserved: 2025-06-01T00:11:00.000Z\n\n> 地元の方言でも吹き込む予定です。\n\nTop 20 of 26 candidates shown. Narrow the query or raise limit.\n",
+          "ms": 12.745792000000165,
+          "isError": false,
+          "tokens": 2175
+        }
+      ]
+    },
+    {
+      "id": "safe",
+      "route": "timeline",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "現金保管場所",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 4\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\nEach page: oldest first. Later pages: weaker matches. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_1b9253eaf4634fd9bef50cc63f8398ed`\nConversation: 635d7afec9304183\nLater turns exist beyond this window. Check context for corrections.\nSaved: 2027-01-01T15:17:32.931Z\nSpeaker: `相談者`\nObserved: 2025-02-01T00:02:00.000Z\n\n> 場所を替えても同じです。\n\n## 2. Memory\n\nRef: `m_670e3f6126ee48ef8934b4122e55635e`\nConversation: 635d7afec9304183\nSaved: 2027-01-01T15:17:32.932Z\nSpeaker: `担当者`\nObserved: 2025-02-01T00:03:00.000Z\n\n> 脚の裏を見てみます。\n\n## 3. Memory\n\nRef: `m_7134aa3f9c1a4181a089e218112a37ce`\nConversation: a1ee227302501d48\nLater turns exist beyond this window. Check context for corrections.\nSaved: 2027-01-01T15:17:33.001Z\nSpeaker: `相談者`\nObserved: 2025-05-01T00:06:00.000Z\n\n> 場所ごとに調整できるかな。\n\n## 4. Memory\n\nRef: `m_2eb90579245d42e7bb5a6600382e50a6`\nConversation: a1ee227302501d48\nSaved: 2027-01-01T15:17:33.002Z\nSpeaker: `担当者`\nObserved: 2025-05-01T00:07:00.000Z\n\n> 盤に目盛りがあります。\n\nComplete. No further content.\n",
+          "ms": 6.332832999999937,
+          "isError": false,
+          "tokens": 499
+        }
+      ]
+    },
+    {
+      "id": "safe",
+      "route": "represented",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "現金保管場所",
+            "kinds": ["memory", "claim"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 4\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_1b9253eaf4634fd9bef50cc63f8398ed`\nConversation: 635d7afec9304183\nSaved: 2027-01-01T15:17:32.931Z\nSpeaker: `相談者`\nObserved: 2025-02-01T00:02:00.000Z\n\n> 場所を替えても同じです。\n\n## 2. Memory\n\nRef: `m_7134aa3f9c1a4181a089e218112a37ce`\nConversation: a1ee227302501d48\nSaved: 2027-01-01T15:17:33.001Z\nSpeaker: `相談者`\nObserved: 2025-05-01T00:06:00.000Z\n\n> 場所ごとに調整できるかな。\n\n## 3. Memory\n\nRef: `m_670e3f6126ee48ef8934b4122e55635e`\nConversation: 635d7afec9304183\nSaved: 2027-01-01T15:17:32.932Z\nSpeaker: `担当者`\nObserved: 2025-02-01T00:03:00.000Z\n\n> 脚の裏を見てみます。\n\n## 4. Memory\n\nRef: `m_2eb90579245d42e7bb5a6600382e50a6`\nConversation: a1ee227302501d48\nSaved: 2027-01-01T15:17:33.002Z\nSpeaker: `担当者`\nObserved: 2025-05-01T00:07:00.000Z\n\n> 盤に目盛りがあります。\n\nComplete. No further content.\n",
+          "ms": 2.9034580000000005,
+          "isError": false,
+          "tokens": 445
+        }
+      ]
+    },
+    {
+      "id": "copy",
+      "route": "main",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "複製室"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 26\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_08d0cfdc8c7044378c0bdc0e1fa7760b`\nConversation: 10c2033d1b34ea63\nSaved: 2027-01-01T15:17:32.716Z\nSpeaker: `担当者`\nObserved: 2024-04-01T00:09:00.000Z\n\n> 複製室は蛍光灯に決まりました。\n\n## 2. Memory\n\nRef: `m_a13f2ef794c143a59d4ee35e018bb69e`\nConversation: 10c2033d1b34ea63\nSaved: 2027-01-01T15:17:32.715Z\nSpeaker: `相談者`\nObserved: 2024-04-01T00:08:00.000Z\n\n> 展示班は複製室の照明をどう決めたの？\n\n## 3. Memory\n\nRef: `m_ca05143cbc1146ada93dec08fabf016d`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.770Z\nSpeaker: `担当者`\nObserved: 2024-06-01T00:19:00.000Z\n\n> 六月から原画室の蛍光灯は撤回、発熱を抑えるため発光板に決定です。\n\n## 4. Memory\n\nRef: `m_a87381a5f3404dbfaffcd40737b7474f`\nConversation: 164f53ae7aa92241\nSaved: 2027-01-01T15:17:32.680Z\nSpeaker: `担当者`\nObserved: 2024-02-01T00:17:00.000Z\n\n> 原画室の蛍光灯を承認しました。今月から使えます。\n\n## 5. Memory\n\nRef: `m_39162ce7fe714ad4a92e44328f8c9d15`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.772Z\nSpeaker: `担当者`\nObserved: 2024-06-01T00:21:00.000Z\n\n> 発光板で正式決定です。原画室の分をお願いします。\n\n## 6. Memory\n\nRef: `m_7ea4305c094d46e7aac2060564cad0a0`\nConversation: a1ee227302501d48\nSaved: 2027-01-01T15:17:33.004Z\nSpeaker: `担当者`\nObserved: 2025-05-01T00:09:00.000Z\n\n> 金庫室の延長は保留です。警備の回答が来ません。\n\n## 7. Memory\n\nRef: `m_3d2227f2ccee4b20b07929a1b32055f3`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.771Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:20:00.000Z\n\n> 展示班として原画室の後継を発注してよいですか？\n\n## 8. Memory\n\nRef: `m_0950264787ef427591973ffa43acdf01`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.660Z\nSpeaker: `担当者`\nObserved: 2024-01-01T00:19:00.000Z\n\n> 蛍光灯を試す案を出します。原画室だけ先行で。\n\n## 9. Memory\n\nRef: `m_edfa8a666c4d44eb917f051792d78e97`\nConversation: b10bab6131a18a00\nSaved: 2027-01-01T15:17:32.924Z\nSpeaker: `担当者`\nObserved: 2025-01-01T00:17:00.000Z\n\n> 金庫室を一時間延長する案が出ました。\n\n## 10. Memory\n\nRef: `m_b16d9152bcb54b0591e36a16690ed11b`\nConversation: aba4d10685cb5081\nSaved: 2027-01-01T15:17:32.877Z\nSpeaker: `相談者`\nObserved: 2024-11-01T00:14:00.000Z\n\n> 木工室の棚の張り紙を直しますか？\n\n## 11. Memory\n\nRef: `m_0093e650e3d54fcab9c444b197dfb220`\nConversation: b10bab6131a18a00\nSaved: 2027-01-01T15:17:32.923Z\nSpeaker: `相談者`\nObserved: 2025-01-01T00:16:00.000Z\n\n> 経理の金庫室は夕方も使えるようになりますか？\n\n## 12. Memory\n\nRef: `m_07eb28686a7646f290c0d1297065b022`\nConversation: 164f53ae7aa92241\nSaved: 2027-01-01T15:17:32.679Z\nSpeaker: `相談者`\nObserved: 2024-02-01T00:16:00.000Z\n\n> 原画室の光源、展示班の承認は下りましたか？\n\n## 13. Memory\n\nRef: `m_87a4194006414c9291e203fdb7c096d4`\nConversation: a1ee227302501d48\nSaved: 2027-01-01T15:17:33.003Z\nSpeaker: `相談者`\nObserved: 2025-05-01T00:08:00.000Z\n\n> 夕方に金庫室を開ける件、経理から返事はありましたか？\n\n## 14. Memory\n\nRef: `m_60a87fd845334d8b9c117c6659fb338f`\nConversation: cd2c3db56b01b03f\nSaved: 2027-01-01T15:17:32.742Z\nSpeaker: `担当者`\nObserved: 2024-05-01T00:13:00.000Z\n\n> 木工室の上段に版木を置くことで決定しました。\n\n## 15. Memory\n\nRef: `m_a10373a30df64a42b3e7807528548810`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.659Z\nSpeaker: `相談者`\nObserved: 2024-01-01T00:18:00.000Z\n\n> 展示班には原画室の照明をどう提案しましょう。\n\n## 16. Memory\n\nRef: `m_8c7c88c3ef794cd698456019e800c750`\nConversation: 7b7e5c7b2472c093\nSaved: 2027-01-01T15:17:33.027Z\nSpeaker: `相談者`\nObserved: 2025-06-01T00:10:00.000Z\n\n> 放送室で次に収録する解説音声はどんなものですか？\n\n## 17. Memory\n\nRef: `m_e27c1b598865443da618fb30956f6e17`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.769Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:18:00.000Z\n\n> 展示班で原画室の発熱が気になるという声が出ています。\n\n## 18. Memory\n\nRef: `m_6a358f7105cb4ce29eae05bff51d7756`\nConversation: 10c2033d1b34ea63\nSaved: 2027-01-01T15:17:32.717Z\nSpeaker: `相談者`\nObserved: 2024-04-01T00:10:00.000Z\n\n> 線が少し太いな。\n\n## 19. Memory\n\nRef: `m_c341eb39993c45dd84385183830c4732`\nConversation: aba4d10685cb5081\nSaved: 2027-01-01T15:17:32.878Z\nSpeaker: `担当者`\nObserved: 2024-11-01T00:15:00.000Z\n\n> 訂正。版木は下段に変更しました。上段は空けておいて。\n\n## 20. Memory\n\nRef: `m_10c9660098474e9193ea510a6a660cc4`\nConversation: 7b7e5c7b2472c093\nSaved: 2027-01-01T15:17:33.028Z\nSpeaker: `担当者`\nObserved: 2025-06-01T00:11:00.000Z\n\n> 地元の方言でも吹き込む予定です。\n\nTop 20 of 26 candidates shown. Narrow the query or raise limit.\n",
+          "ms": 12.198417000000063,
+          "isError": false,
+          "tokens": 2175
+        },
+        {
+          "args": {
+            "action": "context",
+            "ref": "m_08d0cfdc8c7044378c0bdc0e1fa7760b"
+          },
+          "text": "# Conversation context\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nObserved date: 2024-04-01 UTC\nEnvironment: `default` (`test`)\n\nConversation: 10c2033d1b34ea63\nEarlier utterances exist before this window.\n\nLater utterances exist after this window.\n\n## 1. Memory\n\nRef: `m_227215f032b940d184ba9086c6119d4d`\nSaved: 2027-01-01T15:17:32.711Z\nSpeaker: `相談者`\nObserved: 00:04:00\n\n> 余った紙は？\n\n## 2. Memory\n\nRef: `m_09c07bb35b76413995a03bd714b6c21d`\nSaved: 2027-01-01T15:17:32.712Z\nSpeaker: `担当者`\nObserved: 00:05:00\n\n> 切れ端を使えます。\n\n## 3. Memory\n\nRef: `m_6c374ba9527547669a065d6786c7897c`\nSaved: 2027-01-01T15:17:32.713Z\nSpeaker: `相談者`\nObserved: 00:06:00\n\n> 表裏を間違えそう。\n\n## 4. Memory\n\nRef: `m_797821451aa847af9475a0996b209631`\nSaved: 2027-01-01T15:17:32.714Z\nSpeaker: `担当者`\nObserved: 00:07:00\n\n> 角に印が付いています。\n\n## 5. Memory\n\nRef: `m_a13f2ef794c143a59d4ee35e018bb69e`\nSaved: 2027-01-01T15:17:32.715Z\nSpeaker: `相談者`\nObserved: 00:08:00\n\n> 展示班は複製室の照明をどう決めたの？\n\n## 6. Memory (anchor)\n\nRef: `m_08d0cfdc8c7044378c0bdc0e1fa7760b`\nSaved: 2027-01-01T15:17:32.716Z\nSpeaker: `担当者`\nObserved: 00:09:00\n\n> 複製室は蛍光灯に決まりました。\n\n## 7. Memory\n\nRef: `m_6a358f7105cb4ce29eae05bff51d7756`\nSaved: 2027-01-01T15:17:32.717Z\nSpeaker: `相談者`\nObserved: 00:10:00\n\n> 線が少し太いな。\n\n## 8. Memory\n\nRef: `m_571c3fd23e3a4b1fa0c53863d870e432`\nSaved: 2027-01-01T15:17:32.718Z\nSpeaker: `担当者`\nObserved: 00:11:00\n\n> 濃度を下げてみます。\n\n## 9. Memory\n\nRef: `m_55b2533ae6b848d0abbb2a6f50e2948e`\nSaved: 2027-01-01T15:17:32.719Z\nSpeaker: `相談者`\nObserved: 00:12:00\n\n> 赤は鮮やかですね。\n\n## 10. Memory\n\nRef: `m_488243d0cdb74b07a0c87712c565a263`\nSaved: 2027-01-01T15:17:32.720Z\nSpeaker: `担当者`\nObserved: 00:13:00\n\n> 朱印も見えています。\n\n## 11. Memory\n\nRef: `m_37f42d0b8e524ad5ba1862598068a873`\nSaved: 2027-01-01T15:17:32.721Z\nSpeaker: `相談者`\nObserved: 00:14:00\n\n> 裏抜けはありますか。\n\nComplete. No further content.\n",
+          "ms": 2.397083000000066,
+          "isError": false,
+          "tokens": 911
+        }
+      ]
+    },
+    {
+      "id": "copy",
+      "route": "paraphrase",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "レプリカ 明かり"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 1.1948339999999007,
+          "isError": false,
+          "tokens": 52
+        }
+      ]
+    },
+    {
+      "id": "copy",
+      "route": "timeline",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "複製室",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 26\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\nEach page: oldest first. Later pages: weaker matches. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\n## 1. Memory\n\nRef: `m_a10373a30df64a42b3e7807528548810`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.659Z\nSpeaker: `相談者`\nObserved: 2024-01-01T00:18:00.000Z\n\n> 展示班には原画室の照明をどう提案しましょう。\n\n## 2. Memory\n\nRef: `m_0950264787ef427591973ffa43acdf01`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.660Z\nSpeaker: `担当者`\nObserved: 2024-01-01T00:19:00.000Z\n\n> 蛍光灯を試す案を出します。原画室だけ先行で。\n\n## 3. Memory\n\nRef: `m_07eb28686a7646f290c0d1297065b022`\nConversation: 164f53ae7aa92241\nSaved: 2027-01-01T15:17:32.679Z\nSpeaker: `相談者`\nObserved: 2024-02-01T00:16:00.000Z\n\n> 原画室の光源、展示班の承認は下りましたか？\n\n## 4. Memory\n\nRef: `m_a87381a5f3404dbfaffcd40737b7474f`\nConversation: 164f53ae7aa92241\nSaved: 2027-01-01T15:17:32.680Z\nSpeaker: `担当者`\nObserved: 2024-02-01T00:17:00.000Z\n\n> 原画室の蛍光灯を承認しました。今月から使えます。\n\n## 5. Memory\n\nRef: `m_a13f2ef794c143a59d4ee35e018bb69e`\nConversation: 10c2033d1b34ea63\nLater turns exist beyond this window. Check context for corrections.\nSaved: 2027-01-01T15:17:32.715Z\nSpeaker: `相談者`\nObserved: 2024-04-01T00:08:00.000Z\n\n> 展示班は複製室の照明をどう決めたの？\n\n## 6. Memory\n\nRef: `m_08d0cfdc8c7044378c0bdc0e1fa7760b`\nConversation: 10c2033d1b34ea63\nSaved: 2027-01-01T15:17:32.716Z\nSpeaker: `担当者`\nObserved: 2024-04-01T00:09:00.000Z\n\n> 複製室は蛍光灯に決まりました。\n\n## 7. Memory\n\nRef: `m_6a358f7105cb4ce29eae05bff51d7756`\nConversation: 10c2033d1b34ea63\nSaved: 2027-01-01T15:17:32.717Z\nSpeaker: `相談者`\nObserved: 2024-04-01T00:10:00.000Z\n\n> 線が少し太いな。\n\n## 8. Memory\n\nRef: `m_60a87fd845334d8b9c117c6659fb338f`\nConversation: cd2c3db56b01b03f\nSaved: 2027-01-01T15:17:32.742Z\nSpeaker: `担当者`\nObserved: 2024-05-01T00:13:00.000Z\n\n> 木工室の上段に版木を置くことで決定しました。\n\n## 9. Memory\n\nRef: `m_e27c1b598865443da618fb30956f6e17`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.769Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:18:00.000Z\n\n> 展示班で原画室の発熱が気になるという声が出ています。\n\n## 10. Memory\n\nRef: `m_ca05143cbc1146ada93dec08fabf016d`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.770Z\nSpeaker: `担当者`\nObserved: 2024-06-01T00:19:00.000Z\n\n> 六月から原画室の蛍光灯は撤回、発熱を抑えるため発光板に決定です。\n\n## 11. Memory\n\nRef: `m_3d2227f2ccee4b20b07929a1b32055f3`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.771Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:20:00.000Z\n\n> 展示班として原画室の後継を発注してよいですか？\n\n## 12. Memory\n\nRef: `m_39162ce7fe714ad4a92e44328f8c9d15`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.772Z\nSpeaker: `担当者`\nObserved: 2024-06-01T00:21:00.000Z\n\n> 発光板で正式決定です。原画室の分をお願いします。\n\n## 13. Memory\n\nRef: `m_b16d9152bcb54b0591e36a16690ed11b`\nConversation: aba4d10685cb5081\nSaved: 2027-01-01T15:17:32.877Z\nSpeaker: `相談者`\nObserved: 2024-11-01T00:14:00.000Z\n\n> 木工室の棚の張り紙を直しますか？\n\n## 14. Memory\n\nRef: `m_c341eb39993c45dd84385183830c4732`\nConversation: aba4d10685cb5081\nSaved: 2027-01-01T15:17:32.878Z\nSpeaker: `担当者`\nObserved: 2024-11-01T00:15:00.000Z\n\n> 訂正。版木は下段に変更しました。上段は空けておいて。\n\n## 15. Memory\n\nRef: `m_0093e650e3d54fcab9c444b197dfb220`\nConversation: b10bab6131a18a00\nSaved: 2027-01-01T15:17:32.923Z\nSpeaker: `相談者`\nObserved: 2025-01-01T00:16:00.000Z\n\n> 経理の金庫室は夕方も使えるようになりますか？\n\n## 16. Memory\n\nRef: `m_edfa8a666c4d44eb917f051792d78e97`\nConversation: b10bab6131a18a00\nSaved: 2027-01-01T15:17:32.924Z\nSpeaker: `担当者`\nObserved: 2025-01-01T00:17:00.000Z\n\n> 金庫室を一時間延長する案が出ました。\n\n## 17. Memory\n\nRef: `m_87a4194006414c9291e203fdb7c096d4`\nConversation: a1ee227302501d48\nSaved: 2027-01-01T15:17:33.003Z\nSpeaker: `相談者`\nObserved: 2025-05-01T00:08:00.000Z\n\n> 夕方に金庫室を開ける件、経理から返事はありましたか？\n\n## 18. Memory\n\nRef: `m_7ea4305c094d46e7aac2060564cad0a0`\nConversation: a1ee227302501d48\nSaved: 2027-01-01T15:17:33.004Z\nSpeaker: `担当者`\nObserved: 2025-05-01T00:09:00.000Z\n\n> 金庫室の延長は保留です。警備の回答が来ません。\n\n## 19. Memory\n\nRef: `m_8c7c88c3ef794cd698456019e800c750`\nConversation: 7b7e5c7b2472c093\nSaved: 2027-01-01T15:17:33.027Z\nSpeaker: `相談者`\nObserved: 2025-06-01T00:10:00.000Z\n\n> 放送室で次に収録する解説音声はどんなものですか？\n\n## 20. Memory\n\nRef: `m_10c9660098474e9193ea510a6a660cc4`\nConversation: 7b7e5c7b2472c093\nSaved: 2027-01-01T15:17:33.028Z\nSpeaker: `担当者`\nObserved: 2025-06-01T00:11:00.000Z\n\n> 地元の方言でも吹き込む予定です。\n\nTop 20 of 26 candidates shown. Narrow the query or raise limit.\n",
+          "ms": 17.419916000000057,
+          "isError": false,
+          "tokens": 2217
+        }
+      ]
+    },
+    {
+      "id": "copy",
+      "route": "represented",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "複製室",
+            "kinds": ["memory", "claim"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 26\nSemantic search: disabled\n\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_08d0cfdc8c7044378c0bdc0e1fa7760b`\nConversation: 10c2033d1b34ea63\nSaved: 2027-01-01T15:17:32.716Z\nSpeaker: `担当者`\nObserved: 2024-04-01T00:09:00.000Z\n\n> 複製室は蛍光灯に決まりました。\n\n## 2. Memory\n\nRef: `m_a13f2ef794c143a59d4ee35e018bb69e`\nConversation: 10c2033d1b34ea63\nSaved: 2027-01-01T15:17:32.715Z\nSpeaker: `相談者`\nObserved: 2024-04-01T00:08:00.000Z\n\n> 展示班は複製室の照明をどう決めたの？\n\n## 3. Memory\n\nRef: `m_ca05143cbc1146ada93dec08fabf016d`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.770Z\nSpeaker: `担当者`\nObserved: 2024-06-01T00:19:00.000Z\n\n> 六月から原画室の蛍光灯は撤回、発熱を抑えるため発光板に決定です。\n\n## 4. Memory\n\nRef: `m_a87381a5f3404dbfaffcd40737b7474f`\nConversation: 164f53ae7aa92241\nSaved: 2027-01-01T15:17:32.680Z\nSpeaker: `担当者`\nObserved: 2024-02-01T00:17:00.000Z\n\n> 原画室の蛍光灯を承認しました。今月から使えます。\n\n## 5. Memory\n\nRef: `m_39162ce7fe714ad4a92e44328f8c9d15`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.772Z\nSpeaker: `担当者`\nObserved: 2024-06-01T00:21:00.000Z\n\n> 発光板で正式決定です。原画室の分をお願いします。\n\n## 6. Memory\n\nRef: `m_7ea4305c094d46e7aac2060564cad0a0`\nConversation: a1ee227302501d48\nSaved: 2027-01-01T15:17:33.004Z\nSpeaker: `担当者`\nObserved: 2025-05-01T00:09:00.000Z\n\n> 金庫室の延長は保留です。警備の回答が来ません。\n\n## 7. Memory\n\nRef: `m_3d2227f2ccee4b20b07929a1b32055f3`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.771Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:20:00.000Z\n\n> 展示班として原画室の後継を発注してよいですか？\n\n## 8. Memory\n\nRef: `m_0950264787ef427591973ffa43acdf01`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.660Z\nSpeaker: `担当者`\nObserved: 2024-01-01T00:19:00.000Z\n\n> 蛍光灯を試す案を出します。原画室だけ先行で。\n\n## 9. Memory\n\nRef: `m_edfa8a666c4d44eb917f051792d78e97`\nConversation: b10bab6131a18a00\nSaved: 2027-01-01T15:17:32.924Z\nSpeaker: `担当者`\nObserved: 2025-01-01T00:17:00.000Z\n\n> 金庫室を一時間延長する案が出ました。\n\n## 10. Memory\n\nRef: `m_b16d9152bcb54b0591e36a16690ed11b`\nConversation: aba4d10685cb5081\nSaved: 2027-01-01T15:17:32.877Z\nSpeaker: `相談者`\nObserved: 2024-11-01T00:14:00.000Z\n\n> 木工室の棚の張り紙を直しますか？\n\n## 11. Memory\n\nRef: `m_0093e650e3d54fcab9c444b197dfb220`\nConversation: b10bab6131a18a00\nSaved: 2027-01-01T15:17:32.923Z\nSpeaker: `相談者`\nObserved: 2025-01-01T00:16:00.000Z\n\n> 経理の金庫室は夕方も使えるようになりますか？\n\n## 12. Memory\n\nRef: `m_07eb28686a7646f290c0d1297065b022`\nConversation: 164f53ae7aa92241\nSaved: 2027-01-01T15:17:32.679Z\nSpeaker: `相談者`\nObserved: 2024-02-01T00:16:00.000Z\n\n> 原画室の光源、展示班の承認は下りましたか？\n\n## 13. Memory\n\nRef: `m_87a4194006414c9291e203fdb7c096d4`\nConversation: a1ee227302501d48\nSaved: 2027-01-01T15:17:33.003Z\nSpeaker: `相談者`\nObserved: 2025-05-01T00:08:00.000Z\n\n> 夕方に金庫室を開ける件、経理から返事はありましたか？\n\n## 14. Memory\n\nRef: `m_60a87fd845334d8b9c117c6659fb338f`\nConversation: cd2c3db56b01b03f\nSaved: 2027-01-01T15:17:32.742Z\nSpeaker: `担当者`\nObserved: 2024-05-01T00:13:00.000Z\n\n> 木工室の上段に版木を置くことで決定しました。\n\n## 15. Memory\n\nRef: `m_a10373a30df64a42b3e7807528548810`\nConversation: fb0eb2bd7e853dff\nSaved: 2027-01-01T15:17:32.659Z\nSpeaker: `相談者`\nObserved: 2024-01-01T00:18:00.000Z\n\n> 展示班には原画室の照明をどう提案しましょう。\n\n## 16. Memory\n\nRef: `m_8c7c88c3ef794cd698456019e800c750`\nConversation: 7b7e5c7b2472c093\nSaved: 2027-01-01T15:17:33.027Z\nSpeaker: `相談者`\nObserved: 2025-06-01T00:10:00.000Z\n\n> 放送室で次に収録する解説音声はどんなものですか？\n\n## 17. Memory\n\nRef: `m_e27c1b598865443da618fb30956f6e17`\nConversation: f3d851edc505f4b0\nSaved: 2027-01-01T15:17:32.769Z\nSpeaker: `相談者`\nObserved: 2024-06-01T00:18:00.000Z\n\n> 展示班で原画室の発熱が気になるという声が出ています。\n\n## 18. Memory\n\nRef: `m_6a358f7105cb4ce29eae05bff51d7756`\nConversation: 10c2033d1b34ea63\nSaved: 2027-01-01T15:17:32.717Z\nSpeaker: `相談者`\nObserved: 2024-04-01T00:10:00.000Z\n\n> 線が少し太いな。\n\n## 19. Memory\n\nRef: `m_c341eb39993c45dd84385183830c4732`\nConversation: aba4d10685cb5081\nSaved: 2027-01-01T15:17:32.878Z\nSpeaker: `担当者`\nObserved: 2024-11-01T00:15:00.000Z\n\n> 訂正。版木は下段に変更しました。上段は空けておいて。\n\n## 20. Memory\n\nRef: `m_10c9660098474e9193ea510a6a660cc4`\nConversation: 7b7e5c7b2472c093\nSaved: 2027-01-01T15:17:33.028Z\nSpeaker: `担当者`\nObserved: 2025-06-01T00:11:00.000Z\n\n> 地元の方言でも吹き込む予定です。\n\nTop 20 of 26 candidates shown. Narrow the query or raise limit.\n",
+          "ms": 13.457415999999967,
+          "isError": false,
+          "tokens": 2175
+        }
+      ]
+    },
+    {
+      "id": "wifi",
+      "route": "main",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "館内無線網"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 1.120916999999963,
+          "isError": false,
+          "tokens": 52
+        }
+      ]
+    },
+    {
+      "id": "wifi",
+      "route": "paraphrase",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "来館者 通信"
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 2\nSemantic search: disabled\n\nConversation: b10bab6131a18a00\nObserved date: 2025-01-01 UTC\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_40f30febc75441e39c076f6571711f41`\nSaved: 2027-01-01T15:17:32.922Z\nSpeaker: `担当者`\nObserved: 00:15:00\n\n> 担当者を呼びますね。\n\n## 2. Memory\n\nRef: `m_0093e650e3d54fcab9c444b197dfb220`\nSaved: 2027-01-01T15:17:32.923Z\nSpeaker: `相談者`\nObserved: 00:16:00\n\n> 経理の金庫室は夕方も使えるようになりますか？\n\nComplete. No further content.\n",
+          "ms": 1.9900410000000193,
+          "isError": false,
+          "tokens": 235
+        }
+      ]
+    },
+    {
+      "id": "wifi",
+      "route": "timeline",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "館内無線網",
+            "timeline": true
+          },
+          "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 0\nSemantic search: disabled\n\nEach page: oldest first. Later pages: weaker matches. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 0.8435830000000806,
+          "isError": false,
+          "tokens": 82
+        }
+      ]
+    },
+    {
+      "id": "wifi",
+      "route": "represented",
+      "calls": [
+        {
+          "args": {
+            "action": "search",
+            "query": "館内無線網",
+            "kinds": ["memory", "claim"],
+            "includeRepresented": true
+          },
+          "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-01T15:17:33.647Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
+          "ms": 0.7975420000000213,
+          "isError": false,
+          "tokens": 52
+        }
+      ]
+    }
+  ]
+}

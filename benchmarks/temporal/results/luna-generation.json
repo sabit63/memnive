@@ -1,0 +1,123 @@
+{
+  "digest": "8ef52b5ce723eebc1fdb244d48b3680048fce114f2596d54098cf449c6f01efb",
+  "core": "2e794802d15fa766162ef69695e8a5812e2171f7",
+  "node": "v26.15.0",
+  "provider": {
+    "model": "text-embedding-bge-m3",
+    "dimensions": 1024,
+    "maxChars": 1500,
+    "minSimilarity": 0.73,
+    "entityMinSimilarity": 0.85
+  },
+  "model": "gpt-6-luna",
+  "binary": "7b0ac30ef5ff69f057014199b5f627092ecbccef563f9486576d43c22ab43015",
+  "dbHash": "a06bb841251bbd0f5f475aba269afb773bc92c217c2b30260404a773d2045774",
+  "config": {
+    "schemaVersion": 1,
+    "revision": 0,
+    "scopePermissions": {
+      "0ae0e223-93d8-4dc3-8867-48755a103c50": {
+        "logOf": "a7cd3f3c-8e8d-4436-a49f-69337e1feedd",
+        "allowGeneration": false
+      },
+      "93550b5c-b63c-46b1-8c88-52a9adb2b693": {
+        "logOf": "9a706f6d-28f7-42b7-af88-411fada969ad",
+        "allowGeneration": false
+      }
+    }
+  },
+  "memories": 50,
+  "characters": 16548,
+  "prompts": [
+    {
+      "stage": "contents",
+      "fingerprint": "CF0C9BE81BD5CB08C8D1B7E85CDCC6B8151BDCC3544BE2CB1A39885A79C99F8A",
+      "generator": "1B7DB4EB4E004FC64E49D8D9A776962A1207294F41BA2D043662FE1353F20D0A"
+    },
+    {
+      "stage": "plan",
+      "fingerprint": "9372DD4F61B427CBC7BB87F19A6075CCF100EE4015607A39541AF1A1BFDE1440",
+      "generator": "C32D590AD723E24687AA3BC762B7BF7EBB02823FDC5D89BABB01E0145C2BAEC5"
+    }
+  ],
+  "usage": {
+    "plan": [
+      {
+        "name": "hall",
+        "stage": "plan",
+        "model": "gpt-6-luna",
+        "result": "completed",
+        "calls": 19,
+        "input": 83932,
+        "output": 92059,
+        "cached": 73098,
+        "reasoning": 70611,
+        "ms": 604911
+      },
+      {
+        "name": "port",
+        "stage": "plan",
+        "model": "gpt-6-luna",
+        "result": "completed",
+        "calls": 23,
+        "input": 103274,
+        "output": 123592,
+        "cached": 93403,
+        "reasoning": 94294,
+        "ms": 740861
+      }
+    ],
+    "contents": [
+      {
+        "name": "hall",
+        "stage": "contents",
+        "model": "gpt-6-luna",
+        "result": "completed",
+        "calls": 19,
+        "input": 62997,
+        "output": 99089,
+        "cached": 43974,
+        "reasoning": 71452,
+        "ms": 616473
+      },
+      {
+        "name": "port",
+        "stage": "contents",
+        "model": "gpt-6-luna",
+        "result": "completed",
+        "calls": 23,
+        "input": 78978,
+        "output": 138974,
+        "cached": 56189,
+        "reasoning": 98764,
+        "ms": 853233
+      }
+    ],
+    "entity": [
+      {
+        "name": "hall",
+        "stage": "entity",
+        "model": "gpt-6-luna",
+        "result": "completed",
+        "calls": 359,
+        "input": 469792,
+        "output": 59220,
+        "cached": 0,
+        "reasoning": 49501,
+        "ms": 737523
+      },
+      {
+        "name": "port",
+        "stage": "entity",
+        "model": "gpt-6-luna",
+        "result": "completed",
+        "calls": 471,
+        "input": 594704,
+        "output": 84081,
+        "cached": 0,
+        "reasoning": 70925,
+        "ms": 1005179
+      }
+    ]
+  }
+}

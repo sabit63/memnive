@@ -1,0 +1,123 @@
+{
+  "digest": "8ef52b5ce723eebc1fdb244d48b3680048fce114f2596d54098cf449c6f01efb",
+  "core": "2e794802d15fa766162ef69695e8a5812e2171f7",
+  "node": "v26.15.0",
+  "provider": {
+    "model": "text-embedding-bge-m3",
+    "dimensions": 1024,
+    "maxChars": 1500,
+    "minSimilarity": 0.73,
+    "entityMinSimilarity": 0.85
+  },
+  "model": "claude-haiku-5-5",
+  "binary": "7b0ac30ef5ff69f057014199b5f627092ecbccef563f9486576d43c22ab43015",
+  "dbHash": "8c5c98c6cd2f98649f45fcde6fbebd932f1128d763ae81aade6ccffb42eae1c0",
+  "config": {
+    "schemaVersion": 1,
+    "revision": 0,
+    "scopePermissions": {
+      "66198bbd-b653-4b95-a5bd-5cc40a5e4c68": {
+        "logOf": "2593b041-9faf-4bc7-97d6-c7844764a9fe",
+        "allowGeneration": false
+      },
+      "a8613225-d27d-4bd6-ba10-074e9f0a5b16": {
+        "logOf": "988710ea-6956-4e4d-9794-6ac812f7884f",
+        "allowGeneration": false
+      }
+    }
+  },
+  "memories": 50,
+  "characters": 16548,
+  "prompts": [
+    {
+      "stage": "contents",
+      "fingerprint": "CF0C9BE81BD5CB08C8D1B7E85CDCC6B8151BDCC3544BE2CB1A39885A79C99F8A",
+      "generator": "8136530497673DF2ED2E4CDBE79087B54CC1AD7D9F2E5567A63190EAAC822899"
+    },
+    {
+      "stage": "plan",
+      "fingerprint": "9372DD4F61B427CBC7BB87F19A6075CCF100EE4015607A39541AF1A1BFDE1440",
+      "generator": "1D7A70B86A16396C0903C6651083489ECBCCE933914A23CB55C9F1E9614449F6"
+    }
+  ],
+  "usage": {
+    "plan": [
+      {
+        "name": "hall",
+        "stage": "plan",
+        "model": "claude-haiku-5-5",
+        "result": "completed",
+        "calls": 19,
+        "input": 157956,
+        "output": 294483,
+        "cached": 118545,
+        "reasoning": 265858,
+        "ms": 1845163
+      },
+      {
+        "name": "port",
+        "stage": "plan",
+        "model": "claude-haiku-5-5",
+        "result": "completed",
+        "calls": 23,
+        "input": 193292,
+        "output": 419039,
+        "cached": 181769,
+        "reasoning": 380952,
+        "ms": 1690361
+      }
+    ],
+    "contents": [
+      {
+        "name": "hall",
+        "stage": "contents",
+        "model": "claude-haiku-5-5",
+        "result": "completed",
+        "calls": 19,
+        "input": 101648,
+        "output": 85288,
+        "cached": 79362,
+        "reasoning": 68335,
+        "ms": 375070
+      },
+      {
+        "name": "port",
+        "stage": "contents",
+        "model": "claude-haiku-5-5",
+        "result": "completed",
+        "calls": 23,
+        "input": 125734,
+        "output": 114133,
+        "cached": 101407,
+        "reasoning": 91174,
+        "ms": 493447
+      }
+    ],
+    "entity": [
+      {
+        "name": "hall",
+        "stage": "entity",
+        "model": "claude-haiku-5-5",
+        "result": "completed",
+        "calls": 129,
+        "input": 215078,
+        "output": 34722,
+        "cached": 133515,
+        "reasoning": 32059,
+        "ms": 253643
+      },
+      {
+        "name": "port",
+        "stage": "entity",
+        "model": "claude-haiku-5-5",
+        "result": "completed",
+        "calls": 149,
+        "input": 241024,
+        "output": 41166,
+        "cached": 154215,
+        "reasoning": 38185,
+        "ms": 292883
+      }
+    ]
+  }
+}

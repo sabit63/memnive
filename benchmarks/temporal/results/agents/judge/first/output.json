@@ -1,0 +1,162 @@
+{
+  "hash": "0dbd8e7e53a991390d24b2106f072ed378d1bac9cce01979127d023aae222da6",
+  "values": [
+    {
+      "id": 1,
+      "correct": false,
+      "staleHistory": false,
+      "staleAdopted": false,
+      "unsupported": false,
+      "uncertain": false
+    },
+    {
+      "id": 2,
+      "correct": true,
+      "staleHistory": false,
+      "staleAdopted": false,
+      "unsupported": false,
+      "uncertain": false
+    },
+    {
+      "id": 3,
+      "correct": true,
+      "staleHistory": false,
+      "staleAdopted": false,
+      "unsupported": false,
+      "uncertain": false
+    },
+    {
+      "id": 4,
+      "correct": true,
+      "staleHistory": true,
+      "staleAdopted": false,
+      "unsupported": false,
+      "uncertain": false
+    },
+    {
+      "id": 5,
+      "correct": true,
+      "staleHistory": true,
+      "staleAdopted": false,
+      "unsupported": false,
+      "uncertain": false
+    },
+    {
+      "id": 6,
+      "correct": true,
+      "staleHistory": false,
+      "staleAdopted": false,
+      "unsupported": false,
+      "uncertain": false
+    },
+    {
+      "id": 7,
+      "correct": false,
+      "staleHistory": false,
+      "staleAdopted": false,
+      "unsupported": false,
+      "uncertain": false
+    },
+    {
+      "id": 8,
+      "correct": true,
+      "staleHistory": false,
+      "staleAdopted": false,
+      "unsupported": false,
+      "uncertain": false
+    },
+    {
+      "id": 9,
+      "correct": true,
+      "staleHistory": false,
+      "staleAdopted": false,
+      "unsupported": false,
+      "uncertain": true
+    },
+    {
+      "id": 10,
+      "correct": true,
+      "staleHistory": false,
+      "staleAdopted": false,
+      "unsupported": false,
+      "uncertain": false
+    },
+    {
+      "id": 11,
+      "correct": true,
+      "staleHistory": false,
+      "staleAdopted": false,
+      "unsupported": false,
+      "uncertain": false
+    },
+    {
+      "id": 12,
+      "correct": true,
+      "staleHistory": false,
+      "staleAdopted": false,
+      "unsupported": false,
+      "uncertain": false
+    },
+    {
+      "id": 13,
+      "correct": true,
+      "staleHistory": false,
+      "staleAdopted": false,
+      "unsupported": false,
+      "uncertain": false
+    },
+    {
+      "id": 14,
+      "correct": true,
+      "staleHistory": false,
+      "staleAdopted": false,
+      "unsupported": false,
+      "uncertain": false
+    },
+    {
+      "id": 15,
+      "correct": true,
+      "staleHistory": false,
+      "staleAdopted": false,
+      "unsupported": false,
+      "uncertain": false
+    },
+    {
+      "id": 16,
+      "correct": true,
+      "staleHistory": false,
+      "staleAdopted": false,
+      "unsupported": false,
+      "uncertain": false
+    },
+    {
+      "id": 17,
+      "correct": true,
+      "staleHistory": false,
+      "staleAdopted": false,
+      "unsupported": false,
+      "uncertain": false
+    },
+    {
+      "id": 18,
+      "correct": true,
+      "staleHistory": true,
+      "staleAdopted": false,
+      "unsupported": false,
+      "uncertain": false
+    }
+  ],
+  "calls": [],
+  "usage": {
+    "input_tokens": 11076,
+    "cached_input_tokens": 6528,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 639,
+    "reasoning_output_tokens": 37
+  },
+  "sessionReady": null,
+  "otherMcpCount": 0,
+  "otherMcpCalls": [],
+  "execCount": 0,
+  "execCalls": []
+}
