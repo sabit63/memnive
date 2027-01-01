@@ -5,7 +5,7 @@ use clap::{
 pub(super) use memnive::host_setup::Agent;
 use memnive::platform::{
     PlatformPaths,
-    persona::{PersonaSelection, valid_id},
+    persona::{PersonaSelection, connection_selection},
 };
 use std::{ffi::OsString, path::PathBuf, time::Duration};
 
@@ -476,6 +476,8 @@ pub(super) enum Persona {
     Status(Output),
     /// Use an existing persona across directories, except where memory is stopped.
     /// With --directory, use it in that directory and below instead of the home default.
+    /// This replaces the selection at that level. Run memnive persona status to
+    /// check for overrides and memnive status to check each Agent in this directory.
     /// All directories using this persona share its conversation history.
     Use {
         #[arg(required_unless_present = "inherit")]
@@ -692,6 +694,9 @@ Remove it with memnive connect update claude-code --remove-component permissions
 ///
 /// Respects CODEX_HOME and CLAUDE_CONFIG_DIR and preserves unrelated settings.
 /// Run memnive init in a directory to enable memories there.
+/// With --agent, --persona or --no-persona replaces that Agent's saved
+/// persona override. Use --inherit-persona to remove it. Omit all three
+/// to keep the current choice. Check it with memnive status.
 /// When installing with --agent and --json, add --yes to confirm.
 pub(super) struct Install {
     /// Remember an absolute parent for .memnive data. Agent settings stay under the user home.
@@ -699,7 +704,7 @@ pub(super) struct Install {
     pub data_home: Option<PathBuf>,
     #[command(flatten)]
     pub selection: PersonaArgs,
-    /// Clear this Agent's saved persona override and follow the home default.
+    /// Clear this Agent's saved persona override and inherit the current selection.
     #[arg(long, requires = "agent", conflicts_with_all = ["persona", "no_persona"])]
     pub inherit_persona: bool,
     /// Select the user-level integration for this Agent.
@@ -730,6 +735,11 @@ Gemini defaults to mcp,hook,instructions. Agy defaults to mcp,hook,skills"
 /// to .codex/config.toml for Codex and directories.v1.json in the data directory for
 /// Claude Code, Gemini CLI, and Antigravity CLI.
 ///
+/// Either --read-scopes or --write-scopes replaces the additional read list
+/// with the union of both lists. Include every extra Scope you want to keep.
+/// --write-scopes replaces the additional write list. If omitted, only previous
+/// writes that remain readable are kept. Check the result with memnive status.
+///
 /// Work capture saves user messages and final Agent responses to the paired log.
 /// Gemini CLI responses also include remarks between tool calls.
 /// For an existing log, use admin scope update <log> --allow-capture true|false.
@@ -746,10 +756,10 @@ pub(super) struct InitAccess {
     /// Save memories to this Scope. Create it if needed.
     #[arg(long, value_name = "NAME")]
     pub scope_name: Option<String>,
-    /// Also read these existing Scopes and their logs (comma-separated).
+    /// Read these Scopes and their logs. Replaces extra reads together with --write-scopes (comma-separated).
     #[arg(long, value_name = "NAMES")]
     pub read_scopes: Option<String>,
-    /// Also read and allow saving to these existing Scopes (comma-separated).
+    /// Replace extra writes and rebuild extra reads together with --read-scopes (comma-separated).
     #[arg(long, value_name = "NAMES")]
     pub write_scopes: Option<String>,
     /// Allow generation for a newly created knowledge Scope.
@@ -1080,19 +1090,14 @@ impl PersonaArgs {
         &self,
         environment: Option<&std::ffi::OsStr>,
     ) -> Result<PersonaSelection, String> {
-        if self.no_persona {
-            return Ok(PersonaSelection::Disabled);
-        }
-        let id = match (self.persona.as_deref(), environment) {
-            (Some(id), _) => id,
-            (None, None) => return Ok(PersonaSelection::Inherit),
-            (None, Some(value)) if value.is_empty() => return Ok(PersonaSelection::Disabled),
-            (None, Some(value)) => value.to_str().ok_or("MEMNIVE_PERSONA must be UTF-8")?,
+        let selection = if self.no_persona {
+            PersonaSelection::Disabled
+        } else {
+            self.persona
+                .clone()
+                .map_or(PersonaSelection::Inherit, PersonaSelection::Explicit)
         };
-        if !valid_id(id) {
-            return Err("Invalid persona ID".into());
-        }
-        Ok(PersonaSelection::Explicit(id.into()))
+        connection_selection(selection, environment)
     }
 
     pub fn selection(&self) -> Result<PersonaSelection, String> {
@@ -1113,7 +1118,13 @@ pub(super) struct Hook {
 
 #[derive(Args)]
 /// Show Worker, runtime, storage, provider and background work status.
+///
+/// Check each registered Agent's Scopes, capture and persona in this directory.
+/// Use memnive help init to change directory permissions and memnive help persona
+/// use to change the persona. Review suggested commands before granting access.
 pub(super) struct Status {
+    #[arg(from_global)]
+    pub home: Option<PathBuf>,
     /// Run read-only diagnostics, including the database path and size.
     #[arg(long, conflicts_with = "scope")]
     pub diagnose: bool,
@@ -1354,6 +1365,11 @@ pub(super) fn completion(
 }
 
 pub(super) fn help(commands: &[String]) -> Result<(), clap::Error> {
+    print!("{}", help_text(commands)?);
+    Ok(())
+}
+
+pub(super) fn help_text(commands: &[String]) -> Result<String, clap::Error> {
     let mut root = Cli::command();
     root.build();
     let mut command = &mut root;
@@ -1370,8 +1386,7 @@ pub(super) fn help(commands: &[String]) -> Result<(), clap::Error> {
             .find_subcommand_mut(name)
             .expect("resolved help topic");
     }
-    print!("{}", command.render_long_help());
-    Ok(())
+    Ok(command.render_long_help().to_string())
 }
 
 /// Default home is resolved when a command needs local state.
@@ -1407,6 +1422,18 @@ pub(super) fn recognized_command(args: &[OsString]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn help_warns_about_replacement_and_keeps_internal_commands_hidden() {
+        let text = help_text(&["init".into()]).unwrap();
+        assert!(text.contains("Either --read-scopes or --write-scopes replaces"));
+        for command in ["__hook", "__worker", "__remote", "unknown"] {
+            assert_eq!(
+                help_text(&[command.into()]).unwrap_err().kind(),
+                ErrorKind::InvalidSubcommand
+            );
+        }
+    }
 
     #[test]
     fn status_commands_parse_as_cli_invocations() {

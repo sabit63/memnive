@@ -283,6 +283,17 @@ export const MemoryReadInputSchema = z.union([
       .literal("status")
       .describe("Show Worker health and background work for readable Scopes."),
   }),
+  z.strictObject({
+    action: z
+      .literal("help")
+      .describe("Show memnive CLI help without local settings."),
+    command: z
+      .array(z.string())
+      .optional()
+      .describe(
+        'Command path such as ["persona", "use"]. Omit for top-level help.',
+      ),
+  }),
   continuation,
 ]);
 

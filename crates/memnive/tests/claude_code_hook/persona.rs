@@ -1125,3 +1125,98 @@ async fn persona_http_rejects_missing_and_unfinished_before_listening() {
     }
     worker.shutdown().await.unwrap();
 }
+
+async fn cli_help(path: &[&str]) -> String {
+    let output = tokio::process::Command::new(env!("CARGO_BIN_EXE_memnive"))
+        .arg("help")
+        .args(path)
+        .output()
+        .await
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    String::from_utf8(output.stdout).unwrap()
+}
+
+#[tokio::test]
+async fn stdio_help_matches_cli_without_grants_and_with_a_persona() {
+    let home = temporary_home();
+    let worker = worker(home.path()).await;
+    create(&worker, "mira").await;
+    for (args, path) in [
+        (&["--no-persona"][..], &[][..]),
+        (&["--persona", "mira"], &["persona", "use"]),
+        (&["--no-persona"], &["serve"]),
+        (&["--no-persona"], &["completion"]),
+    ] {
+        let mut input = json!({"action":"help"});
+        if !path.is_empty() {
+            input["command"] = json!(path);
+        }
+        let text = stdio_tool(home.path(), args, None, "memory_read", input).await;
+        assert_eq!(text, cli_help(path).await);
+    }
+    worker.shutdown().await.unwrap();
+}
+
+#[cfg(feature = "mcp-http")]
+#[tokio::test]
+async fn read_only_http_help_matches_cli_without_grants() {
+    use tokio::io::{AsyncBufReadExt, BufReader};
+    let home = temporary_home();
+    let worker = worker(home.path()).await;
+    let mut child = serve_command(home.path(), &["--http", "--port", "0", "--read-only"], None)
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(child.stderr.take().unwrap()).lines();
+    let line = tokio::time::timeout(Duration::from_secs(15), lines.next_line())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    let url = line
+        .strip_prefix("MCP listening on ")
+        .unwrap_or_else(|| panic!("{line}"));
+    let token = fs::read_to_string(home.path().join(".memnive/mcp.token")).unwrap();
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .unwrap();
+    let post = |body: Value| {
+        client
+            .post(url)
+            .bearer_auth(token.trim())
+            .header("content-type", "application/json")
+            .body(body.to_string())
+    };
+    let init = post(json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+        "protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}
+    }})).send().await.unwrap().error_for_status().unwrap();
+    let session = init.headers()["mcp-session-id"].clone();
+    assert!(init.text().await.unwrap().contains("memory_read help"));
+    post(json!({"jsonrpc":"2.0","method":"notifications/initialized"}))
+        .header("mcp-session-id", session.clone())
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    let result = post(
+        json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{
+            "name":"memory_read","arguments":{"action":"help","command":["init"]}
+        }}),
+    )
+    .header("mcp-session-id", session)
+    .send()
+    .await
+    .unwrap()
+    .error_for_status()
+    .unwrap();
+    let reply: Value = serde_json::from_str(&result.text().await.unwrap()).unwrap();
+    assert_eq!(
+        reply["result"]["content"][0]["text"],
+        cli_help(&["init"]).await
+    );
+    child.kill().await.unwrap();
+    worker.shutdown().await.unwrap();
+}

@@ -34,6 +34,7 @@ pub(super) mod learning;
 #[cfg(unix)]
 pub(super) mod shell_environment;
 mod summary;
+pub(super) use summary::SummaryMode;
 mod vector;
 pub(super) use vector::QueryEmbedding;
 
@@ -1560,11 +1561,8 @@ mod tests {
         let paths = PlatformPaths::for_home(home.path()).unwrap();
         let (core, scope) = query_database(home.path());
         let (work, _) = query_work(&paths, scope, &embedding_provider(30), vec![]);
-        let config = work.read_config().unwrap();
         let idle_since = || {
-            let rows = work
-                .summary(&core, &Cancel::new(), &config, &[scope])
-                .unwrap();
+            let rows = work.background_summary(&core, &Cancel::new()).unwrap();
             let row = rows.iter().find(|row| row["subject"] == "memory").unwrap();
             assert_eq!(row["running"], false);
             row["stateSince"].as_str().unwrap().to_owned()

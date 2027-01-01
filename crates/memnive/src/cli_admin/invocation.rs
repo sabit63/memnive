@@ -43,6 +43,7 @@ impl Invocation {
             method: method.into(),
             json: output.json,
             home: home.to_owned(),
+            explicit_home: false,
             dry_run: input["dryRun"] == true,
             input,
             confirmation: None,
@@ -141,6 +142,7 @@ pub(crate) fn status(home: &Path, args: Status) -> Prepared {
         ("status", "system.status")
     };
     let mut inv = Invocation::new(home, command, method, args.output, Ok(scoped(args.scope)))?;
+    inv.explicit_home = args.home.is_some();
     inv.unresolved_scope = inv.input.get("scopeId").map(|_| "scopeId");
     Ok(inv)
 }

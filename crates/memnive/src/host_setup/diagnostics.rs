@@ -5,15 +5,15 @@ use crate::capture::{RejectionReason, Store};
 pub(super) const REJECTION_WINDOW_MS: i64 = 7 * 86_400 * 1000;
 
 /// Collect registered integrations and recent Hook failures using one catalog snapshot.
-pub fn host_status(
+pub async fn host_status(
     home: &Path,
     directory: Option<&Path>,
     environment: &BTreeMap<String, String>,
 ) -> io::Result<serde_json::Map<String, Value>> {
-    host_status_with(home, directory, environment, claude_code::collect)
+    host_status_with(home, directory, environment, claude_code::collect).await
 }
 
-fn host_status_with(
+async fn host_status_with(
     home: &Path,
     directory: Option<&Path>,
     environment: &BTreeMap<String, String>,
@@ -63,6 +63,27 @@ fn host_status_with(
         }
         if !items.is_empty() || !checks.is_empty() {
             hosts.insert(name.into(), json!({"integrations":items,"checks":checks}));
+        }
+    }
+    if let Some(directory) = directory {
+        for agent in Agent::ALL {
+            let Some(host) = hosts.get_mut(agent.name()) else {
+                continue;
+            };
+            if host["state"] == "unavailable" {
+                continue;
+            }
+            let mut registrations = records
+                .iter()
+                .filter(|record| record["adapterId"] == agent.name());
+            let Some(record) = registrations
+                .clone()
+                .find(|record| record["managed"]["mcp"].is_object())
+                .or_else(|| registrations.next())
+            else {
+                continue;
+            };
+            directory_status::populate(host, &files, directory, agent, record).await;
         }
     }
     Ok(hosts)
@@ -189,8 +210,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn claude_collection_error_preserves_other_hosts() {
+    #[tokio::test]
+    async fn claude_collection_error_preserves_other_hosts() {
         let home = tempfile::tempdir().unwrap();
         let store = Store::for_home(home.path()).unwrap();
         let now = chrono::Utc::now().timestamp_millis();
@@ -205,6 +226,7 @@ mod tests {
             &BTreeMap::new(),
             |_, _, _, _| Err(io::Error::other("Claude collection failed")),
         )
+        .await
         .unwrap();
         assert_eq!(
             hosts["claude-code"],
@@ -219,8 +241,8 @@ mod tests {
     }
 
     #[cfg(unix)]
-    #[test]
-    fn registered_hosts_report_ownership_and_disabled_hooks_at_their_own_paths() {
+    #[tokio::test]
+    async fn registered_hosts_report_ownership_and_disabled_hooks_at_their_own_paths() {
         use std::os::unix::fs::PermissionsExt;
         let home = tempfile::tempdir().unwrap();
         let home = home.path();
@@ -262,7 +284,7 @@ mod tests {
         for config in [json!({"enabled":false}), json!({"disabled":["memnive"]})] {
             let original = format!("{{// JSONC\n \"hooksConfig\":{config}}}");
             fs::write(&gemini, &original).unwrap();
-            let hosts = host_status(home, Some(home), &env).unwrap();
+            let hosts = host_status(home, Some(home), &env).await.unwrap();
             assert!(hosts.get("claude-code").is_none());
             for name in ["codex", "gemini", "agy"] {
                 let item = &hosts[name]["integrations"][0];
@@ -301,7 +323,7 @@ mod tests {
         )
         .unwrap();
         fs::write(&gemini, r#"{"hooksConfig":{"enabled":false}}"#).unwrap();
-        let hosts = host_status(home, Some(home), &env).unwrap();
+        let hosts = host_status(home, Some(home), &env).await.unwrap();
         for name in ["gemini", "agy"] {
             let checks = hosts[name]["checks"].as_array().unwrap();
             assert!(

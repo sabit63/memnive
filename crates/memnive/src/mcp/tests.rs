@@ -17,6 +17,7 @@ pub(super) mod reconnect;
 pub(super) fn server_without_worker(home: &Path) -> McpServer {
     let launched_at = chrono::Utc::now();
     McpServer {
+        help: |_| None,
         http: None,
         tool_source: None,
         launched_at,
@@ -54,6 +55,8 @@ fn normal_instructions_keep_scope_and_forget_safeguards() {
     for required in [
         "skip recall entirely, including session",
         "first confirm permissions with session",
+        "memory_read status and memory_read help",
+        "memnive status and memnive help",
         "If none are readable or memory is unavailable, stop",
         "After a complete identifier has no matches",
         "Respect launch grants",
@@ -133,6 +136,7 @@ fn memory_read_description_lists_arguments_by_action() {
 - sources: ref*, charBudget, scopes
 - session: no arguments
 - status: no arguments
+- help: command
 - continuation of search, find, context, recent, remembered, related, get, sources: cursor*, charBudget"
     );
 }
@@ -2677,4 +2681,23 @@ async fn capture_turn_checks_masked_reply_size_before_sending_the_prompt() {
             .unwrap()
             .contains("after redaction")
     );
+}
+
+#[tokio::test]
+async fn help_needs_no_worker_and_rejects_invalid_paths() {
+    let home = tempfile::tempdir().unwrap();
+    let mut server = server_without_worker(home.path())
+        .with_help(|path| path.is_empty().then(|| "CLI help".into()));
+    let result = server
+        .call_tool("memory_read", json!({"action":"help"}))
+        .await;
+    assert_eq!(ok(&result), "CLI help");
+    assert!(result.get("structuredContent").is_none());
+    for command in [json!(["unknown"]), json!([1]), json!("persona")] {
+        let result = server
+            .call_tool("memory_read", json!({"action":"help","command":command}))
+            .await;
+        assert_eq!(result["isError"], true, "{result}");
+        assert!(text(&result).contains("INVALID_ARGUMENT"), "{result}");
+    }
 }

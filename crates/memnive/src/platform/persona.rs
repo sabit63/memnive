@@ -251,6 +251,30 @@ pub fn write_template(output: &Path, bytes: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
+/// Explicit launch arguments take precedence over MEMNIVE_PERSONA.
+#[cfg(feature = "cli")]
+pub fn connection_selection(
+    selection: PersonaSelection,
+    environment: Option<&std::ffi::OsStr>,
+) -> Result<PersonaSelection, String> {
+    let selection = match (selection, environment) {
+        (PersonaSelection::Inherit, Some(value)) if value.is_empty() => PersonaSelection::Disabled,
+        (PersonaSelection::Inherit, Some(value)) => PersonaSelection::Explicit(
+            value
+                .to_str()
+                .ok_or("MEMNIVE_PERSONA must be UTF-8")?
+                .to_owned(),
+        ),
+        (selection, _) => selection,
+    };
+    if let PersonaSelection::Explicit(id) = &selection
+        && !valid_id(id)
+    {
+        return Err("Invalid persona ID".into());
+    }
+    Ok(selection)
+}
+
 /// Persona IDs are also used as unquoted arguments in managed Hook commands.
 pub fn valid_id(id: &str) -> bool {
     let mut bytes = id.bytes();

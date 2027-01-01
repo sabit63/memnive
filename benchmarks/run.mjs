@@ -139,11 +139,9 @@ export function configure(cli, profile, provider) {
 export function idle(items, enabled) {
   let ready = true;
   for (const { kind, blocked, pending, running } of items) {
-    // A queue the profile leaves off stays blocked with nothing to do.
     if (
       !enabled.includes(kind) &&
       blocked?.code === "SCOPE_PERMISSION_REQUIRED" &&
-      !pending.count &&
       !running
     )
       continue;

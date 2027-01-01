@@ -87,6 +87,7 @@ pub enum HttpPolicy {
 }
 
 pub struct McpServer {
+    help: fn(&[String]) -> Option<String>,
     http: Option<HttpPolicy>,
     tool_source: Option<String>,
     /// MCP launch time, shared by all Worker connections.
@@ -104,6 +105,13 @@ pub struct McpServer {
     admin: bool,
 }
 impl McpServer {
+    /// Supply the host binary's CLI help without passing local settings to the client.
+    #[must_use]
+    pub fn with_help(mut self, help: fn(&[String]) -> Option<String>) -> Self {
+        self.help = help;
+        self
+    }
+
     /// Connects to a running Worker. This does not create keys, scopes or a Worker.
     pub async fn connect(home: &Path, options: ConnectionOptions) -> io::Result<Self> {
         Self::connect_for_host(home, options, None).await
@@ -175,6 +183,7 @@ impl McpServer {
         contract::core_result();
         contract::core_error();
         Ok(Self {
+            help: |_| None,
             http: None,
             tool_source: tool_source.map(str::to_owned),
             launched_at,

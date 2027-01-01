@@ -87,6 +87,7 @@ memnive serve --http --port 47400 --read-scopes my-project --write-scopes my-pro
 | ------------------------ | -------------------------------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------- | --------------------------------- |
 | `memory_read`            | 通常                                   | `search`・`find`・`context`・`recent`・`remembered`・`related`・`get`・`sources`・`session`      | `session` は `session.get`、ほかは同名の `memory.*` 操作 | HTTP・`memnive tool` の `session` |
 | `memory_read`            | すべて（`--read-only` を含む）         | `status`                                                                                         | `session.get`・`system.status`・`system.work`            | なし                              |
+| `memory_read`            | すべて（`--read-only` を含む）         | `help`                                                                                           | なし                                                     | なし                              |
 | `memory_write`           | 通常                                   | `remember`・`capture`（HTTP・`memnive tool`）・`capture_turn`（人格なしの HTTP・`memnive tool`） | `memory.remember`・`memory.capture`                      | あり                              |
 | `memory_read`            | 人格対応の stdio・HTTP・`memnive tool` | `persona_direction`                                                                              | `persona.direction.show`                                 | なし                              |
 | `memory_write`           | 人格対応の stdio・HTTP・`memnive tool` | `persona_direction_set`・`persona_direction_clear`・`persona_direction_reset`                    | `persona.direction.update`                               | あり                              |
@@ -114,6 +115,12 @@ MCP の [入力契約](../../contracts/src/mcp-memory.ts) と [Cursor::decode](.
 ---
 
 ## 読取り（memory_read）
+
+### コマンドの使い方（help）
+
+`{"action":"help"}` は `memnive help` と同じ英語の本文を返します。
+`{"action":"help","command":["persona","use"]}` のようにコマンド名を順に指定すると、`memnive help persona use` の本文を読めます。
+読める Scope がなくても使えます。ローカルの設定値や権限の出どころは返しません。設定の確認や変更はサーバー側の CLI で行います。
 
 ### 運用状態（status）
 

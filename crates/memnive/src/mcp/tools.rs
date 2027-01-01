@@ -13,6 +13,8 @@ macro_rules! read_guidance {
     () => {
         "# Memory
 
+For diagnostics and usage, use memory_read status and memory_read help, or run memnive status and memnive help when a shell is available.
+
 If current information suffices (e.g. an explicit setting and value), skip recall entirely, including session.
 - For prior decisions, preferences or unfinished work, first confirm permissions with session. Respect launch grants. If none are readable or memory is unavailable, stop. Never initialize or expand access unless asked.
 - Resume with recent. Verify current state separately from decisions. Match the topic even within a conversation. Require an explicit link across conversations. Check short replies in context. Rejecting a proposal need not reverse a decision. Keep knownAt for historical reads.
@@ -407,9 +409,12 @@ impl McpServer {
         {
             client.session = None;
         }
-        // Forget and status have the same input with or without a persona and resolve their own grants.
+        // These calls use the same schema with or without a persona. Help needs no grants.
         if self.tool_source.is_none()
-            || matches!(call, Some(("memory_forget", _) | ("memory_read", "status")))
+            || matches!(
+                call,
+                Some(("memory_forget", _) | ("memory_read", "status" | "help"))
+            )
         {
             return Ok(self.persona_mcp());
         }
@@ -516,6 +521,14 @@ impl McpServer {
                     Ok(policy.session(self.session(&request).await?))
                 }
                 "memory_read" if action == "status" => self.status(&request).await,
+                "memory_read" if action == "help" => {
+                    let path: Vec<String> = input.get("command").map_or_default(|v| {
+                        serde_json::from_value(v.clone()).expect("validated command path")
+                    });
+                    (self.help)(&path)
+                        .map(|text| json!({"text":text}))
+                        .ok_or_else(|| writes::ref_error(&request, "Unknown command path."))
+                }
                 "memory_read" => self.read(&input, &request).await,
                 "memory_persona_context" => self.http_persona(name, &input, &request).await,
                 "memory_write" if action == "persona_turn" => {

@@ -63,6 +63,10 @@ async fn start_owner(home: &Path, timeout: Option<Duration>) -> memnive::Result<
         }
     }
 }
+fn with_cli_help(server: McpServer) -> McpServer {
+    server.with_help(|path| crate::cli_args::help_text(path).ok())
+}
+
 /// Connect MCP, starting the Worker once if its endpoint is missing.
 pub async fn connect(
     home: &Path,
@@ -74,6 +78,7 @@ pub async fn connect(
         launch(home, LaunchMode::OnDemand),
     )
     .await
+    .map(with_cli_help)
 }
 
 pub(super) async fn connect_for_tools(
@@ -91,6 +96,7 @@ pub(super) async fn connect_for_tools(
         },
     )
     .await
+    .map(with_cli_help)
 }
 
 async fn connect_on_demand<T, F: Future<Output = io::Result<T>>>(
@@ -202,7 +208,7 @@ pub(super) fn launch_detached(home: &Path, args: WorkerProcess) -> io::Result<()
     launcher::launch_detached(&std::env::current_exe()?, home, args.idle_timeout_ms)
 }
 
-async fn connect_wait(
+pub(super) async fn connect_wait(
     endpoint: &WorkerEndpoint,
     hello: serde_json::Value,
     launch_if_missing: bool,

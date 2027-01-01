@@ -4,7 +4,7 @@ use super::{
     denied, invalid, not_found, reason, records,
 };
 use crate::worker::storage::{database_size, database_status, diagnosis, storage_state};
-use crate::worker::work::Capability;
+use crate::worker::work::{Capability, SummaryMode};
 use crate::{
     capture,
     platform::{
@@ -672,7 +672,7 @@ impl CoreDispatcher<'_> {
                 let (items, reasons) = if self.work.update_pending() {
                     (Vec::new(), vec!["PROVIDER_UNAVAILABLE"])
                 } else if reason.is_none() {
-                    match self.work_items(input, connection) {
+                    match self.work_items(input, connection, SummaryMode::Overview) {
                         Ok(items) => (items, Vec::new()),
                         Err(error) if error.code == "FAILED_PRECONDITION" => {
                             (Vec::new(), vec!["PROVIDER_UNAVAILABLE"])

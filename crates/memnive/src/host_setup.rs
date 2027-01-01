@@ -125,6 +125,7 @@ pub fn bootstrap(home: &Path) -> io::Result<Value> {
 
 pub mod claude_code;
 mod diagnostics;
+mod directory_status;
 pub use diagnostics::host_status;
 
 fn directory_block_edit_error(error: &integration::Error) -> io::Error {

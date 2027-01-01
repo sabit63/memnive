@@ -288,6 +288,12 @@
         "description": "Exact words, identifiers or utterance times, newest first.",
         "type": "string"
       },
+      "d42": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
       "d5": {
         "allOf": [
           {
@@ -777,6 +783,24 @@
             "const": "status",
             "description": "Show Worker health and background work for readable Scopes.",
             "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "help",
+            "description": "Show memnive CLI help without local settings.",
+            "type": "string"
+          },
+          "command": {
+            "$ref": "#/$defs/d42",
+            "description": "Command path such as [\"persona\", \"use\"]. Omit for top-level help."
           }
         },
         "required": [

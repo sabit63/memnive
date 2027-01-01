@@ -165,7 +165,8 @@ async fn claude_status_and_diagnose_render_read_only_host_diagnostics() {
             &Default::default(),
             diagnose,
             &mut data,
-        );
+        )
+        .await;
         assert_eq!(data["claudeCode"], data["hosts"]["claude-code"]);
         assert_eq!(data["claudeCode"]["directory"]["initialized"], false);
         if diagnose {
@@ -1876,8 +1877,8 @@ fn claude_collection_failure_is_an_error_only_when_diagnosed_and_not_skipped() {
     }
 }
 
-#[test]
-fn status_and_diagnose_show_each_host_once_and_keep_existing_checks() {
+#[tokio::test]
+async fn status_and_diagnose_show_each_host_once_and_keep_existing_checks() {
     use memnive::{
         capture::{RejectionReason, Store},
         hook::Host,
@@ -1909,7 +1910,8 @@ fn status_and_diagnose_show_each_host_once_and_keep_existing_checks() {
             &Default::default(),
             diagnose,
             &mut data,
-        );
+        )
+        .await;
         assert_eq!(data["hosts"].as_object().unwrap().len(), 4);
         assert_eq!(data["claudeCode"], data["hosts"]["claude-code"]);
         assert_eq!(
@@ -1945,5 +1947,72 @@ fn status_and_diagnose_show_each_host_once_and_keep_existing_checks() {
                 assert!(data["checks"].as_array().unwrap().contains(&checks[0]));
             }
         }
+    }
+}
+
+#[test]
+fn status_separates_permission_from_failures_and_suggests_the_scope_specific_fix() {
+    let mut data = json!({"work":{"blocked":true},"reasons":["MODEL_UNAVAILABLE"]});
+    let items = [
+        json!({"scopeId":"one","kind":"llm","stage":"entity","blocked":{"code":"EMBEDDING_REQUIRED"}}),
+        json!({"scopeId":"two","kind":"llm","stage":"entity","blocked":{"code":"EMBEDDING_REQUIRED"}}),
+        json!({"scopeId":"one","kind":"vector","subject":"memory","pending":{"count":1},"blocked":{"code":"SCOPE_PERMISSION_REQUIRED"}}),
+        json!({"scopeId":"two","kind":"llm","stage":"plan","pending":{"count":0},"blocked":{"code":"SCOPE_PERMISSION_REQUIRED"}}),
+        json!({"scopeId":"one","kind":"llm","stage":"plan","blocked":{"code":"TIMEOUT","values":{"count":2}}}),
+    ];
+    add_work_details(
+        &mut data,
+        &items,
+        &[json!({"scopeId":"one","name":"team's"})],
+    );
+    status_commands(&mut data, None);
+    let work = &data["work"];
+    assert_eq!(work["blocked"], true);
+    assert_eq!(work["noPermission"].as_array().unwrap().len(), 1);
+    let rows = &work["blockedItems"];
+    assert_eq!(
+        rows[0]["remediationCommand"],
+        work["noPermission"][0]["remediationCommand"]
+    );
+    assert_eq!(
+        rows[1]["remediationCommand"],
+        "memnive provider select --vector=<provider-id>"
+    );
+    assert!(
+        rows[2]["remediationCommand"]
+            .as_str()
+            .unwrap()
+            .ends_with("--stage plan")
+    );
+    assert_eq!(
+        data["remediations"][0]["remediationCommand"],
+        "memnive provider ls"
+    );
+}
+
+#[test]
+fn status_commands_target_the_explicit_home_and_use_ids_for_control_characters() {
+    let mut data = json!({"work":{"blocked":true},"reasons":["MODEL_UNAVAILABLE"]});
+    let items = [
+        json!({"scopeId":"one","kind":"llm","stage":"plan","pending":{"count":2},"blocked":{"code":"SCOPE_PERMISSION_REQUIRED"}}),
+        json!({"scopeId":"one","kind":"llm","stage":"contents","blocked":{"code":"TIMEOUT","values":{"count":1}}}),
+    ];
+    add_work_details(&mut data, &items, &[json!({"scopeId":"one","name":"a\nb"})]);
+    status_commands(&mut data, Some(Path::new("/home/other profile")));
+    let text = human_output("status", &data);
+    for (row, command) in [
+        (
+            &data["work"]["noPermission"][0],
+            "admin scope update 'one' --allow-generation true",
+        ),
+        (
+            &data["work"]["blockedItems"][0],
+            "admin work retry --kind llm --scope 'one' --stage contents",
+        ),
+        (&data["remediations"][0], "provider ls"),
+    ] {
+        let command = format!("memnive --home '/home/other profile' {command}");
+        assert_eq!(row["remediationCommand"], command);
+        assert!(text.contains(&command), "{text}");
     }
 }

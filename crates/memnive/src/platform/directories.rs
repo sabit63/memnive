@@ -590,7 +590,7 @@ pub(crate) fn directory_key(path: &Path) -> io::Result<String> {
 // Pure Windows permission-key normalization, also tested on Unix. Conversation
 // identity deliberately uses a separate, case-preserving implementation.
 #[cfg(any(windows, test))]
-fn normalize_windows_match_key(path: &str) -> String {
+pub(crate) fn normalize_windows_match_key(path: &str) -> String {
     let path = path.replace('/', "\\").to_lowercase();
     let mut key = if let Some(rest) = path.strip_prefix(r"\\?\unc\") {
         format!(r"\\{rest}")

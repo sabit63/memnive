@@ -1,6 +1,6 @@
 //! Read-only CLI diagnostics. Reuse integration list ownership checks without a Worker.
 use super::*;
-use crate::{directory_settings, integration};
+use crate::integration;
 
 pub async fn status(
     home: &Path,
@@ -100,16 +100,7 @@ pub(super) fn collect(
         }
         items.push(item);
     }
-    let permission = match directory_settings::resolve_memnive(home, directory) {
-        Ok(Some(resolved)) => {
-            json!({"initialized":true,"path":resolved.matched,"enabled":resolved.enabled,"access":resolved.settings.access})
-        }
-        Ok(None) => json!({"initialized":false}),
-        Err(error) => {
-            checks.push(json!({"id":"claude-code.directory","state":"error","message":error.to_string(),"path":platform::directories::DirectoryStore::for_home(home)?.path()}));
-            json!({"initialized":null,"state":"invalid"})
-        }
-    };
+    let permission = directory_status::shared(home, directory, Agent::ClaudeCode, &mut checks)?;
     if items.is_empty() && checks.is_empty() && permission["initialized"] == false {
         return Ok(None);
     }

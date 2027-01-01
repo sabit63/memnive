@@ -14,7 +14,16 @@ impl std::fmt::Display for Kind<'_> {
     }
 }
 
-impl Kind<'_> {
+impl<'a> Kind<'a> {
+    /// Decode a validated system.work row.
+    pub fn from_item(item: &'a serde_json::Value) -> Self {
+        if item["kind"] == "llm" {
+            Self::Llm(item["stage"].as_str().expect("validated stage"))
+        } else {
+            Self::Vector(item["subject"].as_str().expect("validated subject"))
+        }
+    }
+
     pub fn capability(self) -> &'static str {
         match self {
             Self::Llm(_) => "generation",
@@ -32,7 +41,7 @@ pub struct ReadScope<'a> {
 impl<'a> ReadScope<'a> {
     fn argument(self) -> &'a str {
         // The CLI resolves IDs before names.
-        if uuid::Uuid::try_parse(self.name).is_ok() {
+        if self.name.contains(char::is_control) || uuid::Uuid::try_parse(self.name).is_ok() {
             self.id
         } else {
             self.name
@@ -51,6 +60,24 @@ pub enum Issue<'a> {
         kind: Kind<'a>,
     },
     Reason(&'a str, Option<&'a str>),
+}
+
+impl<'a> Issue<'a> {
+    pub fn blocked(
+        scope: ReadScope<'a>,
+        kind: Kind<'a>,
+        code: &'a str,
+        failed: Option<u64>,
+        denied_vector: Option<Kind<'a>>,
+    ) -> Self {
+        if failed.is_some() {
+            Self::SavedFailure { scope, kind }
+        } else if let ("EMBEDDING_REQUIRED", Some(kind)) = (code, denied_vector) {
+            Self::Permission { scope, kind }
+        } else {
+            Self::Reason(code, Some(kind.capability()))
+        }
+    }
 }
 
 pub fn command(issue: Issue<'_>) -> Option<String> {

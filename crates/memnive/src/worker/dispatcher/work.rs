@@ -4,7 +4,7 @@ use super::{
     denied, invalid, not_found, reason, records,
 };
 use crate::{
-    worker::work::{Capability, Kind},
+    worker::work::{Capability, Kind, SummaryMode},
     worker_logs,
 };
 use memnive_core::{LlmUsageSummary, Period, ScopeId, Stage, TargetId};
@@ -18,7 +18,10 @@ impl CoreDispatcher<'_> {
         connection: &Connection,
     ) -> DispatchResult {
         match method {
-            "system.work" => Ok(json!({"items": self.work_items(input, connection)?})),
+            "system.work" => {
+                let items = self.work_items(input, connection, SummaryMode::Details)?;
+                Ok(json!({"items":items}))
+            }
             "admin.work.retry" => self.retry_work(input, connection),
             "admin.usage.show" => {
                 let scope: ScopeId = id(&input["scopeId"]);
@@ -151,6 +154,7 @@ impl CoreDispatcher<'_> {
         &self,
         input: &Value,
         connection: &Connection,
+        mode: SummaryMode,
     ) -> DispatchResult<Vec<Value>> {
         let filter = input.get("scopeId").map(id::<ScopeId>);
         if filter.is_some_and(|scope| !connection.can_read(scope)) {
@@ -172,7 +176,7 @@ impl CoreDispatcher<'_> {
             .collect();
         Ok(self
             .work
-            .summary(core, &self.cancel, &self.config()?, &scopes)?)
+            .summary(core, &self.cancel, &self.config()?, &scopes, mode)?)
     }
 }
 

@@ -617,6 +617,55 @@ fn work_item(work: &Value, kind: &str, field: &str, value: &str) -> Value {
 }
 
 #[test]
+fn only_work_details_count_pending_work_without_permission() {
+    let (_home, paths) = home();
+    let (mut dispatcher, mut admin) = admin_worker(&paths, None, None);
+    configure(&mut dispatcher, &mut admin, false, true);
+    let scope = project(&mut dispatcher, &mut admin, "denied");
+    permit(&mut dispatcher, &mut admin, &scope, false, false);
+    save(&dispatcher, &scope, "waiting for permission");
+    let mut system = cli(&mut dispatcher, "system-read");
+    let mut reader = scoped(&mut dispatcher, access(&["denied"], &[], None));
+    let check_counts = |rows: &Value, count| {
+        for item in [
+            work_item(rows, "llm", "stage", "plan"),
+            work_item(rows, "vector", "subject", "memory"),
+        ] {
+            assert_eq!(item["blocked"]["code"], "SCOPE_PERMISSION_REQUIRED");
+            assert_eq!(item["pending"]["count"], count, "{item}");
+        }
+    };
+    for client in [&mut system, &mut reader] {
+        check_counts(&scope_work(&mut dispatcher, client, &scope), 1);
+    }
+
+    // The protocol restricts system.work to scoped and system-read sessions.
+    let (global, _) = dispatcher
+        .connect(&json!({"connectionKind":"global-admin"}), None)
+        .unwrap();
+    let details = dispatcher
+        .work_operation("system.work", &json!({"scopeId":scope}), &global)
+        .unwrap();
+    check_counts(&details, 1);
+
+    let status = call(&mut dispatcher, &mut system, "system.status", json!({}));
+    assert_eq!(
+        status["work"],
+        json!({"pending":false,"running":false,"blocked":false})
+    );
+
+    let background = dispatcher
+        .work
+        .background_summary(dispatcher.core().unwrap(), &dispatcher.cancel)
+        .unwrap();
+    let rows: Vec<_> = background
+        .iter()
+        .filter(|row| row["scopeId"] == scope)
+        .collect();
+    check_counts(&json!({"items":rows}), 0);
+}
+
+#[test]
 fn work_summary_dates_changes_in_blocked_reason() {
     let (_home, paths) = home();
     let (mut dispatcher, mut admin) = admin_worker(&paths, None, None);

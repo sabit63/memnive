@@ -7,6 +7,12 @@ use chrono::{DateTime, Datelike, SecondsFormat, Utc};
 use memnive_core::{Cancel, Core, LlmWorkQuery, ScopeId, Stage, VectorTarget, WorkFailureSummary};
 use serde_json::{Value, json};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::worker) enum SummaryMode {
+    Details,
+    Overview,
+}
+
 impl Work {
     pub(super) fn refresh_summary(
         &self,
@@ -14,23 +20,7 @@ impl Work {
         cancel: &Cancel,
         last_failure: &mut Option<&'static str>,
     ) {
-        let result = (|| {
-            let _summary = self.lock_summary();
-            let config = self.read_config().map_err(|error| match error {
-                crate::platform::config::Error::Io(_) => "CONFIG_IO",
-                crate::platform::config::Error::Invalid { .. } => "CONFIG_INVALID",
-            })?;
-            let scopes = core
-                .list_scopes(cancel)
-                .map_err(|error| error_kind(&error))?;
-            let scopes: Vec<_> = scopes
-                .into_iter()
-                .filter(|scope| crate::scope_host::is_work_scope(&scope.name))
-                .map(|scope| scope.id)
-                .collect();
-            self.summary(core, cancel, &config, &scopes)
-                .map_err(|error| error_kind(&error))
-        })();
+        let result = self.background_summary(core, cancel);
         if !cancel.is_cancelled() {
             self.log_changed_failure(
                 last_failure,
@@ -41,6 +31,28 @@ impl Work {
         }
     }
 
+    pub(in crate::worker) fn background_summary(
+        &self,
+        core: &Core,
+        cancel: &Cancel,
+    ) -> Result<Vec<Value>, &'static str> {
+        let _summary = self.lock_summary();
+        let config = self.read_config().map_err(|error| match error {
+            crate::platform::config::Error::Io(_) => "CONFIG_IO",
+            crate::platform::config::Error::Invalid { .. } => "CONFIG_INVALID",
+        })?;
+        let scopes = core
+            .list_scopes(cancel)
+            .map_err(|error| error_kind(&error))?;
+        let scopes: Vec<_> = scopes
+            .into_iter()
+            .filter(|scope| crate::scope_host::is_work_scope(&scope.name))
+            .map(|scope| scope.id)
+            .collect();
+        self.summary(core, cancel, &config, &scopes, SummaryMode::Overview)
+            .map_err(|error| error_kind(&error))
+    }
+
     /// Builds the `system.work` rows for `scopes` and dates each row's phase.
     pub(in crate::worker) fn summary(
         &self,
@@ -48,6 +60,7 @@ impl Work {
         cancel: &Cancel,
         config: &Config,
         scopes: &[ScopeId],
+        mode: SummaryMode,
     ) -> memnive_core::Result<Vec<Value>> {
         let generation = self.try_selected(Capability::Generation, config);
         let vector = self.try_selected(Capability::Vector, config);
@@ -75,7 +88,18 @@ impl Work {
                         }
                         status
                     } else {
+                        let pending = if mode == SummaryMode::Details {
+                            let target = if matches!(kind, Kind::Vector(_)) {
+                                vector_target
+                            } else {
+                                target
+                            };
+                            WorkStatus::read(core, cancel, config, key, target)?.pending
+                        } else {
+                            0
+                        };
                         WorkStatus {
+                            pending,
                             blocked: Some(crate::SCOPE_PERMISSION_REQUIRED),
                             ..WorkStatus::default()
                         }

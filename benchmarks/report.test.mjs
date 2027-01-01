@@ -404,12 +404,14 @@ test("idle polling waits for vectors and running work, tolerates only disabled l
       ),
     /PAUSED/u,
   );
-  assert.equal(
-    idle([{ ...blocked("SCOPE_PERMISSION_REQUIRED"), kind: "llm" }], []),
-    true,
-  );
-  assert.throws(() =>
-    idle([{ ...blocked("SCOPE_PERMISSION_REQUIRED"), kind: "llm" }], ["llm"]),
+  const denied = { ...blocked("SCOPE_PERMISSION_REQUIRED"), kind: "llm" };
+  assert.equal(idle([denied], []), true);
+  const waiting = { ...denied, pending: { count: 1 } };
+  assert.equal(idle([waiting], ["vector"]), true);
+  assert.throws(() => idle([waiting], ["llm"]), /SCOPE_PERMISSION_REQUIRED/u);
+  assert.throws(
+    () => idle([{ ...waiting, running: true }], []),
+    /SCOPE_PERMISSION_REQUIRED/u,
   );
 });
 

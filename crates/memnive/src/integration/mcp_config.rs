@@ -4,7 +4,7 @@ use crate::platform::persona::{PersonaSelection, valid_id};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-pub(super) fn selection(value: &Value) -> super::Result<PersonaSelection> {
+pub(crate) fn selection(value: &Value) -> super::Result<PersonaSelection> {
     let Some(value) = value.get("personaSelection") else {
         return Ok(PersonaSelection::Inherit);
     };

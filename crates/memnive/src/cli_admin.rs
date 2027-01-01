@@ -31,6 +31,7 @@ pub(super) struct Invocation {
     input: Value,
     json: bool,
     home: PathBuf,
+    explicit_home: bool,
     confirmation: Option<Confirmation>,
     unresolved_scope: Option<&'static str>,
     follow_logs: bool,
@@ -1680,6 +1681,131 @@ async fn stopped_system(invocation: &Invocation) -> io::Result<Value> {
             error => io::Error::other(error),
         })
 }
+async fn work_details(
+    client: &mut WorkerIpcClient,
+    filter: &Value,
+    data: &mut Value,
+) -> cli_setup::Result<()> {
+    let work = cli_setup::request_on(client, "system.work", filter.clone(), None).await?;
+    let items = work["items"].as_array().expect("validated work items");
+    let scopes = if items.iter().any(|row| row["blocked"].is_object()) {
+        cli_setup::list_scopes(&mut async |method, input| {
+            cli_setup::request_on(client, method, input, None).await
+        })
+        .await
+        .unwrap_or_default()
+    } else {
+        vec![]
+    };
+    add_work_details(data, items, &scopes);
+    Ok(())
+}
+
+fn add_work_details(data: &mut Value, items: &[Value], scopes: &[Value]) {
+    use memnive::status_command::{Issue, Kind, ReadScope, command};
+    let names: std::collections::HashMap<_, _> = scopes
+        .iter()
+        .filter_map(|scope| Some((scope["scopeId"].as_str()?, scope["name"].as_str()?)))
+        .collect();
+    let denied_vectors: std::collections::HashMap<_, _> = items
+        .iter()
+        .filter(|item| {
+            item["kind"] == "vector"
+                && item["blocked"]["code"] == memnive::SCOPE_PERMISSION_REQUIRED
+        })
+        .map(|item| {
+            (
+                item["scopeId"].as_str().expect("validated Scope ID"),
+                Kind::from_item(item),
+            )
+        })
+        .collect();
+    let mut denied = vec![];
+    let mut blocked = vec![];
+    let mut permissions = std::collections::HashSet::new();
+    for item in items {
+        let Some(code) = item["blocked"]["code"].as_str() else {
+            continue;
+        };
+        let id = item["scopeId"].as_str().expect("validated Scope ID");
+        let scope = ReadScope {
+            id,
+            name: names.get(id).copied().unwrap_or(id),
+        };
+        let kind = Kind::from_item(item);
+        let mut row = json!({"scopeId":id,"scopeName":scope.name,"kind":item["kind"],"code":code});
+        if code == memnive::SCOPE_PERMISSION_REQUIRED {
+            // A single grant covers every stage or subject of this capability.
+            if item["pending"]["count"].as_u64().is_some_and(|n| n > 0)
+                && permissions.insert((id, kind.capability()))
+            {
+                row["remediationCommand"] = json!(command(Issue::Permission { scope, kind }));
+                denied.push(row);
+            }
+        } else {
+            row["operation"] = json!(kind.to_string());
+            let issue = Issue::blocked(
+                scope,
+                kind,
+                code,
+                item["blocked"]["values"]["count"].as_u64(),
+                denied_vectors.get(id).copied(),
+            );
+            if let Some(fix) = command(issue) {
+                row["remediationCommand"] = json!(fix);
+            }
+            blocked.push(row);
+        }
+    }
+    data["work"]["noPermission"] = Value::Array(denied);
+    data["work"]["blockedItems"] = Value::Array(blocked);
+}
+
+fn status_commands(data: &mut Value, home: Option<&Path>) {
+    use memnive::status_command::{Issue, command};
+    let reasons = data["reasons"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|v| Some((v.as_str()?, None)));
+    let failures = data["providerHealth"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|provider| {
+            Some((
+                provider["observation"]["failureCode"].as_str()?,
+                provider["capability"].as_str(),
+            ))
+        });
+    let fixes: Vec<_> = reasons
+        .chain(failures)
+        .filter_map(|(code, capability)| {
+            let fix = command(Issue::Reason(code, capability))?;
+            Some(json!({"code":code,"capability":capability,"remediationCommand":fix}))
+        })
+        .collect();
+    if !fixes.is_empty() {
+        data["remediations"] = Value::Array(fixes);
+    }
+    if let Some(home) = home {
+        let prefix = format!(
+            "memnive --home {}",
+            super::cli_ui::shell_quote(&home.to_string_lossy())
+        );
+        for path in ["/work/noPermission", "/work/blockedItems", "/remediations"] {
+            let Some(rows) = data.pointer_mut(path).and_then(Value::as_array_mut) else {
+                continue;
+            };
+            for row in rows {
+                if let Some(command) = row["remediationCommand"].as_str() {
+                    row["remediationCommand"] = json!(command.replacen("memnive", &prefix, 1));
+                }
+            }
+        }
+    }
+}
+
 async fn run_system(invocation: &mut Invocation, request: &str) -> u8 {
     let result = async {
         let endpoint = WorkerEndpoint::for_home(&invocation.home)
@@ -1703,7 +1829,7 @@ async fn run_system(invocation: &mut Invocation, request: &str) -> u8 {
                 .request(&invocation.method, invocation.input.clone(), request)
                 .await
             {
-                Ok(reply) => return Ok(reply),
+                Ok(reply) => return Ok((reply, Some(client))),
                 Err(error) if stopped_transport(&error) => {}
                 Err(_) => return Err(internal(&invocation.command, request, invocation.json)),
             }
@@ -1711,9 +1837,12 @@ async fn run_system(invocation: &mut Invocation, request: &str) -> u8 {
         let value = stopped_system(invocation)
             .await
             .map_err(|error| worker_failure(invocation, request, &error))?;
-        Ok(json!({"result":{"ok":true,"requestId":request,"value":value}}))
+        Ok((
+            json!({"result":{"ok":true,"requestId":request,"value":value}}),
+            None,
+        ))
     };
-    let reply = match tokio::time::timeout(Duration::from_secs(30), result).await {
+    let (reply, client) = match tokio::time::timeout(Duration::from_secs(30), result).await {
         Ok(Ok(reply)) => reply,
         Ok(Err(status)) => return status,
         Err(_) => return internal(&invocation.command, request, invocation.json),
@@ -1724,6 +1853,25 @@ async fn run_system(invocation: &mut Invocation, request: &str) -> u8 {
     };
     if status == 0 && invocation.method == "system.status" {
         use memnive::release::{Paths, installer_environment};
+        if let Some(mut client) = client
+            && data["storage"]["state"] == "available"
+        {
+            // Optional details must not turn a successful status into a failure.
+            let details = tokio::time::timeout(
+                Duration::from_secs(5),
+                work_details(&mut client, &invocation.input, &mut data),
+            )
+            .await;
+            if !matches!(details, Ok(Ok(()))) {
+                data["work"]["detailsUnavailable"] = json!(true);
+            }
+        }
+        status_commands(
+            &mut data,
+            invocation
+                .explicit_home
+                .then_some(invocation.home.as_path()),
+        );
         data["runtime"] = installer_environment()
             .map_err(io::Error::from)
             .and_then(|env| Paths::new(&invocation.home, &env))
@@ -1749,7 +1897,8 @@ async fn run_system(invocation: &mut Invocation, request: &str) -> u8 {
             &environment,
             invocation.method == "system.diagnose",
             &mut data,
-        );
+        )
+        .await;
     }
     let mut state = if status == 0 { "ok" } else { "error" };
     if status == 0 && invocation.method == "system.diagnose" {
@@ -1793,15 +1942,77 @@ async fn run_system(invocation: &mut Invocation, request: &str) -> u8 {
     status
 }
 
-fn add_host_diagnostics(
+async fn add_host_diagnostics(
     home: &Path,
     directory: Option<&Path>,
     environment: &std::collections::BTreeMap<String, String>,
     diagnose: bool,
     data: &mut Value,
 ) {
-    let hosts = memnive::host_setup::host_status(home, directory, environment);
+    let mut hosts = memnive::host_setup::host_status(home, directory, environment).await;
+    if !diagnose && let Ok(hosts) = &mut hosts {
+        let stopped = data["workerState"] == "stopped";
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        for host in hosts.values_mut() {
+            let Some(grant) = host.get_mut("directory") else {
+                continue;
+            };
+            if !grant["access"]["readScopes"]
+                .as_array()
+                .is_some_and(|names| !names.is_empty())
+            {
+                continue;
+            }
+            if !stopped
+                && let Ok(Ok(session)) =
+                    tokio::time::timeout_at(deadline, work_session(home, &grant["access"])).await
+                && !session["diagnostics"]
+                    .as_array()
+                    .expect("validated diagnostics")
+                    .iter()
+                    .any(|item| item["code"] == "STORAGE_UNAVAILABLE")
+            {
+                apply_work_session(grant, &session);
+            } else {
+                grant["scopeCheck"] = json!("unchecked");
+                grant["scopeMessage"] = json!(if stopped {
+                    "Worker stopped. Configured Scopes could not be verified."
+                } else {
+                    "Worker unavailable. Configured Scopes could not be verified."
+                });
+            }
+        }
+    }
     merge_host_diagnostics(hosts, directory, diagnose, data);
+}
+
+async fn work_session(home: &Path, access: &Value) -> cli_setup::Result<Value> {
+    let hello = json!({"protocolVersion":1,"connectionKind":"scoped","client":{"kind":"cli"},"memoryAccess":access});
+    let mut client =
+        cli_worker::connect_wait(&WorkerEndpoint::for_home(home)?, hello, false).await?;
+    cli_setup::request_on(&mut client, "session.get", json!({"workOnly":true}), None).await
+}
+
+fn apply_work_session(grant: &mut Value, session: &Value) {
+    let access = &mut grant["access"];
+    for key in ["readScopes", "writeScopes"] {
+        let scopes = session[key].as_array().expect("validated session scopes");
+        access[key]
+            .as_array_mut()
+            .expect("configured scopes")
+            .retain(|name| scopes.iter().any(|scope| scope["name"] == *name));
+    }
+    for key in ["writeScope", "captureScope"] {
+        if session[key].is_null() {
+            access
+                .as_object_mut()
+                .expect("configured access")
+                .remove(key);
+        }
+    }
+    grant["scopeCheck"] = json!("checked");
+    grant["diagnostics"] = session["diagnostics"].clone();
+    grant["captureEnabled"] = json!(grant["captureEnabled"] == true && session["capture"] == true);
 }
 
 fn merge_host_diagnostics(

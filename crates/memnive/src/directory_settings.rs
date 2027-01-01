@@ -77,6 +77,17 @@ pub async fn read(
 /// Only consult Codex for projects initialized with that host. Other tool
 /// clients need no host executable, even when only a persona is configured.
 pub async fn read_for_tools(home: &Path, directory: &Path) -> io::Result<DirectorySettings> {
+    let codex = if has_codex_project(home, directory)? {
+        // A transport failure must not override an explicit Off with a shared grant.
+        let environment = crate::process_environment::read()?;
+        read_effective(directory, &environment, Duration::from_secs(15)).await?
+    } else {
+        EffectiveSettings::Missing
+    };
+    tool_settings(home, directory, codex)
+}
+
+pub(crate) fn has_codex_project(home: &Path, directory: &Path) -> io::Result<bool> {
     use crate::platform::directories::{CodexDirectoryStore, directory_key, match_key};
     let key = match_key(directory)?;
     for initialized in CodexDirectoryStore::for_home(home)?.read()? {
@@ -93,13 +104,10 @@ pub async fn read_for_tools(home: &Path, directory: &Path) -> io::Result<Directo
             Err(_) => continue,
         };
         if Path::new(&key).starts_with(registered) {
-            // A transport failure must not override an explicit Off with a shared grant.
-            let environment = crate::process_environment::read()?;
-            let settings = read_effective(directory, &environment, Duration::from_secs(15)).await?;
-            return tool_settings(home, directory, settings);
+            return Ok(true);
         }
     }
-    tool_settings(home, directory, EffectiveSettings::Missing)
+    Ok(false)
 }
 
 fn tool_settings(
@@ -149,15 +157,18 @@ pub(crate) fn read_project(directory: &Path) -> io::Result<EffectiveSettings> {
 pub(crate) fn project_settings(
     document: &toml_edit::Document<&str>,
 ) -> io::Result<EffectiveSettings> {
+    parse_effective(&codex_config(document)?, &BTreeMap::new())
+}
+
+fn codex_config(document: &toml_edit::Document<&str>) -> io::Result<Value> {
     let Some(servers) = document.get("mcp_servers") else {
-        return Ok(EffectiveSettings::Missing);
+        return Ok(serde_json::json!({"config":{}}));
     };
     let Some(entry) = servers.as_table_like().ok_or_else(invalid)?.get("memnive") else {
-        return Ok(EffectiveSettings::Missing);
+        return Ok(serde_json::json!({"config":{}}));
     };
     let entry = entry.clone().into_value().map_err(|_| invalid())?;
-    let result = serde_json::json!({"config":{"mcp_servers":{"memnive":grant_value(&entry)}}});
-    parse_effective(&result, &BTreeMap::new())
+    Ok(serde_json::json!({"config":{"mcp_servers":{"memnive":grant_value(&entry)}}}))
 }
 
 fn grant_value(value: &toml_edit::Value) -> Value {
@@ -234,6 +245,17 @@ pub(crate) async fn read_effective(
     environment: &BTreeMap<String, String>,
     timeout: Duration,
 ) -> io::Result<EffectiveSettings> {
+    parse_effective(
+        &read_config(directory, environment, timeout).await?,
+        environment,
+    )
+}
+
+pub(crate) async fn read_config(
+    directory: &Path,
+    environment: &BTreeMap<String, String>,
+    timeout: Duration,
+) -> io::Result<Value> {
     let failure = |operation, cause| {
         io::Error::other(CodexFailure {
             operation,
@@ -251,10 +273,9 @@ pub(crate) async fn read_effective(
         )
         .await;
     session.close().await;
-    let value = result
+    result
         .map_err(|error| failure("Codex config/read failed", error))?
-        .ok_or_else(invalid)?;
-    parse_effective(&value, environment)
+        .ok_or_else(invalid)
 }
 pub fn parse(result: &Value, local: &BTreeMap<String, String>) -> io::Result<DirectorySettings> {
     Ok(parse_effective(result, local)?.settings())
@@ -263,6 +284,28 @@ pub fn parse(result: &Value, local: &BTreeMap<String, String>) -> io::Result<Dir
 pub(crate) fn parse_effective(
     result: &Value,
     local: &BTreeMap<String, String>,
+) -> io::Result<EffectiveSettings> {
+    parse_with_sources(result, local, |_, _| {})
+}
+
+#[derive(Clone, Copy)]
+#[cfg_attr(
+    not(feature = "cli"),
+    expect(
+        dead_code,
+        reason = "Only CLI status looks up array indices in Codex origins"
+    )
+)]
+pub(crate) enum Input {
+    Argument(usize),
+    Environment,
+    Forwarded(usize),
+}
+
+pub(crate) fn parse_with_sources(
+    result: &Value,
+    local: &BTreeMap<String, String>,
+    mut source: impl FnMut(&str, Input),
 ) -> io::Result<EffectiveSettings> {
     let config = result["config"].as_object().ok_or_else(invalid)?;
     let Some(servers) = config.get("mcp_servers") else {
@@ -327,12 +370,12 @@ pub(crate) fn parse_effective(
         return Err(invalid());
     }
     let mut values = BTreeMap::new();
-    let mut iter = args[1..].iter();
-    while let Some(arg) = iter.next() {
+    let mut iter = args.iter().enumerate().skip(1);
+    while let Some((index, arg)) = iter.next() {
         let (key, value) = if let Some((key, value)) = arg.split_once('=') {
             (key, value)
         } else {
-            (*arg, *iter.next().ok_or_else(invalid)?)
+            (*arg, *iter.next().ok_or_else(invalid)?.1)
         };
         if !matches!(
             key,
@@ -350,10 +393,13 @@ pub(crate) fn parse_effective(
         if key == "--home" && !Path::new(value).is_absolute() {
             return Err(invalid());
         }
-        values.insert(key.trim_start_matches("--").to_owned(), value.to_owned());
+        values.insert(
+            key.trim_start_matches("--"),
+            (value, Input::Argument(index)),
+        );
     }
     let mut environment = BTreeMap::new();
-    for variable in variables {
+    for (index, variable) in variables.iter().enumerate() {
         let name = if let Some(name) = variable.as_str() {
             name
         } else {
@@ -363,21 +409,23 @@ pub(crate) fn parse_effective(
             variable["name"].as_str().unwrap()
         };
         if let Some(value) = local.get(name) {
-            environment.insert(name.to_owned(), value.clone());
+            environment.insert(name, (value.as_str(), Input::Forwarded(index)));
         }
     }
     if let Some(env) = env {
         for (name, value) in env {
-            environment.insert(name.to_owned(), value.as_str().unwrap().to_owned());
+            environment.insert(name.as_str(), (value.as_str().unwrap(), Input::Environment));
         }
     }
-    let get = |key: &str| {
-        values.get(key).or_else(|| {
-            environment.get(&format!("MEMNIVE_{}", key.to_uppercase().replace('-', "_")))
-        })
+    let mut get = |key: &str| {
+        let &(value, input) = values.get(key).or_else(|| {
+            environment.get(format!("MEMNIVE_{}", key.to_uppercase().replace('-', "_")).as_str())
+        })?;
+        source(key, input);
+        Some(value)
     };
-    let list = |key: &str| {
-        get(key).filter(|s| !s.is_empty()).map_or_default(|s| {
+    let list = |value: Option<&str>| {
+        value.filter(|s| !s.is_empty()).map_or_default(|s| {
             s.split(',')
                 .map(|s| {
                     s.trim_matches(memnive_protocol::access::js_whitespace)
@@ -386,21 +434,25 @@ pub(crate) fn parse_effective(
                 .collect::<Vec<_>>()
         })
     };
-    let writes = list("write-scopes");
+    let writes = list(get("write-scopes"));
     let access = MemoryAccess {
-        read_scopes: list("read-scopes"),
+        read_scopes: list(get("read-scopes")),
         write_scope: get("default-scope")
-            .cloned()
+            .map(str::to_owned)
             .or_else(|| (writes.len() == 1).then(|| writes[0].clone()))
             .filter(|s| !s.is_empty()),
         write_scopes: writes,
-        capture_scope: get("capture-scope").filter(|s| !s.is_empty()).cloned(),
+        capture_scope: get("capture-scope")
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned),
     };
     access
         .validate()
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, InvalidDirectoryGrant))?;
     Ok(EffectiveSettings::Enabled(DirectorySettings {
-        connection: values.get("connection").cloned(),
+        connection: values
+            .get("connection")
+            .map(|(value, _)| (*value).to_owned()),
         access,
     }))
 }

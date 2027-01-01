@@ -202,11 +202,7 @@ impl<'a> Row<'a> {
         };
         Self {
             scope,
-            kind: if item["kind"] == "llm" {
-                Kind::Llm(field(&item["stage"]))
-            } else {
-                Kind::Vector(field(&item["subject"]))
-            },
+            kind: Kind::from_item(item),
             pending,
             more: item["pending"]["more"] == true,
             running,
@@ -242,14 +238,10 @@ impl<'a> Row<'a> {
                 let _ = write!(out, "blocked ({code})");
                 if let Some(count) = count {
                     let _ = write!(out, " failed={count}");
-                    suggest(out, Issue::SavedFailure { scope, kind });
-                    if matches!(kind, Kind::Vector(_)) {
-                        out.push_str(" (all Scopes)");
-                    }
-                } else if let ("EMBEDDING_REQUIRED", Some(kind)) = (code, denied_vector) {
-                    suggest(out, Issue::Permission { scope, kind });
-                } else {
-                    suggest(out, Issue::Reason(code, Some(kind.capability())));
+                }
+                suggest(out, Issue::blocked(scope, kind, code, count, denied_vector));
+                if count.is_some() && matches!(kind, Kind::Vector(_)) {
+                    out.push_str(" (all Scopes)");
                 }
             }
         }
