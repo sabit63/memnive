@@ -4278,6 +4278,107 @@ fieldset:where(.detail-stack, .form-grid) {
   }
 }
 
+/* A persona's picture: a square with the corners of the controls. Without
+   one, the persona glyph sits on a muted tile of the same size. */
+.persona-icon {
+  --persona-icon-size: 24px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--persona-icon-size);
+  height: var(--persona-icon-size);
+  border-radius: calc(var(--persona-icon-size) * 0.22);
+  object-fit: cover;
+}
+.persona-icon[data-size="medium"] {
+  --persona-icon-size: 36px;
+}
+.persona-icon[data-size="large"] {
+  --persona-icon-size: 56px;
+}
+img.persona-icon,
+.persona-icon[data-empty] {
+  background: var(--muted);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--foreground) 10%, transparent);
+}
+.persona-icon[data-empty] {
+  color: var(--muted-foreground);
+}
+.persona-icon[data-empty] svg {
+  width: 58%;
+  height: 58%;
+}
+/* The picture in the heading is the button that changes it. */
+.persona-icon-editor {
+  position: relative;
+  flex: none;
+  display: inline-grid;
+}
+.persona-icon-pick {
+  display: inline-grid;
+  padding: 0;
+  border: none;
+  border-radius: calc(56px * 0.22);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.persona-icon-pick:disabled {
+  cursor: default;
+}
+.persona-icon-pick:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.persona-icon-pick .persona-icon[data-empty] {
+  box-shadow: inset 0 0 0 1px var(--input);
+}
+@media (hover: hover) and (pointer: fine) {
+  .persona-icon-pick:enabled:hover .persona-icon {
+    filter: brightness(0.9);
+  }
+  .persona-icon-pick:enabled:hover .persona-icon[data-empty] {
+    color: var(--foreground);
+  }
+}
+/* Taking the picture away sits on its corner, where it cannot be mistaken
+   for deleting the persona. */
+button.icon-button.persona-icon-clear {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 20px;
+  min-width: 20px;
+  height: 20px;
+  min-height: 20px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--muted-foreground);
+}
+button.icon-button.persona-icon-clear svg {
+  width: 12px;
+  height: 12px;
+}
+@media (hover: hover) and (pointer: fine) {
+  button.icon-button.persona-icon-clear:hover:enabled {
+    border-color: var(--input);
+    background: var(--card);
+    color: var(--foreground);
+  }
+}
+.persona-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.persona-choice select {
+  flex: 1;
+  min-width: 0;
+}
+
 /* A directory takes the width, and its persona is as wide as a name. */
 .use-table th:nth-child(2) {
   width: 18rem;
@@ -4311,7 +4412,9 @@ fieldset:where(.detail-stack, .form-grid) {
 }
 .persona-list button {
   display: grid;
-  gap: 0.25rem;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.25rem 0.75rem;
+  align-items: center;
   padding: 12px var(--pane-gutter);
   border: none;
   border-bottom: 1px solid var(--border);
@@ -4320,6 +4423,12 @@ fieldset:where(.detail-stack, .form-grid) {
   font: inherit;
   text-align: left;
   overflow-wrap: anywhere;
+}
+.persona-list button > .persona-icon {
+  grid-row: span 2;
+}
+.persona-list button > :not(.persona-icon) {
+  grid-column: 2;
 }
 .persona-list button:disabled {
   color: var(--muted-foreground);
@@ -4340,6 +4449,15 @@ fieldset:where(.detail-stack, .form-grid) {
 }
 .persona-heading {
   flex-wrap: wrap;
+}
+.persona-title {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  min-width: 0;
+}
+.persona-title h2 {
+  margin: 0;
 }
 .persona-heading > .button-row {
   gap: 0.5rem 1.25rem;

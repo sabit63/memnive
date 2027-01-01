@@ -51,6 +51,26 @@ const paths = {
   rowsCompact: "M4 5h16M4 9.7h16M4 14.3h16M4 19h16",
 } as const;
 
+/** One of the icons, drawn at the size of the surrounding text box. */
+export function Glyph({ icon }: { readonly icon: keyof typeof paths }) {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={paths[icon]} />
+    </svg>
+  );
+}
+
 export function IconButton({
   icon,
   label,
@@ -79,20 +99,7 @@ export function IconButton({
       aria-label={label}
       title={label}
     >
-      <svg
-        width="20"
-        height="20"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-        focusable="false"
-      >
-        <path d={paths[icon]} />
-      </svg>
+      <Glyph icon={icon} />
       {withLabel && <span aria-hidden="true">{label}</span>}
     </button>
   );

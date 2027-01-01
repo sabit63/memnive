@@ -18,7 +18,7 @@ test("Desktop blocks form submission and loads styles and images from its own or
     .map((directive) => directive.trim());
   assert.ok(directives.includes("form-action 'none'"));
   assert.ok(directives.includes("style-src 'self'"));
-  assert.ok(directives.includes("img-src 'self'"));
+  assert.ok(directives.includes("img-src 'self' data:"));
 });
 
 test("dashboard browser bundle is fully local, hashed, and CSP-compatible", async () => {

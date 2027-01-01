@@ -24,6 +24,7 @@ function person(personaId: string, seedName: string | null) {
   return {
     personaId,
     seedName,
+    icon: null as string | null,
     available: !!seedName,
     learningEnabled: false,
     embeddingEnabled: false,
@@ -2300,3 +2301,114 @@ for (const denied of [false, true]) {
     assert.ok(!screen.queryByRole("alert"));
   });
 }
+
+const iconInput = () =>
+  document.querySelector<HTMLInputElement>('input[type="file"]')!;
+const pictures = () =>
+  [...document.querySelectorAll<HTMLImageElement>("img.persona-icon")].map(
+    (image) => image.getAttribute("src"),
+  );
+function choose(file: File) {
+  fireEvent.change(iconInput(), { target: { files: [file] } });
+}
+
+void test("Persona changes a picture from a chosen file at once and takes it away", async () => {
+  let icon: string | null = null;
+  const sent = show((call) => {
+    if (call.operation === "admin.persona.inventory")
+      return {
+        ...inventory,
+        personas: inventory.personas.map((item) =>
+          item.personaId === "sky" ? { ...item, icon } : item,
+        ),
+      };
+    if (call.operation === "admin.persona.icon.update") {
+      icon = call.input.icon === null ? null : "c3RvcmVk";
+      return { personaId: call.input.personaId, icon };
+    }
+    return undefined;
+  });
+  await screen.findByText("Profile of sky");
+  assert.deepEqual(pictures(), []);
+  assert.ok(!screen.queryByRole("button", { name: "Remove icon" }));
+  const bytes = new Uint8Array([1, 2, 3, 250]);
+  choose(new File([bytes], "sky.png", { type: "image/png" }));
+  await waitFor(() => assert.equal(sent("icon.update").length, 1));
+  const [set] = sent("icon.update");
+  assert.deepEqual(set!.input, {
+    personaId: "sky",
+    icon: btoa(String.fromCharCode(...bytes)),
+  });
+  assert.equal(set!.expectedConfigRevision, 2);
+  await screen.findByRole("button", { name: "Change icon" });
+  // The list and the heading show what the Worker stored.
+  assert.deepEqual(pictures(), [
+    "data:image/png;base64,c3RvcmVk",
+    "data:image/png;base64,c3RvcmVk",
+  ]);
+  click("Remove icon");
+  await waitFor(() => assert.equal(sent("icon.update").length, 2));
+  assert.deepEqual(sent("icon.update")[1]!.input, {
+    personaId: "sky",
+    icon: null,
+  });
+  await screen.findByRole("button", { name: "Set icon" });
+  assert.deepEqual(pictures(), []);
+  assert.ok(!screen.queryByRole("alert"));
+});
+
+void test("Persona sends no picture past the size limit", async () => {
+  const sent = show();
+  await screen.findByText("Profile of sky");
+  choose(
+    new File([new Uint8Array(3 * 1024 * 1024 + 1)], "large.png", {
+      type: "image/png",
+    }),
+  );
+  await screen.findByText(/^Use a still PNG, JPEG or WebP up to 3 MiB/);
+  assert.equal(sent("icon.update").length, 0);
+});
+
+void test("Persona names what a picture must be when the Worker refuses it", async () => {
+  const sent = show(({ operation }) =>
+    operation === "admin.persona.icon.update"
+      ? failure("INVALID_ARGUMENT")
+      : undefined,
+  );
+  await screen.findByText("Profile of sky");
+  choose(new File([new Uint8Array([1])], "broken.png", { type: "image/png" }));
+  await screen.findByText(/^Use a still PNG, JPEG or WebP up to 3 MiB/);
+  assert.equal(sent("icon.update").length, 1);
+  assert.ok(screen.getByRole("button", { name: "Set icon" }));
+});
+
+void test("Persona shows the picture of each chosen persona beside its select in Use", async () => {
+  show(({ operation }) =>
+    operation === "admin.persona.inventory"
+      ? {
+          ...inventory,
+          personas: inventory.personas.map((item) =>
+            item.personaId === "sky" ? { ...item, icon: "c2t5" } : item,
+          ),
+          personaDirectories: { "/work/quiet": "mira", "/work/off": null },
+        }
+      : undefined,
+  );
+  await screen.findByText("Profile of sky");
+  click("Use");
+  const row = (name: string) =>
+    screen.getByRole("combobox", { name }).closest(".persona-choice")!;
+  await screen.findByRole("combobox", { name: "Default persona" });
+  assert.equal(
+    row("Default persona").querySelector("img")?.getAttribute("src"),
+    "data:image/png;base64,c2t5",
+  );
+  // A persona without a picture shows the glyph; Off keeps the room empty.
+  assert.ok(
+    row("Persona in /work/quiet").querySelector(".persona-icon[data-empty]"),
+  );
+  const off = row("Persona in /work/off").querySelector(".persona-icon");
+  assert.ok(
+    off && !off.hasAttribute("data-empty") && !off.querySelector("svg"),
+  );
+});
