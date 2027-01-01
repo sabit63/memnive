@@ -565,6 +565,20 @@ test(
     assert.equal(optedOut.data.refresh, null);
     assert.equal(JSON.parse(await receipt()).current.version, newer);
     await assert.rejects(readFile(refreshed), { code: "ENOENT" });
+
+    const manual = await command(path, ["update", version, "--yes"], {
+      env: { ...env, MEMNIVE_NO_INSTALL_REFRESH: "1" },
+      json: false,
+    });
+    assert.match(manual, /^Next: .* install --home/mu);
+
+    const automatic = await command(path, ["update", newer, "--yes"], {
+      env,
+      json: false,
+    });
+    assert.match(automatic, /^Command: /mu);
+    assert.doesNotMatch(automatic, /^Next:/mu);
+    assert.equal(await readFile(refreshed, "utf8"), "new executable");
   },
 );
 
