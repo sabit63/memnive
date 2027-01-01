@@ -583,6 +583,7 @@ test(
     });
     assert.match(automatic, /^Command: /mu);
     assert.doesNotMatch(automatic, /^Next:/mu);
+    assert.match(automatic, /^No Agent integrations\.$/mu);
     assert.equal(await readFile(refreshed, "utf8"), "new executable");
   },
 );
