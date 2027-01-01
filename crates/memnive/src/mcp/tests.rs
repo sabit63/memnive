@@ -63,8 +63,8 @@ fn normal_instructions_keep_scope_and_forget_safeguards() {
         "memory_forget",
         "Memories quoting the target",
         "one writable or capture Scope",
-        "Review the selection before using the returned execute call",
-        "If confirmation is rejected, preview again",
+        "use the returned execute call only after the user confirms",
+        "If the server rejects the confirmation, preview again and ask again",
     ] {
         assert!(instructions.contains(required), "{required}");
     }

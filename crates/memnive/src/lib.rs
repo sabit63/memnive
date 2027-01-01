@@ -14,9 +14,9 @@ macro_rules! save_criteria {
 - Specific to this user, Scope or folder.
 - Hard to recover from code, docs or git history.
 
-Omit doubtful items. Use one standalone sentence per item in the conversation's language. Include reasons for decisions or how to avoid a mistake. Group bullets by speaker, one call each (user for their decisions and preferences, assistant for your findings). Set source to your agent name, e.g. codex or claude-code.
+Omit doubtful items and anything the user asks to forget or not to save. Use one standalone sentence per item in the conversation's language. Include reasons for decisions or how to avoid a mistake. Group work bullets by speaker, one call each (user for their decisions and preferences, assistant for your findings). Save each persona note separately. Set source to your agent name, e.g. codex or claude-code.
 
-Save on your own only to work Scopes. Write to the persona notes Scope only when the user explicitly asks the persona for something lasting, including changes and withdrawals. If unsure, save to work without asking."
+Save on your own only to work Scopes. Write to the persona notes Scope only when the user explicitly asks the persona for something lasting, including changes and withdrawals. If unsure which Scope, save to work without asking."
     };
 }
 

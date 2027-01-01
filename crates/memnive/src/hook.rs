@@ -287,6 +287,12 @@ mod tests {
     }
 
     #[test]
+    fn the_save_reminder_keeps_the_released_persona_budget() {
+        // Persona seeds were validated against 8,850 units. A longer reminder would drop them.
+        assert!(persona_context_limit() >= 8_850);
+    }
+
+    #[test]
     fn all_hosts_deliver_context_with_or_without_a_nudge() {
         for host in [Host::Codex, Host::ClaudeCode, Host::Gemini, Host::Agy] {
             for nudge in [false, true] {
