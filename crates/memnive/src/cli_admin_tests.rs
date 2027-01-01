@@ -1488,6 +1488,11 @@ fn empty_lists_show_the_command_specific_message() {
             format!("Memnive {command}: ok\n{message}\n")
         );
     }
+    // install --refresh reports a bare list of integrations.
+    assert_eq!(
+        human_output("install", &json!([])),
+        "Memnive install: ok\nNo Agent integrations.\n"
+    );
 }
 
 #[tokio::test]

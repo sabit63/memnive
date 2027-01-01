@@ -546,14 +546,11 @@ test(
     assert.equal(downgrade.outcome, "ok");
     assert.equal(downgrade.data.installedVersion, version);
     assert.equal(downgrade.data.refresh.outcome, "error");
-    assert.ok(
-      downgrade.issues.some(
-        (issue) =>
-          issue.severity === "warning" &&
-          issue.remediationCommand === "memnive install" &&
-          issue.message.includes("memnive install manually"),
-      ),
+    const failed = downgrade.issues.find(
+      (issue) => issue.code === "INSTALL_REFRESH_FAILED",
     );
+    assert.equal(failed.severity, "warning");
+    assert.ok(failed.message.includes(`${failed.remediationCommand} manually`));
     assert.equal(JSON.parse(await receipt()).current.version, version);
     await rm(inventory);
 
@@ -565,6 +562,29 @@ test(
     assert.equal(optedOut.data.refresh, null);
     assert.equal(JSON.parse(await receipt()).current.version, newer);
     await assert.rejects(readFile(refreshed), { code: "ENOENT" });
+
+    // An inherited hint must not hide the line when no refresh follows.
+    const manual = await command(path, ["update", version, "--yes"], {
+      env: {
+        ...env,
+        MEMNIVE_NO_INSTALL_REFRESH: "1",
+        MEMNIVE_UPDATE_WILL_REFRESH: "1",
+      },
+      json: false,
+    });
+    assert.match(manual, /^Next: .* install --home/mu);
+    assert.ok(
+      manual.split(/\r?\n/u).includes(`Next: ${failed.remediationCommand}`),
+    );
+
+    const automatic = await command(path, ["update", newer, "--yes"], {
+      env,
+      json: false,
+    });
+    assert.match(automatic, /^Command: /mu);
+    assert.doesNotMatch(automatic, /^Next:/mu);
+    assert.match(automatic, /^No Agent integrations\.$/mu);
+    assert.equal(await readFile(refreshed, "utf8"), "new executable");
   },
 );
 

@@ -2084,7 +2084,10 @@ async fn local_update_rejects_unknown_versions_and_protects_downgrades() {
                     .unwrap()
                     .contains("Integration refresh was skipped")
             );
-            assert_eq!(issue["remediationCommand"], "memnive install");
+            // The test runs with --home, so the command names that home.
+            let command = issue["remediationCommand"].as_str().unwrap();
+            assert!(command.contains(" install --home "), "{command}");
+            assert!(issue["message"].as_str().unwrap().contains(command));
         }
         let observed = fs::read(checkout.join("observed")).unwrap();
         assert_ne!(observed, old);
