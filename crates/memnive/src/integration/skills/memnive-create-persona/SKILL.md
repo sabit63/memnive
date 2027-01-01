@@ -96,15 +96,17 @@ $d = Join-Path ([IO.Path]::GetTempPath()) ("memnive-persona-" + [guid]::NewGuid(
 - Keep every draft there: `dossier.md`, `<id>.seed.json`,
   `<id>.backgrounds.json` and a copy of the icon image. Never overwrite a
   file that is already there, and keep a list of the files you create. Never
-  write into a folder this run did not create. If the folder cannot be created
-  or written, say so and ask the author for a private directory instead.
+  write into a folder this run did not create, except a private directory the
+  author gives when the folder cannot be created or written. In that directory
+  write only new files, and never delete the directory itself.
 - In step 1, tell the author the path, that the files there hold the material
   as plain text, and that the folder is deleted when they accept the
   inspection or abandon the creation. Do not ask again before deleting.
 - Delete the folder, `dossier.md` included, when the author accepts the
   inspection in step 5 (before switching) or clearly abandons the creation.
   First check that it holds only files you created and no links. If it holds
-  anything else, stop and tell the author the path instead of deleting.
+  anything else, stop and tell the author the path instead of deleting. In a
+  directory the author gave, delete only the files you created there.
 - Keep the folder while creation is interrupted, fails or is being revised,
   and tell the author its path. The same files finish or revise the creation.
   The OS may clear temporary folders after some days or at restart.
