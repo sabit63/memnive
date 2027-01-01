@@ -8,7 +8,12 @@ import { IconButton } from "./icon-button.js";
 import { ModelDialog } from "./model-dialog.js";
 import { PanelHeading } from "./panel-heading.js";
 import { dashboardErrorMessage } from "./read-messages.js";
-import { type DataWrite, ErrorState, InfoItem } from "./view-shared.js";
+import {
+  type DataWrite,
+  deletionPhrase,
+  ErrorState,
+  InfoItem,
+} from "./view-shared.js";
 
 export function ScopeDeletionPanel({
   scopeId,
@@ -40,7 +45,8 @@ export function ScopeDeletionPanel({
     reading.current?.abort();
     setPreview(undefined);
   }, [open]);
-  const ready = preview?.scopeId === scopeId && confirmation === preview.name;
+  const phrase = deletionPhrase(preview?.name ?? "", scopeId);
+  const ready = preview?.scopeId === scopeId && confirmation === phrase.text;
   async function showPreview() {
     setPreview(undefined);
     setError(undefined);
@@ -70,7 +76,7 @@ export function ScopeDeletionPanel({
       "admin.scope.delete",
       {
         scopeId,
-        confirmedName: confirmation,
+        confirmedName: preview.name,
         expectedConfigRevision: preview.configRevision,
         expectedLogScopeId: preview.logScope?.scopeId ?? null,
       },
@@ -97,7 +103,6 @@ export function ScopeDeletionPanel({
   return (
     <>
       <IconButton
-        type="button"
         className="button danger"
         disabled={busy}
         onClick={() => void showPreview()}
@@ -135,7 +140,7 @@ export function ScopeDeletionPanel({
               />
             </div>
             <label className="field">
-              Type {preview.name} to confirm deletion
+              Type {phrase.prompt} to confirm deletion
               <input
                 value={confirmation}
                 autoComplete="off"
@@ -143,7 +148,6 @@ export function ScopeDeletionPanel({
               />
             </label>
             <IconButton
-              type="button"
               className="button danger action-submit"
               disabled={busy || !ready}
               onClick={() => void removeScope()}

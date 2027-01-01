@@ -49,7 +49,6 @@ fn codex_listing_task(home: &std::path::Path) -> Input {
 async fn add_claude(task: &mut Input, signal: watch::Receiver<bool>) {
     let mut claude = test_support::claude_task(&task.files.home);
     claude.request = Uuid::parse_str(CLAUDE_INTEGRATION).unwrap();
-    claude.input["components"] = json!(["mcp", "hook", "instructions"]);
     execute(&mut claude, signal).await.unwrap();
     task.records.extend(claude.records);
 }

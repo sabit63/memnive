@@ -110,7 +110,6 @@ export function ModelDialog({
         <div className="model-dialog-close">
           <IconButton
             className="button ghost close"
-            type="button"
             disabled={busy}
             onClick={onClose}
             icon="close"

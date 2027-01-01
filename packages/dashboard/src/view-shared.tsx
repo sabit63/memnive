@@ -193,19 +193,14 @@ export function EmptyState({
 
 export function itemsValue(value: unknown): JsonRecord[] {
   if (Array.isArray(value)) return value.filter(isRecord);
-  if (!isRecord(value)) return [];
-  const list = Array.isArray(value.items)
-    ? value.items
-    : Array.isArray(value.values)
-      ? value.values
-      : [];
-  return list.filter(isRecord);
+  return isRecord(value) && Array.isArray(value.items)
+    ? value.items.filter(isRecord)
+    : [];
 }
 
 export function displayValue(value: unknown): string | number {
   if (typeof value === "string" || typeof value === "number") return value;
   if (typeof value === "boolean") return value ? "true" : "false";
-  if (value === null || value === undefined) return "—";
   return "—";
 }
 

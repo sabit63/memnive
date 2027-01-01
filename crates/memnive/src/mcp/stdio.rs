@@ -138,9 +138,26 @@ mod tests {
         .unwrap();
     }
 
+    async fn replies(input: &[u8]) -> Vec<Value> {
+        let home = tempfile::tempdir().unwrap();
+        let mut output = Vec::new();
+        serve(
+            server_without_worker(home.path()),
+            input,
+            &mut output,
+            std::future::pending(),
+        )
+        .await
+        .unwrap();
+        std::str::from_utf8(&output)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .collect()
+    }
+
     #[tokio::test]
     async fn stdio_answers_only_requests_with_an_id_and_continues() {
-        let home = tempfile::tempdir().unwrap();
         let input = concat!(
             "\n",
             " \r\n",
@@ -149,20 +166,7 @@ mod tests {
             "[]\n",
             "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"ping\"}\n",
         );
-        let mut output = Vec::new();
-        serve(
-            server_without_worker(home.path()),
-            input.as_bytes(),
-            &mut output,
-            std::future::pending(),
-        )
-        .await
-        .unwrap();
-        let replies = std::str::from_utf8(&output)
-            .unwrap()
-            .lines()
-            .map(|line| serde_json::from_str::<Value>(line).unwrap())
-            .collect::<Vec<_>>();
+        let replies = replies(input.as_bytes()).await;
         assert_eq!(
             replies,
             [
@@ -174,22 +178,8 @@ mod tests {
 
     #[tokio::test]
     async fn stdio_skips_invalid_utf8_and_continues() {
-        let home = tempfile::tempdir().unwrap();
         let input = b"\"\xff\"\n{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\n";
-        let mut output = Vec::new();
-        serve(
-            server_without_worker(home.path()),
-            input.as_slice(),
-            &mut output,
-            std::future::pending(),
-        )
-        .await
-        .unwrap();
-        let replies = std::str::from_utf8(&output)
-            .unwrap()
-            .lines()
-            .map(|line| serde_json::from_str::<Value>(line).unwrap())
-            .collect::<Vec<_>>();
+        let replies = replies(input).await;
         assert_eq!(replies, [json!({"jsonrpc":"2.0","id":1,"result":{}}),]);
     }
 

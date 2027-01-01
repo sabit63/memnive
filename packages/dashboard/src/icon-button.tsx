@@ -23,7 +23,6 @@ const paths = {
   upload: "M12 15V3m-5 5 5-5 5 5M4 16v5h16v-5",
   plus: "M12 4v16M4 12h16",
   play: "m6 3 15 9-15 9z",
-  playAll: "m3 5 9 7-9 7zM12 5l9 7-9 7z",
   compare: "M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4",
   restore: "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5",
   previous: "m15 6-6 6 6 6",

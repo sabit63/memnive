@@ -135,9 +135,7 @@ export function Pages<T, C extends string | number>({
   read,
   children,
 }: PageProps<T, C>) {
-  const { data, status, run, busy } = usePersonaRequest((signal) =>
-    read(signal),
-  );
+  const { data, status, run, busy } = usePersonaRequest(read);
   const cursor = data?.nextCursor;
   return (
     <>

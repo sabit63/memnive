@@ -33,7 +33,7 @@ fn definitions(id: &str, selection: &PersonaSelection) -> Map<String, Value> {
 fn document(text: &str) -> Result<(CstRootNode, CstObject)> {
     json_settings::document(text, true).map_err(|cause| {
         Error::with(
-            GEMINI.invalid_reason(),
+            GEMINI.invalid_reason,
             "Gemini CLI settings could not be edited safely.",
             json!({"locator":GEMINI.locator,"cause":cause}),
         )
@@ -100,19 +100,14 @@ pub(super) fn plan(
     };
     let preserved = json_settings::edit_hook_groups(&object, replace, definitions(id, selection))?;
     let next = format!("{preserved}{root}");
-    Ok(Change {
-        component: "hook".into(),
-        locator: GEMINI.locator.into(),
-        action: if current.is_some() {
-            "update"
-        } else {
-            "create"
-        }
-        .into(),
-        expected: current.map(str::to_owned),
-        managed: extract(&next, id)?.ok_or_else(|| Error::io("Missing Gemini CLI hooks"))?,
-        replacement: Some(next),
-    })
+    let managed = extract(&next, id)?.ok_or_else(|| Error::io("Missing Gemini CLI hooks"))?;
+    Ok(Change::write(
+        "hook",
+        GEMINI.locator,
+        current.map(str::to_owned),
+        next,
+        managed,
+    ))
 }
 
 pub(super) fn remove(text: &str, id: &str) -> Result<String> {

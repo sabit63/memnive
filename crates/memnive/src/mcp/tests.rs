@@ -382,6 +382,15 @@ async fn mcp_initialize_appends_cached_update_instructions() {
     }
 }
 
+fn home_with_keys() -> TempDir {
+    let home = tempfile::tempdir().unwrap();
+    MemoryKeyStore::for_home(home.path())
+        .unwrap()
+        .ensure_base_keys()
+        .unwrap();
+    home
+}
+
 pub(super) fn home(db: &TestDb) -> TempDir {
     let home = tempfile::tempdir().expect("temporary MCP home");
     let paths = PlatformPaths::for_home(home.path()).expect("MCP home paths");
@@ -1658,17 +1667,13 @@ fn forget_scope_names_include_the_capture_destination_with_capture_off() {
 
 // Serve one framed Worker reply and return the request that produced it.
 async fn reply_to_read(peer: &mut tokio::io::DuplexStream, value: &Value) -> Value {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-
-    let size = peer.read_u32().await.unwrap();
-    let mut bytes = vec![0; size as usize];
-    peer.read_exact(&mut bytes).await.unwrap();
-    let request: Value = serde_json::from_slice(&bytes).unwrap();
-    let reply = json!({"jsonrpc":"2.0","id":request["id"],
-        "result":{"ok":true,"requestId":request["requestId"],"value":value}});
-    peer.write_all(&memnive_protocol::frame::encode_frame(&reply).unwrap())
-        .await
-        .unwrap();
+    let request = reconnect::receive(peer).await;
+    reconnect::reply(
+        peer,
+        &request,
+        &json!({"ok":true,"requestId":request["requestId"],"value":value}),
+    )
+    .await;
     request
 }
 
@@ -1741,13 +1746,7 @@ async fn conversation_search_is_scoped_before_ranking_and_rechecks_the_anchor() 
 #[tokio::test]
 async fn search_shows_nearby_user_words_within_the_hit_scope_and_snapshot() {
     let home = tempfile::tempdir().unwrap();
-    let mut mcp = server_without_worker(home.path());
-    let (client, mut peer) = crate::ipc::WorkerIpcClient::test_pair();
-    mcp.client = Some(super::Connection {
-        client,
-        generation: "a".repeat(32),
-        session: None,
-    });
+    let (mut mcp, mut peer) = reconnect::connected(home.path());
     let at = "2025-01-02T03:04:05.000Z";
     let scope = "01900000-0000-4000-8000-000000000001";
     let proposal = "01900000-0000-4000-8000-000000000002";
@@ -1818,10 +1817,6 @@ async fn search_shows_nearby_user_words_within_the_hit_scope_and_snapshot() {
 #[tokio::test]
 async fn conversation_reads_replay_the_worker_snapshot_and_detect_changes() {
     let home = tempfile::tempdir().unwrap();
-    let mut mcp = server_without_worker(home.path());
-    let connected = mcp
-        .connected_at
-        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
     let at = "2020-06-01T00:00:00.000Z";
     let id = "01900000-0000-4000-8000-000000000001";
     let reference = json!({"kind":"memory","id":id});
@@ -1856,14 +1851,12 @@ async fn conversation_reads_replay_the_worker_snapshot_and_detect_changes() {
     ] {
         let action = input["action"].as_str().unwrap();
         let method = format!("memory.{action}");
-        let (client, mut peer) = crate::ipc::WorkerIpcClient::test_pair();
-        mcp.client = Some(super::Connection {
-            client,
-            generation: "a".repeat(32),
-            session: None,
-        });
+        let (mut mcp, mut peer) = reconnect::connected(home.path());
         output["knownAt"] = json!(at);
-        let initial_time = (action == "recent").then(|| connected.clone());
+        let initial_time = (action == "recent").then(|| {
+            mcp.connected_at
+                .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+        });
         let worker = tokio::spawn(async move {
             for page in 0..3 {
                 if page == 2 {
@@ -1904,15 +1897,9 @@ async fn conversation_reads_replay_the_worker_snapshot_and_detect_changes() {
 #[tokio::test]
 async fn remembered_continues_worker_pages_with_the_original_time_arguments() {
     let home = tempfile::tempdir().unwrap();
-    let mut mcp = server_without_worker(home.path());
     let at = "2020-06-01T00:00:00.000Z";
     for requested in [None, Some("2099-01-01T00:00:00Z")] {
-        let (client, mut peer) = crate::ipc::WorkerIpcClient::test_pair();
-        mcp.client = Some(super::Connection {
-            client,
-            generation: "a".repeat(32),
-            session: None,
-        });
+        let (mut mcp, mut peer) = reconnect::connected(home.path());
         let worker = tokio::spawn(async move {
             for page in 0..3 {
                 let id = if page == 0 {
@@ -2208,11 +2195,7 @@ async fn cui_relay_errors_only_expose_the_public_kind() {
 
 #[tokio::test]
 async fn keyed_remember_sends_only_the_write_and_preserves_validation_errors() {
-    let home = tempfile::tempdir().unwrap();
-    MemoryKeyStore::for_home(home.path())
-        .unwrap()
-        .ensure_base_keys()
-        .unwrap();
+    let home = home_with_keys();
     use crate::api::memory::INVALID_MEMORY_PARAMETERS;
     for message in [
         INVALID_MEMORY_PARAMETERS,
@@ -2247,11 +2230,7 @@ async fn keyed_remember_sends_only_the_write_and_preserves_validation_errors() {
 
 #[tokio::test]
 async fn cui_oversized_turn_is_rejected_before_writing_the_frame() {
-    let home = tempfile::tempdir().unwrap();
-    MemoryKeyStore::for_home(home.path())
-        .unwrap()
-        .ensure_base_keys()
-        .unwrap();
+    let home = home_with_keys();
     let (mut tools, mut peer) = reconnect::connected(home.path());
     tools.tool_source = Some("cli".into());
     let mut session = reconnect::session();
@@ -2275,11 +2254,7 @@ async fn cui_oversized_turn_is_rejected_before_writing_the_frame() {
 
 #[tokio::test]
 async fn capture_turn_stops_on_policy_change_but_continues_after_a_duplicate() {
-    let home = tempfile::tempdir().unwrap();
-    MemoryKeyStore::for_home(home.path())
-        .unwrap()
-        .ensure_base_keys()
-        .unwrap();
+    let home = home_with_keys();
     for reason in ["captureOff", "captureScopeUnset", "alreadyCaptured"] {
         let (mut tools, mut peer) = reconnect::connected(home.path());
         tools.tool_source = Some("cli".into());
@@ -2318,11 +2293,7 @@ async fn capture_turn_stops_on_policy_change_but_continues_after_a_duplicate() {
 
 #[tokio::test]
 async fn capture_turn_returns_a_tool_error_if_the_user_message_fails() {
-    let home = tempfile::tempdir().unwrap();
-    MemoryKeyStore::for_home(home.path())
-        .unwrap()
-        .ensure_base_keys()
-        .unwrap();
+    let home = home_with_keys();
     let (mut tools, mut peer) = reconnect::connected(home.path());
     tools.tool_source = Some("cli".into());
     let input = json!({"action":"capture_turn","conversationId":"chat","turnId":"one","prompt":"question","reply":"answer"});
@@ -2352,11 +2323,7 @@ async fn capture_turn_returns_a_tool_error_if_the_user_message_fails() {
 
 #[tokio::test]
 async fn capture_turn_masks_each_message_and_reports_partial_worker_failure() {
-    let home = tempfile::tempdir().unwrap();
-    MemoryKeyStore::for_home(home.path())
-        .unwrap()
-        .ensure_base_keys()
-        .unwrap();
+    let home = home_with_keys();
     let (mut tools, mut peer) = reconnect::connected(home.path());
     tools.tool_source = Some("cli".into());
     let secret = "ghp_synthetic12345678901234567890";
@@ -2417,11 +2384,7 @@ async fn capture_turn_masks_each_message_and_reports_partial_worker_failure() {
 
 #[tokio::test]
 async fn capture_turn_checks_masked_reply_size_before_sending_the_prompt() {
-    let home = tempfile::tempdir().unwrap();
-    MemoryKeyStore::for_home(home.path())
-        .unwrap()
-        .ensure_base_keys()
-        .unwrap();
+    let home = home_with_keys();
     let (mut tools, mut peer) = reconnect::connected(home.path());
     tools.tool_source = Some("cli".into());
     let reply = format!(

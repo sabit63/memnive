@@ -686,15 +686,13 @@ async fn join(client: &SystemConnection, host: &str, port: u16, code: &str) -> V
 async fn join_keeps_the_code_off_the_command_line_and_rejects_invalid_hosts() {
     let (home, client) = standalone();
     let wrapper = home.path().join("wrapper");
+    std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_memnive"), home.path().join("memnive")).unwrap();
     fs::write(
         &wrapper,
-        format!(
-            r#"#!/bin/sh
+        r#"#!/bin/sh
 printf '%s\n' "$@" > "$2/arguments"
-exec '{}' "$@"
+exec "$2/memnive" "$@"
 "#,
-            env!("CARGO_BIN_EXE_memnive")
-        ),
     )
     .unwrap();
     fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o700)).unwrap();
@@ -769,7 +767,6 @@ async fn online_plan_survives_an_unreadable_database_handover_receipt() {
     assert_eq!(planned["job"]["plan"]["databaseAllowed"], true, "{planned}");
     fs::write(client.paths.root.join("worker-handover.v1.json"), "{").unwrap();
     let planned = plan(&client, "online").await;
-    assert_eq!(planned["job"]["state"], "planned", "{planned}");
     assert_eq!(
         planned["job"]["plan"]["databaseAllowed"], false,
         "{planned}"

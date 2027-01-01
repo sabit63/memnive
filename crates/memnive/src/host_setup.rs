@@ -571,11 +571,12 @@ pub async fn integration_plan(
     };
     let catalog = paths.root.join("integrations.v1.json");
     let mut reply = run_integration(files.clone(), &catalog, operation, input).await?;
-    if reply["ok"] == true {
-        for change in reply["value"]["changePlan"]["changes"]
-            .as_array_mut()
-            .unwrap()
-        {
+    if reply["ok"] == true
+        && let Some(changes) = reply
+            .pointer_mut("/value/changePlan/changes")
+            .and_then(Value::as_array_mut)
+    {
+        for change in changes {
             let locator = change["locator"].as_str().unwrap();
             change["path"] = if locator == "claude-mcp:user:memnive" {
                 json!(locator)
@@ -600,7 +601,7 @@ async fn run_integration(
     let (records, catalog_before) =
         integration::catalog::snapshot(catalog).map_err(|error| invalid(error.message))?;
     let (_sender, signal) = tokio::sync::watch::channel(false);
-    let outcome = integration::run(
+    let reply = integration::run(
         integration::Input {
             operation: operation.into(),
             request: uuid::Uuid::now_v7(),
@@ -614,7 +615,7 @@ async fn run_integration(
         signal,
     )
     .await;
-    Ok(outcome.reply)
+    Ok(reply)
 }
 
 /// Files identified by installer ownership, fixed before confirmation.
@@ -1158,6 +1159,39 @@ impl Drop for WorkerExit {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn integration_plan_preserves_removal_without_a_change_plan() {
+        let home = tempfile::tempdir().unwrap();
+        let paths = PlatformPaths::for_home(home.path()).unwrap();
+        platform::ensure_private_directory(&paths.root).unwrap();
+        let installed = run_integration(
+            integration::Files {
+                home: paths.home.clone(),
+                environment: BTreeMap::new(),
+            },
+            &paths.root.join("integrations.v1.json"),
+            "admin.integration.add",
+            json!({"adapterId":"gemini","components":["mcp"]}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(installed["ok"], true, "{installed}");
+        let id = &installed["value"]["integrationId"];
+        let reply = integration_plan(
+            &paths,
+            "admin.integration.remove",
+            json!({"integrationId":id}),
+            &BTreeMap::new(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(reply["ok"], true, "{reply}");
+        assert_eq!(
+            reply["value"],
+            json!({"integrationId":id,"status":"planned"})
+        );
+    }
 
     const MARKERS_IN_INSTRUCTIONS: &str = "developer_instructions = \"\"\"\r\n# memnive:directory:start\r\nkeep this\r\n# memnive:directory:end\r\n\"\"\"\n";
 

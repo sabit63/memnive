@@ -74,11 +74,12 @@ fn nonempty(value: &Value) -> bool {
     value.as_str().is_some_and(|s| !s.is_empty())
 }
 fn content_hash(value: &Value) -> bool {
-    value.as_str().is_some_and(|s| {
-        s.len() == 64
-            && s.bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-    })
+    value.as_str().is_some_and(lowercase_sha256)
+}
+fn lowercase_sha256(s: &str) -> bool {
+    s.len() == 64
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 fn uuid(value: &Value) -> bool {
     let Some(text) = value.as_str() else {
@@ -215,7 +216,7 @@ pub(crate) fn valid_record(value: &Value) -> bool {
         }
         keys(
             ownership,
-            if name == "hook" {
+            if target == Agent::Codex && name == "hook" {
                 &[
                     "locator",
                     "path",
@@ -232,11 +233,8 @@ pub(crate) fn valid_record(value: &Value) -> bool {
                 !hashes.is_empty()
                     && hashes.iter().all(|hash| {
                         hash.as_str().is_some_and(|hash| {
-                            hash.strip_prefix("sha256:").is_some_and(|s| {
-                                s.len() == 64
-                                    && s.bytes()
-                                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-                            }) && unique.insert(hash)
+                            hash.strip_prefix("sha256:").is_some_and(lowercase_sha256)
+                                && unique.insert(hash)
                         })
                     })
             })

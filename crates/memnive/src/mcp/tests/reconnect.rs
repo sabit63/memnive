@@ -40,6 +40,19 @@ pub(in crate::mcp) async fn reply(peer: &mut DuplexStream, request: &Value, resu
     peer.write_all(&encode_frame(&rpc).unwrap()).await.unwrap();
 }
 
+async fn reply_hello(peer: &mut DuplexStream, hello: &Value, generation: &str) {
+    reply(
+        peer,
+        hello,
+        &json!({
+            "protocolVersion":1,"connectionKind":"scoped","scopeId":ID,
+            "connectionId":uuid::Uuid::now_v7(),"generation":generation,
+            "capabilities":{"fts":"ready","vector":"disabled"}
+        }),
+    )
+    .await;
+}
+
 pub(in crate::mcp) fn connected(home: &std::path::Path) -> (McpServer, DuplexStream) {
     let mut mcp = super::server_without_worker(home);
     let (client, peer) = WorkerIpcClient::test_pair();
@@ -256,16 +269,7 @@ async fn exercise(
             assert_eq!(hello["method"], "system.hello");
             let original = original_hello.get_or_insert_with(|| hello["params"].clone());
             assert_eq!(&hello["params"], original, "reconnect with launch grants");
-            reply(
-                &mut peer,
-                &hello,
-                &json!({
-                    "protocolVersion":1,"connectionKind":"scoped","scopeId":ID,
-                    "connectionId":uuid::Uuid::now_v7(),"generation":generation,
-                    "capabilities":{"fts":"ready","vector":"disabled"}
-                }),
-            )
-            .await;
+            reply_hello(&mut peer, &hello, generation).await;
             for (method, params, response) in exchanges {
                 let request = receive(&mut peer).await;
                 assert_eq!(request["method"], method);
@@ -570,18 +574,13 @@ fn agy_launch_grants_require_both_hook_and_session_history_to_be_absent() {
 async fn persona_session_never_inherits_launch_grants_for_unresolved_conversations() {
     use crate::{
         capture::Store,
-        keys::MemoryKeyStore,
         mcp::{ConnectionOptions, ConversationSource},
         platform::directories::DirectoryStore,
     };
     use memnive_protocol::access::MemoryAccess;
 
-    let home = tempfile::tempdir().unwrap();
+    let home = super::home_with_keys();
     let home = home.path();
-    MemoryKeyStore::for_home(home)
-        .unwrap()
-        .ensure_base_keys()
-        .unwrap();
     let store = Store::for_home(home).unwrap();
     let a = home.join("a");
     let b = home.join("b");
@@ -693,16 +692,7 @@ async fn persona_session_never_inherits_launch_grants_for_unresolved_conversatio
                 }
                 assert_eq!(params["projectPath"], json!(path));
                 assert_eq!(params["memoryAccess"], json!(scope.map_or_default(grant)));
-                reply(
-                    &mut peer,
-                    &hello,
-                    &json!({
-                        "protocolVersion":1,"connectionKind":"scoped","scopeId":ID,
-                        "connectionId":uuid::Uuid::now_v7(),"generation":FIRST,
-                        "capabilities":{"fts":"ready","vector":"disabled"}
-                    }),
-                )
-                .await;
+                reply_hello(&mut peer, &hello, FIRST).await;
                 if index > 0 {
                     let request = receive(&mut peer).await;
                     assert_eq!(request["method"], "session.get");
@@ -728,18 +718,13 @@ async fn persona_session_never_inherits_launch_grants_for_unresolved_conversatio
 async fn session_switches_reject_invalid_record_and_drop_launch_access() {
     use crate::{
         capture::Store,
-        keys::MemoryKeyStore,
         mcp::{ConnectionOptions, ConversationSource},
         platform::directories::DirectoryStore,
     };
     use memnive_protocol::access::MemoryAccess;
 
-    let home = tempfile::tempdir().unwrap();
+    let home = super::home_with_keys();
     let home = home.path();
-    MemoryKeyStore::for_home(home)
-        .unwrap()
-        .ensure_base_keys()
-        .unwrap();
     let store = Store::for_home(home).unwrap();
     let project = home.join("project");
     std::fs::create_dir(&project).unwrap();
@@ -814,16 +799,7 @@ async fn session_switches_reject_invalid_record_and_drop_launch_access() {
     let workers = async {
         let hello = receive(&mut initial_worker).await;
         assert_eq!(hello["params"]["memoryAccess"], json!(launch_access));
-        reply(
-            &mut initial_worker,
-            &hello,
-            &json!({
-                "protocolVersion":1,"connectionKind":"scoped","scopeId":ID,
-                "connectionId":uuid::Uuid::now_v7(),"generation":FIRST,
-                "capabilities":{"fts":"ready","vector":"disabled"}
-            }),
-        )
-        .await;
+        reply_hello(&mut initial_worker, &hello, FIRST).await;
 
         let hello = receive(&mut replacement_worker).await;
         assert_eq!(hello["method"], "system.hello");
@@ -834,16 +810,7 @@ async fn session_switches_reject_invalid_record_and_drop_launch_access() {
             hello["params"]["memoryAccess"],
             json!(MemoryAccess::default())
         );
-        reply(
-            &mut replacement_worker,
-            &hello,
-            &json!({
-                "protocolVersion":1,"connectionKind":"scoped","scopeId":ID,
-                "connectionId":uuid::Uuid::now_v7(),"generation":SECOND,
-                "capabilities":{"fts":"ready","vector":"disabled"}
-            }),
-        )
-        .await;
+        reply_hello(&mut replacement_worker, &hello, SECOND).await;
         let request = receive(&mut replacement_worker).await;
         assert_eq!(request["method"], "session.get");
         let value = json!({"readScopes":[],"writeScopes":[],"capture":false,"readOnly":true,"diagnostics":[]});
@@ -859,14 +826,10 @@ async fn session_switches_reject_invalid_record_and_drop_launch_access() {
 
 #[tokio::test]
 async fn recent_uses_the_later_of_launch_and_conversation_start() {
-    use crate::{capture::Store, keys::MemoryKeyStore, mcp::ConversationSource};
+    use crate::{capture::Store, mcp::ConversationSource};
 
-    let home = tempfile::tempdir().unwrap();
+    let home = super::home_with_keys();
     let home = home.path();
-    MemoryKeyStore::for_home(home)
-        .unwrap()
-        .ensure_base_keys()
-        .unwrap();
     let store = Store::for_home(home).unwrap();
     let calls = [
         Some("new"),
@@ -923,16 +886,7 @@ async fn recent_uses_the_later_of_launch_and_conversation_start() {
         for (index, mut peer) in peers.into_iter().enumerate() {
             let hello = receive(&mut peer).await;
             assert_eq!(hello["method"], "system.hello");
-            reply(
-                &mut peer,
-                &hello,
-                &json!({
-                    "protocolVersion":1,"connectionKind":"scoped","scopeId":ID,
-                    "connectionId":uuid::Uuid::now_v7(),"generation":FIRST,
-                    "capabilities":{"fts":"ready","vector":"disabled"}
-                }),
-            )
-            .await;
+            reply_hello(&mut peer, &hello, FIRST).await;
             if index == 0 {
                 continue;
             }

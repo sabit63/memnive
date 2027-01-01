@@ -254,7 +254,6 @@ export function UsageView({
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(true);
   useEffect(() => {
-    let cancelled = false;
     // Another Scope, period or refresh stops the reads this one started.
     const controller = new AbortController();
     setLoading(true);
@@ -269,7 +268,7 @@ export function UsageView({
       controller.signal,
     )
       .then(({ items, names, unavailable, personasFailed }) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         setResult({
           asked,
           names,
@@ -284,18 +283,15 @@ export function UsageView({
         });
       })
       .catch((failure: unknown) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         // Numbers that could not be read again are not shown as current.
         setResult(undefined);
         setError(dashboardErrorMessage(failure));
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
+    return () => controller.abort();
   }, [api, asked, range, refresh, scopeId]);
 
   const current = result?.asked === asked ? result : undefined;

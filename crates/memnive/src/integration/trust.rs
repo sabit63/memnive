@@ -60,19 +60,11 @@ async fn list(
         if !std::fs::canonicalize(source_path).is_ok_and(|path| path == canonical_source) {
             continue;
         }
-        let strings = [
-            "key",
-            "eventName",
-            "sourcePath",
-            "handlerType",
-            "currentHash",
-            "trustStatus",
-        ];
+        let strings = ["key", "eventName", "currentHash", "trustStatus"];
         if strings.iter().any(|k| !hook[*k].is_string())
             || hook["key"].as_str() == Some("")
             || !hook["enabled"].is_boolean()
             || !hook["isManaged"].is_boolean()
-            || hook.get("command").is_some_and(|v| !v.is_string())
             || !HASH.is_match(hook["currentHash"].as_str().unwrap())
             || !matches!(
                 hook["trustStatus"].as_str(),
@@ -121,13 +113,7 @@ pub(super) async fn hooks(
     let source = files.path(record["managed"]["hook"]["locator"].as_str().unwrap())?;
     let canonical_source = std::fs::canonicalize(&source).map_err(Error::io)?;
     let config = files.path(locator)?;
-    let before = changes
-        .iter()
-        .rev()
-        .find(|c| c.locator == locator)
-        .map_or(snapshots.contents[locator].as_deref(), |change| {
-            change.replacement.as_deref()
-        })
+    let before = super::planned_text(changes, &snapshots.contents, locator)
         .ok_or_else(|| Error::io("Codex user config is missing"))?
         .to_owned();
     let cwd = config.parent().unwrap();

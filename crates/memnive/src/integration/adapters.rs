@@ -40,6 +40,27 @@ pub(super) struct Change {
 /// Command entries are serialized JSON, never file contents. The inverse swaps
 /// the entries, preserving the exact pre-removal entry for re-registration.
 impl Change {
+    pub(super) fn write(
+        component: impl Into<String>,
+        locator: impl Into<String>,
+        expected: Option<String>,
+        replacement: String,
+        managed: String,
+    ) -> Self {
+        Self {
+            component: component.into(),
+            locator: locator.into(),
+            action: if expected.is_some() {
+                "update"
+            } else {
+                "create"
+            }
+            .into(),
+            expected,
+            replacement: Some(replacement),
+            managed,
+        }
+    }
     pub fn is_command(&self) -> bool {
         self.locator == CLAUDE_MCP
     }
@@ -559,19 +580,7 @@ fn plan_codex_components(
             "instructions" => replace_instructions(current.as_deref()),
             _ => overwrite_config(current.as_deref().unwrap_or_default(), id, &c, selection)?,
         };
-        changes.push(Change {
-            component: c,
-            locator: l.clone(),
-            action: if current.is_none() {
-                "create"
-            } else {
-                "update"
-            }
-            .into(),
-            expected: current,
-            replacement: Some(next.clone()),
-            managed,
-        });
+        changes.push(Change::write(c, l.clone(), current, next.clone(), managed));
         pending.insert(l, Some(next));
     }
     Ok(changes)
@@ -1059,19 +1068,7 @@ fn plan_claude_components(
             }
         };
         pending.insert(l.clone(), Some(replacement.clone()));
-        changes.push(Change {
-            component: c,
-            locator: l,
-            action: if current.is_none() {
-                "create"
-            } else {
-                "update"
-            }
-            .into(),
-            expected: current,
-            replacement: Some(replacement),
-            managed,
-        });
+        changes.push(Change::write(c, l, current, replacement, managed));
     }
     Ok(changes)
 }

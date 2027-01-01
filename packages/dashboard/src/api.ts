@@ -381,7 +381,7 @@ export class DashboardApi {
     if (!parsed.success) {
       throw new DashboardApiError("operation", this.#recovery.invalidResponse);
     }
-    const failure = coreFailure(parsed.data);
+    const failure = coreFailure(parsed.data.result);
     if (failure !== undefined) {
       throw new DashboardApiError(
         failure.code === "CONFLICT" ? "conflict" : "operation",
@@ -426,10 +426,8 @@ export class DashboardApi {
     params: JsonRecord,
     options: Omit<DashboardInvokeOptions, "expectedConfigRevision"> = {},
   ): Promise<{ readonly result: unknown; readonly configRevision: number }> {
-    const revision = asRecord(
-      await invokeValue(this, "admin.config.get", { key: "revision" }),
-    )?.value;
-    if (typeof revision !== "number" || !Number.isSafeInteger(revision)) {
+    const revision = await configRevision(this);
+    if (revision === undefined) {
       throw new DashboardApiError(
         "operation",
         "Current configuration revision is unavailable",
@@ -628,23 +626,25 @@ export function adminResultValue(envelope: unknown): unknown {
 /** The error of a refused request. The server answers 503 only when it cannot
  *  reach the Worker, or when the Worker is unavailable. */
 function responseError(status: number, body: unknown): DashboardApiError {
+  const error = DashboardErrorV1Schema.safeParse(body).data?.error;
+  const message =
+    error?.message ??
+    (isRecord(body) && typeof body.error === "string"
+      ? body.error
+      : "Dashboard request failed");
   return new DashboardApiError(
     status === 409 ? "conflict" : status === 503 ? "network" : "operation",
-    errorMessage(body),
+    message,
     status,
-    failureMetadata(body),
+    {
+      code: error?.workerCode,
+      reason: error?.workerReason,
+      details: safeDetails(error?.workerValues),
+    },
   );
 }
 
-function errorMessage(body: unknown): string {
-  const parsed = DashboardErrorV1Schema.safeParse(body);
-  if (parsed.success) return parsed.data.error.message;
-  return isRecord(body) && typeof body.error === "string"
-    ? body.error
-    : "Dashboard request failed";
-}
-
-function coreFailure(body: unknown):
+function coreFailure(result: unknown):
   | {
       readonly code?: string;
       readonly reason?: string;
@@ -652,8 +652,7 @@ function coreFailure(body: unknown):
       readonly details?: DashboardSafeDetails;
     }
   | undefined {
-  if (!isRecord(body)) return undefined;
-  const outer = isRecord(body.result) ? body.result : undefined;
+  const outer = asRecord(result);
   const core = outer && isRecord(outer.result) ? outer.result : outer;
   if (!core || core.ok !== false || !isRecord(core.error)) return undefined;
   const details = safeDetails(core.error.details);
@@ -670,24 +669,6 @@ function coreFailure(body: unknown):
   };
 }
 
-function failureMetadata(body: unknown): {
-  readonly code?: string;
-  readonly reason?: string;
-  readonly details?: DashboardSafeDetails;
-} {
-  const envelope = DashboardErrorV1Schema.safeParse(body);
-  if (envelope.success) {
-    const { workerCode, workerReason, workerValues } = envelope.data.error;
-    const details = safeDetails(workerValues);
-    return {
-      ...(workerCode === undefined ? {} : { code: workerCode }),
-      ...(workerReason === undefined ? {} : { reason: workerReason }),
-      ...(details === undefined ? {} : { details }),
-    };
-  }
-  return {};
-}
-
 function safeDetails(value: unknown): DashboardSafeDetails | undefined {
   if (!isRecord(value)) return undefined;
   const details: Record<string, DashboardSafeDetailValue> = {};
@@ -701,16 +682,12 @@ function safeDetails(value: unknown): DashboardSafeDetails | undefined {
       details[key] = candidate;
       continue;
     }
-    if (Array.isArray(candidate)) {
-      const strings = candidate.every((item) => typeof item === "string");
-      const numbers = candidate.every((item) => typeof item === "number");
-      if (strings || numbers) {
-        details[key] = strings
-          ? candidate.filter((item): item is string => typeof item === "string")
-          : candidate.filter(
-              (item): item is number => typeof item === "number",
-            );
-      }
+    if (
+      Array.isArray(candidate) &&
+      (candidate.every((item) => typeof item === "string") ||
+        candidate.every((item) => typeof item === "number"))
+    ) {
+      details[key] = candidate;
     }
   }
   return Object.keys(details).length === 0 ? undefined : details;
@@ -728,6 +705,18 @@ export async function invokeValue(
 ): Promise<unknown> {
   const result = await api.invoke(method, params, options);
   return method.startsWith("system.") ? result : adminResultValue(result);
+}
+
+export async function configRevision(
+  api: DashboardApi,
+  signal?: AbortSignal,
+): Promise<number | undefined> {
+  const revision = asRecord(
+    await invokeValue(api, "admin.config.get", { key: "revision" }, { signal }),
+  )?.value;
+  return typeof revision === "number" && Number.isSafeInteger(revision)
+    ? revision
+    : undefined;
 }
 
 /** Load a complete list before callers validate selections or filter its items. */

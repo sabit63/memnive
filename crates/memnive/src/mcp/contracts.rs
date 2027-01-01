@@ -75,16 +75,13 @@ static SCHEMAS: LazyLock<Vec<ToolSchema>> = LazyLock::new(|| {
     })
     .collect()
 });
-#[cfg(any(feature = "mcp", test))]
 pub(crate) fn output_schema(name: &str) -> Option<Value> {
     SCHEMAS.iter().find(|s| s.0 == name).map(|s| s.4.clone())
 }
-#[cfg(any(feature = "mcp", test))]
 pub(crate) fn valid_output(name: &str, value: &Value) -> bool {
     SCHEMAS.iter().any(|s| s.0 == name && s.3.is_valid(value))
 }
 
-#[cfg(any(feature = "mcp", test))]
 pub(crate) fn schema(name: &str) -> Option<Value> {
     SCHEMAS.iter().find(|s| s.0 == name).map(|s| s.1.clone())
 }

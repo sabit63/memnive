@@ -1,6 +1,7 @@
 import {
   adminResultValue,
   asRecord,
+  configRevision,
   invokeAllPages,
   invokeValue,
   stringValue,
@@ -33,17 +34,12 @@ export async function loadSettings(
 ): Promise<LoadedSettings> {
   // Read first: what changes during the other reads makes it stale, and the
   // Worker then refuses the writes made with it.
-  const config = asRecord(
-    await invokeValue(api, "admin.config.get", { key: "revision" }, { signal }),
-  );
+  const revision = await configRevision(api, signal);
   const list = await invokeAllPages(api, "admin.provider.list", {}, { signal });
   const credentials = asRecord(
     await invokeValue(api, "admin.provider.credentials", {}, { signal }),
   );
-  const revision = config?.value;
-  if (typeof revision !== "number" || !Number.isSafeInteger(revision))
-    throw new Error("Current configuration revision is unavailable.");
-  return { revision, list, credentials };
+  return { revision: known(revision), list, credentials };
 }
 
 async function write(
@@ -70,7 +66,7 @@ function known(revision: number | undefined): number {
 
 function testMessage(result?: JsonRecord): string {
   if (result?.status !== "passed")
-    return providerDiagnostic(result?.diagnostic).message;
+    return providerDiagnostic(result?.diagnostic);
   return typeof result.dimensions === "number"
     ? `Test passed (${result.dimensions.toLocaleString()} dimensions).`
     : "Test passed.";

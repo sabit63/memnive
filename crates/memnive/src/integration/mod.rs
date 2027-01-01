@@ -133,9 +133,6 @@ fn adding(task: &Input) -> bool {
     task.operation == "admin.integration.add"
         || task.operation == "admin.integration.update" && task.input["action"] == "add"
 }
-pub(crate) struct Outcome {
-    pub reply: Value,
-}
 #[derive(Debug, PartialEq, Eq)]
 struct FileTarget {
     path: PathBuf,
@@ -234,10 +231,6 @@ impl Files {
             .filter(|directory| directory.is_absolute())
             .map(|directory| directory.join("memnive.exe"))
             .find(|candidate| candidate.is_file())
-    }
-
-    fn finds_memnive_exe(&self) -> bool {
-        self.memnive_exe().is_some()
     }
 
     pub(crate) fn path(&self, locator: &str) -> Result<PathBuf> {
@@ -577,7 +570,7 @@ pub(crate) fn check_readiness(files: &Files, record: &Value) -> Result<()> {
             reason
                 if Agent::by_name(record["adapterId"].as_str().unwrap_or_default())
                     .and_then(Agent::json_mcp)
-                    .is_some_and(|config| config.invalid_reason() == reason) =>
+                    .is_some_and(|config| config.invalid_reason == reason) =>
             {
                 error.details["remediation"] = if error.details["locator"] == agy_hooks::LOCATOR {
                     json!("Fix the invalid JSON in the named hooks.json, then retry.")
@@ -1228,24 +1221,20 @@ fn untrust_hook(record: &Value, snapshots: &Snapshots, changes: &mut Vec<Change>
         return Ok(());
     }
     let replacement = after_removal(record, locator, next);
+    let action = if replacement.is_some() {
+        "update"
+    } else {
+        "remove"
+    }
+    .into();
     if let Some(index) = index {
-        changes[index].action = if replacement.is_some() {
-            "update"
-        } else {
-            "remove"
-        }
-        .into();
+        changes[index].action = action;
         changes[index].replacement = replacement;
     } else {
         changes.push(Change {
             component: "hook".into(),
             locator: locator.into(),
-            action: if replacement.is_some() {
-                "update"
-            } else {
-                "remove"
-            }
-            .into(),
+            action,
             expected: snapshots.contents[locator].clone(),
             replacement,
             managed: String::new(),
@@ -1307,13 +1296,11 @@ fn installed_records(
     Ok(records)
 }
 
-pub(crate) async fn run(mut input: Input, signal: watch::Receiver<bool>) -> Outcome {
-    let result = execute(&mut input, signal).await;
-    let reply = match result {
+pub(crate) async fn run(mut input: Input, signal: watch::Receiver<bool>) -> Value {
+    match execute(&mut input, signal).await {
         Ok(value) => json!({"ok":true,"requestId":input.request,"value":value}),
         Err(error) => error.envelope(input.request),
-    };
-    Outcome { reply }
+    }
 }
 async fn execute(task: &mut Input, signal: watch::Receiver<bool>) -> Result<Value> {
     cancelled(&signal)?;
@@ -1381,8 +1368,6 @@ async fn execute(task: &mut Input, signal: watch::Receiver<bool>) -> Result<Valu
         let agent = adapters::agent(record["adapterId"].as_str().unwrap())?;
         if record["managed"]["hook"].is_object() && matches!(agent, Agent::Gemini | Agent::Agy) {
             check_recorded_paths(files, record)?;
-            // Antigravity stores enabled inside the owned group. Report the
-            // explicit opt-out before the resulting ownership hash mismatch.
             let disabled = disabled_hooks(files, agent).or_else(|error| {
                 // Preserve the standard remediation for malformed managed files.
                 check_readiness(files, record)?;
@@ -1734,14 +1719,13 @@ fn overwrite(
     if text == Some(next.as_str()) && recorded == Some(adapters::managed_hash(&managed).as_str()) {
         return None;
     }
-    Some(Change {
-        component: component.into(),
-        locator: locator.into(),
-        action: if text.is_some() { "update" } else { "create" }.into(),
-        expected: text.map(str::to_owned),
-        replacement: Some(next),
+    Some(Change::write(
+        component,
+        locator,
+        text.map(str::to_owned),
+        next,
         managed,
-    })
+    ))
 }
 
 fn json_mcp_refresh_changes(
@@ -2122,7 +2106,7 @@ pub(crate) fn claude_hook_program_mismatch(
         ) {
             // Git Bash still finds a memnive.exe in any PATH directory, even
             // one after the shim's, and then the bare name works.
-            (Some("memnive"), "memnive.cmd") if !files.finds_memnive_exe() => {
+            (Some("memnive"), "memnive.cmd") if files.memnive_exe().is_none() => {
                 Some(("memnive", "memnive.cmd"))
             }
             _ => None,

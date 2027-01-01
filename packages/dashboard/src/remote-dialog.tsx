@@ -3,7 +3,7 @@ import { JoinServer, StopButton } from "./devices-view.js";
 import { IconButton } from "./icon-button.js";
 import { ModelDialog } from "./model-dialog.js";
 import { PanelHeading } from "./panel-heading.js";
-import { remoteFailureMessage } from "./read-messages.js";
+import { remoteFailures } from "./read-messages.js";
 import {
   address,
   available,
@@ -92,12 +92,12 @@ export function RemoteDialog({
       {error && <ErrorState message={error} onRetry={remote.check} />}
       {remote.changed && job?.state === "planned" && (
         <p className="notice-card" role="status">
-          {remoteFailureMessage("PLAN_CHANGED")}
+          {remoteFailures.PLAN_CHANGED}
         </p>
       )}
       {job?.state === "failed" && job.failure && (
         <ErrorState
-          message={remoteFailureMessage(job.failure)}
+          message={remoteFailures[job.failure]}
           onRetry={open && !form ? retry : undefined}
         />
       )}
