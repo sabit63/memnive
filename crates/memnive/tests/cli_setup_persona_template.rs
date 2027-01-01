@@ -53,15 +53,24 @@ async fn persona_icons_create_set_clear_and_copy_use_the_reviewed_files() {
     );
     let inventory = async || run(home, &["list"], true).await["data"]["personas"].clone();
     let entries = inventory().await;
-    assert_eq!(entries[0]["icon"], Value::Null);
-    let original = &entries[1]["icon"];
+    assert_eq!(entries[0]["hasIcon"], false);
+    assert_eq!(entries[1]["hasIcon"], true);
+    assert!(
+        entries
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|p| p.get("icon").is_none())
+    );
+    let stored =
+        |id: &str| SharedPersona::inspect_icon(&home.join(".memnive/personas").join(id)).unwrap();
+    let original = stored("source").unwrap();
     run(
         home,
         &["create", "source", "--seed", "seed", "--yes"],
         false,
     )
     .await;
-    assert!(original.is_string());
     image::RgbImage::from_pixel(2, 2, image::Rgb([255, 0, 0]))
         .save_with_format(&image, image::ImageFormat::Png)
         .unwrap();
@@ -69,10 +78,28 @@ async fn persona_icons_create_set_clear_and_copy_use_the_reviewed_files() {
     let set = ["icon", "set", "source", "image.bin"];
     let next = run(home, &[&set[..], &["--dry-run"]].concat(), true).await;
     assert_eq!(next["data"]["outcome"], "planned");
-    assert_eq!(inventory().await[1]["icon"], *original);
+    assert_eq!(next["data"]["hasIcon"], true);
+    assert!(next["data"].get("icon").is_none());
+    assert_eq!(stored("source").unwrap(), original);
     let saved = run(home, &[&set[..], &["--yes"]].concat(), true).await;
-    assert_ne!(saved["data"]["icon"], *original);
-    assert_eq!(saved["data"]["icon"], next["data"]["icon"]);
+    assert_eq!(saved["data"]["hasIcon"], true);
+    assert!(saved["data"].get("icon").is_none());
+    let replacement = stored("source").unwrap();
+    assert_ne!(replacement, original);
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
+        .encode_image(&image::RgbImage::new(256, 256))
+        .unwrap();
+    jpeg.truncate(jpeg.len() / 2);
+    jpeg.extend([0xff, 0xd9]);
+    fs::write(&image, jpeg).unwrap();
+    let error = run(home, &[&set[..], &["--yes"]].concat(), false).await;
+    assert!(
+        error
+            .to_string()
+            .contains("Use a still PNG, JPEG or WebP up to 3 MiB and 4096 pixels per side.")
+    );
+    assert_eq!(stored("source").unwrap(), replacement);
     let fork = invoke(
         home,
         &[
@@ -90,12 +117,18 @@ async fn persona_icons_create_set_clear_and_copy_use_the_reviewed_files() {
     )
     .await;
     assert!(fork.status.success(), "{fork:?}");
-    run(home, &["icon", "clear", "source", "--dry-run"], true).await;
-    assert_eq!(inventory().await[2]["icon"], saved["data"]["icon"]);
-    run(home, &["icon", "clear", "source", "--yes"], true).await;
+    let preview = run(home, &["icon", "clear", "source", "--dry-run"], true).await;
+    assert_eq!(preview["data"]["hasIcon"], false);
+    assert!(preview["data"].get("icon").is_none());
+    assert_eq!(stored("source").unwrap(), replacement);
+    let cleared = run(home, &["icon", "clear", "source", "--yes"], true).await;
+    assert_eq!(cleared["data"]["hasIcon"], false);
+    assert!(cleared["data"].get("icon").is_none());
     let entries = inventory().await;
-    assert_eq!(entries[0]["icon"], saved["data"]["icon"]);
-    assert!(entries[2]["icon"].is_null());
+    assert_eq!(entries[0]["hasIcon"], true);
+    assert_eq!(entries[2]["hasIcon"], false);
+    assert_eq!(stored("copy").unwrap(), replacement);
+    assert!(stored("source").is_none());
     fs::write(&image, b"<svg/>").unwrap();
     let error = run(home, &[&set[..], &["--yes"]].concat(), false).await;
     assert!(error.to_string().contains("PNG"), "{error}");

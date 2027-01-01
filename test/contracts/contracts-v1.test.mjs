@@ -23,6 +23,16 @@ const ajv = new Ajv2020({
 const id = "01234567-89ab-4def-8abc-0123456789ab";
 const requestId = "01900000-0000-7000-8000-000000000001";
 
+test("persona creation accepts an omitted icon but rejects non-strings", () => {
+  const input = { personaId: "mira", seedJson: "{}", dryRun: true };
+  check(
+    "admin.persona.create",
+    "input",
+    [input, { ...input, icon: "iVBORw0KGgo=" }],
+    [null, false, []].map((icon) => ({ ...input, icon })),
+  );
+});
+
 test("persona icon updates require an upload or explicit null", () => {
   const personaId = "mira";
   const icon = "iVBORw0KGgo=";

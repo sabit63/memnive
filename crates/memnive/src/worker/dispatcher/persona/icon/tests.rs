@@ -34,6 +34,16 @@ fn each_still_format_becomes_a_centered_square_rgba_png() {
 }
 
 #[test]
+fn an_odd_width_image_keeps_the_middle_column_centered() {
+    let image = DynamicImage::ImageRgb8(ImageBuffer::from_fn(3, 2, |x, _| {
+        Rgb(if x == 1 { [0, 255, 0] } else { [0, 0, 0] })
+    }));
+    let icon = convert(&STANDARD.encode(encode(&image, ImageFormat::Png))).unwrap();
+    let output = image::load_from_memory(&icon.png).unwrap();
+    assert!(output.get_pixel(64, 64)[1] > 240);
+}
+
+#[test]
 fn exif_rotation_precedes_resizing_and_does_not_survive_encoding() {
     let image = image::RgbImage::from_fn(64, 32, |x, _| {
         if x < 32 {
@@ -92,16 +102,42 @@ fn input_and_storage_limits_are_inclusive() {
     for (w, h, ok) in [
         (4097, 1, false),
         (1, 4097, false),
-        (4000, 2001, false),
-        (4000, 2000, true),
-        (4096, 1, true),
+        (3840, 2160, true),
+        (4096, 128, true),
     ] {
         let bytes = encode(&DynamicImage::new_luma8(w, h), ImageFormat::Png);
         assert_eq!(convert(&STANDARD.encode(bytes)).is_ok(), ok, "{w}x{h}");
     }
+    for (w, h, ok) in [(4097, 128, false), (128, 4097, false), (4096, 128, true)] {
+        let bytes = encode(&DynamicImage::new_luma8(w, h), ImageFormat::Jpeg);
+        assert_eq!(convert(&STANDARD.encode(bytes)).is_ok(), ok, "{w}x{h}");
+    }
+    let png = encode(&DynamicImage::new_rgba16(4096, 4096), ImageFormat::Png);
+    assert!(convert(&STANDARD.encode(png)).is_ok());
     let png = encode(&DynamicImage::new_rgb8(1, 1), ImageFormat::Png);
     assert!(convert(&STANDARD.encode(padded_png(MAX_ICON_BYTES, png.clone()))).is_ok());
     assert!(convert(&STANDARD.encode(padded_png(MAX_ICON_BYTES + 1, png))).is_err());
+}
+
+#[test]
+fn accepts_data_after_the_image_but_not_after_a_stored_png() {
+    let image = DynamicImage::new_rgb8(32, 32);
+    for format in [ImageFormat::Jpeg, ImageFormat::Png] {
+        let mut bytes = encode(&image, format);
+        let mut original = convert(&STANDARD.encode(&bytes)).unwrap().png;
+        bytes.extend(b"motion photo");
+        assert_eq!(convert(&STANDARD.encode(bytes)).unwrap().png, original);
+        original.push(0);
+        assert!(stored(Ok(Some(original))).is_none());
+    }
+}
+
+#[test]
+fn rejects_a_jpeg_with_missing_scan_data_even_if_it_ends_in_eoi() {
+    let mut bytes = encode(&DynamicImage::new_rgb8(256, 256), ImageFormat::Jpeg);
+    bytes.truncate(bytes.len() / 2);
+    bytes.extend([0xff, 0xd9]);
+    assert!(convert(&STANDARD.encode(bytes)).is_err());
 }
 
 #[test]
@@ -117,7 +153,7 @@ fn rejects_invalid_base64_unsupported_formats_and_corruption() {
     }
     for format in [ImageFormat::Png, ImageFormat::Jpeg, ImageFormat::WebP] {
         let mut bytes = encode(&DynamicImage::new_rgb8(32, 32), format);
-        bytes.pop();
+        bytes.truncate(bytes.len() / 2);
         assert!(convert(&STANDARD.encode(bytes)).is_err());
     }
     let mut bytes = encode(&DynamicImage::new_rgb8(32, 32), ImageFormat::Png);
@@ -159,4 +195,7 @@ fn rejects_apng_and_animated_webp_even_with_a_decodable_first_frame() {
             .has_animation()
     );
     assert!(convert(&STANDARD.encode(anim)).is_err());
+    let mut oversized = webp;
+    oversized[16..20].copy_from_slice(&u32::MAX.to_le_bytes());
+    assert!(convert(&STANDARD.encode(oversized)).is_err());
 }

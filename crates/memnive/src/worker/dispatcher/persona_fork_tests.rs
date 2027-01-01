@@ -63,15 +63,13 @@ fn fork_binds_the_copy_choice_and_source_icon_to_the_reviewed_snapshot() {
         update,
         json!({"personaId":"source","icon":icon(10)}),
     );
-    d.expect_error(
-        "CONFLICT",
-        &mut admin,
-        FORK,
-        approved(default.clone(), &missing),
-    );
+    let present = d.call(&mut admin, FORK, default.clone());
+    assert_eq!(present["sourceIconPresent"], true);
+    assert_eq!(present["snapshotDigest"], missing["snapshotDigest"]);
     let mut copy = preview("copy");
     copy["copyIcon"] = json!(true);
     let plan = d.call(&mut admin, FORK, copy.clone());
+    assert_eq!(present["sourceIconSha256"], plan["sourceIconSha256"]);
     assert_eq!(plan["copyIcon"], true);
     assert_eq!(plan["sourceIconPresent"], true);
     assert_eq!(
@@ -90,10 +88,9 @@ fn fork_binds_the_copy_choice_and_source_icon_to_the_reviewed_snapshot() {
         json!({"personaId":"source","icon":icon(240)}),
     );
     d.expect_error("CONFLICT", &mut admin, FORK, approved(copy.clone(), &plan));
-    for input in [default, copy] {
-        let plan = d.call(&mut admin, FORK, input.clone());
-        d.call(&mut admin, FORK, approved(input, &plan));
-    }
+    d.call(&mut admin, FORK, approved(default, &present));
+    let plan = d.call(&mut admin, FORK, copy.clone());
+    d.call(&mut admin, FORK, approved(copy, &plan));
     d.call(
         &mut admin,
         update,

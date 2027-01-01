@@ -396,6 +396,20 @@ fn creation_rechecks_turns_published_after_planning() {
     assert_eq!(fs::read(pending).unwrap(), turn);
 }
 
+#[cfg(feature = "cli")]
+#[test]
+fn create_preview_rejects_present_non_string_icons() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = PlatformPaths::for_home(home.path()).unwrap();
+    let seed = json!({"name":"mira","profile":"Local","beliefs":[]});
+    let mut input = json!({"personaId":"mira","seedJson":seed.to_string(),"dryRun":true});
+    crate::Worker::preview_persona(&paths, &input).unwrap();
+    for icon in [Value::Null, json!(false), json!([])] {
+        input["icon"] = icon;
+        assert!(crate::Worker::preview_persona(&paths, &input).is_err());
+    }
+}
+
 #[test]
 fn cancelled_persona_creation_does_not_publish_a_directory() {
     use crate::{keys::MemoryKeyStore, worker::storage::Storage};
