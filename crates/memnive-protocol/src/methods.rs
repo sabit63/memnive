@@ -83,7 +83,7 @@ operations! {
     ("admin.config.init", [G, 0, 0, 0], G | S, Upstream, UnlessDryRun),
     ("admin.config.list", [G | S, 0, S | R, 0], G | S, Upstream, Never, Replay),
     ("admin.config.reset", [G, 0, 0, 0], G | S, Upstream, UnlessDryRun),
-    ("admin.data.export", [G, 0, S, 0], G | S, Both, Never, Revision, NoDeadline, Transfer, Abandonable),
+    ("admin.data.export", [G, 0, S, 0], G | S, Both, Never, Revision, NoDeadline, Transfer),
     ("admin.data.import", [G, 0, 0, 0], G | S, Both, Never, NoDeadline, Transfer),
     ("admin.data.purge", [G, 0, S, 0], G | S, Upstream, UnlessDryRun, Revision, NoDeadline),
     ("admin.database.status", [G, 0, S | R, 0], G | S, Upstream, Never, Replay),
@@ -416,10 +416,7 @@ mod tests {
             assert_eq!(
                 abandonable(method, &json!({})),
                 can_replay(method)
-                    || matches!(
-                        method,
-                        "admin.history.import" | "admin.provider.test" | "admin.data.export"
-                    ),
+                    || matches!(method, "admin.history.import" | "admin.provider.test"),
                 "{method}"
             );
         }

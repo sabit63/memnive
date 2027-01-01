@@ -115,6 +115,7 @@ impl CoreDispatcher<'_> {
         .map_err(|error| unreadable(&error))?;
         let dry_run = input["dryRun"] == true;
         let redact = self.redactor()?;
+        let deletions = self.work.deletions();
         let mut counts = Counts::default();
         import_rows(
             &mut BufReader::new(file),
@@ -128,6 +129,9 @@ impl CoreDispatcher<'_> {
                 registered
             },
             |chunk| {
+                let _delivery = (!dry_run)
+                    .then(|| self.lock_import(deletions))
+                    .transpose()?;
                 if save_chunk(core, &self.cancel, chunk, &mut counts)? {
                     self.work.wake_lanes();
                 }

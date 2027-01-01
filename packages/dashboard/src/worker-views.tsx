@@ -158,9 +158,17 @@ function workLabel(item: JsonRecord) {
 /** Work a Scope's settings do not allow is off: stopped, but not a problem. */
 const notAllowed = "SCOPE_PERMISSION_REQUIRED";
 
-/** Retries the failed work of the selected Vector Provider in every Scope.
- *  The Dashboard may not retry it itself, so a blocked row names the command. */
-const vectorRetryCommand = "memnive admin work retry --kind vector --selected";
+/** Retries failed Vector work across every Scope. Errors caused by missing
+ *  permission or an unavailable Provider are not cleared by retrying. */
+function vectorRetryCommand(item: JsonRecord): string | undefined {
+  if (item.kind !== "vector") return undefined;
+  const code = stringValue(asRecord(item.blocked)?.code);
+  if (code === notAllowed || code === "PROVIDER_UNAVAILABLE") return undefined;
+  const target = stringValue(item.targetId);
+  return target
+    ? `memnive admin work retry --kind vector --target-id ${target}`
+    : "memnive admin work retry --kind vector --selected";
+}
 
 type WorkState = "blocked" | "off" | "running" | "pending" | "idle";
 function workState(item: JsonRecord): WorkState {
@@ -348,9 +356,10 @@ function ScopedWorkSummary({
                               stringValue(asRecord(item.blocked)?.code),
                             )}
                           </span>
-                          {item.kind === "vector" && (
+                          {vectorRetryCommand(item) && (
                             <span>
-                              To retry, run <code>{vectorRetryCommand}</code>
+                              To retry across all Scopes, run{" "}
+                              <code>{vectorRetryCommand(item)}</code>
                             </span>
                           )}
                         </td>

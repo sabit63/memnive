@@ -47,7 +47,7 @@ pub(crate) struct FileState {
     #[cfg(unix)]
     permissions: std::fs::Permissions,
     #[cfg(windows)]
-    dacl: windows::FileDacl,
+    dacl: Option<windows::FileDacl>,
 }
 
 impl FileState {
@@ -88,15 +88,20 @@ impl FileState {
             file.set_permissions(state.permissions.clone())?;
         }
         #[cfg(windows)]
-        if let Some(state) = original {
-            state.dacl.apply(file)?;
+        if let Some(dacl) = original.and_then(|state| state.dacl.as_ref()) {
+            dacl.apply(file)?;
         }
         file.sync_all()?;
         let written = Self::capture(file)?;
         #[cfg(windows)]
-        if original.is_some_and(|state| state.dacl != written.dacl) {
+        if let Some(before) = original.and_then(|state| state.dacl.as_ref())
+            && !written
+                .dacl
+                .as_ref()
+                .is_some_and(|after| before.preserved_by(after))
+        {
             return Err(io::Error::other(
-                "Could not preserve the settings file DACL.",
+                "Could not preserve the settings file DACL. Check the file permissions and parent folder ACL.",
             ));
         }
         Ok(written)

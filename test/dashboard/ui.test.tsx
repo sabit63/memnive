@@ -541,20 +541,27 @@ void test("Overview filters work, opens its warnings and reads usage for the cho
 });
 
 void test("A blocked Vector row names the command that retries it, and no other row does", async () => {
-  const command = "memnive admin work retry --kind vector --selected";
+  const targetId = "a".repeat(64);
+  const command = `memnive admin work retry --kind vector --target-id ${targetId}`;
   const row = {
     scopeId,
     pending: { count: 1, more: false },
     running: false,
-    blocked: { code: "PROVIDER_UNAVAILABLE", values: {} },
+    blocked: { code: "VECTOR_FAILED", values: {} },
     stateSince: knownAt,
   };
   const worker = stub(({ operation }) =>
     operation === "system.work"
       ? {
           items: [
-            { ...row, kind: "vector", subject: "memory" },
+            { ...row, kind: "vector", subject: "memory", targetId },
             { ...row, kind: "llm", stage: "contents" },
+            {
+              ...row,
+              kind: "vector",
+              subject: "topic",
+              blocked: { code: "PROVIDER_UNAVAILABLE", values: {} },
+            },
             // Work the Scope does not allow is off: there is nothing to retry.
             {
               ...row,
@@ -572,10 +579,10 @@ void test("A blocked Vector row names the command that retries it, and no other 
   assert.equal(shown.tagName, "CODE");
   const group = within(shown.closest("tbody")!);
   group.getByText("Vector · memory");
-  group.getByText("The Provider is unavailable (PROVIDER_UNAVAILABLE)");
-  group.getByText(/^To retry, run/u);
-  fireEvent.click(within(summary).getByRole("button", { name: "All 3" }));
-  for (const work of ["AI · contents", "Vector · claim"])
+  group.getByText("VECTOR_FAILED");
+  group.getByText(/^To retry across all Scopes, run/u);
+  fireEvent.click(within(summary).getByRole("button", { name: "All 4" }));
+  for (const work of ["AI · contents", "Vector · topic", "Vector · claim"])
     within(summary).getByText(work);
   assert.equal(within(summary).getAllByText(command).length, 1);
   // The command is only shown: the Dashboard itself may not retry the work.

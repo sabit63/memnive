@@ -105,6 +105,7 @@ struct State {
     idle: watch::Sender<Idle>,
     worker: Option<worker::SystemConnection>,
     requests: Semaphore,
+    stopped: watch::Receiver<bool>,
     /// How many writes that must not be left half done are running.
     protected_writes: watch::Sender<usize>,
 }
@@ -179,6 +180,7 @@ impl DashboardServer {
             deadline: Instant::now() + options.idle_timeout,
             active_long: 0,
         });
+        let (stop, stopped) = watch::channel(false);
         let state = Arc::new(State {
             port: address.port(),
             auth: security::BrowserAuth::new(address.port(), &launch_token),
@@ -187,9 +189,9 @@ impl DashboardServer {
             idle,
             worker,
             requests: Semaphore::new(worker::REQUEST_LIMIT),
+            stopped: stopped.clone(),
             protected_writes: watch::Sender::new(0),
         });
-        let (stop, stopped) = watch::channel(false);
         let protected_writes = state.protected_writes.clone();
         let task = tokio::spawn(listen(listener, state, stop.clone(), stopped, ticks));
         Ok(Self {
@@ -555,6 +557,9 @@ impl State {
     /// page that goes away only stops waiting for the answer: the connection
     /// to the Worker stays open, so the Worker is not asked to cancel.
     async fn protected_write(self: &Arc<Self>, destination: &str, body: Value) -> Reply {
+        if *self.stopped.borrow() {
+            return self.text(503, "server shutting down");
+        }
         // Counted before the task starts, so that a stop cannot miss it.
         let write = ProtectedWrite::begin(self);
         let state = Arc::clone(self);
@@ -669,6 +674,7 @@ mod tests {
             idle,
             worker: None,
             requests: Semaphore::new(1),
+            stopped: watch::channel(false).1,
             protected_writes: watch::Sender::new(0),
         }
     }

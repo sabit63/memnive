@@ -321,19 +321,45 @@ pub(crate) fn create_private_file(path: &Path) -> io::Result<fs::File> {
     create_file(path, &OwnerSecurity::with_rights(false, "FA")?)
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq)]
 pub(crate) struct FileDacl {
-    // ACLs are DWORD-aligned and contain no pointers.
+    // ACLs passed to SetSecurityInfo must be DWORD-aligned.
     words: Vec<u32>,
+    // Raw ACE records avoid trailing ACL padding differences.
+    aces: Vec<Vec<u8>>,
     protected: bool,
 }
 
+impl PartialEq for FileDacl {
+    fn eq(&self, other: &Self) -> bool {
+        self.protected == other.protected && self.aces == other.aces
+    }
+}
+
 impl FileDacl {
-    pub(crate) fn read(file: &fs::File) -> io::Result<Self> {
+    pub(crate) fn preserved_by(&self, after: &Self) -> bool {
+        if self.protected != after.protected {
+            return false;
+        }
+        if self.protected {
+            return self.aces == after.aces;
+        }
+        // Unprotected DACLs recalculate inherited ACEs (INHERITED_ACE = 0x10)
+        // from the parent directory. Compare explicit ACEs and protection flag.
+        let explicit = |aces: &[Vec<u8>]| {
+            aces.iter()
+                .filter(|ace| ace.get(1).is_some_and(|flags| flags & 0x10 == 0))
+                .collect::<Vec<_>>()
+        };
+        explicit(&self.aces) == explicit(&after.aces)
+    }
+
+    pub(crate) fn read(file: &fs::File) -> io::Result<Option<Self>> {
         use std::os::windows::io::AsRawHandle;
         use windows_sys::Win32::Security::{
+            ACE_HEADER,
             Authorization::{GetSecurityInfo, SE_FILE_OBJECT},
-            GetSecurityDescriptorControl, IsValidAcl, SE_DACL_PROTECTED,
+            GetAce, GetSecurityDescriptorControl, IsValidAcl, SE_DACL_PROTECTED,
         };
         let mut acl = ptr::null_mut();
         let mut descriptor = ptr::null_mut();
@@ -354,6 +380,9 @@ impl FileDacl {
             return Err(io::Error::from_raw_os_error(status as i32));
         }
         let descriptor = OwnerSecurity(descriptor);
+        if acl.is_null() {
+            return Ok(None);
+        }
         let mut control = 0;
         let mut revision = 0;
         // SAFETY: GetSecurityInfo returned a live descriptor and writable outputs are local.
@@ -361,16 +390,29 @@ impl FileDacl {
             return Err(io::Error::last_os_error());
         }
         // SAFETY: The non-null ACL belongs to descriptor, retained through the copy.
-        let words = unsafe {
-            if acl.is_null() || IsValidAcl(acl) == 0 || !(*acl).AclSize.is_multiple_of(4) {
-                return Err(io::Error::other("Missing or invalid settings file DACL."));
+        let (words, aces) = unsafe {
+            if IsValidAcl(acl) == 0 {
+                return Err(io::Error::other("Invalid settings file DACL."));
             }
-            std::slice::from_raw_parts(acl.cast::<u32>(), usize::from((*acl).AclSize) / 4).to_vec()
+            let size = usize::from((*acl).AclSize);
+            let mut words = vec![0u32; size.div_ceil(4)];
+            ptr::copy_nonoverlapping(acl.cast::<u8>(), words.as_mut_ptr().cast::<u8>(), size);
+            let mut aces = Vec::with_capacity(usize::from((*acl).AceCount));
+            for index in 0..u32::from((*acl).AceCount) {
+                let mut entry = ptr::null_mut();
+                if GetAce(acl, index, &mut entry) == 0 || entry.is_null() {
+                    return Err(io::Error::last_os_error());
+                }
+                let ace_size = usize::from((*entry.cast::<ACE_HEADER>()).AceSize);
+                aces.push(std::slice::from_raw_parts(entry.cast::<u8>(), ace_size).to_vec());
+            }
+            (words, aces)
         };
-        Ok(Self {
+        Ok(Some(Self {
             words,
+            aces,
             protected: control & SE_DACL_PROTECTED != 0,
-        })
+        }))
     }
 
     pub(super) fn apply(&self, file: &fs::File) -> io::Result<()> {
@@ -382,14 +424,15 @@ impl FileDacl {
                 UNPROTECTED_DACL_SECURITY_INFORMATION,
             },
             Storage::FileSystem::{
-                FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, ReOpenFile, WRITE_DAC,
+                FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, READ_CONTROL, ReOpenFile,
+                WRITE_DAC,
             },
         };
-        // SAFETY: Reopen the same live temporary file for WRITE_DAC without resolving its name.
+        // SAFETY: Reopen the same live temporary file without resolving its name.
         let handle = unsafe {
             ReOpenFile(
                 file.as_raw_handle(),
-                WRITE_DAC,
+                READ_CONTROL | WRITE_DAC,
                 FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                 0,
             )
