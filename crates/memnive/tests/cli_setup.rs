@@ -5558,7 +5558,7 @@ async fn persona_commands_preserve_work_access_and_allow_a_persona_alone() {
     assert!(!file.exists());
     assert_eq!(
         cli(home, &["persona", "list", "--json"]).await["personas"],
-        json!([{"personaId":"first","seedName":"mira","embeddingEnabled":false,"workBoundary":false,"learningEnabled":false,"available":true}])
+        json!([{"personaId":"first","seedName":"mira","icon":null,"embeddingEnabled":false,"workBoundary":false,"learningEnabled":false,"available":true}])
     );
     assert!(!settings.exists());
     let store = DirectoryStore::for_home(home).unwrap();
@@ -6348,7 +6348,7 @@ async fn persona_status_uses_only_settings_and_off_survives_a_broken_database() 
     assert_eq!(fs::read(db).unwrap(), b"broken");
     assert_eq!(
         cli(home, &["persona", "list", "--json"]).await["personas"],
-        json!([{"personaId":"mira","seedName":null,"embeddingEnabled":false,"workBoundary":false,"learningEnabled":false,"available":false}])
+        json!([{"personaId":"mira","seedName":null,"icon":null,"embeddingEnabled":false,"workBoundary":false,"learningEnabled":false,"available":false}])
     );
     cli(home, &["persona", "off", "--yes", "--json"]).await;
     assert_eq!(persona_status(home, home).await["reason"], "unselected");
