@@ -546,14 +546,11 @@ test(
     assert.equal(downgrade.outcome, "ok");
     assert.equal(downgrade.data.installedVersion, version);
     assert.equal(downgrade.data.refresh.outcome, "error");
-    assert.ok(
-      downgrade.issues.some(
-        (issue) =>
-          issue.severity === "warning" &&
-          issue.remediationCommand === "memnive install" &&
-          issue.message.includes("memnive install manually"),
-      ),
+    const failed = downgrade.issues.find(
+      (issue) => issue.code === "INSTALL_REFRESH_FAILED",
     );
+    assert.equal(failed.severity, "warning");
+    assert.ok(failed.message.includes(`${failed.remediationCommand} manually`));
     assert.equal(JSON.parse(await receipt()).current.version, version);
     await rm(inventory);
 
@@ -571,6 +568,9 @@ test(
       json: false,
     });
     assert.match(manual, /^Next: .* install --home/mu);
+    assert.ok(
+      manual.split(/\r?\n/u).includes(`Next: ${failed.remediationCommand}`),
+    );
 
     const automatic = await command(path, ["update", newer, "--yes"], {
       env,

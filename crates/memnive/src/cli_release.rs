@@ -11,6 +11,8 @@ use std::fmt::Write as _;
 use std::{ffi::OsStr, io, path::Path, process::Stdio, time::Duration};
 use tokio::process::Command;
 
+pub(super) const UPDATE_WILL_REFRESH: &str = "MEMNIVE_UPDATE_WILL_REFRESH";
+
 pub(super) fn runtime_error(e: &io::Error, paths: Option<&Paths>) -> Error {
     let recovery = if paths.is_some_and(|paths| paths.journal.is_file()) {
         "Run memnive update --recover --yes after resolving the reported error."
@@ -219,6 +221,18 @@ fn installation_summary(
     if let Some(winner) = winner.filter(|_| shadowed) {
         writeln!(summary, "\nAnother memnive runs first on PATH: {}\nPut {} first on PATH to use this installation.", text(&winner.to_string_lossy()), text(&bin.to_string_lossy())).expect("writing into a String cannot fail");
     }
+    if std::env::var_os(UPDATE_WILL_REFRESH).is_none_or(|value| value != "1") {
+        let next = install_command(command, explicit_home, shadowed);
+        writeln!(summary, "\nNext: {next}").expect("writing into a String cannot fail");
+    }
+    Some(summary)
+}
+
+pub(super) fn install_command(
+    command: &Path,
+    explicit_home: Option<&Path>,
+    shadowed: bool,
+) -> String {
     // The bare name works once PATH finds this installation, as the lines above
     // ask. An alternate home is not put on PATH, so name it in full.
     let next = if explicit_home.is_some() || shadowed {
@@ -235,8 +249,7 @@ fn installation_summary(
     } else {
         String::new()
     };
-    writeln!(summary, "\nNext: {next} install{home}").expect("writing into a String cannot fail");
-    Some(summary)
+    format!("{next} install{home}")
 }
 async fn start(paths: &Paths, slot: &Slot) -> io::Result<()> {
     let mut command = Command::new(paths.verified_executable(slot)?);

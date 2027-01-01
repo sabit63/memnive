@@ -133,6 +133,11 @@ struct Report {
     issues: Vec<Value>,
     status: u8,
     ran_installer: bool,
+    install_command: String,
+}
+
+fn refresh_requested(change: Change) -> bool {
+    !change.dry_run && env::var_os("MEMNIVE_NO_INSTALL_REFRESH").is_none_or(|value| value != "1")
 }
 
 async fn execute(home: &Path, args: &Update) -> Result<Report> {
@@ -163,6 +168,11 @@ async fn execute(home: &Path, args: &Update) -> Result<Report> {
         issues: vec![],
         status: 0,
         ran_installer: false,
+        install_command: cli_release::install_command(
+            &paths.shim,
+            release::explicit_home().then_some(home),
+            false,
+        ),
     };
     if let Some(directory) = &args.local {
         let checkout = match directory {
@@ -215,9 +225,7 @@ async fn execute(home: &Path, args: &Update) -> Result<Report> {
         return Ok(report);
     }
     if unchanged {
-        if !args.change.dry_run
-            && env::var_os("MEMNIVE_NO_INSTALL_REFRESH").is_none_or(|value| value != "1")
-        {
+        if refresh_requested(args.change) {
             refresh(&paths, current, args.change.confirm.json, &mut report).await;
         }
         return Ok(report);
@@ -308,8 +316,7 @@ async fn apply_installer(
                     .or(target)
             );
         }
-        let refresh_enabled = status.success()
-            && env::var_os("MEMNIVE_NO_INSTALL_REFRESH").is_none_or(|value| value != "1");
+        let refresh_enabled = status.success() && refresh_requested(change);
         match paths.load() {
             // In text mode the installer's stdout goes directly to the terminal.
             // A new current slot for the requested version signals activation.
@@ -327,10 +334,8 @@ async fn apply_installer(
             }
             _ if !refresh_enabled => {}
             Ok(_) if outcome.is_none() => {}
-            Ok(_) => report
-                .issues
-                .push(refresh_issue("The active runtime changed.")),
-            Err(error) => report.issues.push(refresh_issue(&error.to_string())),
+            Ok(_) => report.refresh_failed("The active runtime changed."),
+            Err(error) => report.refresh_failed(&error.to_string()),
         }
     }
     report.data["installer"] = installer;
@@ -405,10 +410,20 @@ impl Report {
                 "severity": "warning",
                 "code": "INTEGRATION_REFRESH_SKIPPED",
                 "category": "FAILED_PRECONDITION",
-                "message": "Integration refresh was skipped. Run `memnive install` if needed.",
-                "remediationCommand": "memnive install"
+                "message": format!("Integration refresh was skipped. Run `{}` if needed.", self.install_command),
+                "remediationCommand": self.install_command
             }));
         }
+    }
+
+    fn refresh_failed(&mut self, reason: &str) {
+        self.issues.push(json!({
+            "severity": "warning",
+            "code": "INSTALL_REFRESH_FAILED",
+            "category": "FAILED_PRECONDITION",
+            "message": format!("Agent integration refresh failed. {reason} Run {} manually.", self.install_command),
+            "remediationCommand": self.install_command
+        }));
     }
 
     fn installer_error(&mut self, reason: &str) {
@@ -560,20 +575,14 @@ async fn refresh(paths: &Paths, slot: &release::Slot, json_mode: bool, report: &
     match result {
         Ok((status, data)) => {
             if !status.success() || json_mode && data["outcome"] != "ok" {
-                report.issues.push(refresh_issue(&format!(
-                    "Refresh returned {status} or an invalid result."
-                )));
+                report.refresh_failed(&format!("Refresh returned {status} or an invalid result."));
             } else if json_mode {
                 report.issues.extend(child_issues(&data));
             }
             report.data["refresh"] = data;
         }
-        Err(error) => report.issues.push(refresh_issue(&error.to_string())),
+        Err(error) => report.refresh_failed(&error.to_string()),
     }
-}
-
-fn refresh_issue(reason: &str) -> Value {
-    json!({"severity":"warning","code":"INSTALL_REFRESH_FAILED","category":"FAILED_PRECONDITION","message":format!("Agent integration refresh failed. {reason} Run memnive install manually."),"remediationCommand":"memnive install"})
 }
 
 fn child_issues(value: &Value) -> Vec<Value> {
@@ -613,6 +622,10 @@ fn installer_args(
         ["--version", "--home", "--yes", "--dry-run", "--json"]
     };
     let [version_flag, home_flag, yes, dry_run, json] = flags;
+    if !change.confirm.json && refresh_requested(change) {
+        // Older release installers can ignore this hint without parsing a new flag.
+        command.env(cli_release::UPDATE_WILL_REFRESH, "1");
+    }
     command.arg(script);
     if let Some((_, version)) = release {
         command.args([version_flag, version]);
@@ -687,6 +700,7 @@ mod tests {
             issues: vec![],
             status: 0,
             ran_installer: false,
+            install_command: "memnive install".into(),
         }
     }
 
@@ -740,6 +754,38 @@ mod tests {
                     assert!(!restart["message"].as_str().unwrap().contains("refresh"));
                 }
                 assert_eq!(issue("INTEGRATION_REFRESH_SKIPPED").is_some(), !success);
+            }
+        }
+    }
+
+    #[test]
+    fn refresh_warnings_use_the_selected_home() {
+        let root = tempfile::tempdir().unwrap();
+        #[cfg(unix)]
+        let (home, shim, command) = (
+            Path::new("/home/Pat's files"),
+            Path::new("/home/Pat's files/.local/bin/memnive"),
+            r"'/home/Pat'\''s files/.local/bin/memnive' install --home '/home/Pat'\''s files'",
+        );
+        #[cfg(windows)]
+        let (home, shim, command) = (
+            Path::new(r"C:\Users\Pat's files"),
+            Path::new(r"C:\Users\Pat's files\AppData\Local\Memnive\bin\memnive.cmd"),
+            r"& 'C:\Users\Pat''s files\AppData\Local\Memnive\bin\memnive.cmd' install --home 'C:\Users\Pat''s files'",
+        );
+        for (explicit_home, expected) in [(None, "memnive install"), (Some(home), command)] {
+            let mut report = report();
+            report.install_command = cli_release::install_command(shim, explicit_home, false);
+            report.refresh_failed("Refresh failed.");
+            report.activation_warnings(root.path(), false);
+            for code in ["INSTALL_REFRESH_FAILED", "INTEGRATION_REFRESH_SKIPPED"] {
+                let issue = report
+                    .issues
+                    .iter()
+                    .find(|issue| issue["code"] == code)
+                    .unwrap();
+                assert_eq!(issue["remediationCommand"], expected);
+                assert!(issue["message"].as_str().unwrap().contains(expected));
             }
         }
     }
