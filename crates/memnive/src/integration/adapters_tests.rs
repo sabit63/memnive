@@ -3124,7 +3124,7 @@ for line in sys.stdin:
         )
         .unwrap();
         let (_sender, signal) = tokio::sync::watch::channel(false);
-        let reply = super::super::run(task, signal).await.reply;
+        let reply = super::super::run(task, signal).await;
         let error = &reply["error"];
         let details = &error["details"];
         assert_eq!(error["code"], "CONFLICT");

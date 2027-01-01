@@ -601,7 +601,7 @@ async fn run_integration(
     let (records, catalog_before) =
         integration::catalog::snapshot(catalog).map_err(|error| invalid(error.message))?;
     let (_sender, signal) = tokio::sync::watch::channel(false);
-    let outcome = integration::run(
+    let reply = integration::run(
         integration::Input {
             operation: operation.into(),
             request: uuid::Uuid::now_v7(),
@@ -615,7 +615,7 @@ async fn run_integration(
         signal,
     )
     .await;
-    Ok(outcome.reply)
+    Ok(reply)
 }
 
 /// Files identified by installer ownership, fixed before confirmation.

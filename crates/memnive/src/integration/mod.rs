@@ -133,9 +133,6 @@ fn adding(task: &Input) -> bool {
     task.operation == "admin.integration.add"
         || task.operation == "admin.integration.update" && task.input["action"] == "add"
 }
-pub(crate) struct Outcome {
-    pub reply: Value,
-}
 #[derive(Debug, PartialEq, Eq)]
 struct FileTarget {
     path: PathBuf,
@@ -1299,13 +1296,11 @@ fn installed_records(
     Ok(records)
 }
 
-pub(crate) async fn run(mut input: Input, signal: watch::Receiver<bool>) -> Outcome {
-    let result = execute(&mut input, signal).await;
-    let reply = match result {
+pub(crate) async fn run(mut input: Input, signal: watch::Receiver<bool>) -> Value {
+    match execute(&mut input, signal).await {
         Ok(value) => json!({"ok":true,"requestId":input.request,"value":value}),
         Err(error) => error.envelope(input.request),
-    };
-    Outcome { reply }
+    }
 }
 async fn execute(task: &mut Input, signal: watch::Receiver<bool>) -> Result<Value> {
     cancelled(&signal)?;

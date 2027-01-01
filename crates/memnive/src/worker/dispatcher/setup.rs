@@ -25,7 +25,7 @@ impl IntegrationRequest {
         signal: tokio::sync::watch::Receiver<bool>,
     ) -> DispatchResult {
         let (records, catalog_before) = integration::catalog::snapshot(&self.catalog)?;
-        let outcome = integration::run(
+        let reply = integration::run(
             integration::Input {
                 operation: self.method.clone(),
                 request: self.id,
@@ -39,10 +39,10 @@ impl IntegrationRequest {
             signal,
         )
         .await;
-        if outcome.reply["ok"] == true && !operation_output(&self.method, &outcome.reply["value"]) {
+        if reply["ok"] == true && !operation_output(&self.method, &reply["value"]) {
             return Err(DispatchError::internal());
         }
-        Ok(outcome.reply)
+        Ok(reply)
     }
 }
 

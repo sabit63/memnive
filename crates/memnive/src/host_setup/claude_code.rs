@@ -303,8 +303,8 @@ mod tests {
             .insert("CLAUDE_CONFIG_DIR".into(), custom.display().to_string());
         let environment = task.files.environment.clone();
         let (_sender, signal) = tokio::sync::watch::channel(false);
-        let result = integration::run(task, signal).await;
-        assert_eq!(result.reply["ok"], true, "{}", result.reply);
+        let reply = integration::run(task, signal).await;
+        assert_eq!(reply["ok"], true, "{reply}");
         fs::write(
             custom.join(".claude.json"),
             json!({"projects":{"/other":{"mcpServers":{"memnive":{}}}},"mcpServers":{"memnive":{"type":"stdio","command":"memnive","args":["serve","--host","claude-code"]}}}).to_string(),
@@ -403,8 +403,8 @@ mod tests {
         task.catalog = home.path().join(".memnive/integrations.v1.json");
         let env = task.files.environment.clone();
         let (_sender, signal) = tokio::sync::watch::channel(false);
-        let result = integration::run(task, signal).await;
-        assert_eq!(result.reply["ok"], true, "{}", result.reply);
+        let reply = integration::run(task, signal).await;
+        assert_eq!(reply["ok"], true, "{reply}");
         let result = status(home.path(), home.path(), &env)
             .await
             .unwrap()
@@ -447,8 +447,8 @@ mod tests {
         let env = task.files.environment.clone();
         let (_sender, signal) = tokio::sync::watch::channel(false);
         // No Memnive program is on PATH, so the hooks name a bare memnive.
-        let result = integration::run(task, signal).await;
-        assert_eq!(result.reply["ok"], true, "{}", result.reply);
+        let reply = integration::run(task, signal).await;
+        assert_eq!(reply["ok"], true, "{reply}");
         let result = status(home.path(), home.path(), &env)
             .await
             .unwrap()
