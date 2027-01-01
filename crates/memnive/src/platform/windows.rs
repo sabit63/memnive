@@ -346,11 +346,11 @@ impl FileDacl {
         }
         // Unprotected DACLs recalculate inherited ACEs (INHERITED_ACE = 0x10)
         // from the parent directory. Compare explicit ACEs and protection flag.
-        let explicit = |aces: &[Vec<u8>]| {
+        fn explicit(aces: &[Vec<u8>]) -> Vec<&Vec<u8>> {
             aces.iter()
                 .filter(|ace| ace.get(1).is_some_and(|flags| flags & 0x10 == 0))
-                .collect::<Vec<_>>()
-        };
+                .collect()
+        }
         explicit(&self.aces) == explicit(&after.aces)
     }
 

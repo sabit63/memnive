@@ -659,8 +659,9 @@ mod tests {
                 ("admin.backup.restore", json!({"dryRun":true}), false),
                 ("admin.knowledge.rebuild", json!({"mode":"preview"}), false),
                 ("admin.scope.delete.preview", json!({}), false),
-                // Neither writes anything that giving it up would leave half done.
-                ("admin.data.export", json!({}), false),
+                // Export keeps waiting so a written stage cannot be orphaned.
+                ("admin.data.export", json!({}), true),
+                // Testing a provider writes nothing that giving it up would leave half done.
                 ("admin.provider.test", json!({}), false),
             ] {
                 let mut body = json!({
