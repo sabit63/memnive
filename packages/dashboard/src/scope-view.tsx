@@ -6,6 +6,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   adminResultValue,
   asRecord,
+  configRevision,
   invokeAllPages,
   invokeValue,
   stringValue,
@@ -104,17 +105,9 @@ export function ScopeView({
     const controller = new AbortController();
     const { signal } = controller;
     const load = async () => {
-      const config = asRecord(
-        await invokeValue(
-          api,
-          "admin.config.get",
-          { key: "revision" },
-          { signal },
-        ),
-      );
+      const revision = await configRevision(api, signal);
       if (signal.aborted) return;
-      const revision = config?.value;
-      if (typeof revision !== "number" || !Number.isSafeInteger(revision))
+      if (revision === undefined)
         throw new Error("Current configuration revision is unavailable.");
       const providers = await invokeAllPages(
         api,

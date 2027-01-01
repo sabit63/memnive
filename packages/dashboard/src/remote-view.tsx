@@ -352,31 +352,29 @@ export function ConnectionPanel({
       data-link={linkState(state.mode, upstream?.state)}
     >
       <PanelHeading title={capitalize(state.mode)}>
-        {actions.length > 0 && (
-          <div className="button-row">
-            {state.mode === "server" && (
-              <AddDevice
-                // A restarted Worker has forgotten the codes it gave out.
-                key={String(state.job?.state === "running")}
-                api={api}
-                host={state.host}
-                port={state.port}
-                onClose={() => setAdditions((count) => count + 1)}
-              />
-            )}
-            {actions.map((operation) => (
-              <IconButton
-                key={operation}
-                className="button secondary"
-                withLabel
-                icon={operations[operation].icon}
-                label={operations[operation].label}
-                disabled={running(state.job)}
-                onClick={() => remote.start(operation)}
-              />
-            ))}
-          </div>
-        )}
+        <div className="button-row">
+          {state.mode === "server" && (
+            <AddDevice
+              // A restarted Worker has forgotten the codes it gave out.
+              key={String(state.job?.state === "running")}
+              api={api}
+              host={state.host}
+              port={state.port}
+              onClose={() => setAdditions((count) => count + 1)}
+            />
+          )}
+          {actions.map((operation) => (
+            <IconButton
+              key={operation}
+              className="button secondary"
+              withLabel
+              icon={operations[operation].icon}
+              label={operations[operation].label}
+              disabled={running(state.job)}
+              onClick={() => remote.start(operation)}
+            />
+          ))}
+        </div>
       </PanelHeading>
       {error && <ErrorState message={error} onRetry={remote.check} />}
       {state.mode !== "standalone" && (

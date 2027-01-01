@@ -209,8 +209,6 @@ export function BackupsView({
                         {!unreadable && (
                           <IconButton
                             className="button ghost"
-                            type="button"
-                            data-action="backup-restore-check"
                             disabled={busy}
                             onClick={() => void previewRestore(backupId)}
                             icon="restore"
@@ -247,7 +245,6 @@ export function BackupsView({
             <IconButton
               className="button danger"
               withLabel
-              data-action="backup-restore"
               icon="restore"
               label="Confirm restore"
               disabled={busy}

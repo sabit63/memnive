@@ -284,6 +284,12 @@ function GraphSession({ api, scopeId, target, saved, onSave }: GraphProps) {
       ? profile?.claims.find((row) => row.claim.id === detailTarget.id)?.others
       : undefined;
   const snapshot = history.page?.knownAt;
+  const members =
+    profile && snapshot
+      ? profile.entities
+          .filter((r) => presentAt(r.present, snapshot))
+          .map((r) => r.entity.id)
+      : [];
   // A record picked in the diagram is read at the diagram's time.
   const inspected =
     detailTarget && (showDetails || !results) && (detail || (profile && time));
@@ -311,18 +317,9 @@ function GraphSession({ api, scopeId, target, saved, onSave }: GraphProps) {
                       hit?.name ??
                       hit?.entityName ??
                       profileName(profile, snapshot),
-                    members: new Set([
-                      profile.ref.id,
-                      ...profile.entities
-                        .filter((r) => presentAt(r.present, snapshot))
-                        .map((r) => r.entity.id),
-                    ]),
+                    members: new Set([profile.ref.id, ...members]),
                     scopeId: profile.scopeId,
-                    count:
-                      hit?.entities ??
-                      profile.entities.filter((r) =>
-                        presentAt(r.present, snapshot),
-                      ).length,
+                    count: hit?.entities ?? members.length,
                     partial: !hit && Boolean(profile.nextCursor),
                   }
                 : undefined

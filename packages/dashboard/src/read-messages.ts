@@ -9,17 +9,8 @@ const messages: Readonly<Record<string, string>> = {
     "The readable Scopes have no knowledge of the selected kinds yet. Memnive builds it from saved Memories.",
   SEMANTIC_UNAVAILABLE:
     "Semantic retrieval is unavailable. Lexical results are shown.",
-  pending: "Review pending",
-  ready: "Ready",
-  unresolved: "Correspondence needs review",
-  complete: "Topic review complete",
-  part: "Selected Memory part",
-  input: "All parts of this saved input",
-  target: "Selected content",
-  sources: "Supporting originals",
   disabled: "Disabled",
   available: "Available",
-  partial: "Partial",
   unavailable: "Unavailable",
 };
 
@@ -67,7 +58,7 @@ const errors: Readonly<Record<string, string>> = {
 type RemoteFailure = NonNullable<
   NonNullable<DashboardRemoteStateV1["job"]>["failure"]
 >;
-const remoteFailures: Readonly<Record<RemoteFailure, string>> = {
+export const remoteFailures: Readonly<Record<RemoteFailure, string>> = {
   PLAN_CHANGED: errors.CONFIRMATION_REQUIRED!,
   BUSY: "Another Memnive command is using the connection settings. Try again shortly.",
   PENDING:
@@ -92,10 +83,6 @@ const remoteFailures: Readonly<Record<RemoteFailure, string>> = {
     "The connection changed, but the Worker did not start. Check Worker logs.",
   FAILED: "The change did not finish. Check Worker logs and try again.",
 };
-
-export function remoteFailureMessage(failure: RemoteFailure): string {
-  return remoteFailures[failure];
-}
 
 export function readMessage(value: MemoryCodeValue | string): string {
   const code = typeof value === "string" ? value : value.code;

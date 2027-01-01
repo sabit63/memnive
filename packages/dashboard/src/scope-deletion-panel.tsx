@@ -103,7 +103,6 @@ export function ScopeDeletionPanel({
   return (
     <>
       <IconButton
-        type="button"
         className="button danger"
         disabled={busy}
         onClick={() => void showPreview()}
@@ -149,7 +148,6 @@ export function ScopeDeletionPanel({
               />
             </label>
             <IconButton
-              type="button"
               className="button danger action-submit"
               disabled={busy || !ready}
               onClick={() => void removeScope()}
