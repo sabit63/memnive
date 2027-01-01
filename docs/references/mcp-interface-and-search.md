@@ -86,6 +86,7 @@ memnive serve --http --port 47400 --read-scopes my-project --write-scopes my-pro
 | tool                     | 接続                                   | action                                                                                           | Worker の操作                                            | `structuredContent`               |
 | ------------------------ | -------------------------------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------- | --------------------------------- |
 | `memory_read`            | 通常                                   | `search`・`find`・`context`・`recent`・`remembered`・`related`・`get`・`sources`・`session`      | `session` は `session.get`、ほかは同名の `memory.*` 操作 | HTTP・`memnive tool` の `session` |
+| `memory_read`            | すべて（`--read-only` を含む）         | `status`                                                                                         | `session.get`・`system.status`・`system.work`            | なし                              |
 | `memory_write`           | 通常                                   | `remember`・`capture`（HTTP・`memnive tool`）・`capture_turn`（人格なしの HTTP・`memnive tool`） | `memory.remember`・`memory.capture`                      | あり                              |
 | `memory_read`            | 人格対応の stdio・HTTP・`memnive tool` | `persona_direction`                                                                              | `persona.direction.show`                                 | なし                              |
 | `memory_write`           | 人格対応の stdio・HTTP・`memnive tool` | `persona_direction_set`・`persona_direction_clear`・`persona_direction_reset`                    | `persona.direction.update`                               | あり                              |
@@ -113,6 +114,22 @@ MCP の [入力契約](../../contracts/src/mcp-memory.ts) と [Cursor::decode](.
 ---
 
 ## 読取り（memory_read）
+
+### 運用状態（status）
+
+`{"action":"status"}` は引数を取りません。返す内容は接続の状態で変わります。
+
+| 状態                                           | 返す内容                                                                                                                         |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| 読める Scope がある                            | Worker・DB・FTS・Vector の状態、提供元ごとの機能・状態・失敗コード、Worker の理由コード、読める Scope ごとのバックグラウンド処理 |
+| 読める Scope がない                            | Worker に届くことだけ                                                                                                            |
+| DB が使えない                                  | Worker に届くことと `Storage: unavailable` だけ                                                                                  |
+| 手元の Worker に届かない                       | stdio と `memnive tool` は `Worker: unreachable`。HTTP はセッションが切れる（404）                                               |
+| 端末（`memnive remote`）からサーバーに届かない | ほかの読取りと同じエラー                                                                                                         |
+
+バックグラウンド処理の行には、種類と段階または対象、待ち件数、実行中かどうか、止まった理由、次に試す時刻が入ります。ほかの Scope、ホーム全体の件数、DB のパスとサイズ、提供元の ID と呼出し時刻、Vector の対象 ID は含めません。
+
+送信の許可がない処理は `no permission` と表示し、ほかの理由で止まった処理（`blocked`）と分けます。直せる場合は、ユーザーがサーバーで走らせるコマンドを添えます。MCP はコマンドを実行しません。コマンドには `--yes` を付けないので、走らせると CLI が確認を求めます。Vector の再試行は、全 Scope の失敗が対象です。
 
 ### 必要な履歴の選び方
 

@@ -443,6 +443,10 @@ async fn listener_policy_controls_advertising_direct_calls_and_live_session_perm
         assert_eq!(tools[0]["annotations"]["readOnlyHint"], true);
         assert_eq!(tools[0]["annotations"]["idempotentHint"], true);
         assert!(!tools[0].to_string().contains("persona_context"));
+        let status = call(client, "memory_read", json!({"action":"status"})).await;
+        assert_eq!(status["isError"], false, "{status}");
+        assert!(status.get("structuredContent").is_none());
+        assert!(crate::mcp::tests::text(&status).contains("`work` llm"));
         let result = call(client, "memory_read", json!({"action":"session"})).await;
         assert_eq!(result["isError"], false, "{result}");
         assert_eq!(
@@ -1137,6 +1141,20 @@ mod persona {
             let list = list.to_string();
             assert!(list.contains("persona_direction_set") && list.contains("current turn"));
         }
+        let status = json!({"action":"status"});
+        let result = success(&http, "memory_read", status.clone()).await;
+        assert!(
+            result["text"]
+                .as_str()
+                .unwrap()
+                .contains("Storage: available")
+        );
+        let current = tools.cui_call("memory_read", status.clone()).await;
+        assert!(current.get("structuredContent").is_none(), "{current}");
+        let reply = stdio.call_tool("memory_read", status).await;
+        assert_eq!(reply["isError"], false, "{reply}");
+        assert!(reply.get("structuredContent").is_none());
+        assert_eq!(current["text"], reply["content"][0]["text"]);
         let read = json!({"action":"persona_direction"});
         let current = tools.cui_call("memory_read", read.clone()).await;
         assert!(current.get("structuredContent").is_none(), "{current}");

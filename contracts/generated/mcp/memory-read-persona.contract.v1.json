@@ -774,6 +774,20 @@
         "additionalProperties": false,
         "properties": {
           "action": {
+            "const": "status",
+            "description": "Show Worker health and background work for readable Scopes.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
             "enum": [
               "search",
               "find",

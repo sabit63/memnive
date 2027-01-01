@@ -278,6 +278,11 @@ export const MemoryReadInputSchema = z.union([
         "Show readable and writable Scope names, the default and capture settings. Capture scope can label a work log or a marked persona conversation.",
       ),
   }),
+  z.strictObject({
+    action: z
+      .literal("status")
+      .describe("Show Worker health and background work for readable Scopes."),
+  }),
   continuation,
 ]);
 

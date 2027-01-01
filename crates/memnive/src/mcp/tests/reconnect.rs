@@ -200,15 +200,21 @@ async fn malformed_worker_error_after_send_only_allows_replayable_reads() {
 #[tokio::test]
 async fn reconnect_hello_rejection_retains_the_worker_failure_in_tool_output() {
     let home = tempfile::tempdir().unwrap();
-    for (code, reason, retryable) in [
-        ("SCOPE_DENIED", "WORKING_DIRECTORY_UNVERIFIED", false),
-        ("WORKER_UNAVAILABLE", "WORKER_STOPPING", true),
+    for (action, code, reason, retryable) in [
+        (
+            "session",
+            "SCOPE_DENIED",
+            "WORKING_DIRECTORY_UNVERIFIED",
+            false,
+        ),
+        ("session", "WORKER_UNAVAILABLE", "WORKER_STOPPING", true),
+        ("status", "WORKER_UNAVAILABLE", "WORKER_STOPPING", true),
     ] {
         let (mut mcp, mut first) = connected(home.path());
         let (client, mut replacement) = WorkerIpcClient::test_pair();
         let request = TRANSPORTS.scope(
             RefCell::new(VecDeque::from([client])),
-            call(&mut mcp, "memory_read", json!({"action":"session"})),
+            call(&mut mcp, "memory_read", json!({"action":action})),
         );
         let reject = async {
             assert_eq!(receive(&mut first).await["method"], "session.get");
@@ -225,6 +231,10 @@ async fn reconnect_hello_rejection_retains_the_worker_failure_in_tool_output() {
                 .unwrap();
         };
         let (result, ()) = tokio::join!(request, reject);
+        if action == "status" {
+            assert_eq!(ok(&result), "Worker: unreachable\n");
+            continue;
+        }
         error(&result, code);
         error(&result, reason);
         error(&result, "Cannot open session");

@@ -66,6 +66,9 @@ pub mod release;
 pub mod scope_host;
 #[cfg(feature = "cli")]
 pub mod shortcut;
+#[cfg(feature = "mcp")]
+#[doc(hidden)]
+pub mod status_command;
 #[cfg(all(test, windows))]
 #[path = "../tests/common/windows.rs"]
 mod test_private;
