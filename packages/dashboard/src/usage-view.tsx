@@ -379,15 +379,15 @@ export function UsageView({
       {days && totals && sum && (
         <>
           <dl className="usage-stats">
-            <div className="card">
+            <div className="card" data-stat="input">
               <dt>Input tokens</dt>
               <dd>{sum.inputTokens.toLocaleString()}</dd>
             </div>
-            <div className="card">
+            <div className="card" data-stat="output">
               <dt>Output tokens</dt>
               <dd>{sum.outputTokens.toLocaleString()}</dd>
             </div>
-            <div className="card">
+            <div className="card" data-stat="calls">
               <dt>Calls</dt>
               <dd>{sum.calls.toLocaleString()}</dd>
             </div>

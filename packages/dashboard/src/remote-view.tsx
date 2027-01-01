@@ -306,6 +306,22 @@ export function address({ host, port }: DashboardRemoteStateV1): string {
   return `${host?.includes(":") ? `[${host}]` : host}:${port}`;
 }
 
+const failed = ["unreachable", "rejected", "incompatible", "error"];
+
+/** What the mark beside the mode says. A device that serves or keeps its own
+ *  memory is ready, an offline one is idle, and an online one is ready only
+ *  once its server is known to answer. */
+function linkState(
+  mode: DashboardRemoteStateV1["mode"],
+  upstream: unknown,
+): "ready" | "error" | "idle" {
+  if (mode !== "online") return mode === "offline" ? "idle" : "ready";
+  if (upstream === "connected") return "ready";
+  return typeof upstream === "string" && failed.includes(upstream)
+    ? "error"
+    : "idle";
+}
+
 /** How this machine shares its memory, and how far it is from its server. */
 export function ConnectionPanel({
   api,
@@ -329,7 +345,12 @@ export function ConnectionPanel({
     return error ? <ErrorState message={error} onRetry={remote.check} /> : null;
   const actions = available[state.mode];
   return (
-    <section className="panel" aria-label="Connection">
+    <section
+      className="panel connection-panel"
+      aria-label="Connection"
+      data-mode={state.mode}
+      data-link={linkState(state.mode, upstream?.state)}
+    >
       <PanelHeading title={capitalize(state.mode)}>
         {actions.length > 0 && (
           <div className="button-row">

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   applies,
+  connectedPath,
   layout,
   foldedHitCount,
   presentAt,
@@ -25,6 +26,7 @@ function Node({
   rank,
   state = "",
   selected,
+  connected,
   select,
   children,
 }: {
@@ -34,12 +36,14 @@ function Node({
   rank?: number;
   state?: string;
   selected: boolean;
+  /** On the way from the profile through the selected record. */
+  connected: boolean;
   select: () => void;
   children: ReactNode;
 }) {
   return (
     <div
-      className={`profile-node ${kind} ${state} ${selected ? "selected" : ""}`}
+      className={`profile-node ${kind} ${state} ${selected ? "selected" : ""} ${connected ? "connected" : ""}`}
       style={box}
     >
       <button
@@ -98,6 +102,9 @@ export function ProfileDiagram({
     () => layout(profile, time, open, width, density),
     [profile, time, open, width, density],
   );
+  // With a record selected, what it connects to stands out and the rest
+  // stands back.
+  const path = useMemo(() => connectedPath(graph, selected), [graph, selected]);
   const lastTime = useRef(time);
   const lastSelection = useRef<Selection>(undefined);
   useEffect(() => {
@@ -150,9 +157,10 @@ export function ProfileDiagram({
         </div>
         <div
           className={`profile-stage ${density}`}
+          data-focus={Boolean(path)}
           style={{ width: graph.width, height: graph.height }}
         >
-          <ProfileEdges graph={graph} selected={selected} />
+          <ProfileEdges graph={graph} selected={selected} path={path} />
           <Node
             kind="profile"
             box={graph.profileBox}
@@ -167,6 +175,7 @@ export function ProfileDiagram({
                 : ""
             }
             selected={!selected}
+            connected={Boolean(path)}
             select={() => select()}
           >
             <strong>{name}</strong>
@@ -185,6 +194,7 @@ export function ProfileDiagram({
               selected={
                 selected?.kind === "entity" && selected.id === entity.id
               }
+              connected={Boolean(path?.entities.has(entity.id))}
               select={() => select({ kind: "entity", id: entity.id })}
               state={`${isNew(present) ? "new" : ""} ${expanded ? "" : "folded"}`}
             >
@@ -207,7 +217,7 @@ export function ProfileDiagram({
               return (
                 <button
                   key={entity.id}
-                  className="profile-node summary"
+                  className={`profile-node summary ${path?.entities.has(entity.id) ? "connected" : ""}`}
                   style={summaryBox}
                   onClick={() => toggle(entity.id)}
                   aria-label={`Show Claims for ${entity.name}`}
@@ -239,13 +249,14 @@ export function ProfileDiagram({
                 label={claim.text}
                 box={box}
                 selected={selected?.kind === "claim" && selected.id === id}
+                connected={Boolean(path?.claims.has(id))}
                 select={() => select({ kind: "claim", id })}
                 state={`${outside ? "outside" : ""} ${isNew(present) ? "new" : ""}`}
               >
                 <span className="profile-text">{claim.text}</span>
                 <span className="profile-meta">
                   {outside && (
-                    <em>
+                    <em className="profile-period">
                       {applicability === "ended"
                         ? `Ended ${boundary(claim.validTo)}`
                         : `Starts ${boundary(claim.validFrom)}`}
@@ -255,7 +266,7 @@ export function ProfileDiagram({
                   {density === "comfortable" &&
                     (claim.validFrom.kind !== "unknown" ||
                       claim.validTo.kind !== "unknown") && (
-                      <span>
+                      <span className="profile-valid">
                         {boundary(claim.validFrom)} → {boundary(claim.validTo)}
                       </span>
                     )}
@@ -274,6 +285,7 @@ export function ProfileDiagram({
               label={topic.title}
               box={box}
               selected={selected?.kind === "topic" && selected.id === topic.id}
+              connected={Boolean(path?.topics.has(topic.id))}
               select={() => select({ kind: "topic", id: topic.id })}
               state={isNew(present) ? "new" : ""}
             >

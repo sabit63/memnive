@@ -18,6 +18,8 @@
   --compact-height: 1.5rem;
   --radius-control: calc(var(--radius) - 2px);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* The dots on the diagram's ground: the ink, thinned to a texture. */
+  --canvas-dot: color-mix(in oklab, var(--foreground) 12%, transparent);
 }
 
 /* Base */
@@ -505,6 +507,7 @@ button.icon-button svg {
 }
 .switch:focus-visible,
 .switch:focus-visible::before,
+.pane-resizer:focus-visible::before,
 .pane-resizer:focus-visible::after {
   transition: none;
 }
@@ -961,6 +964,9 @@ fieldset:where(.detail-stack, .form-grid) {
 .data-table tbody tr[data-selected="true"] {
   background: var(--selected);
 }
+.data-table tbody tr {
+  transition: background-color 120ms var(--ease-out);
+}
 @media (hover: hover) and (pointer: fine) {
   .data-table tbody tr:hover {
     background: color-mix(in oklch, var(--foreground) 4%, transparent);
@@ -993,6 +999,7 @@ fieldset:where(.detail-stack, .form-grid) {
   border-right: 1.5px solid currentColor;
   border-bottom: 1.5px solid currentColor;
   transform: translateY(-0.125rem) rotate(-45deg);
+  transition: transform 120ms var(--ease-out);
 }
 .disclosure[open] > summary::before {
   transform: translateY(-0.1875rem) rotate(45deg);
@@ -1032,9 +1039,42 @@ fieldset:where(.detail-stack, .form-grid) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
-.work-count {
-  color: var(--muted-foreground);
+/* This device's mode carries a mark for its link: green only where the
+   device is known to be ready, the error color where its server cannot be
+   used, and the quiet ink while that is unknown or the device is offline. */
+.connection-panel > .panel-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.connection-panel > .panel-heading h2::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted-foreground);
+}
+.connection-panel[data-link="ready"] > .panel-heading h2::before {
+  background: var(--signal);
+}
+.connection-panel[data-link="error"] > .panel-heading h2::before {
+  background: var(--destructive);
+}
+.connection-panel .info-item code {
+  font-size: var(--text-small);
   font-variant-numeric: tabular-nums;
+}
+/* How many rows a choice of state holds, as a count beside its name. */
+.work-count {
+  margin-left: 2px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
+  color: var(--muted-foreground);
+  font-size: var(--text-min);
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
 }
 .checks {
   table-layout: fixed;
@@ -1057,12 +1097,19 @@ fieldset:where(.detail-stack, .form-grid) {
 .check-note > :not(:last-child) {
   margin-right: 12px;
 }
+/* A size is a figure and a path or a command is code: each has its face. */
 .check-note > .nowrap {
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
   white-space: nowrap;
 }
 .check-note > code {
   display: inline-block;
   max-width: 100%;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
   vertical-align: top;
 }
 .checks .bad .check-note {
@@ -1269,10 +1316,9 @@ fieldset:where(.detail-stack, .form-grid) {
   width: 24px;
   height: 16px;
   margin-bottom: 12px;
-  border: 1.5px solid var(--muted-foreground);
+  border: 1.5px solid var(--input);
   border-radius: 4px;
-  background: linear-gradient(var(--muted-foreground) 0 0) center / 10px 1.5px
-    no-repeat;
+  background: linear-gradient(var(--input) 0 0) center / 10px 1.5px no-repeat;
 }
 /* Modal dialogs */
 .model-dialog-backdrop {
@@ -1815,10 +1861,7 @@ fieldset:where(.detail-stack, .form-grid) {
   min-width: 0;
 }
 .records-list-pane,
-.profile-hits,
-.profile-inspector,
-.profile-main > .page-header,
-.graph-controls {
+.graph-pane {
   background: var(--card);
 }
 .records-list-pane {
@@ -1980,7 +2023,7 @@ fieldset:where(.detail-stack, .form-grid) {
   font-weight: 500;
 }
 .knowledge-kind::before,
-.profile-node:is(.entity, .topic) > strong::before,
+.profile-node:is(.profile, .entity) > strong::before,
 .profile-node.claim > .profile-text::before,
 .profile-node.summary::before,
 .record-claims li::before {
@@ -2304,8 +2347,14 @@ fieldset:where(.detail-stack, .form-grid) {
       calc(100% - 320px)
     );
 }
+/* The search, the controls, then the diagram: blocks on the page's ground.
+   The two panels' edges stand outside the gutter, so what they hold lines up
+   with the title, and the diagram keeps the width it had without a frame. */
 .profile-main {
+  --panel-inset: 12px;
+  --panel-gap: calc(var(--pane-gutter) - var(--panel-inset) - 1px);
   min-width: 0;
+  padding-bottom: 24px;
 }
 .profile-main > .page-header {
   padding: 24px var(--pane-gutter) 0;
@@ -2317,29 +2366,41 @@ fieldset:where(.detail-stack, .form-grid) {
   flex: 1;
   max-width: 640px;
 }
-/* The profile picker, then the time slider under it. */
+/* One raised surface holds what the diagram shows: which profile, then at
+   which time. It stays above the diagram at every width, clear of the tabs
+   at the bottom of a narrow window. */
 .graph-controls {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  justify-items: start;
-  gap: 16px;
-  padding: 16px var(--pane-gutter);
-  border-bottom: 1px solid var(--border);
+  margin: 16px var(--panel-inset) 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.graph-controls > * {
+  padding: 12px var(--panel-gap);
+}
+.graph-controls > * + * {
+  border-top: 1px solid var(--border);
 }
 .profile-picker {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
   min-width: 0;
-  max-width: 100%;
   gap: 8px;
 }
-.profile-time {
-  justify-self: stretch;
-}
+/* The diagram is a panel: a bar for its legend and its display controls,
+   over the ground the records stand on. */
 .profile-diagram {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-  gap: 12px;
-  padding: 20px var(--pane-gutter);
+  margin: 16px var(--panel-inset) 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
 }
 /* A state shown in place of the diagram takes the diagram's margins. */
 .profile-main
@@ -2351,8 +2412,8 @@ fieldset:where(.detail-stack, .form-grid) {
   justify-items: center;
   gap: 8px;
 }
-.profile-inspector,
-.profile-hits {
+/* The pane beside the diagram: the hits of a search or a record's details. */
+.graph-pane {
   min-width: 0;
   border-left: 1px solid var(--border);
   overflow: auto;
@@ -2385,6 +2446,26 @@ fieldset:where(.detail-stack, .form-grid) {
 [data-folded="true"] > :not(.details-fold) {
   display: none;
 }
+/* Beside the diagram a record's facts are rows: the name, then its value. */
+.graph-pane .record-facts {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.graph-pane .record-facts > div {
+  grid-template-columns: 5.25rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 0;
+}
+.graph-pane .record-facts > div + div {
+  border-top: 1px solid var(--border);
+}
+.graph-pane .record-facts dt {
+  font-size: var(--text-min);
+}
 /* The divider between two panes: dragging it, or an arrow key, sets the width. */
 :is(.graph-view, .records-panes) {
   position: relative;
@@ -2404,12 +2485,24 @@ fieldset:where(.detail-stack, .form-grid) {
 .records-panes > .pane-resizer {
   left: calc(min(var(--pane-size), 100% - 280px) - 5px);
 }
+/* A line along the divider while it is reached, and a grip at its middle
+   that shows it can be dragged. */
+.pane-resizer::before,
 .pane-resizer::after {
   content: "";
   position: absolute;
-  inset: 0 3px;
   transition: background-color 140ms var(--ease-out);
 }
+.pane-resizer::after {
+  inset: 0 3px;
+}
+.pane-resizer::before {
+  inset: calc(50% - 14px) 3px;
+  z-index: 1;
+  border-radius: 999px;
+  background: var(--input);
+}
+.pane-resizer:is(:hover, :focus-visible, [data-dragging="true"])::before,
 .pane-resizer:is(:hover, :focus-visible, [data-dragging="true"])::after {
   background: var(--ring);
 }
@@ -2425,12 +2518,12 @@ fieldset:where(.detail-stack, .form-grid) {
 .hit-nav span {
   margin-right: auto;
   font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
   color: var(--muted-foreground);
 }
 @media (min-width: 901px) {
   .profile-main,
-  .profile-inspector,
-  .profile-hits {
+  .graph-pane {
     height: 100dvh;
     overflow: auto;
   }
@@ -2440,8 +2533,7 @@ fieldset:where(.detail-stack, .form-grid) {
   :is(.graph-view, .records-panes)[data-pane="folded"] {
     grid-template-columns: minmax(0, 1fr);
   }
-  .profile-inspector,
-  .profile-hits {
+  .graph-pane {
     border-left: 0;
     border-top: 1px solid var(--border);
   }
@@ -2452,16 +2544,49 @@ fieldset:where(.detail-stack, .form-grid) {
     padding: 8px var(--pane-gutter);
   }
 }
-.profile-picker {
-  justify-items: start;
-}
-/* Open, it takes the row's full width, so that its size does not follow the
-   names it lists. */
-.profile-picker:has(> [aria-expanded="true"]) {
-  justify-self: stretch;
-}
 .profile-picker :where(.field, .profile-list) {
   justify-self: stretch;
+}
+/* The shown profile: its name, cut when long, how many Entities it has, and
+   its Scope when every Scope is listed. A long Scope is cut too, and takes
+   no more than two fifths of the button. */
+.profile-picker-toggle {
+  min-width: 0;
+  max-width: 100%;
+  gap: 8px;
+  font-weight: 600;
+}
+.profile-picker-mark {
+  color: var(--muted-foreground);
+  font-size: var(--text-min);
+}
+.profile-picker-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.profile-picker-count {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
+  color: var(--muted-foreground);
+  font-size: var(--text-min);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  line-height: 18px;
+}
+.profile-picker-scope {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-left: 8px;
+  border-left: 1px solid var(--input);
+  color: var(--muted-foreground);
+  font-weight: 400;
 }
 /* The height ends halfway through a line of tags, which shows that more follow. */
 .profile-list {
@@ -2498,6 +2623,7 @@ fieldset:where(.detail-stack, .form-grid) {
 .profile-list li > .button > small {
   flex: none;
   font-size: inherit;
+  font-variant-numeric: tabular-nums;
   color: var(--muted-foreground);
 }
 .profile-list li > .button[aria-current] {
@@ -2511,60 +2637,282 @@ fieldset:where(.detail-stack, .form-grid) {
 .profile-list .disclosure > ul {
   margin: 0.25rem 0 0.375rem 1rem;
 }
-.profile-time-controls,
-.profile-legend {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
+/* The time the diagram shows. What the slider is set to reads first: the
+   time, which stop it is, and what that stop changed. */
+.profile-time {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
 }
-/* The legend at the left of the diagram's top row, its display controls at the right. */
-.profile-diagram-head {
+.profile-time-readout {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 4px 12px;
+  min-height: 20px;
+  margin: 0;
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
 }
-
-.profile-slider {
-  min-width: 7rem;
-  flex: 1;
+.profile-time-label,
+.profile-columns .knowledge-kind {
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
   font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.profile-time-readout time {
+  font-size: 14px;
+  font-weight: 600;
+}
+.profile-time-stop {
+  color: var(--muted-foreground);
+}
+.profile-time-stop strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+/* A change is marked as its records are in the diagram: what a stop adds is
+   tinted, and what it takes away is dashed. */
+.profile-time-changes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+.profile-time-changes > span {
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--muted-foreground);
+  font-size: var(--text-min);
+  line-height: 18px;
+  white-space: nowrap;
+}
+.profile-time-changes > [data-change="added"] {
+  border-color: color-mix(in oklab, var(--ring) 45%, var(--border));
+  background: color-mix(in oklab, var(--ring) 12%, var(--card));
+  color: var(--foreground);
+}
+.profile-time-changes > [data-change="removed"] {
+  border-style: dashed;
+  border-color: var(--input);
+}
+.profile-time-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 12px;
+}
+/* The two steps of one direction are one control. */
+.profile-steps {
+  display: inline-flex;
+  flex: none;
+}
+.profile-steps > .button {
+  width: var(--control-height);
+  min-width: var(--control-height);
+  padding: 0;
+  font-size: 1rem;
+  line-height: 1;
+}
+.profile-steps > .button:first-child {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.profile-steps > .button:last-child {
+  margin-inline-start: -1px;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+/* The one under the pointer or the keyboard shows its whole border. */
+.profile-steps > .button:is(:hover, :focus-visible):enabled {
+  position: relative;
+  z-index: 1;
+}
+/* The slider's middle is level with the buttons beside it, and the dates
+   stand under it. */
+.profile-slider {
+  --thumb: 14px;
+  --rail: color-mix(in oklab, var(--muted-foreground) 65%, var(--card));
+  /* Narrow enough to stay between its buttons in a window 320px wide. */
+  flex: 1 1 6rem;
+  min-width: 6rem;
+  /* The dates under the slider answer to its own width: the pane beside the
+     diagram narrows it in a wide window too. */
+  container: profile-slider / inline-size;
 }
 .profile-slider input {
   display: block;
   width: 100%;
-  margin: 0;
+  height: 20px;
+  margin: calc((var(--control-height) - 20px) / 2) 0 0;
   accent-color: var(--primary);
+  cursor: pointer;
 }
+.profile-slider input:focus-visible {
+  outline-offset: 2px;
+  border-radius: 999px;
+}
+/* The slider is drawn here: a thin rail, the part up to the chosen stop
+   filled, and a thumb. Where the system picks the colors, the system draws
+   the slider. */
+@media (forced-colors: none) {
+  .profile-slider input {
+    appearance: none;
+    background: none;
+  }
+  .profile-slider input::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 999px;
+    background:
+      linear-gradient(var(--ring) 0 0) left / var(--progress) 100% no-repeat,
+      linear-gradient(var(--rail) 0 0) center / 100% 2px no-repeat;
+  }
+  .profile-slider input::-moz-range-track {
+    height: 4px;
+    border-radius: 999px;
+    background:
+      linear-gradient(var(--ring) 0 0) left / var(--progress) 100% no-repeat,
+      linear-gradient(var(--rail) 0 0) center / 100% 2px no-repeat;
+  }
+  .profile-slider input::-webkit-slider-thumb {
+    appearance: none;
+    box-sizing: border-box;
+    width: var(--thumb);
+    height: var(--thumb);
+    margin-top: -5px;
+    border: 2px solid var(--card);
+    border-radius: 50%;
+    background: var(--ring);
+    box-shadow: 0 0 0 1px var(--ring);
+  }
+  .profile-slider input::-moz-range-thumb {
+    box-sizing: border-box;
+    width: var(--thumb);
+    height: var(--thumb);
+    border: 2px solid var(--card);
+    border-radius: 50%;
+    background: var(--ring);
+    box-shadow: 0 0 0 1px var(--ring);
+  }
+  .profile-slider input:is(:hover, :active)::-webkit-slider-thumb {
+    box-shadow:
+      0 0 0 1px var(--ring),
+      0 0 0 5px color-mix(in oklab, var(--ring) 24%, transparent);
+  }
+  .profile-slider input:is(:hover, :active)::-moz-range-thumb {
+    box-shadow:
+      0 0 0 1px var(--ring),
+      0 0 0 5px color-mix(in oklab, var(--ring) 24%, transparent);
+  }
+}
+/* The thumb's halo eases in only where motion is welcome: the rule that
+   stills every element does not reach a slider's own parts. */
+@media (forced-colors: none) and (prefers-reduced-motion: no-preference) {
+  .profile-slider input::-webkit-slider-thumb {
+    transition: box-shadow 120ms var(--ease-out);
+  }
+  .profile-slider input::-moz-range-thumb {
+    transition: box-shadow 120ms var(--ease-out);
+  }
+}
+/* A mark for every stop, at the middle of the thumb when it is there. The
+   stops that carry a date are marked taller, and the chosen one is lit. */
 .profile-ticks {
   position: relative;
   display: block;
-  height: 1.2rem;
-  margin: 0 0.5rem;
+  height: 1.375rem;
+  margin: 2px calc(var(--thumb) / 2) 0;
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
 }
 .profile-ticks span {
   position: absolute;
-  padding-top: 0.25rem;
+  padding-top: 7px;
   transform: translateX(-50%);
   color: var(--muted-foreground);
+  white-space: nowrap;
 }
 .profile-ticks span::before {
   position: absolute;
   top: 0;
   left: 50%;
   content: "";
-  height: 0.2rem;
-  border-left: 1px solid var(--border);
+  height: 3px;
+  border-left: 1px solid var(--input);
 }
-.profile-time p {
-  margin: 0.375rem 0 0;
-  font-size: 0.8125rem;
+.profile-ticks span[data-dated="true"]::before {
+  height: 5px;
+  border-left-color: var(--muted-foreground);
 }
+.profile-ticks span[data-current="true"] {
+  color: var(--foreground);
+}
+.profile-ticks span[data-current="true"]::before {
+  border-left-color: var(--ring);
+}
+/* About eight dates need this much room. Under a shorter slider only the
+   first and the latest are named, and every stop keeps its mark. */
+@container profile-slider (max-width: 22rem) {
+  .profile-ticks span:not(:first-child):not(:last-child) {
+    font-size: 0;
+  }
+}
+/* The legend at the left of the diagram's bar, its display controls at the
+   right. Each legend entry is marked as the records it names are. */
+.profile-diagram-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-height: 48px;
+  padding: 8px var(--panel-gap);
+  border-bottom: 1px solid var(--border);
+}
+.profile-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  color: var(--muted-foreground);
+  font-size: var(--text-min);
+}
+.profile-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.profile-legend > span::before {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 10px;
+  border-radius: 3px;
+}
+.profile-legend .new::before {
+  border: 1px solid var(--ring);
+  background: color-mix(in oklab, var(--ring) 16%, var(--card));
+}
+.profile-legend .outside::before {
+  border: 1px dashed var(--muted-foreground);
+}
+/* The diagram's ground lies under the page: a recessed canvas with a grid of
+   dots, which moves with the diagram when it scrolls sideways. */
 .profile-frame {
   min-width: 0;
   overflow-x: auto;
+  padding: 16px var(--panel-gap) 24px;
+  background-color: var(--canvas);
+  background-image: radial-gradient(
+    circle,
+    var(--canvas-dot) 1px,
+    transparent 1px
+  );
+  background-size: 20px 20px;
+  background-attachment: local;
 }
 .profile-columns,
 .profile-stage {
@@ -2573,38 +2921,48 @@ fieldset:where(.detail-stack, .form-grid) {
 /* The column names stand clear of the first nodes under them. */
 .profile-columns {
   height: 1.25rem;
-  margin-bottom: 12px;
-  text-transform: uppercase;
+  margin-bottom: 8px;
 }
 .profile-columns span,
 .profile-lines {
   position: absolute;
   top: 0;
 }
-.profile-legend,
-.profile-columns,
 .profile-meta,
 .profile-node small {
   font-size: 0.6875rem;
   color: var(--muted-foreground);
 }
-.profile-legend .new {
-  border-bottom: 2px solid var(--ring);
-}
-.profile-legend .outside {
-  border-bottom: 1px dashed var(--muted-foreground);
-}
+/* An edge is a solid ink that stays past 3:1 against the ground in both
+   themes: 3.7:1 in light and 4.7:1 in dark. */
 .profile-edge {
-  transition: d 0.22s ease;
+  transition:
+    d 0.22s ease,
+    stroke 140ms var(--ease-out),
+    stroke-width 140ms var(--ease-out);
   fill: none;
-  stroke: color-mix(in oklch, var(--muted-foreground) 55%, transparent);
+  stroke: color-mix(in oklab, var(--muted-foreground) 75%, var(--canvas));
 }
 .profile-edge.related {
   stroke-dasharray: 3 3;
 }
-.profile-edge.selected {
+/* The edges on the selected record's path are lit and heavier, and those
+   that touch the record itself are the heaviest. Every other edge steps
+   back by a shade and no further: it still reads at 3.3:1 or more. */
+.profile-edge:is(.selected, .connected) {
   stroke: var(--ring);
   stroke-width: 2;
+}
+.profile-lines[data-focus="true"] .profile-edge.connected {
+  stroke-width: 2.25;
+}
+.profile-lines[data-focus="true"] .profile-edge.selected {
+  stroke-width: 2.5;
+}
+@media (forced-colors: none) {
+  .profile-lines[data-focus="true"] .profile-edge:not(.connected) {
+    stroke: color-mix(in oklab, var(--muted-foreground) 70%, var(--canvas));
+  }
 }
 .profile-node {
   position: absolute;
@@ -2623,7 +2981,11 @@ fieldset:where(.detail-stack, .form-grid) {
   scroll-margin: 10rem 0 2rem;
   transition:
     top 0.22s ease,
-    height 0.22s ease;
+    height 0.22s ease,
+    border-color 140ms var(--ease-out),
+    background-color 140ms var(--ease-out),
+    color 140ms var(--ease-out),
+    box-shadow 140ms var(--ease-out);
 }
 .comfortable .profile-node {
   font-size: 14px;
@@ -2638,6 +3000,9 @@ fieldset:where(.detail-stack, .form-grid) {
 .comfortable .entity.folded small {
   white-space: nowrap;
 }
+.profile-node small {
+  font-variant-numeric: tabular-nums;
+}
 .profile-node.claim,
 .profile-node.topic,
 .profile-node.summary,
@@ -2649,11 +3014,18 @@ fieldset:where(.detail-stack, .form-grid) {
     opacity: 0;
   }
 }
+@media (hover: hover) and (pointer: fine) {
+  .profile-node:hover:not(.selected, .new) {
+    border-color: var(--input);
+  }
+}
+/* The profile is the root: a step above the records, marked in indigo. */
 .profile-node.profile {
+  --node-color: var(--ring);
   background: var(--secondary);
 }
 /* The dot of its kind stands before a record's text. */
-.profile-node:is(.entity, .topic) > strong::before,
+.profile-node:is(.profile, .entity) > strong::before,
 .profile-node.claim > .profile-text::before {
   margin-right: 0.375rem;
   vertical-align: 0.125rem;
@@ -2669,17 +3041,92 @@ fieldset:where(.detail-stack, .form-grid) {
   justify-content: flex-start;
   gap: 0.375rem;
 }
-.profile-node.summary,
+/* Folded, an Entity is one line: its name, then its date at the end. */
+.profile-node.entity.folded > small {
+  flex: none;
+  margin-left: auto;
+}
+/* A Topic is where Claims arrive: a bar of its color stands at the edge the
+   edges reach, in place of the dot. */
+.profile-node.topic {
+  padding-left: 12px;
+}
+.profile-node.topic::after {
+  content: "";
+  position: absolute;
+  inset: 6px auto 6px 0;
+  width: 2px;
+  border-radius: 0 2px 2px 0;
+  background: var(--node-color);
+}
+/* What a folded Entity holds, in place of its Claims. */
+.profile-node.summary {
+  border-style: dashed;
+  background: color-mix(in oklab, var(--card) 55%, var(--canvas));
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.profile-node.summary > strong {
+  flex: none;
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--ring) 20%, var(--card));
+  color: var(--foreground);
+  font-size: var(--text-min);
+  font-weight: 600;
+  line-height: 18px;
+}
 .profile-node.outside {
   border-style: dashed;
+  background: color-mix(in oklab, var(--card) 70%, var(--canvas));
 }
 .profile-node.new {
   border-color: var(--ring);
-  background: color-mix(in oklch, var(--ring) 16%, var(--secondary));
+  background: color-mix(in oklab, var(--ring) 14%, var(--card));
+}
+/* A record on the path wears the accent on its border at full strength,
+   which reads against the ground in both themes. */
+.profile-node.connected {
+  border-color: var(--ring);
 }
 .profile-node.selected {
   border-color: var(--ring);
   outline: 1px solid var(--ring);
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--ring) 18%, transparent);
+}
+/* With a record selected, what is off its path stands back: its surface
+   sinks toward the ground and its text is the quiet ink, which still reads.
+   The pointer or the keyboard brings a record back at once. Where the
+   system picks the colors nothing fades: its highlight marks the path. */
+@media (forced-colors: none) {
+  .profile-stage[data-focus="true"]
+    .profile-node:not(.connected, :hover, :focus-within) {
+    border-color: color-mix(in oklab, var(--border) 60%, var(--canvas));
+    background: color-mix(in oklab, var(--card) 45%, var(--canvas));
+    color: var(--muted-foreground);
+  }
+  .profile-stage[data-focus="true"]
+    .profile-node.new:not(.connected, :hover, :focus-within) {
+    /* Still 3:1 or more against the ground and against its own surface. */
+    border-color: color-mix(in oklab, var(--ring) 80%, var(--canvas));
+    background: color-mix(in oklab, var(--ring) 6%, var(--canvas));
+  }
+  .profile-stage[data-focus="true"]
+    .profile-node:not(.connected, :hover, :focus-within)
+    .profile-others {
+    color: inherit;
+  }
+  .profile-stage[data-focus="true"]
+    .profile-node:not(.connected, :hover, :focus-within)
+    :is(strong, .profile-text)::before,
+  .profile-stage[data-focus="true"]
+    .profile-node:not(.connected, :hover, :focus-within)::before,
+  .profile-stage[data-focus="true"]
+    .profile-node:not(.connected, :hover, :focus-within)::after {
+    opacity: 0.5;
+  }
 }
 .profile-hit,
 .profile-toggle {
@@ -2697,7 +3144,19 @@ fieldset:where(.detail-stack, .form-grid) {
 .profile-toggle {
   inset: 0 auto 0 0;
   width: 24px;
+  padding: 0;
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
   color: var(--muted-foreground);
+  transition:
+    background-color 120ms var(--ease-out),
+    color 120ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .profile-toggle:hover {
+    background: color-mix(in oklab, var(--foreground) 8%, transparent);
+    color: var(--foreground);
+  }
 }
 .profile-text {
   display: -webkit-box;
@@ -2725,12 +3184,27 @@ fieldset:where(.detail-stack, .form-grid) {
   gap: 0.375rem;
   align-items: center;
   overflow-x: auto;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   scrollbar-width: thin;
   pointer-events: auto;
 }
 .profile-meta em {
   font-style: normal;
+}
+/* When a Claim holds and how many other profiles it reaches are chips. The
+   one that says a Claim is outside its period is dashed, as its node is. */
+.profile-meta > :is(.profile-period, .profile-valid, .profile-others) {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--foreground) 7%, transparent);
+  line-height: 18px;
+}
+.profile-meta > .profile-period {
+  border: 1px dashed var(--input);
+  background: none;
+  line-height: 16px;
 }
 /* How many Entities of other profiles the Claim also relates to. */
 .profile-others {
@@ -2781,6 +3255,9 @@ fieldset:where(.detail-stack, .form-grid) {
   }
   .page:is([data-view="graph"], [data-view="sessions"], [data-view="records"]) {
     --pane-gutter: 16px;
+  }
+  .profile-main {
+    --panel-inset: 6px;
   }
   .dashboard-sidebar {
     position: static;
@@ -3043,9 +3520,6 @@ fieldset:where(.detail-stack, .form-grid) {
     color: var(--muted-foreground);
     font-size: 0.75rem;
   }
-  .profile-ticks span:not(:first-child):not(:last-child) {
-    font-size: 0;
-  }
   .disclosure > summary .muted {
     display: block;
     margin: 0.25rem 0 0;
@@ -3072,10 +3546,6 @@ fieldset:where(.detail-stack, .form-grid) {
     animation: none;
     transition: none;
   }
-}
-
-.profile-hit-row:hover {
-  background: var(--secondary);
 }
 
 .profile-hits > p {
@@ -3107,6 +3577,15 @@ fieldset:where(.detail-stack, .form-grid) {
   text-align: left;
   font: inherit;
   cursor: pointer;
+  transition: background-color 120ms var(--ease-out);
+}
+.profile-hit-row:hover {
+  background: var(--secondary);
+}
+/* A hit that is in the shown profile is marked at the pane's edge, as its
+   count above the list is. */
+.profile-hit-row[data-in-profile="true"] {
+  box-shadow: inset 2px 0 0 var(--primary);
 }
 .profile-hit-row[data-in-profile="true"] .profile-hit-order {
   color: var(--ring);
@@ -3121,30 +3600,43 @@ fieldset:where(.detail-stack, .form-grid) {
 .profile-hit-meta,
 .profile-hit-order {
   font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
   color: var(--muted-foreground);
 }
-/* The rank sits in the corner: the text beside it stops short of it. */
+/* The rank of a search hit is a pill at the node's top right, level with a
+   node of one line: the text beside it stops short of it. */
 .profile-node:has(> .profile-rank) > :is(strong, .profile-text) {
-  padding-right: 1.75rem;
+  padding-right: 2.25rem;
 }
+.profile-node.entity.folded:has(> .profile-rank) {
+  padding-right: 2.75rem;
+}
+.profile-node.entity.folded:has(> .profile-rank) > strong,
 .compact .profile-node:has(> .profile-rank) > .profile-text {
   padding-right: 0;
 }
 .compact .profile-node:has(> .profile-rank) > .profile-meta {
-  margin-right: 1.75rem;
+  margin-right: 2.25rem;
 }
 .profile-node .profile-rank {
   position: absolute;
-  top: -1px;
-  right: -1px;
-  min-width: 20px;
+  top: 6px;
+  right: 6px;
+  min-width: 22px;
   height: 18px;
-  text-align: center;
-  padding: 0 5px;
-  border-radius: 0 var(--radius-control) 0 6px;
+  padding: 0 6px;
+  border-radius: 999px;
   background: var(--primary);
   color: var(--primary-foreground);
-  font-size: 0.7rem;
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+.profile-node:is(.entity.folded, .topic) > .profile-rank,
+.compact .profile-node.claim > .profile-rank {
+  top: calc(50% - 9px);
 }
 
 /* Tokens per day.
@@ -3207,9 +3699,28 @@ fieldset:where(.detail-stack, .form-grid) {
   margin: 0;
 }
 .usage-stats dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   color: var(--muted-foreground);
   font-size: var(--text-small);
   font-weight: 500;
+}
+/* The dot is the color the chart gives the same tokens by type. Calls are
+   not a series there, so their dot is the quiet ink. */
+.usage-stats dt::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted-foreground);
+}
+.usage-stats [data-stat="input"] dt::before {
+  background: var(--ring);
+}
+.usage-stats [data-stat="output"] dt::before {
+  background: var(--accent);
 }
 /* A figure scales with its card, so a long count stays on one line. */
 .usage-stats > div {
@@ -3724,6 +4235,8 @@ fieldset:where(.detail-stack, .form-grid) {
   }
   .status-badge::before,
   .status-dot,
+  .usage-stats dt::before,
+  .connection-panel > .panel-heading h2::before,
   .usage-chart [data-series] {
     forced-color-adjust: none;
     background: CanvasText;
@@ -3737,12 +4250,30 @@ fieldset:where(.detail-stack, .form-grid) {
     ) {
     background: Highlight;
   }
+  .pane-resizer:is(:focus-visible, [data-dragging="true"])::before,
   .pane-resizer:is(:focus-visible, [data-dragging="true"])::after {
     background: Highlight;
     forced-color-adjust: none;
   }
   .usage-day:focus-visible,
   .pane-resizer:focus-visible {
+    outline: 2px solid Highlight;
+  }
+  /* The diagram keeps the system's ground, and the selected record's path is
+     told by the highlight color and the weight of its lines: nothing fades. */
+  .profile-frame {
+    background-image: none;
+  }
+  .profile-edge {
+    stroke: CanvasText;
+  }
+  .profile-edge:is(.selected, .connected) {
+    stroke: Highlight;
+  }
+  .profile-node:is(.selected, .connected) {
+    border-color: Highlight;
+  }
+  .profile-node.selected {
     outline: 2px solid Highlight;
   }
 }

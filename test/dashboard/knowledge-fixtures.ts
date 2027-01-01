@@ -142,3 +142,84 @@ export function listPage(
     ...overrides,
   };
 }
+
+export const rigelId = id(8);
+export const rigelClaimId = id(9);
+export const rigelTopicId = id(10);
+/** Two Entities that share a Claim: Antares owns it under "Observations",
+ *  and Rigel relates to it beside a Claim and a Topic of its own. */
+export function sharedClaimPage() {
+  const { profile } = historyPage();
+  const present = [{ knownFrom: knownAt }];
+  return historyPage({
+    entities: [
+      ...profile.entities,
+      {
+        entity: { id: rigelId, name: "Rigel", knownFrom: earlier },
+        claims: [
+          { claimId, isTarget: false },
+          { claimId: rigelClaimId, isTarget: true },
+        ],
+        present,
+      },
+    ],
+    claims: [
+      ...profile.claims,
+      {
+        claim: {
+          ...profile.claims[0]!.claim,
+          id: rigelClaimId,
+          text: "Rigel is blue",
+        },
+        others: [],
+        present,
+      },
+    ],
+    topics: [
+      ...profile.topics,
+      {
+        topic: {
+          ...profile.topics[0]!.topic,
+          id: rigelTopicId,
+          title: "Colors",
+          claims: [rigelClaimId],
+        },
+        present,
+      },
+    ],
+  });
+}
+
+/** What `memory.get` answers for a record of `sharedClaimPage`: the record of
+ *  the asked kind and ID, or none when the page has no such record. */
+export function sharedClaimRecord(target: unknown) {
+  type Asked = { kind?: string; id?: string };
+  const asked = target as Asked & { ref?: Asked };
+  const { kind, id: asksFor } = asked.ref ?? asked;
+  const members = { members: [entityId, rigelId] };
+  const record = [
+    { ...entity, profile: members },
+    {
+      ...entity,
+      id: rigelId,
+      name: "Rigel",
+      claims: [
+        { claimId, isTarget: false },
+        { claimId: rigelClaimId, isTarget: true },
+      ],
+      profile: members,
+    },
+    claim,
+    { ...claim, id: rigelClaimId, text: "Rigel is blue" },
+    topic,
+    {
+      ...topic,
+      id: rigelTopicId,
+      title: "Colors",
+      claims: [{ claimId: rigelClaimId, text: "Rigel is blue" }],
+    },
+  ].find((candidate) => candidate.kind === kind && candidate.id === asksFor);
+  return record
+    ? { record, scopeId, knownAt, ref: { kind, id: asksFor, knownAt } }
+    : { record: null };
+}

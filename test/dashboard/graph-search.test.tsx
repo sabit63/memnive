@@ -246,7 +246,10 @@ void test("With every Scope listed the profile list opens Scope by Scope; one ch
       : undefined,
   );
   await screen.findByRole("slider");
-  fireEvent.click(button("Choose profile: Star catalog (1) / Sample"));
+  const toggle = button("Choose profile: Star catalog (1) / Sample");
+  // The tooltip has the whole Scope, which the button may cut.
+  assert.equal(within(toggle).getByText("Sample").title, "Sample");
+  fireEvent.click(toggle);
   const scopeGroup = (scope: string) =>
     screen
       .getAllByRole<HTMLDetailsElement>("group")

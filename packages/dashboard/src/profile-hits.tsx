@@ -33,7 +33,7 @@ export function ProfileHits({
   const scopeName = useScopeName();
   const { result } = search;
   return (
-    <section className="profile-hits" aria-label="Search hits">
+    <section className="profile-hits graph-pane" aria-label="Search hits">
       <p className="knowledge-result-summary">
         <time dateTime={result.knownAt} title={result.knownAt}>
           {result.hits.length} / {result.candidates}

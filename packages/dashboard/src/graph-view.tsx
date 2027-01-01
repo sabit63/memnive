@@ -415,7 +415,7 @@ function GraphSession({ api, scopeId, target, saved, onSave }: GraphProps) {
       )}
       {inspected && (
         <aside
-          className="profile-inspector"
+          className="profile-inspector graph-pane"
           aria-label="Graph inspector"
           data-folded={folded}
         >

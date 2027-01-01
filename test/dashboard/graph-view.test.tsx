@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test, { afterEach } from "node:test";
 import React from "react";
 import { GraphView } from "../../packages/dashboard/src/graph-view.js";
+import { ProfileTimeline } from "../../packages/dashboard/src/profile-timeline.js";
 import {
   claim,
   claimId,
@@ -15,6 +16,8 @@ import {
   listPage,
   oldest,
   scopeId,
+  sharedClaimPage,
+  sharedClaimRecord,
 } from "./knowledge-fixtures.js";
 import {
   act,
@@ -454,4 +457,192 @@ void test("Switching profiles discards a late history continuation", async () =>
   });
   assert.equal(slider().max, "1");
   assert.ok(button("profile Lyra"));
+});
+
+void test("A selected Entity, Claim or Topic lights its connected path and the rest stands back until the profile is picked", async () => {
+  const client = stub(({ operation, input }) => {
+    if (operation === "memory.get") return sharedClaimRecord(input.target);
+    if (operation === "memory.sources") return { items: [], knownAt };
+    return operation === "profile.list" ? listPage() : sharedClaimPage();
+  });
+  const view = render(
+    <GraphView api={client.api} scopeId={scopeId} refresh={0} />,
+  );
+  await screen.findByRole("button", { name: "claim Rigel is blue" });
+  const all = (selector: string) => [
+    ...view.container.querySelectorAll(selector),
+  ];
+  /** The height of the middle of an Entity, where its branch leaves the spine. */
+  const middle = (name: string) => {
+    const { top, height } = button(`entity ${name}`).closest<HTMLElement>(
+      ".profile-node",
+    )!.style;
+    return parseFloat(top) + parseFloat(height) / 2;
+  };
+  /** The details pane shows the selected record itself. */
+  const details = (heading: string) =>
+    within(
+      screen.getByRole("complementary", { name: "Graph inspector" }),
+    ).findByRole("heading", { name: heading });
+  /** The focus of the stage and of its lines, the nodes on the path by
+   *  name, how many edges are on the path and next to the selection, and
+   *  the height at which the lit part of the spine ends. */
+  const shown = () => ({
+    focus: all(".profile-stage, .profile-lines").map((element) =>
+      element.getAttribute("data-focus"),
+    ),
+    nodes: all(".profile-node.connected")
+      .map(
+        (node) =>
+          (node.matches("button")
+            ? node
+            : node.querySelector("button"))!.getAttribute("aria-label") ?? "",
+      )
+      .sort((a, b) => (a < b ? -1 : 1)),
+    connected: all(".profile-edge.connected").length,
+    selected: all(".profile-edge.selected").length,
+    edges: all(".profile-edge").length,
+    spine: all(".profile-edge.spine.connected").map((edge) =>
+      Number(edge.getAttribute("d")!.split(" V ")[1]),
+    ),
+  });
+  const rest = {
+    focus: ["false", "false"],
+    nodes: [],
+    connected: 0,
+    // The profile is selected, and so are its branches to both Entities.
+    selected: 2,
+    edges: 8,
+    spine: [],
+  };
+  const root = "profile Star catalog";
+  assert.deepEqual(shown(), rest);
+  // Antares stands above Rigel, so a path that ends at it lights less spine.
+  assert.ok(middle("Antares") < middle("Rigel"));
+
+  fireEvent.click(button("entity Antares"));
+  await screen.findByRole("complementary", { name: "Graph inspector" });
+  await details("Antares");
+  assert.deepEqual(shown(), {
+    focus: ["true", "true"],
+    nodes: [
+      "claim Antares was observed",
+      "entity Antares",
+      root,
+      "topic Observations",
+    ],
+    // The spine down to Antares, its branch, its Claim and the Claim's Topic.
+    connected: 4,
+    selected: 2,
+    edges: 9,
+    spine: [middle("Antares")],
+  });
+  assert.ok(
+    button("entity Antares")
+      .closest(".profile-node")
+      ?.matches(".selected.connected"),
+  );
+  assert.equal(
+    button("entity Rigel").closest(".profile-node")?.matches(".connected"),
+    false,
+  );
+
+  // Both Entities relate to the Claim, so both branches are on its path.
+  fireEvent.click(button("claim Antares was observed"));
+  await details("Antares was observed");
+  assert.deepEqual(shown(), {
+    focus: ["true", "true"],
+    nodes: [
+      "claim Antares was observed",
+      "entity Antares",
+      "entity Rigel",
+      root,
+      "topic Observations",
+    ],
+    connected: 6,
+    selected: 3,
+    edges: 9,
+    // Rigel is the lowest Entity the Claim reaches.
+    spine: [middle("Rigel")],
+  });
+
+  fireEvent.click(button("topic Colors"));
+  await details("Colors");
+  assert.deepEqual(shown(), {
+    focus: ["true", "true"],
+    nodes: ["claim Rigel is blue", "entity Rigel", root, "topic Colors"],
+    connected: 4,
+    selected: 1,
+    edges: 9,
+    spine: [middle("Rigel")],
+  });
+
+  fireEvent.click(button(root));
+  assert.deepEqual(shown(), rest);
+
+  // A folded Entity's summary stands for its Claims on the path.
+  fireEvent.click(button("entity Antares"));
+  fireEvent.click(button("Fold Antares"));
+  assert.deepEqual(shown().nodes, [
+    "Show Claims for Antares",
+    "entity Antares",
+    root,
+  ]);
+  // A selected Claim that is folded away leaves nothing to stand back from.
+  fireEvent.click(button("claim Rigel is blue"));
+  assert.equal(shown().focus[0], "true");
+  fireEvent.click(button("Fold Rigel"));
+  // The spine and the two branches are left, and none is next to the Claim.
+  assert.deepEqual(shown(), { ...rest, selected: 0, edges: 3 });
+});
+
+void test("Choosing a profile closes the list and returns the keyboard to the button that opened it", async () => {
+  const client = stub(({ operation }) =>
+    operation === "profile.list" ? listPage() : historyPage(),
+  );
+  render(<GraphView api={client.api} scopeId={scopeId} refresh={0} />);
+  await screen.findByRole("slider");
+  fireEvent.click(button(/^Choose profile: /u));
+  const tag = await within(
+    screen.getByRole("list", { name: "Profiles" }),
+  ).findByRole("button");
+  tag.focus();
+  assert.equal(document.activeElement, tag);
+  fireEvent.click(tag);
+  const toggle = button(/^Choose profile: /u);
+  assert.equal(toggle.getAttribute("aria-expanded"), "false");
+  assert.equal(screen.queryByRole("list", { name: "Profiles" }), null);
+  assert.equal(document.activeElement, toggle);
+});
+
+void test("The dates under the slider keep the distance between them from the latest one", () => {
+  const dated = (stops: number) => {
+    const times = Array.from(
+      { length: stops },
+      (_, day) => `2026-10-${String(day + 1).padStart(2, "0")}T00:00:00Z`,
+    );
+    const view = render(
+      <ProfileTimeline
+        profile={historyPage().profile}
+        times={times}
+        index={0}
+        change={() => {}}
+        more={() => {}}
+        busy={false}
+      />,
+    );
+    const ticks = [...view.container.querySelectorAll(".profile-ticks span")];
+    view.unmount();
+    assert.equal(ticks.length, stops);
+    return ticks.flatMap((tick, index) => {
+      const named = tick.getAttribute("data-dated") === "true";
+      // Only a dated stop is named.
+      assert.equal(tick.textContent !== "", named);
+      return named ? [index] : [];
+    });
+  };
+  assert.deepEqual(dated(8), [0, 1, 2, 3, 4, 5, 6, 7]);
+  // Every second stop is dated, and the one beside the latest gives way.
+  assert.deepEqual(dated(16), [0, 2, 4, 6, 8, 10, 12, 15]);
+  assert.deepEqual(dated(17), [0, 3, 6, 9, 12, 16]);
 });

@@ -1,5 +1,5 @@
 import { IconButton } from "./icon-button.js";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ProfileListOutput } from "@memnive/contracts";
 import type { DashboardApi } from "./api.js";
 import { appendList, useProfilePages } from "./profile-pages.js";
@@ -32,6 +32,7 @@ export function ProfilePicker({
 }) {
   const scopeName = useScopeName();
   const [expanded, setExpanded] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
   const [enabled, setEnabled] = useState(preload);
   const [words, setWords] = useState("");
   const [query, setQuery] = useState("");
@@ -89,6 +90,9 @@ export function ProfilePicker({
           onClick={() => {
             onSelect(item);
             setExpanded(false);
+            // The chosen tag leaves with the list: the keyboard goes back
+            // to the button that opened it.
+            toggle.current?.focus();
           }}
         >
           <span>{name}</span> <small>({item.entities})</small>
@@ -99,7 +103,8 @@ export function ProfilePicker({
   return (
     <div className="profile-picker">
       <button
-        className="button secondary"
+        ref={toggle}
+        className="button secondary profile-picker-toggle"
         aria-label={`Choose profile: ${description}`}
         aria-expanded={expanded}
         onClick={() => {
@@ -107,7 +112,23 @@ export function ProfilePicker({
           setEnabled(true);
         }}
       >
-        {expanded ? "▾" : "▸"} {description}
+        <span className="profile-picker-mark">{expanded ? "▾" : "▸"}</span>
+        {summary && count !== undefined ? (
+          <>
+            <span className="profile-picker-name">{summary.name}</span>
+            <span className="profile-picker-count">
+              {count}
+              {partial && "+"}
+            </span>
+            {scope && (
+              <span className="profile-picker-scope" title={scope}>
+                {scope}
+              </span>
+            )}
+          </>
+        ) : (
+          "Profiles"
+        )}
       </button>
       {list.error && <ErrorState message={list.error} onRetry={list.retry} />}
       {expanded && (

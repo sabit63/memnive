@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   applies,
+  connectedPath,
   layout,
   merge,
   openAt,
   presentAt,
   stops,
   type Profile,
+  type Selection,
 } from "../../packages/dashboard/src/profile-graph.js";
 import {
   claimId,
@@ -17,6 +19,11 @@ import {
   oldest,
   knownAt,
   historyPage,
+  rigelClaimId,
+  rigelId,
+  rigelTopicId,
+  sharedClaimPage,
+  topicId,
 } from "./knowledge-fixtures.js";
 
 const early = { knownFrom: oldest, knownTo: earlier };
@@ -208,4 +215,51 @@ void test("Applicability uses resolved absolute and relative boundaries and leav
     ),
     "unknown",
   );
+});
+void test("A selection reaches the drawn records on its path, and nothing while it is not drawn itself", () => {
+  const { profile } = sharedClaimPage();
+  const open = layout(
+    profile,
+    knownAt,
+    new Set([entityId, rigelId]),
+    800,
+    "comfortable",
+  );
+  const reach = (selected?: Selection, graph = open) =>
+    connectedPath(graph, selected);
+  const path = (entities: string[], claims: string[], topics: string[]) => ({
+    entities: new Set(entities),
+    claims: new Set(claims),
+    topics: new Set(topics),
+  });
+  assert.equal(reach(), undefined);
+  assert.deepEqual(
+    reach({ kind: "entity", id: entityId }),
+    path([entityId], [claimId], [topicId]),
+  );
+  // A related Claim drawn under its owner is reached with its Topic too.
+  assert.deepEqual(
+    reach({ kind: "entity", id: rigelId }),
+    path([rigelId], [claimId, rigelClaimId], [topicId, rigelTopicId]),
+  );
+  assert.deepEqual(
+    reach({ kind: "claim", id: claimId }),
+    path([entityId, rigelId], [claimId], [topicId]),
+  );
+  assert.deepEqual(
+    reach({ kind: "topic", id: rigelTopicId }),
+    path([rigelId], [rigelClaimId], [rigelTopicId]),
+  );
+  // Folded, the owner keeps the shared Claim and its Topic out of the diagram.
+  const folded = layout(profile, knownAt, new Set([rigelId]), 800, "compact");
+  assert.deepEqual(
+    reach({ kind: "entity", id: entityId }, folded),
+    path([entityId], [], []),
+  );
+  for (const hidden of [
+    { kind: "claim", id: claimId },
+    { kind: "topic", id: topicId },
+    { kind: "entity", id: id(99) },
+  ] as const)
+    assert.equal(reach(hidden, folded), undefined);
 });

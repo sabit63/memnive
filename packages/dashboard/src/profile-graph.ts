@@ -322,6 +322,54 @@ export function layout(
 }
 export type Layout = ReturnType<typeof layout>;
 
+/** The drawn records a selection reaches, by kind. */
+export interface Path {
+  entities: ReadonlySet<string>;
+  claims: ReadonlySet<string>;
+  topics: ReadonlySet<string>;
+}
+
+/**
+ * What the selected record connects to among what is drawn: an Entity reaches
+ * its Claims and their Topics, a Claim its Entities and its Topics, and a
+ * Topic its Claims and their Entities. The profile leads to every Entity
+ * reached. Nothing is reached while the selected record itself is not drawn.
+ */
+export function connectedPath(
+  graph: Layout,
+  selected: Selection | undefined,
+): Path | undefined {
+  if (!selected) return undefined;
+  const entities = new Set<string>();
+  const claims = new Set<string>();
+  const topics = new Set<string>();
+  const drawn = (ids: readonly string[]) =>
+    ids.filter((id) => graph.claimBoxes.has(id));
+  if (selected.kind === "entity") {
+    const row = graph.rows.find((r) => r.entity.id === selected.id);
+    if (!row) return undefined;
+    entities.add(selected.id);
+    for (const id of drawn(row.links.map((link) => link.claimId)))
+      claims.add(id);
+  } else if (selected.kind === "claim") {
+    if (!graph.claimBoxes.has(selected.id)) return undefined;
+    claims.add(selected.id);
+  } else {
+    const found = graph.topics.find((r) => r.topic.id === selected.id);
+    if (!found) return undefined;
+    topics.add(selected.id);
+    for (const id of drawn(found.topic.claims)) claims.add(id);
+  }
+  if (selected.kind !== "entity")
+    for (const { entity, links } of graph.rows)
+      if (links.some((link) => claims.has(link.claimId)))
+        entities.add(entity.id);
+  if (selected.kind !== "topic")
+    for (const { topic } of graph.topics)
+      if (topic.claims.some((id) => claims.has(id))) topics.add(topic.id);
+  return { entities, claims, topics };
+}
+
 export function recordPeriods(
   profile: Profile,
   record: { kind: string; id: string },

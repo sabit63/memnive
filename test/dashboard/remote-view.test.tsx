@@ -5,6 +5,7 @@ import type {
   DashboardRemoteStateV1,
 } from "@memnive/contracts";
 import { App } from "../../packages/dashboard/src/app.js";
+import { ConnectionPanel } from "../../packages/dashboard/src/remote-view.js";
 import { entityId, scopeId } from "./knowledge-fixtures.js";
 import {
   act,
@@ -1309,4 +1310,52 @@ void test("Registering goes on to the way online, and a refused code can be repl
   );
   await screen.findByRole("button", { name: "Go online" });
   assert.ok(!screen.queryByRole("dialog"));
+});
+
+void test("The mark beside the mode is green only for a link known to be ready", async () => {
+  const nothing = () => {};
+  for (const [state, upstream, link] of [
+    [{ mode: "standalone" }, undefined, "ready"],
+    [{ mode: "server", port: 47321 }, undefined, "ready"],
+    [{ mode: "offline", ...server }, undefined, "idle"],
+    [{ mode: "online", ...server }, "connected", "ready"],
+    [{ mode: "online", ...server }, "unchecked", "idle"],
+    [{ mode: "online", ...server }, "unreachable", "error"],
+    [{ mode: "online", ...server }, "rejected", "error"],
+    [{ mode: "online", ...server }, "incompatible", "error"],
+  ] as const) {
+    const worker = stub(({ operation }) =>
+      operation === "system.status"
+        ? {
+            ...baseSummary,
+            upstream: { state: upstream, clientVersion: "0.1.2" },
+          }
+        : undefined,
+    );
+    render(
+      <ConnectionPanel
+        api={worker.api}
+        remote={{
+          state: { schemaVersion: 1, destination, ...state },
+          changed: false,
+          sending: false,
+          check: nothing,
+          start: nothing,
+          join: nothing,
+          dismiss: nothing,
+          run: nothing,
+          cancel: nothing,
+        }}
+        refresh={0}
+      />,
+    );
+    const panel = screen.getByRole("region", { name: "Connection" });
+    if (upstream) {
+      // Until the server's answer is read, an online device claims nothing.
+      assert.equal(panel.dataset.link, "idle");
+      await within(panel).findByText(upstream);
+    }
+    assert.equal(panel.dataset.link, link);
+    cleanup();
+  }
 });
