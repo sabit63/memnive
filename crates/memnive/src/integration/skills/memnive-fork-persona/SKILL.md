@@ -18,6 +18,12 @@ in the starting directory. Stop on failure, missing status fields or a
 When enabled, account for an explicit override matching this host's adapter
 and integration, even if the effective persona is null.
 
+If this or any later `memnive` command reports the issue code
+`WORKER_ACCESS_DENIED`, a sandbox or file permissions kept it from Memnive's
+local Worker. Request approval to run that same command outside the sandbox.
+If approval is not available here, tell the user that this session cannot
+reach Memnive and stop. Never look for another way around the denial.
+
 If a persona is active or possibly active, settle this in its own message
 before step 1. Name it. Warn that this conversation, including material from
 another persona, can be saved there and influence future replies. Work capture
@@ -71,7 +77,7 @@ Ask these together. Do not run a preview or read the source before consent.
   learned beliefs. Explain that copied text can enter this agent's context.
 - Whether to enable `--work-boundary` on the new persona.
 
-Stop on access denial.
+Stop on any other access denial.
 
 ## 2. Review only approved material
 
