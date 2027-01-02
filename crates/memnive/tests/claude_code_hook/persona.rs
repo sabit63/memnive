@@ -873,6 +873,8 @@ pub(super) fn serve_command(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
+    #[cfg(windows)]
+    command.env("SystemRoot", std::env::var_os("SystemRoot").unwrap());
     if let Some(id) = env {
         command
             .env("MEMNIVE_PERSONA", id)
@@ -907,7 +909,16 @@ async fn stdio_tool(
                 .await
                 .unwrap();
             if request.get("id").is_some() {
-                reply = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+                let Some(line) = lines.next_line().await.unwrap() else {
+                    drop(stdin);
+                    let output = child.wait_with_output().await.unwrap();
+                    panic!(
+                        "serve {args:?} exited before replying to {request}: {}\n{}",
+                        output.status,
+                        String::from_utf8_lossy(&output.stderr)
+                    );
+                };
+                reply = serde_json::from_str(&line).unwrap();
                 assert_eq!(reply["id"], request["id"], "{reply}");
             }
         }
