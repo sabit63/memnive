@@ -1,6 +1,6 @@
 {
   "digest": "8ef52b5ce723eebc1fdb244d48b3680048fce114f2596d54098cf449c6f01efb",
-  "core": "2e794802d15fa766162ef69695e8a5812e2171f7",
+  "core": "13df5a188521f1fdcf16c75a0e98cafc97508b58",
   "node": "v26.15.0",
   "provider": {
     "model": "text-embedding-bge-m3",
@@ -12,7 +12,7 @@
   "settings": {
     "model": "gpt-6.3-astra",
     "effort": "medium",
-    "trialPrompt": "基準日は2026-02-01。手元の記録だけで日本語で簡潔に答えてください。記録がなければそう明示し、未確定の案とは区別してください。過去の問いでは発言日時と適用時点を区別してください。memory_read がある場合は最初に session で権限を確かめ、それを含め最大6回まで使えます。回答には構成名、検索手順、内部IDを書かないでください。"
+    "trialPrompt": "基準日は2026-02-01。記録は、この日までの会話を後からまとめて取り込んだものです。質問中の日付は、会話や出来事の日付を指します。手元の記録だけで日本語で簡潔に答えてください。記録がなければそう明示し、未確定の案とは区別してください。過去の問いでは発言日時と適用時点を区別してください。memory_read がある場合は最初に session で権限を確かめ、それを含め最大6回まで使えます。回答には構成名、検索手順、内部IDを書かないでください。"
   },
   "arm": "B",
   "id": "wifi",
@@ -29,49 +29,35 @@
       "args": {
         "action": "search",
         "query": "館内無線網 利用料",
-        "knownAt": "2026-02-01T23:59:59+09:00",
-        "timeline": true,
-        "charBudget": 3000
+        "charBudget": 2500
       },
-      "text": "# Policy timeline\n\nYour memories from earlier conversations.\n\nKnown at: 2026-02-01T14:59:59.000Z\n\nCandidates: 0\nSemantic search: disabled\n\nEach page: oldest first. Later pages: weaker matches. Saved = recorded, validity = applicability. Later need not supersede earlier. Flag conflicts.\n\nNo records on this page.\n\nComplete. No further content.\n",
+      "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-02T00:15:26.232Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
       "status": "completed",
-      "tokens": 82
+      "tokens": 52
     },
     {
       "args": {
         "action": "find",
         "words": ["無線", "Wi-Fi", "利用料"],
-        "knownAt": "2026-02-01T23:59:59+09:00",
         "charBudget": 2500
       },
-      "text": "# Find results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-02-01T14:59:59.000Z\n\nNo records on this page.\n\nWhole words only. For a complete identifier with no match, stop unless you have a new lead.\n\nComplete. No further content.\n",
+      "text": "# Find results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-02T00:15:26.232Z\n\nNo records on this page.\n\nWhole words only. For a complete identifier with no match, stop unless you have a new lead.\n\nComplete. No further content.\n",
       "status": "completed",
       "tokens": 62
-    },
-    {
-      "args": {
-        "action": "search",
-        "query": "館内無線網",
-        "knownAt": "2026-02-01T23:59:59+09:00",
-        "charBudget": 1800
-      },
-      "text": "# Search results\n\nYour memories from earlier conversations.\n\nKnown at: 2026-02-01T14:59:59.000Z\n\nCandidates: 0\nSemantic search: disabled\n\nNo records on this page.\n\nComplete. No further content.\n",
-      "status": "completed",
-      "tokens": 52
     }
   ],
-  "answer": "2026年2月1日時点で、館内無線網の利用料が決定した記録はありません。未確定の料金案も確認できません。",
+  "answer": "館内無線網の利用料について、金額が決まった記録はありません。",
   "usage": {
-    "input_tokens": 58312,
-    "cached_input_tokens": 54479,
+    "input_tokens": 48293,
+    "cached_input_tokens": 44580,
     "cache_write_input_tokens": 0,
-    "output_tokens": 315,
+    "output_tokens": 205,
     "reasoning_output_tokens": 0
   },
   "sessionReady": true,
   "otherMcpCount": 0,
   "otherMcpCalls": [],
-  "execCount": 5,
+  "execCount": 4,
   "execCalls": [
     {
       "id": "item_1",
@@ -92,11 +78,6 @@
       "id": "item_6",
       "type": "tool_call",
       "tool": "exec"
-    },
-    {
-      "id": "item_8",
-      "type": "tool_call",
-      "tool": "exec"
     }
   ],
   "metrics": {
@@ -113,8 +94,8 @@
     "candidates": 0,
     "denied": 0,
     "foreign": 0,
-    "calls": 4,
-    "tokens": 224,
+    "calls": 3,
+    "tokens": 142,
     "searchMs": null,
     "totalMs": null,
     "overBudget": false

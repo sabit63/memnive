@@ -10,7 +10,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join, relative, win32 } from "node:path";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { sha, models } from "../report.mjs";
@@ -25,6 +25,8 @@ import {
 } from "./corpus.mjs";
 import {
   codex,
+  outsideRepo,
+  trialPlan,
   parseAgentTurn,
   dryRun,
   judgeTrials,
@@ -38,6 +40,7 @@ import {
   progressMonitor,
   withGeneration,
   inspect,
+  load,
   localEnv,
   root,
   seed,
@@ -307,8 +310,8 @@ test("answer and judge run outside the repository and clean up their working dir
     join(folder, "codex"),
     `#!${process.execPath}
 import fs from "node:fs";
-const cwd = process.cwd();
-const arg = process.argv[process.argv.indexOf("-C")+1];
+const cwd = fs.realpathSync.native(process.cwd());
+const arg = fs.realpathSync.native(process.argv[process.argv.indexOf("-C")+1]);
 const files = fs.readdirSync(cwd);
 const input = fs.readFileSync(0,"utf8");
 const text = JSON.stringify({cwd, arg, files, input});
@@ -322,9 +325,8 @@ console.log(JSON.stringify({type:"turn.completed"}));
   for (const options of [{ question: "質問" }, { folder }]) {
     const { answer } = await codex("test", options, env);
     const { cwd, arg, files, input } = JSON.parse(answer);
-    assert.equal(cwd, arg);
-    assert(!cwd.startsWith(realpathSync(root) + "/"));
-    assert.notEqual(cwd, realpathSync(root));
+    assert.equal(relative(cwd, arg), "");
+    assert(outsideRepo(root, dirname(cwd)));
     assert(!existsSync(cwd));
     assert.deepEqual(files, options.folder ? ["answers.json"] : []);
     assert.equal(
@@ -334,6 +336,105 @@ console.log(JSON.stringify({type:"turn.completed"}));
     dirs.add(cwd);
   }
   assert.equal(dirs.size, 2);
+});
+
+test("Windows temp paths resolve short names before comparing repository boundaries", () => {
+  const repo = "C:\\Users\\Runner Admin\\Repo";
+  const resolve = (p) => p.replace("RUNNER~1", "Runner Admin");
+  const outside = (p) => outsideRepo(repo, p, win32, resolve);
+  assert.equal(outside("c:\\users\\runner admin\\REPO"), null);
+  assert.equal(outside("C:\\Users\\RUNNER~1\\repo\\Temp"), null);
+  for (const p of [
+    "C:\\Users\\RUNNER~1\\Repo-other",
+    "D:\\Temp",
+    "C:\\Users\\Runner Admin",
+  ])
+    assert.equal(outside(p), resolve(p));
+});
+
+test("Codex gets separate answer and judgment timeouts", async (t) => {
+  const pass = temporary(t);
+  const folder = join(pass, "input");
+  save(join(folder, "answers.json"), []);
+  const timeouts = [];
+  let stdout = codexOutput;
+  const run = (_command, _args, { timeout }) => {
+    timeouts.push(timeout);
+    return { child: { stdin: { end() {} } }, stdout };
+  };
+  for (const options of [{ question: "質問" }, { folder }])
+    await codex("test", options, { BENCH_CODEX_HOME: pass }, run);
+  assert.deepEqual(timeouts, [5 * 60_000, 60 * 60_000]);
+  // A judgment whose CLI events cannot be read keeps the raw output.
+  stdout = "not json";
+  await assert.rejects(
+    codex("test", { folder }, { BENCH_CODEX_HOME: pass }, run),
+  );
+  const kept = readdirSync(pass).filter((name) => name.startsWith("invalid-"));
+  assert.equal(kept.length, 1);
+  assert.equal(readFileSync(join(pass, kept[0]), "utf8"), "not json");
+});
+
+test("standard trials stay distinct through storage, blinded review and paired counts", async (t) => {
+  const output = temporary(t);
+  const questions = Array.from({ length: 50 }, (_, i) => ({
+    ...agentTasks[0],
+    id: "q" + i,
+  }));
+  const plan = trialArms.flatMap((arm) => trialPlan(arm, questions, output));
+  assert.equal(plan.length, 600);
+  for (const { trial, file } of plan)
+    save(file, {
+      ...trial,
+      answer: basename(file),
+      metrics: trialMetrics(questions[0], [], {}),
+    });
+  const trials = plan.map(({ file, task }) => ({ ...load(file), task }));
+  const batches = [];
+  const summary = await judgeTrials(trials, output, (folder) => {
+    const items = load(join(folder, "answers.json"));
+    batches.push(items.map((item) => item.回答));
+    return {
+      answer: JSON.stringify(
+        items.map(({ id, 回答 }) => ({
+          id,
+          correct:
+            !["D-q0-2.json", "haiku-q0-2.json"].includes(回答) &&
+            (回答 !== "luna-q0-1.json" || batches.length === 2),
+          uncertain: false,
+          staleHistory: false,
+          staleAdopted: false,
+          unsupported: false,
+        })),
+      ),
+    };
+  });
+  assert.equal(batches.length, 2);
+  assert.equal(new Set(batches[0]).size, 600);
+  assert.deepEqual(batches[1].sort(), [
+    "D-q0-1.json",
+    "D-q0-2.json",
+    "luna-q0-1.json",
+    "luna-q0-2.json",
+  ]);
+  assert.equal(summary.rows.length, 600);
+  assert.equal(summary.disagreements.count, 1);
+  assert.equal(summary.disagreements.items[0].attempt, 1);
+  const luna = summary.summaries.find(
+    (r) => r.arm === "luna" && r.by === "all",
+  );
+  assert.equal(luna.n, 100);
+  assert.equal(luna.correct, 99);
+  const pair = summary.pairs.find(
+    (r) => r.arm === "luna" && r.by === "all" && r.metric === "correct",
+  );
+  assert.equal(pair.n, 100);
+  assert.deepEqual(pair.better, ["q0-2"]);
+  assert.deepEqual(pair.worse, ["q0-1"]);
+  assert.deepEqual(await judgeTrials(trials, output), summary);
+  // Shuffling must not rely on input order to break ties between attempts.
+  const reversed = await judgeTrials(trials.toReversed(), output);
+  assert.deepEqual(reversed.rows.toReversed(), summary.rows);
 });
 
 test("both blinded passes exclude history and report differing judgments separately", async (t) => {
@@ -438,18 +539,29 @@ test("a batch must return exactly one complete verdict for every anonymous id", 
     unsupported: false,
     uncertain: false,
   };
-  for (const values of [
-    [value],
-    [value, value],
-    [value, { ...value, id: 2, correct: 1 }],
-  ]) {
+  const output = temporary(t);
+  const first = join(output, "first");
+  const invalid = [
+    "[{",
+    JSON.stringify([value]),
+    JSON.stringify([value, value]),
+    JSON.stringify([value, { ...value, id: 2, correct: 1 }]),
+  ];
+  for (const answer of invalid) {
     await assert.rejects(
-      judgeTrials(trials, temporary(t), () => ({
-        answer: JSON.stringify(values),
-      })),
-      assert.AssertionError,
+      judgeTrials(trials, output, () => ({ answer })),
+      answer === "[{" ? SyntaxError : assert.AssertionError,
     );
+    assert(!existsSync(join(first, "output.json")));
   }
+  const raw = readdirSync(first)
+    .filter((name) => name.startsWith("invalid-"))
+    .map((name) => readFileSync(join(first, name), "utf8"));
+  assert.deepEqual(raw.sort(), invalid.sort());
+  await assert.rejects(
+    judgeTrials(trials, output),
+    /Missing saved judgment output/u,
+  );
 });
 test("coverage requires all parts, separates refs, stale hits and refused calls", () => {
   const t = tasks.find((t) => t.id === "bridge");
@@ -572,7 +684,9 @@ test(
         timeout: 60000,
       });
     run(home, [], JSON.stringify(input("fixed")));
-    const config = JSON.parse(readFileSync(join(home, ".memnive/config.json")));
+    const config = JSON.parse(
+      readFileSync(join(home, ".memnive", "config.json")),
+    );
     assert(
       Object.values(config.scopePermissions).every(
         (p) => p.logOf && !p.allowGeneration,
@@ -580,9 +694,12 @@ test(
     );
     run(home, ["backup", file]);
     run(restored, ["restore", file]);
-    const before = inspect(join(home, ".memnive/data/memory.sqlite3"), "fixed");
+    const before = inspect(
+      join(home, ".memnive", "data", "memory.sqlite3"),
+      "fixed",
+    );
     const after = inspect(
-      join(restored, ".memnive/data/memory.sqlite3"),
+      join(restored, ".memnive", "data", "memory.sqlite3"),
       "fixed",
     );
     assert.deepEqual(after, before);
@@ -606,7 +723,9 @@ test(
       ...options,
       input: JSON.stringify(input("fixed")),
     });
-    const config = JSON.parse(readFileSync(join(home, ".memnive/config.json")));
+    const config = JSON.parse(
+      readFileSync(join(home, ".memnive", "config.json")),
+    );
     const vectorFile = join(storage, "test-vectors.json");
     const ask = (home) =>
       withMcp(home, "port", async ({ read }) => {
@@ -978,7 +1097,7 @@ test("failed and interrupted generation preserve diagnostics and allow a clean r
         mkdirSync(join(base, "data"), { recursive: true });
         mkdirSync(join(base, "logs"));
         writeFileSync(join(base, "logs", "worker.log"), "synthetic worker log");
-        const db = new DatabaseSync(join(base, "data/memory.sqlite3"));
+        const db = new DatabaseSync(join(base, "data", "memory.sqlite3"));
         db.exec(`CREATE TABLE scope(scope_id,name);
       INSERT INTO scope VALUES(1,'port');
       CREATE TABLE llm_usage(scope_id,stage,model_id,result,input_tokens,output_tokens,cached_input_tokens,reasoning_output_tokens,duration_ms);
@@ -1003,7 +1122,14 @@ test("failed and interrupted generation preserve diagnostics and allow a clean r
     assert(!existsSync(join(output, "luna-generation.json")));
     assert.equal(readFileSync(file, "utf8"), original);
     const failed = messages.at(-1).split("Diagnostics: ")[1];
-    assert(failed.startsWith(join(storage, "failed-luna-")));
+    assert.equal(
+      relative(
+        realpathSync.native(storage),
+        realpathSync.native(dirname(failed)),
+      ),
+      "",
+    );
+    assert(basename(failed).startsWith("failed-luna-"));
     if (failure !== "exception") {
       assert.equal(
         readFileSync(join(failed, "graph.db"), "utf8"),
@@ -1018,10 +1144,10 @@ test("failed and interrupted generation preserve diagnostics and allow a clean r
       assert(Object.hasOwn(saved.entries, sha("synthetic")));
     }
     assert.equal(
-      readFileSync(join(failed, "logs/worker.log"), "utf8"),
+      readFileSync(join(failed, "logs", "worker.log"), "utf8"),
       "synthetic worker log",
     );
-    const db = new DatabaseSync(join(failed, "data/memory.sqlite3"), {
+    const db = new DatabaseSync(join(failed, "data", "memory.sqlite3"), {
       readOnly: true,
     });
     assert.equal(
@@ -1042,13 +1168,13 @@ test("failed and interrupted generation preserve diagnostics and allow a clean r
   );
   await attempt();
   assert.equal(
-    readFileSync(join(storage, "luna/graph.db"), "utf8"),
+    readFileSync(join(storage, "luna", "graph.db"), "utf8"),
     "synthetic graph",
   );
   assert(existsSync(join(output, "luna-generation.json")));
   assert(
     Object.hasOwn(
-      JSON.parse(readFileSync(join(storage, "luna/vectors.json"))).entries,
+      JSON.parse(readFileSync(join(storage, "luna", "vectors.json"))).entries,
       sha("synthetic"),
     ),
   );
@@ -1067,11 +1193,10 @@ test(
       input: JSON.stringify(input("luna")),
       timeout: 60000,
     });
-    const db = new DatabaseSync(join(home, ".memnive/data/memory.sqlite3"));
+    const path = join(home, ".memnive", "data", "memory.sqlite3");
+    const db = new DatabaseSync(path);
     t.after(() => db.close());
-    const stats = new DatabaseSync(join(home, ".memnive/data/memory.sqlite3"), {
-      readOnly: true,
-    });
+    const stats = new DatabaseSync(path, { readOnly: true });
     t.after(() => stats.close());
     const scopesList = projects.flatMap((p) =>
       scopes(p).map((name, i) => ({

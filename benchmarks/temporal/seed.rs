@@ -48,19 +48,21 @@ fn bound(date: Option<String>) -> TimeBound {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = env::args_os().skip(1).collect();
-    let path = ".memnive/data/memory.sqlite3";
+    let home = env::current_dir()?;
+    let base = home.join(".memnive");
+    let data = base.join("data");
+    let path = data.join("memory.sqlite3");
     if let [command, output] = args.as_slice()
         && command == "backup"
     {
         memnive_core::Core::open(path)?.backup(output, &Cancel::new())?;
         return Ok(());
     }
-    let home = env::current_dir()?;
     let mut dir = fs::DirBuilder::new();
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut dir, 0o700);
-    dir.create(home.join(".memnive"))?;
-    dir.create(home.join(".memnive/data"))?;
+    dir.create(&base)?;
+    dir.create(data)?;
     MemoryKeyStore::for_home(&home)?.ensure_base_keys()?;
     if let [command, input] = args.as_slice()
         && command == "restore"
@@ -122,6 +124,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     file.create_new(true).write(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut file, 0o600);
-    serde_json::to_writer(file.open(home.join(".memnive/config.json"))?, &config)?;
+    serde_json::to_writer(file.open(base.join("config.json"))?, &config)?;
     Ok(())
 }

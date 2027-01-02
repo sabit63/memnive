@@ -1,5 +1,5 @@
 {
-  "hash": "0dbd8e7e53a991390d24b2106f072ed378d1bac9cce01979127d023aae222da6",
+  "hash": "f1a05405e9bccbb123f4506557d956fd76aa5d9a9ddb94a0350b171c288d393a",
   "values": [
     {
       "id": 1,
@@ -71,7 +71,7 @@
       "staleHistory": false,
       "staleAdopted": false,
       "unsupported": false,
-      "uncertain": true
+      "uncertain": false
     },
     {
       "id": 10,
@@ -148,11 +148,11 @@
   ],
   "calls": [],
   "usage": {
-    "input_tokens": 11076,
+    "input_tokens": 10926,
     "cached_input_tokens": 6528,
     "cache_write_input_tokens": 0,
-    "output_tokens": 639,
-    "reasoning_output_tokens": 37
+    "output_tokens": 623,
+    "reasoning_output_tokens": 21
   },
   "sessionReady": null,
   "otherMcpCount": 0,

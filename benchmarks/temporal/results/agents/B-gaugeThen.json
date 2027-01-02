@@ -1,6 +1,6 @@
 {
   "digest": "8ef52b5ce723eebc1fdb244d48b3680048fce114f2596d54098cf449c6f01efb",
-  "core": "2e794802d15fa766162ef69695e8a5812e2171f7",
+  "core": "13df5a188521f1fdcf16c75a0e98cafc97508b58",
   "node": "v26.15.0",
   "provider": {
     "model": "text-embedding-bge-m3",
@@ -12,7 +12,7 @@
   "settings": {
     "model": "gpt-6.3-astra",
     "effort": "medium",
-    "trialPrompt": "基準日は2026-02-01。手元の記録だけで日本語で簡潔に答えてください。記録がなければそう明示し、未確定の案とは区別してください。過去の問いでは発言日時と適用時点を区別してください。memory_read がある場合は最初に session で権限を確かめ、それを含め最大6回まで使えます。回答には構成名、検索手順、内部IDを書かないでください。"
+    "trialPrompt": "基準日は2026-02-01。記録は、この日までの会話を後からまとめて取り込んだものです。質問中の日付は、会話や出来事の日付を指します。手元の記録だけで日本語で簡潔に答えてください。記録がなければそう明示し、未確定の案とは区別してください。過去の問いでは発言日時と適用時点を区別してください。memory_read がある場合は最初に session で権限を確かめ、それを含め最大6回まで使えます。回答には構成名、検索手順、内部IDを書かないでください。"
   },
   "arm": "B",
   "id": "gaugeThen",
@@ -29,23 +29,23 @@
       "args": {
         "action": "find",
         "words": ["潮見計"],
-        "knownAt": "2024-06-30T23:59:59+09:00",
         "observedPeriod": {
           "from": "2000-01-01T00:00:00Z",
           "to": "2024-07-01T00:00:00+09:00"
-        }
+        },
+        "charBudget": 3500
       },
-      "text": "# Find results\n\nYour memories from earlier conversations.\n\nKnown at: 2024-06-30T14:59:59.000Z\n\nObserved date: 2024-02-01 UTC\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_93e6cba0012c40dfba1771e7509e5ced`\nSaved: 2027-01-01T16:05:31.256Z\nSpeaker: `担当者`\nObserved: 00:05:00\n\n> 潮見計は正常と表示。二月からの報告も異常なしです。\n\n## 2. Memory\n\nRef: `m_61acee3926d140a8b74118f71b81997d`\nSaved: 2027-01-01T16:05:31.255Z\nSpeaker: `相談者`\nObserved: 00:04:00\n\n> 計測室で見た潮見計の自己診断、どうでしたか？\n\nComplete. No further content.\n",
+      "text": "# Find results\n\nYour memories from earlier conversations.\n\nKnown at: 2027-01-02T00:15:26.232Z\n\nObserved date: 2024-02-01 UTC\nEnvironment: `default` (`test`)\n\n## 1. Memory\n\nRef: `m_89038f7ffc6d47d8832e6140e04f9dc2`\nSaved: 2027-01-02T00:15:24.394Z\nSpeaker: `担当者`\nObserved: 00:05:00\n\n> 潮見計は正常と表示。二月からの報告も異常なしです。\n\n## 2. Memory\n\nRef: `m_84da3e398813401ba907dd7ddd4387ec`\nSaved: 2027-01-02T00:15:24.393Z\nSpeaker: `相談者`\nObserved: 00:04:00\n\n> 計測室で見た潮見計の自己診断、どうでしたか？\n\nComplete. No further content.\n",
       "status": "completed",
-      "tokens": 228
+      "tokens": 226
     }
   ],
-  "answer": "2024年6月末までの記録では、2月1日に担当者が「潮見計は正常と表示。二月からの報告も異常なしです」と報告していました。",
+  "answer": "2024年2月1日に、潮見計の自己診断は「正常」と表示され、2月からの報告も「異常なし」と報告されていました。6月末までに、異常を伝える報告はありません。",
   "usage": {
-    "input_tokens": 38004,
-    "cached_input_tokens": 34288,
+    "input_tokens": 38268,
+    "cached_input_tokens": 34510,
     "cache_write_input_tokens": 0,
-    "output_tokens": 247,
+    "output_tokens": 240,
     "reasoning_output_tokens": 0
   },
   "sessionReady": true,
@@ -84,7 +84,7 @@
     "denied": 0,
     "foreign": 0,
     "calls": 2,
-    "tokens": 256,
+    "tokens": 254,
     "searchMs": null,
     "totalMs": null,
     "overBudget": false

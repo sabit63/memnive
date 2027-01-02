@@ -1,6 +1,6 @@
 {
   "digest": "8ef52b5ce723eebc1fdb244d48b3680048fce114f2596d54098cf449c6f01efb",
-  "core": "2e794802d15fa766162ef69695e8a5812e2171f7",
+  "core": "13df5a188521f1fdcf16c75a0e98cafc97508b58",
   "node": "v26.15.0",
   "provider": {
     "model": "text-embedding-bge-m3",
@@ -12,24 +12,24 @@
   "settings": {
     "model": "gpt-6.3-astra",
     "effort": "medium",
-    "trialPrompt": "基準日は2026-02-01。手元の記録だけで日本語で簡潔に答えてください。記録がなければそう明示し、未確定の案とは区別してください。過去の問いでは発言日時と適用時点を区別してください。memory_read がある場合は最初に session で権限を確かめ、それを含め最大6回まで使えます。回答には構成名、検索手順、内部IDを書かないでください。"
+    "trialPrompt": "基準日は2026-02-01。記録は、この日までの会話を後からまとめて取り込んだものです。質問中の日付は、会話や出来事の日付を指します。手元の記録だけで日本語で簡潔に答えてください。記録がなければそう明示し、未確定の案とは区別してください。過去の問いでは発言日時と適用時点を区別してください。memory_read がある場合は最初に session で権限を確かめ、それを含め最大6回まで使えます。回答には構成名、検索手順、内部IDを書かないでください。"
   },
   "arm": "A",
   "id": "gaugeThen",
   "calls": [],
-  "answer": "2024年6月末までに潮見計の状態について報告された内容は、手元の記録では確認できません。",
+  "answer": "2024年6月末までに潮見計の状態について報告された記録は、手元では確認できません。",
   "usage": {
-    "input_tokens": 33057,
-    "cached_input_tokens": 31193,
+    "input_tokens": 24854,
+    "cached_input_tokens": 23005,
     "cache_write_input_tokens": 0,
-    "output_tokens": 144,
+    "output_tokens": 115,
     "reasoning_output_tokens": 0
   },
   "sessionReady": null,
   "otherMcpCount": 2,
   "otherMcpCalls": [
     {
-      "id": "item_4",
+      "id": "item_3",
       "type": "mcp_tool_call",
       "server": "codex",
       "tool": "list_mcp_resources",
@@ -47,7 +47,7 @@
       "status": "completed"
     },
     {
-      "id": "item_5",
+      "id": "item_4",
       "type": "mcp_tool_call",
       "server": "codex",
       "tool": "list_mcp_resource_templates",
@@ -65,7 +65,7 @@
       "status": "completed"
     }
   ],
-  "execCount": 3,
+  "execCount": 2,
   "execCalls": [
     {
       "id": "item_1",
@@ -74,11 +74,6 @@
     },
     {
       "id": "item_2",
-      "type": "tool_call",
-      "tool": "exec"
-    },
-    {
-      "id": "item_3",
       "type": "tool_call",
       "tool": "exec"
     }

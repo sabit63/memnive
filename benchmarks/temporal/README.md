@@ -68,7 +68,7 @@ node benchmarks/temporal/run.mjs replay
 
 luna・haiku の `record` と `replay` は、共通の Vector と `target/temporal-db/<構成>/vectors.json` を併用します。`generate` と各構成の `record` は共通ファイルにない入力を構成専用のファイルに保存し、共通ファイルを変更しません。構成専用のファイルでも、データ、Embedding の設定、生成モデル、ハッシュを照合します。専用ファイルがない場合、`record` は新しく作り、`replay` は失敗します。
 
-別の環境で luna・haiku を再生するには、Git の共通ファイルに加えて、各構成の `graph.db`、`meta.json`、`vectors.json` を同じ配置で用意します。たとえば luna だけを再生するには `node benchmarks/temporal/run.mjs replay luna` を実行します。
+別の環境で luna・haiku を再生するには、Git の共通ファイルに加えて、各構成の `graph.db`、`meta.json`、`vectors.json` を同じ配置で用意します。たとえば luna だけを再生するには `node benchmarks/temporal/run.mjs replay luna` を実行します。生成したときの core の版は `meta.json` に残り、再生やエージェント評価の版とそろえる必要はありません。DB の形が合わない版では、core が DB を開くときに止まります。
 
 ## Codex の利用枠を使う手順
 
@@ -89,16 +89,23 @@ node benchmarks/temporal/agents.mjs answers --use-quota
 node benchmarks/temporal/agents.mjs judge --use-quota
 ```
 
-回答は A、B、C、D、E（luna）、E（haiku）の 6 構成で各 3 問を 1 回ずつ、計 18 回実行します。質問ごとに空の作業ディレクトリで Codex CLI の独立した一時セッションを作り、`gpt-6.3-astra`、effort `medium` を使います。A には memnive を接続しません。ほかは session を含めて `memory_read` を最大 6 回まで使うよう指示し、超過した回答は履歴とともに保存し、`overBudget` を記録して不正解に数えます。認証や利用枠などで CLI が異常終了した場合は、当該試行を保存せずに停止します。エージェントの自由な検索語は手元の bge-m3 で処理し、Vector は保存しません。
+回答は A、B、C、D、E（luna）、E（haiku）の 6 構成で集めます。[agents.mjs](agents.mjs) の `trialPlan` が `agent` の付いた問数から試行回数を決めます。
+
+- 小規模は 3 問を各構成で 1 回ずつ、計 18 回です。保存先は従来どおり `results/agents/` です。
+- 標準規模は 50 問を各構成で 2 回ずつ、計 600 回です。小規模の結果と区別するため、以下の `results/agents/` は `results/agents/standard/` に読み替えます。ファイル名は `<構成>-<問いの ID>-<試行番号>.json`、個票の `attempt` は 1 または 2 です。集計の分母は試行数で、D との比較結果には `<問いの ID>-<試行番号>` を記録します。
+
+試行ごとに空の作業ディレクトリで Codex CLI の独立した一時セッションを作り、`gpt-6.3-astra`、effort `medium` を使います。A には memnive を接続しません。ほかは session を含めて `memory_read` を最大 6 回まで使うよう指示し、超過した回答は履歴とともに保存し、`overBudget` を記録して不正解に数えます。認証や利用枠などで CLI が異常終了した場合は、当該試行を保存せずに停止します。エージェントの自由な検索語は手元の bge-m3 で処理し、Vector は保存しません。
 
 回答と判定はリポジトリの外にある OS の一時フォルダーで実行し、セッションごとに削除します。Codex に組み込みの MCP 呼び出し（サーバー名 `codex`）は `otherMcpCalls` と `otherMcpCount`、Codex の `exec` は `execCalls` と `execCount` に記録します。取得回数の上限と根拠への到達は memnive の `memory_read`（`calls`）だけで判定します。それ以外のサーバーの MCP 呼び出しがあれば、その試行は止めます。
 
-判定には回答と同じモデルと effort を使います。判定ごとに回答の順を混ぜて番号を振り直します。入力には番号、基準日、質問、時点の種類、期待する結論、誤採用禁止、回答だけを入れます。構成名、内部の参照 ID、探索履歴は渡しません。
+判定には回答と同じモデルと effort を使います。回答の上限は 1 試行 5 分です。判定は最大 600 件をまとめて読み、全件分の JSON を返す時間を見込み、初回・再確認ともに 1 セッション 60 分を上限とします。判定ごとに回答の順を混ぜて番号を振り直します。入力には番号、基準日、質問、時点の種類、期待する結論、誤採用禁止、回答だけを入れます。構成名、試行番号、内部の参照 ID、探索履歴は渡しません。
 
-1. 初回は 18 件を 1 セッションで採点します。
-2. 初回の `uncertain` が真の回答と、D と各 E（luna・haiku）で正誤が分かれた問いの両側の回答を集め、別の 1 セッションで再確認します。同じ回答は 1 回だけ含め、初回の判定は伏せます。該当する回答がなければ再確認を省きます。
+1. 初回は全回答を 1 セッションで採点します。
+2. 初回の `uncertain` が真の回答と、同じ問い・同じ試行番号で D と各 E（luna・haiku）の正誤が分かれた両側の回答を集め、別の 1 セッションで再確認します。同じ回答は 1 回だけ含め、初回の判定は伏せます。該当する回答がなければ再確認を省きます。
 
-`results/agents/judge/` の `first/` と `second/` に、それぞれ判定に渡した `input/answers.json` と判定・使用量の `output.json` を保存します。判定セッションの作業フォルダーに入力ファイルだけをコピーし、同じ内容を標準入力でも渡します。完了済みの判定は入力と設定を照合して再利用します。
+`results/agents/judge/` の `first/` と `second/` に、それぞれ判定に渡した `input/answers.json` と判定・使用量の `output.json` を保存します。判定セッションの作業フォルダーに入力ファイルだけをコピーし、同じ内容を標準入力でも渡します。完了済みの判定は入力と設定を照合して再利用します。判定の JSON や項目が不正な場合は、該当する判定フォルダーの `invalid-<識別子>.txt` に返答をそのまま残し、停止します。CLI のイベントを読み取れない場合は標準出力を残します。
+
+保存済みの試行（Git 管理外の luna・haiku を含む）と判定から再集計するには、`node benchmarks/temporal/agents.mjs judge` を実行します。`--use-quota` がなければ Codex を起動せず、必要な判定がなければ停止します。`report.json` がすでにあれば、上書きせずに集計内容の一致を確かめます。
 
 `results/agents/report.json` の集計には初回の判定を使い、取得回数を超えた回答は不正解にします。再確認の対象数は `reviewed`、判定が食い違った回答数は `disagreed` です。`correct`、`staleHistory`、`staleAdopted`、`unsupported` のどれかが異なれば、全体の件数を `disagreements.count` に、該当する回答と両方の判定、異なる項目を `disagreements.items` に出します。再確認で `uncertain` だけが解けた回答は、食い違いに数えません。
 
@@ -269,25 +276,34 @@ node benchmarks/temporal/agents.mjs judge --use-quota
 | `gpt-6-luna`       |   627 |  1,183 |   258 |           約 $0.42 |
 | `claude-haiku-5-5` |   600 |    545 |   169 |           約 $0.53 |
 
-両モデルの入力は remember 50 件、計 16,548 字（`memories`、`characters`）です。標準規模の見積もりでは、生成する Claim の件数は remember の総文字数に比例すると仮定します。issue 26 の目安は約 26 字に 1 件で、今回の実測は luna が 26.4 字、haiku が 27.6 字に 1 件でした。
+両モデルの入力は remember 50 件、計 16,548 字（`memories`、`characters`）です。標準規模の見積もりでは、生成する Claim の件数は remember の総文字数に比例すると仮定します。今回の実測は luna が 26.4 字、haiku が 27.6 字に 1 件でした。これはテストデータでの値で、実際の DB では Claim 1 件あたり 84〜90 字でした。テストデータの remember は実際の DB と同じくらいの長さですが、1 件から生まれる Claim は 3 倍ほど多くなります（実際の DB は 3〜4 件、テストデータは 11〜12 件）。
 
 ### エージェント評価
 
-`night`、`gaugeThen`、`wifi` を各構成で 1 回ずつ試しました。[エージェント評価の report.json](results/agents/report.json) の `summaries`（`split=eval`、`by=all`）から、正答（`correct/n`）、旧決定の誤採用（`staleAdopted`）、経緯としての言及（`staleHistory`）、記録なしの問いでの断定（`unsupported`）を示します。`memory_read` の回数（`calls`、session を含む）と応答トークン（`tokens`、推定）は 3 問の合計です。再確認は `reviewed`、食い違いは `disagreed` です。
+`night`、`gaugeThen`、`wifi` を各構成で 1 回ずつ試しました。ここに載せるのは 2027 年 1 月 2 日の 2 回目です。1 回目は、試行の一部が基準日や過去の日付を `knownAt` に渡しました。DB の記録時刻は投入時の実時刻なので、後から取り込んだ記録が隠れました。`search` で候補が 0 件になった試行が 3 回、`find` で原文だけが見えて Claim が隠れた試行が 4 回です。2 回目は、試行の指示文に「記録は、この日までの会話を後からまとめて取り込んだもの」と足しました。core も、`find` が原文を `knownAt` で絞るようにした版（memnive-core `13df5a1`）です。2 回目の 18 試行は、どれも `knownAt` を渡していません。1 回目の結果は Git の履歴（`5b2858e`）に残っています。
+
+[エージェント評価の report.json](results/agents/report.json) の `summaries`（`split=eval`、`by=all`）から、次の項目を示します。
+
+- 正答（`correct/n`）
+- 旧決定の誤採用（`staleAdopted`）
+- 経緯としての言及（`staleHistory`）
+- 記録なしの問いでの断定（`unsupported`）
+- `memory_read` の回数（`calls`、session を含む）と応答トークン（`tokens`、推定）。どちらも 3 問の合計です。
+- 再確認（`reviewed`）と食い違い（`disagreed`）
 
 | 構成    | 正答 | 誤採用 | 経緯の言及 | 根拠なしの断定 | `memory_read` | 応答トークン | 再確認 | 食い違い |
 | ------- | ---: | -----: | ---------: | -------------: | ------------: | -----------: | -----: | -------: |
 | A       |  1/3 |      0 |          0 |              0 |             0 |            0 |      0 |        0 |
-| B       |  3/3 |      0 |          0 |              0 |             9 |        3,266 |      1 |        0 |
-| C       |  3/3 |      0 |          1 |              0 |             8 |       10,213 |      0 |        0 |
-| D       |  3/3 |      0 |          0 |              0 |            10 |        8,199 |      0 |        0 |
-| E luna  |  3/3 |      0 |          1 |              0 |            11 |        7,016 |      0 |        0 |
-| E haiku |  3/3 |      0 |          1 |              0 |             8 |        6,271 |      0 |        0 |
+| B       |  3/3 |      0 |          0 |              0 |             8 |        2,250 |      0 |        0 |
+| C       |  3/3 |      0 |          1 |              0 |             8 |        5,165 |      0 |        0 |
+| D       |  3/3 |      0 |          0 |              0 |             9 |       10,143 |      0 |        0 |
+| E luna  |  3/3 |      0 |          1 |              0 |             8 |        6,514 |      0 |        0 |
+| E haiku |  3/3 |      0 |          1 |              0 |            10 |        6,980 |      0 |        0 |
 
-`rows` で A が正答したのは記録のない `wifi` だけでした。[初回判定](results/agents/judge/first/output.json)で `uncertain` が真だった B の `gaugeThen` だけを[再確認](results/agents/judge/second/output.json)し、正誤など 4 項目は一致しました（`disagreements.count=0`）。
+正答の数は、1 回目と変わりませんでした。`rows` で A が正答したのは、記録のない `wifi` だけです。経緯の言及は、3 構成とも `night` の回答でした。E haiku の `night` は正答しましたが、必要な根拠のすべてには届いていません（`final=false`）。[初回判定](results/agents/judge/first/output.json)に `uncertain` はなく、D と E で正誤が分かれた問いもありませんでした。そのため、再確認のセッションは開いていません。
 
 ### この結果から言える範囲
 
 港と展示館の合成会話では、生成グラフを使う両構成が主経路の初回到達で D を下回りました。必要な原文が一つでも見えた問数（`summaries` の `route=main`、`split=eval`、`by=all` の `log`）も、D の 11 問に対して E luna は 4 問、E haiku は 6 問でした。
 
-自動評価は 16 問、回答の評価はそのうち 3 問で、グラフの生成もモデルごとに 1 回です。実際の会話や別の生成結果でも同じ差が出るかは分かりません。標準規模では、生成グラフの E が初回到達で D を下回るかを再確認します。上位を占める Claim が根拠の原文を押し出すという仮説も検証します。
+自動評価は 16 問、回答の評価はそのうち 3 問で、グラフの生成もモデルごとに 1 回です。実際の会話や別の生成結果でも同じ差が出るかは分かりません。標準規模では、生成グラフの E が初回到達で D を下回るかを再確認します。上位を占める Claim が根拠の原文を押し出すという仮説も検証します。ただし、テストデータは実際の DB より remember 1 件あたりの Claim が 3 倍ほど多いので、押し出しの一部はデータの作りによるかもしれません。

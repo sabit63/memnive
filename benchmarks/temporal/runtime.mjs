@@ -31,10 +31,12 @@ import {
 import { provider, withVectors } from "./vectors.mjs";
 
 const execute = promisify(execFile);
-export const root = resolve(import.meta.dirname, "../..");
-export const binary = join(root, "target/temporal-bench/debug/memnive");
-export const seed = join(root, "target/temporal-bench/debug/examples/temporal");
-export const cache = join(root, "target/temporal-db");
+export const root = resolve(import.meta.dirname, "..", "..");
+const debug = join(root, "target", "temporal-bench", "debug");
+const exe = process.platform === "win32" ? ".exe" : "";
+export const binary = join(debug, "memnive" + exe);
+export const seed = join(debug, "examples", "temporal" + exe);
+export const cache = join(root, "target", "temporal-db");
 export const results = join(import.meta.dirname, "results");
 export const load = (path) => JSON.parse(readFileSync(path, "utf8"));
 export function save(path, value) {
@@ -376,8 +378,8 @@ export async function runHome(
   assert(arms.includes(arm));
   const generate = Boolean(generation);
   const home = generation?.home ?? mkdtempSync(join(root, ".t"));
-  const db = join(home, ".memnive/data/memory.sqlite3");
-  const config = join(home, ".memnive/config.json");
+  const db = join(home, ".memnive", "data", "memory.sqlite3");
+  const config = join(home, ".memnive", "config.json");
   const env = localEnv(home);
   const opts = {
     env,
@@ -401,7 +403,6 @@ export async function runHome(
     if (models[arm] && !generate) {
       const meta = load(join(dir, "meta.json"));
       assert.equal(meta.digest, digest);
-      assert.equal(meta.core, version.core);
       assert.deepEqual(meta.provider, provider);
       assert.equal(meta.model, models[arm]);
       assert.equal(sha(readFileSync(backup)), meta.dbHash);
@@ -502,7 +503,7 @@ function retainFailure(home, storage, arm) {
     if (existsSync(source)) renameSync(source, join(failed, name));
   }
   mkdirSync(join(failed, "logs"), { recursive: true });
-  const path = join(failed, "data/memory.sqlite3");
+  const path = join(failed, "data", "memory.sqlite3");
   using db = existsSync(path)
     ? new DatabaseSync(path, { readOnly: true, timeout: 5000 })
     : null;

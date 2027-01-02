@@ -169,16 +169,22 @@ function aggregate(rows) {
   };
 }
 
+// Single-run trials and replay keep their original question IDs.
+export function trialKey({ id, attempt }) {
+  return attempt === undefined ? id : id + "-" + attempt;
+}
+
 function paired(items, baseline, metric) {
   const pair = { metric, n: 0, better: [], worse: [], unchanged: [] };
   for (const row of items) {
-    const d = baseline.get(row.id);
+    const key = trialKey(row);
+    const d = baseline.get(key);
     assert(d && d.embedding === row.embedding);
     if (d[metric] === null) continue;
     pair.n++;
-    if (row[metric] === d[metric]) pair.unchanged.push(row.id);
-    else if (row[metric]) pair.better.push(row.id);
-    else pair.worse.push(row.id);
+    if (row[metric] === d[metric]) pair.unchanged.push(key);
+    else if (row[metric]) pair.better.push(key);
+    else pair.worse.push(key);
   }
   return pair;
 }
@@ -205,7 +211,7 @@ export function report(rows) {
     pairs = [];
   for (const [common, subset] of groups(rows)) {
     const byArm = Object.groupBy(subset, (r) => r.arm);
-    const baseline = new Map(byArm.D?.map((r) => [r.id, r]));
+    const baseline = new Map(byArm.D?.map((r) => [trialKey(r), r]));
     for (const [arm, items] of Object.entries(byArm)) {
       summaries.push({
         ...common,
