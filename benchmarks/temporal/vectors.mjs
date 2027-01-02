@@ -76,9 +76,14 @@ export async function withVectors(mode, fn, file = defaultFile, graph) {
   const probe = mode === "probe";
   const path = graph ? join(graph.dir, "vectors.json") : file;
   const expected = graph
-    ? { ...header, generationModel: models[graph.arm] }
+    ? {
+        ...header,
+        digest: graph.digest ?? digest,
+        generationModel: models[graph.arm],
+      }
     : header;
-  const shared = graph ? readVectors(file, header) : {};
+  const shared =
+    graph && expected.digest === digest ? readVectors(file, header) : {};
   const entries =
     mode === "replay" || (mode === "record" && existsSync(path))
       ? readVectors(path, expected)

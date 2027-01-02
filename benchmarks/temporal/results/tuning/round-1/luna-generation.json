@@ -1,0 +1,419 @@
+{
+  "digest": "766cbdfdea14ebe082a84afdf6366ce5d09f66a0fecced4465eba310d756fa99",
+  "core": "13df5a188521f1fdcf16c75a0e98cafc97508b58",
+  "node": "v26.15.0",
+  "provider": {
+    "model": "text-embedding-bge-m3",
+    "dimensions": 1024,
+    "maxChars": 1500,
+    "minSimilarity": 0.73,
+    "entityMinSimilarity": 0.85
+  },
+  "model": "gpt-6-luna",
+  "binary": "adb49da64e16b843c1b845ff5de07e709b222f61a4e8955e5a2f6ef72be49e1d",
+  "dbHash": "5534c0c1ac02a950fe31b3b27ccae96c0e63bf273239392443f69960325f1020",
+  "config": {
+    "schemaVersion": 1,
+    "revision": 0,
+    "scopePermissions": {
+      "1dbed1da-9757-4e62-998c-ff8a8695bad4": {
+        "logOf": "6825c936-cf0b-4efd-bf3e-b100f35641cc",
+        "allowGeneration": false
+      },
+      "2830a77e-829e-4888-8a9e-5ccca02eeb7f": {
+        "logOf": "bcc372a5-fe5d-4a7b-a157-2da59f069223",
+        "allowGeneration": false
+      },
+      "6048131f-0ff8-478e-9c5c-97ea08d880fc": {
+        "logOf": "c66536ea-c244-4bbe-b4f4-84950430faf0",
+        "allowGeneration": false
+      },
+      "a41b9aaa-432e-43d4-a843-b0d020462081": {
+        "logOf": "77f28b53-bde5-4ed4-af67-934e9bbc24b5",
+        "allowGeneration": false
+      },
+      "a4227780-f26e-498e-a8f9-f6a827bdc09d": {
+        "logOf": "9d1c1bdf-baa4-43fc-993d-c13259e61abc",
+        "allowGeneration": false
+      }
+    }
+  },
+  "memories": 50,
+  "characters": 16131,
+  "prompts": [
+    {
+      "stage": "contents",
+      "fingerprint": "CF0C9BE81BD5CB08C8D1B7E85CDCC6B8151BDCC3544BE2CB1A39885A79C99F8A",
+      "generator": "1B7DB4EB4E004FC64E49D8D9A776962A1207294F41BA2D043662FE1353F20D0A"
+    },
+    {
+      "stage": "plan",
+      "fingerprint": "9372DD4F61B427CBC7BB87F19A6075CCF100EE4015607A39541AF1A1BFDE1440",
+      "generator": "C32D590AD723E24687AA3BC762B7BF7EBB02823FDC5D89BABB01E0145C2BAEC5"
+    }
+  ],
+  "usage": {
+    "plan": [
+      {
+        "name": "kiln",
+        "stage": "plan",
+        "model": "gpt-6-luna",
+        "result": "completed",
+        "calls": 10,
+        "input": 44093,
+        "output": 29694,
+        "cached": 36549,
+        "reasoning": 23264,
+        "ms": 143998
+      },
+      {
+        "name": "orchard",
+        "stage": "plan",
+        "model": "gpt-6-luna",
+        "result": "completed",
+        "calls": 10,
+        "input": 43847,
+        "output": 32321,
+        "cached": 40610,
+        "reasoning": 24961,
+        "ms": 116355
+      },
+      {
+        "name": "puppets",
+        "stage": "plan",
+        "model": "gpt-6-luna",
+        "result": "completed",
+        "calls": 10,
+        "input": 44013,
+        "output": 29784,
+        "cached": 40610,
+        "reasoning": 23053,
+        "ms": 96480
+      },
+      {
+        "name": "rubybook",
+        "stage": "plan",
+        "model": "gpt-6-luna",
+        "result": "completed",
+        "calls": 10,
+        "input": 43501,
+        "output": 27594,
+        "cached": 40610,
+        "reasoning": 22018,
+        "ms": 131095
+      },
+      {
+        "name": "soundwalk",
+        "stage": "plan",
+        "model": "gpt-6-luna",
+        "result": "completed",
+        "calls": 10,
+        "input": 43682,
+        "output": 27540,
+        "cached": 40610,
+        "reasoning": 21033,
+        "ms": 152703
+      }
+    ],
+    "contents": [
+      {
+        "name": "kiln",
+        "stage": "contents",
+        "model": "gpt-6-luna",
+        "result": "completed",
+        "calls": 10,
+        "input": 29851,
+        "output": 46840,
+        "cached": 21987,
+        "reasoning": 36205,
+        "ms": 376066
+      },
+      {
+        "name": "orchard",
+        "stage": "contents",
+        "model": "gpt-6-luna",
+        "result": "completed",
+        "calls": 10,
+        "input": 30509,
+        "output": 52678,
+        "cached": 24430,
+        "reasoning": 42569,
+        "ms": 422011
+      },
+      {
+        "name": "puppets",
+        "stage": "contents",
+        "model": "gpt-6-luna",
+        "result": "completed",
+        "calls": 11,
+        "input": 33073,
+        "output": 52088,
+        "cached": 27514,
+        "reasoning": 40492,
+        "ms": 399584
+      },
+      {
+        "name": "rubybook",
+        "stage": "contents",
+        "model": "gpt-6-luna",
+        "result": "completed",
+        "calls": 10,
+        "input": 29060,
+        "output": 44107,
+        "cached": 24430,
+        "reasoning": 34865,
+        "ms": 343139
+      },
+      {
+        "name": "soundwalk",
+        "stage": "contents",
+        "model": "gpt-6-luna",
+        "result": "completed",
+        "calls": 10,
+        "input": 29826,
+        "output": 45420,
+        "cached": 24430,
+        "reasoning": 35780,
+        "ms": 365628
+      }
+    ],
+    "entity": [
+      {
+        "name": "kiln",
+        "stage": "entity",
+        "model": "gpt-6-luna",
+        "result": "completed",
+        "calls": 120,
+        "input": 194019,
+        "output": 19579,
+        "cached": 0,
+        "reasoning": 16234,
+        "ms": 262124
+      },
+      {
+        "name": "orchard",
+        "stage": "entity",
+        "model": "gpt-6-luna",
+        "result": "completed",
+        "calls": 103,
+        "input": 166628,
+        "output": 22468,
+        "cached": 0,
+        "reasoning": 19596,
+        "ms": 263923
+      },
+      {
+        "name": "puppets",
+        "stage": "entity",
+        "model": "gpt-6-luna",
+        "result": "completed",
+        "calls": 114,
+        "input": 175655,
+        "output": 18770,
+        "cached": 0,
+        "reasoning": 15536,
+        "ms": 250348
+      },
+      {
+        "name": "rubybook",
+        "stage": "entity",
+        "model": "gpt-6-luna",
+        "result": "completed",
+        "calls": 100,
+        "input": 117911,
+        "output": 16790,
+        "cached": 0,
+        "reasoning": 14127,
+        "ms": 227929
+      },
+      {
+        "name": "soundwalk",
+        "stage": "entity",
+        "model": "gpt-6-luna",
+        "result": "completed",
+        "calls": 111,
+        "input": 156282,
+        "output": 18822,
+        "cached": 0,
+        "reasoning": 15799,
+        "ms": 247604
+      }
+    ]
+  },
+  "density": {
+    "total": {
+      "memories": 50,
+      "characters": 16131,
+      "claims": 259,
+      "charactersPerClaim": 62.28185328185328,
+      "claimsPerMemory": {
+        "mean": 5.18,
+        "median": 4,
+        "p90": 10
+      },
+      "claimCharacters": {
+        "mean": 86.57915057915058,
+        "median": 67,
+        "p90": 159
+      },
+      "positionShares": {
+        "proposed": 0.0694980694980695,
+        "planned": 0.2277992277992278,
+        "approved": 0.04247104247104247,
+        "performed": 0.24324324324324326,
+        "asserted": 0.3552123552123552,
+        "withdrawn": 0.019305019305019305,
+        "unconfirmed": 0.04247104247104247
+      },
+      "entities": 870,
+      "entityClaims": 1634,
+      "entitiesPerClaim": 3.359073359073359,
+      "entityClaimsPerClaim": 6.308880308880309
+    },
+    "projects": {
+      "kiln": {
+        "memories": 10,
+        "characters": 3464,
+        "claims": 46,
+        "charactersPerClaim": 75.30434782608695,
+        "claimsPerMemory": {
+          "mean": 4.6,
+          "median": 4,
+          "p90": 8
+        },
+        "claimCharacters": {
+          "mean": 98.6304347826087,
+          "median": 63,
+          "p90": 238
+        },
+        "positionShares": {
+          "proposed": 0.08695652173913043,
+          "planned": 0.41304347826086957,
+          "approved": 0.043478260869565216,
+          "performed": 0.1956521739130435,
+          "asserted": 0.2608695652173913
+        },
+        "entities": 171,
+        "entityClaims": 303,
+        "entitiesPerClaim": 3.717391304347826,
+        "entityClaimsPerClaim": 6.586956521739131
+      },
+      "orchard": {
+        "memories": 10,
+        "characters": 3212,
+        "claims": 60,
+        "charactersPerClaim": 53.53333333333333,
+        "claimsPerMemory": {
+          "mean": 6,
+          "median": 4,
+          "p90": 10
+        },
+        "claimCharacters": {
+          "mean": 81.2,
+          "median": 58,
+          "p90": 147
+        },
+        "positionShares": {
+          "asserted": 0.38333333333333336,
+          "proposed": 0.05,
+          "planned": 0.2,
+          "approved": 0.03333333333333333,
+          "performed": 0.2833333333333333,
+          "withdrawn": 0.016666666666666666,
+          "unconfirmed": 0.03333333333333333
+        },
+        "entities": 176,
+        "entityClaims": 431,
+        "entitiesPerClaim": 2.933333333333333,
+        "entityClaimsPerClaim": 7.183333333333334
+      },
+      "puppets": {
+        "memories": 10,
+        "characters": 3339,
+        "claims": 51,
+        "charactersPerClaim": 65.47058823529412,
+        "claimsPerMemory": {
+          "mean": 5.1,
+          "median": 5.5,
+          "p90": 7
+        },
+        "claimCharacters": {
+          "mean": 89.37254901960785,
+          "median": 71,
+          "p90": 159
+        },
+        "positionShares": {
+          "performed": 0.2549019607843137,
+          "asserted": 0.37254901960784315,
+          "proposed": 0.058823529411764705,
+          "planned": 0.17647058823529413,
+          "approved": 0.0392156862745098,
+          "unconfirmed": 0.0784313725490196,
+          "withdrawn": 0.0196078431372549
+        },
+        "entities": 182,
+        "entityClaims": 317,
+        "entitiesPerClaim": 3.5686274509803924,
+        "entityClaimsPerClaim": 6.215686274509804
+      },
+      "rubybook": {
+        "memories": 10,
+        "characters": 2974,
+        "claims": 45,
+        "charactersPerClaim": 66.08888888888889,
+        "claimsPerMemory": {
+          "mean": 4.5,
+          "median": 4,
+          "p90": 7
+        },
+        "claimCharacters": {
+          "mean": 89.31111111111112,
+          "median": 74,
+          "p90": 131
+        },
+        "positionShares": {
+          "performed": 0.24444444444444444,
+          "asserted": 0.28888888888888886,
+          "approved": 0.06666666666666667,
+          "proposed": 0.1111111111111111,
+          "planned": 0.2222222222222222,
+          "withdrawn": 0.022222222222222223,
+          "unconfirmed": 0.044444444444444446
+        },
+        "entities": 172,
+        "entityClaims": 266,
+        "entitiesPerClaim": 3.8222222222222224,
+        "entityClaimsPerClaim": 5.911111111111111
+      },
+      "soundwalk": {
+        "memories": 10,
+        "characters": 3142,
+        "claims": 57,
+        "charactersPerClaim": 55.12280701754386,
+        "claimsPerMemory": {
+          "mean": 5.7,
+          "median": 4,
+          "p90": 11
+        },
+        "claimCharacters": {
+          "mean": 77.85964912280701,
+          "median": 69,
+          "p90": 125
+        },
+        "positionShares": {
+          "performed": 0.22807017543859648,
+          "proposed": 0.05263157894736842,
+          "asserted": 0.43859649122807015,
+          "approved": 0.03508771929824561,
+          "planned": 0.15789473684210525,
+          "unconfirmed": 0.05263157894736842,
+          "withdrawn": 0.03508771929824561
+        },
+        "entities": 169,
+        "entityClaims": 317,
+        "entitiesPerClaim": 2.9649122807017543,
+        "entityClaimsPerClaim": 5.56140350877193
+      }
+    }
+  }
+}

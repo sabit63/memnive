@@ -1,0 +1,422 @@
+{
+  "digest": "b0d6938a08d0cbaec55e9582737285d7eddbe17d2b7d1fe20d6c3cac9a832d91",
+  "core": "13df5a188521f1fdcf16c75a0e98cafc97508b58",
+  "node": "v26.15.0",
+  "provider": {
+    "model": "text-embedding-bge-m3",
+    "dimensions": 1024,
+    "maxChars": 1500,
+    "minSimilarity": 0.73,
+    "entityMinSimilarity": 0.85
+  },
+  "model": "claude-haiku-5-5",
+  "binary": "adb49da64e16b843c1b845ff5de07e709b222f61a4e8955e5a2f6ef72be49e1d",
+  "dbHash": "a14558bd6e47d4f3fc1424d23f31fef3978b7ef18513aab237342c44fc15018e",
+  "config": {
+    "schemaVersion": 1,
+    "revision": 0,
+    "scopePermissions": {
+      "034b8399-70e0-408b-9ecd-8ff572e6cbb3": {
+        "logOf": "4a2eeb91-1a80-45d7-b104-58b24772789d",
+        "allowGeneration": false
+      },
+      "179a69d2-c0fa-42a7-b140-ac1e44d6ab08": {
+        "logOf": "940a23b3-8a4d-42ad-9f68-2bb631ba955e",
+        "allowGeneration": false
+      },
+      "32747b82-dde3-473c-ba51-db5e7ecc5ef4": {
+        "logOf": "a8974f7a-127c-4eac-bf4e-05c1179460bf",
+        "allowGeneration": false
+      },
+      "aec9f364-f426-4a82-b4d9-7dcffca7d609": {
+        "logOf": "1ec31bc1-df40-4c66-820d-2921e8ab3178",
+        "allowGeneration": false
+      },
+      "f31ead3e-35da-4d86-b72a-ac5aa2bd67c4": {
+        "logOf": "36c1a742-c8f7-44c0-9e86-9b8f28d1a72c",
+        "allowGeneration": false
+      }
+    }
+  },
+  "memories": 50,
+  "characters": 15783,
+  "prompts": [
+    {
+      "stage": "contents",
+      "fingerprint": "CF0C9BE81BD5CB08C8D1B7E85CDCC6B8151BDCC3544BE2CB1A39885A79C99F8A",
+      "generator": "8136530497673DF2ED2E4CDBE79087B54CC1AD7D9F2E5567A63190EAAC822899"
+    },
+    {
+      "stage": "plan",
+      "fingerprint": "9372DD4F61B427CBC7BB87F19A6075CCF100EE4015607A39541AF1A1BFDE1440",
+      "generator": "1D7A70B86A16396C0903C6651083489ECBCCE933914A23CB55C9F1E9614449F6"
+    }
+  ],
+  "failures": [],
+  "usage": {
+    "plan": [
+      {
+        "name": "kiln",
+        "stage": "plan",
+        "model": "claude-haiku-5-5",
+        "result": "completed",
+        "calls": 10,
+        "input": 82984,
+        "output": 109605,
+        "cached": 47418,
+        "reasoning": 102784,
+        "ms": 459483
+      },
+      {
+        "name": "orchard",
+        "stage": "plan",
+        "model": "claude-haiku-5-5",
+        "result": "completed",
+        "calls": 10,
+        "input": 82754,
+        "output": 114579,
+        "cached": 79030,
+        "reasoning": 108369,
+        "ms": 484466
+      },
+      {
+        "name": "puppets",
+        "stage": "plan",
+        "model": "claude-haiku-5-5",
+        "result": "completed",
+        "calls": 10,
+        "input": 82782,
+        "output": 107947,
+        "cached": 79030,
+        "reasoning": 101246,
+        "ms": 450308
+      },
+      {
+        "name": "rubybook",
+        "stage": "plan",
+        "model": "claude-haiku-5-5",
+        "result": "completed",
+        "calls": 10,
+        "input": 82442,
+        "output": 89182,
+        "cached": 79030,
+        "reasoning": 83218,
+        "ms": 371256
+      },
+      {
+        "name": "soundwalk",
+        "stage": "plan",
+        "model": "claude-haiku-5-5",
+        "result": "completed",
+        "calls": 10,
+        "input": 82592,
+        "output": 88083,
+        "cached": 79030,
+        "reasoning": 82651,
+        "ms": 371711
+      }
+    ],
+    "contents": [
+      {
+        "name": "kiln",
+        "stage": "contents",
+        "model": "claude-haiku-5-5",
+        "result": "completed",
+        "calls": 11,
+        "input": 54095,
+        "output": 30394,
+        "cached": 44090,
+        "reasoning": 24840,
+        "ms": 140098
+      },
+      {
+        "name": "orchard",
+        "stage": "contents",
+        "model": "claude-haiku-5-5",
+        "result": "completed",
+        "calls": 10,
+        "input": 49058,
+        "output": 21845,
+        "cached": 44090,
+        "reasoning": 17670,
+        "ms": 105108
+      },
+      {
+        "name": "puppets",
+        "stage": "contents",
+        "model": "claude-haiku-5-5",
+        "result": "completed",
+        "calls": 10,
+        "input": 49223,
+        "output": 31085,
+        "cached": 44090,
+        "reasoning": 26001,
+        "ms": 142080
+      },
+      {
+        "name": "rubybook",
+        "stage": "contents",
+        "model": "claude-haiku-5-5",
+        "result": "completed",
+        "calls": 10,
+        "input": 48700,
+        "output": 22602,
+        "cached": 44090,
+        "reasoning": 18625,
+        "ms": 106218
+      },
+      {
+        "name": "soundwalk",
+        "stage": "contents",
+        "model": "claude-haiku-5-5",
+        "result": "completed",
+        "calls": 10,
+        "input": 48414,
+        "output": 23198,
+        "cached": 44090,
+        "reasoning": 19621,
+        "ms": 110368
+      }
+    ],
+    "entity": [
+      {
+        "name": "kiln",
+        "stage": "entity",
+        "model": "claude-haiku-5-5",
+        "result": "completed",
+        "calls": 30,
+        "input": 53107,
+        "output": 8573,
+        "cached": 31050,
+        "reasoning": 7935,
+        "ms": 59236
+      },
+      {
+        "name": "orchard",
+        "stage": "entity",
+        "model": "claude-haiku-5-5",
+        "result": "completed",
+        "calls": 22,
+        "input": 47469,
+        "output": 8590,
+        "cached": 22770,
+        "reasoning": 8154,
+        "ms": 57366
+      },
+      {
+        "name": "puppets",
+        "stage": "entity",
+        "model": "claude-haiku-5-5",
+        "result": "completed",
+        "calls": 30,
+        "input": 64469,
+        "output": 7704,
+        "cached": 30015,
+        "reasoning": 7123,
+        "ms": 55944
+      },
+      {
+        "name": "rubybook",
+        "stage": "entity",
+        "model": "claude-haiku-5-5",
+        "result": "completed",
+        "calls": 14,
+        "input": 23450,
+        "output": 3727,
+        "cached": 14490,
+        "reasoning": 3451,
+        "ms": 27041
+      },
+      {
+        "name": "soundwalk",
+        "stage": "entity",
+        "model": "claude-haiku-5-5",
+        "result": "completed",
+        "calls": 18,
+        "input": 37951,
+        "output": 4900,
+        "cached": 18630,
+        "reasoning": 4568,
+        "ms": 35799
+      }
+    ]
+  },
+  "density": {
+    "total": {
+      "memories": 50,
+      "characters": 15783,
+      "claims": 166,
+      "charactersPerClaim": 95.07831325301204,
+      "claimsPerMemory": {
+        "mean": 3.32,
+        "median": 3,
+        "p90": 5
+      },
+      "claimCharacters": {
+        "mean": 110.98192771084338,
+        "median": 85.5,
+        "p90": 217
+      },
+      "positionShares": {
+        "approved": 0.0783132530120482,
+        "unconfirmed": 0.060240963855421686,
+        "performed": 0.1746987951807229,
+        "planned": 0.25903614457831325,
+        "proposed": 0.12048192771084337,
+        "asserted": 0.2710843373493976,
+        "withdrawn": 0.03614457831325301
+      },
+      "entities": 293,
+      "entityClaims": 517,
+      "entitiesPerClaim": 1.7650602409638554,
+      "entityClaimsPerClaim": 3.1144578313253013
+    },
+    "projects": {
+      "kiln": {
+        "memories": 10,
+        "characters": 3349,
+        "claims": 37,
+        "charactersPerClaim": 90.51351351351352,
+        "claimsPerMemory": {
+          "mean": 3.7,
+          "median": 3,
+          "p90": 4
+        },
+        "claimCharacters": {
+          "mean": 104.1891891891892,
+          "median": 85,
+          "p90": 225
+        },
+        "positionShares": {
+          "approved": 0.08108108108108109,
+          "unconfirmed": 0.08108108108108109,
+          "performed": 0.16216216216216217,
+          "planned": 0.32432432432432434,
+          "proposed": 0.10810810810810811,
+          "asserted": 0.21621621621621623,
+          "withdrawn": 0.02702702702702703
+        },
+        "entities": 66,
+        "entityClaims": 123,
+        "entitiesPerClaim": 1.7837837837837838,
+        "entityClaimsPerClaim": 3.324324324324324
+      },
+      "orchard": {
+        "memories": 10,
+        "characters": 3148,
+        "claims": 31,
+        "charactersPerClaim": 101.54838709677419,
+        "claimsPerMemory": {
+          "mean": 3.1,
+          "median": 3,
+          "p90": 4
+        },
+        "claimCharacters": {
+          "mean": 124.03225806451613,
+          "median": 87,
+          "p90": 234
+        },
+        "positionShares": {
+          "asserted": 0.22580645161290322,
+          "approved": 0.06451612903225806,
+          "planned": 0.3548387096774194,
+          "proposed": 0.12903225806451613,
+          "performed": 0.12903225806451613,
+          "unconfirmed": 0.06451612903225806,
+          "withdrawn": 0.03225806451612903
+        },
+        "entities": 54,
+        "entityClaims": 100,
+        "entitiesPerClaim": 1.7419354838709677,
+        "entityClaimsPerClaim": 3.225806451612903
+      },
+      "puppets": {
+        "memories": 10,
+        "characters": 3115,
+        "claims": 36,
+        "charactersPerClaim": 86.52777777777777,
+        "claimsPerMemory": {
+          "mean": 3.6,
+          "median": 2.5,
+          "p90": 3
+        },
+        "claimCharacters": {
+          "mean": 102.75,
+          "median": 82.5,
+          "p90": 231
+        },
+        "positionShares": {
+          "approved": 0.05555555555555555,
+          "planned": 0.16666666666666666,
+          "performed": 0.3055555555555556,
+          "proposed": 0.1111111111111111,
+          "unconfirmed": 0.08333333333333333,
+          "withdrawn": 0.027777777777777776,
+          "asserted": 0.25
+        },
+        "entities": 74,
+        "entityClaims": 126,
+        "entitiesPerClaim": 2.0555555555555554,
+        "entityClaimsPerClaim": 3.5
+      },
+      "rubybook": {
+        "memories": 10,
+        "characters": 3021,
+        "claims": 34,
+        "charactersPerClaim": 88.8529411764706,
+        "claimsPerMemory": {
+          "mean": 3.4,
+          "median": 2.5,
+          "p90": 7
+        },
+        "claimCharacters": {
+          "mean": 104.70588235294117,
+          "median": 85.5,
+          "p90": 217
+        },
+        "positionShares": {
+          "approved": 0.08823529411764706,
+          "asserted": 0.35294117647058826,
+          "proposed": 0.14705882352941177,
+          "unconfirmed": 0.029411764705882353,
+          "performed": 0.11764705882352941,
+          "planned": 0.23529411764705882,
+          "withdrawn": 0.029411764705882353
+        },
+        "entities": 48,
+        "entityClaims": 82,
+        "entitiesPerClaim": 1.411764705882353,
+        "entityClaimsPerClaim": 2.411764705882353
+      },
+      "soundwalk": {
+        "memories": 10,
+        "characters": 3150,
+        "claims": 28,
+        "charactersPerClaim": 112.5,
+        "claimsPerMemory": {
+          "mean": 2.8,
+          "median": 2,
+          "p90": 4
+        },
+        "claimCharacters": {
+          "mean": 123.71428571428571,
+          "median": 92.5,
+          "p90": 200
+        },
+        "positionShares": {
+          "approved": 0.10714285714285714,
+          "asserted": 0.32142857142857145,
+          "proposed": 0.10714285714285714,
+          "performed": 0.14285714285714285,
+          "planned": 0.21428571428571427,
+          "unconfirmed": 0.03571428571428571,
+          "withdrawn": 0.07142857142857142
+        },
+        "entities": 51,
+        "entityClaims": 86,
+        "entitiesPerClaim": 1.8214285714285714,
+        "entityClaimsPerClaim": 3.0714285714285716
+      }
+    }
+  }
+}

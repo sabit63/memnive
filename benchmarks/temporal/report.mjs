@@ -3,40 +3,131 @@ import { quoted } from "../report.mjs";
 import { corpus, scopes } from "./corpus.mjs";
 
 const byId = new Map(corpus.records.map((r) => [r.id, r]));
-const keysByMemory = new Map(
-  corpus.events
-    .filter((e) => e.memory)
-    .map((e) => [corpus.links[e.id].remember, e.keys]),
-);
+const keysById = new Map();
+for (const event of corpus.events) {
+  const { log, remember } = corpus.links[event.id];
+  keysById.set(log[1], event.keys);
+  if (remember) keysById.set(remember, event.keys);
+}
 const channels = ["log", "remember", "claim", "reference"];
-function sections(call, index) {
+const contains = (keys, text) => keys.every((key) => text.includes(key));
+
+export function graphDiagnostics(refs, claimTexts, tasks = corpus.tasks) {
+  const projects = {};
+  for (const r of corpus.records) {
+    const counts = (projects[r.project] ??= { claims: 0, logs: 0 });
+    if (r.log) counts.logs++;
+  }
+  const bySource = new Map();
+  for (const [ref, text] of Object.entries(claimTexts)) {
+    const ids = refs[ref];
+    projects[byId.get(ids[0]).project].claims++;
+    for (const id of ids) {
+      if (!keysById.has(id)) continue;
+      if (!bySource.has(id)) bySource.set(id, []);
+      bySource.get(id).push(text);
+    }
+  }
+  for (const counts of Object.values(projects))
+    counts.claimsPerLog = counts.claims / counts.logs;
+  const result = { projects };
+  for (const [split, items] of Object.entries(
+    Object.groupBy(tasks, (t) => t.split),
+  )) {
+    const stats = { targets: 0, generated: [], split: [], missing: [] };
+    for (const event of new Set(items.flatMap((t) => t.required))) {
+      const id = corpus.links[event].remember;
+      const keys = keysById.get(id);
+      if (!keys?.length) continue;
+      stats.targets++;
+      const texts = bySource.get(id) ?? [];
+      if (contains(keys, texts.join("\n"))) {
+        stats.generated.push(event);
+        if (!texts.some((text) => contains(keys, text)))
+          stats.split.push(event);
+      } else stats.missing.push(event);
+    }
+    result[split] = stats;
+  }
+  return result;
+}
+
+export const displayRefs = (text) =>
+  [...text.matchAll(/`([mcte]_[a-f0-9]{32})(?:_\d+)?`/gu)].map((m) => m[1]);
+
+function collectKeys(seenKeys, id, body) {
+  const keys = keysById.get(id);
+  if (!keys?.length) return;
+  const matched = keys.filter((key) => body.includes(key));
+  if (!matched.length) return;
+  if (!seenKeys.has(id)) seenKeys.set(id, new Set());
+  const seen = seenKeys.get(id);
+  for (const key of matched) seen.add(key);
+  return {
+    complete: keys.every((key) => seen.has(key)),
+    single: matched.length === keys.length,
+  };
+}
+
+function memoryEvidence(ids, body, seenKeys) {
+  const result = { log: [], remember: [], support: [] };
+  for (const id of ids) {
+    const match = collectKeys(seenKeys, id, body);
+    if (!match) continue;
+    result.support.push(id);
+    if (match.complete) result[byId.get(id).log ? "log" : "remember"].push(id);
+  }
+  return result;
+}
+
+function sections(call, index, seenKeys) {
   if (!call || call.isError || call.status === "failed") return [];
-  return call.text
-    .split(/^## \d+\. /mu)
-    .slice(1)
-    .map((section) => {
-      const body = quoted(section).join("\n");
-      const ids = { log: [], remember: [], claim: [], reference: [] };
-      for (const [, ref] of section.matchAll(
-        /`([mcte]_[a-f0-9]{32})(?:_\d+)?`/gu,
-      )) {
-        assert(index[ref], "Unknown ref " + ref);
-        for (const id of index[ref]) {
-          const record = byId.get(id);
-          let channel = "reference";
-          if (ref.startsWith("m_") && body.includes(record.body))
-            channel = record.log ? "log" : "remember";
-          if (
-            ref.startsWith("c_") &&
-            section.startsWith("Claim") &&
-            keysByMemory.get(id)?.every((key) => body.includes(key))
-          )
-            channel = "claim";
-          ids[channel].push(id);
-        }
-      }
-      return ids;
+  const [header, ...numbered] = call.text.split(/^## \d+\. /mu);
+  const candidates = numbered.map((section) => {
+    const body = quoted(section).join("\n");
+    const refs = displayRefs(section);
+    const reference = refs.flatMap((ref) => {
+      assert(index[ref], "Unknown ref " + ref);
+      return index[ref];
     });
+    const ref = refs[0];
+    const memory =
+      ref?.startsWith("m_") && /^(?:Memory|Nearby turn)/u.test(section);
+    const ids = {
+      ...memoryEvidence(memory ? index[ref] : [], body, seenKeys.memory),
+      reference,
+      claim: [],
+      single: [],
+    };
+    if (section.startsWith("Claim") && ref?.startsWith("c_")) {
+      ids.sources = index[ref];
+      for (const id of ids.sources) {
+        const match = collectKeys(seenKeys.claim, id, body);
+        if (!match) continue;
+        ids.support.push(id);
+        if (match.single) ids.single.push(id);
+        if (match.complete) ids.claim.push(id);
+      }
+    }
+    return ids;
+  });
+  // Search can also show unranked excerpts of newer memories above the list.
+  for (const line of header.split("\n")) {
+    if (!line.startsWith("- `m_")) continue;
+    const preview = line.match(
+      /^- `(m_[a-f0-9]{32})` `[^`]*` (?:Match: \*\*unverified\*\* )?(?:Speaker: (`+)(?!`).*?(?<!`)\2 )?(`+)(?!`)(.*)(?<!`)\3$/u,
+    );
+    assert(preview, "Malformed memory preview: " + line);
+    const [, ref, , , body] = preview;
+    assert(index[ref], "Unknown ref " + ref);
+    candidates.push({
+      ...memoryEvidence(index[ref], body, seenKeys.memory),
+      reference: index[ref],
+      claim: [],
+      preview: true,
+    });
+  }
+  return candidates;
 }
 
 export function score(task, calls, index, timeline = false) {
@@ -46,8 +137,10 @@ export function score(task, calls, index, timeline = false) {
       ? task.evidence.some((set) => set.every((id) => seen.has(id)))
       : null;
   const lookups = calls.filter((c) => c.args.action !== "session");
-  const pages = lookups.map((c) => sections(c, index));
-  const first = pages[0] ?? [];
+  const seenKeys = { memory: new Map(), claim: new Map() };
+  const pages = lookups.map((c) => sections(c, index, seenKeys));
+  const initial = pages[0] ?? [];
+  const first = initial.filter((s) => !s.preview);
   const all = pages.flat();
   const visible = (section) => [
     ...section.log,
@@ -56,6 +149,18 @@ export function score(task, calls, index, timeline = false) {
   ];
   const hit = (section) => visible(section).some((id) => relevant.has(id));
   const rank = timeline ? null : first.findIndex(hit) + 1 || null;
+  const firstClaims = new Set(first.flatMap((s) => s.claim));
+  const firstMemories = new Set(
+    initial.flatMap((s) => [...s.log, ...s.remember]),
+  );
+  const singleClaims = new Set(first.flatMap((s) => s.single));
+  const topSources = new Set();
+  let repeatedClaims = 0;
+  for (const { sources } of first.slice(0, 5)) {
+    if (!sources) continue;
+    if (sources.some((id) => topSources.has(id))) repeatedClaims++;
+    for (const id of sources) topSources.add(id);
+  }
   const arrived = Object.fromEntries(
     channels.map((channel) => [
       channel,
@@ -73,7 +178,7 @@ export function score(task, calls, index, timeline = false) {
         /Unknown Scope name|SCOPE_DENIED/u.test(c.text)),
   );
   return {
-    first: covered(new Set(first.flatMap(visible))),
+    first: covered(new Set(initial.flatMap(visible))),
     final: covered(shown),
     direct: covered(arrived.log),
     log: [...arrived.log].some((id) => relevant.has(id)),
@@ -84,11 +189,21 @@ export function score(task, calls, index, timeline = false) {
       ? all.some((s) => visible(s).some((id) => task.old.includes(id)))
       : null,
     rank,
-    noise: relevant.size ? first.filter((s) => !hit(s)).length : 0,
+    noise: relevant.size
+      ? first.filter((s) => {
+          const complete = s.sources ? firstClaims : firstMemories;
+          return !s.support.some((id) => relevant.has(id) && complete.has(id));
+        }).length
+      : 0,
+    claimCandidates: first.filter((s) => s.sources).length,
+    repeatedClaims,
+    splitClaims: [...firstClaims].filter(
+      (id) => relevant.has(id) && !singleClaims.has(id),
+    ).length,
     candidates: first.length,
     denied: outside.length,
     foreign: all
-      .flatMap((s) => channels.flatMap((k) => s[k]))
+      .flatMap((s) => s.reference)
       .filter((id) => byId.get(id).project !== task.project).length,
     calls: calls.length,
     tokens: calls.reduce((n, c) => n + c.tokens, 0),
@@ -112,6 +227,8 @@ function aggregate(rows) {
   const answer = rows[0].route === "agent";
   const noMemory = rows[0].arm === "A";
   const retrieval = (key) => (noMemory ? null : sum(key));
+  const candidates = retrieval("candidates");
+  const claimCandidates = retrieval("claimCandidates");
   const rate = (key) =>
     noMemory || !positive.length ? null : sum(key) / positive.length;
   return {
@@ -130,7 +247,11 @@ function aggregate(rows) {
         ? null
         : positive.reduce((n, r) => n + (r.rank ? 1 / r.rank : 0), 0) /
           positive.length,
-    candidates: retrieval("candidates"),
+    candidates,
+    claimCandidates,
+    claimShare: candidates ? claimCandidates / candidates : null,
+    repeatedClaims: retrieval("repeatedClaims"),
+    splitClaims: retrieval("splitClaims"),
     noise: noMemory ? null : positive.reduce((n, r) => n + r.noise, 0),
     absentCandidates: noMemory
       ? null

@@ -136,7 +136,7 @@ export function configure(cli, profile, provider) {
 }
 
 // `enabled` names the queue kinds the profile turns on: llm, vector.
-export function idle(items, enabled) {
+export function idle(items, enabled, allowedLlmFailures = []) {
   let ready = true;
   for (const { kind, blocked, pending, running } of items) {
     if (
@@ -145,9 +145,17 @@ export function idle(items, enabled) {
       !running
     )
       continue;
-    if (blocked && blocked.code !== "VECTORS_PENDING")
-      throw Error("Background work blocked: " + blocked.code);
-    if (blocked || running || pending.count !== 0) ready = false;
+    const marked =
+      kind === "llm" &&
+      blocked?.values?.count > 0 &&
+      allowedLlmFailures.includes(blocked.code);
+    if (blocked && !marked) {
+      if (blocked.code !== "VECTORS_PENDING")
+        throw Error("Background work blocked: " + blocked.code);
+      ready = false;
+      continue;
+    }
+    if (running || pending.count !== 0) ready = false;
   }
   return ready;
 }

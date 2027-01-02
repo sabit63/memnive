@@ -13,6 +13,7 @@ import {
 import { basename, dirname, join, relative, win32 } from "node:path";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
+import { idle } from "../run.mjs";
 import { sha, models } from "../report.mjs";
 import {
   agentTasks,
@@ -34,8 +35,10 @@ import {
   trialArms,
   trialMetrics,
 } from "./agents.mjs";
-import { routes, run } from "./run.mjs";
-import { report, score } from "./report.mjs";
+import { routes, run, scoreSamples } from "./run.mjs";
+import { replayIndex } from "./saved.mjs";
+import { graphDiagnostics, report, score } from "./report.mjs";
+import { tuning, distribution, density } from "./tuning/run.mjs";
 import {
   configure,
   progressMonitor,
@@ -191,9 +194,13 @@ test("only the projected text and fixed claims enter the seed", () => {
   );
 });
 test("both generation recipes restrict generation to the knowledge Scopes", async () => {
-  for (const arm of ["luna", "haiku"]) {
+  for (const [arm, names] of [
+    ["luna", projects],
+    ["haiku", projects],
+    ["luna", tuning.projects],
+  ]) {
     const calls = [];
-    const items = projects.flatMap((p) =>
+    const items = names.flatMap((p) =>
       scopes(p).map((name, i) => ({
         name,
         scopeId: name,
@@ -209,13 +216,15 @@ test("both generation recipes restrict generation to the knowledge Scopes", asyn
       "http://127.0.0.1:1",
       arm,
       () => {},
+      undefined,
+      names,
     );
     const changes = calls
       .filter((c) => c[2] === "update")
       .map((c) => JSON.parse(c[4]));
     assert.deepEqual(
       changes.filter((c) => c.allowGeneration).map((c) => c.scopeId),
-      projects,
+      names,
     );
     assert(changes.every((c) => c.allowEmbedding));
     assert(
@@ -232,6 +241,70 @@ test("both generation recipes restrict generation to the knowledge Scopes", asyn
     );
   }
 });
+test("temporal generation waits for pending and running work alongside marked failures", async () => {
+  const items = [
+    { name: "work", scopeId: "work" },
+    { name: "work-log", scopeId: "log", logOf: "work" },
+  ];
+  const mark = (stage, code) => ({
+    kind: "llm",
+    stage,
+    blocked: { code, values: { count: 1 } },
+    pending: { count: 0 },
+    running: false,
+  });
+  const entity = mark("entity", "INVALID_RESPONSE");
+  const run = (arm, status) =>
+    configure(
+      async (...args) => {
+        if (args[1] === "test") return { status: "passed" };
+        if (args[2] === "ls") return { items };
+        if (args[2] === "status")
+          return { items: args.at(-1) === "work" ? status() : [] };
+      },
+      "offline",
+      arm,
+      () => {},
+      undefined,
+      ["work"],
+    );
+  let polls = 0;
+  await run("luna", () => {
+    polls++;
+    assert(polls <= 4, "failure marks kept an empty queue active");
+    return [
+      mark("plan", "INPUT_TOO_LARGE"),
+      mark("contents", "INPUT_REJECTED"),
+      {
+        ...entity,
+        pending: { count: Number(polls === 1) },
+        running: polls === 2,
+      },
+    ];
+  });
+  assert.equal(polls, 4);
+  assert.throws(() => idle([entity], ["llm"]), /INVALID_RESPONSE/u);
+  await assert.rejects(
+    run(null, () => [entity]),
+    /INVALID_RESPONSE/u,
+  );
+  await assert.rejects(
+    run("haiku", () => [{ ...entity, kind: "vector" }]),
+    /INVALID_RESPONSE/u,
+  );
+  await assert.rejects(
+    run("haiku", () => [
+      { ...entity, blocked: { code: "INVALID_RESPONSE", values: {} } },
+    ]),
+    /INVALID_RESPONSE/u,
+  );
+  for (const code of ["AUTHENTICATION_FAILED", "SCOPE_PERMISSION_REQUIRED"])
+    await assert.rejects(
+      run("haiku", () => [entity, mark("plan", code)]),
+      new RegExp(code, "u"),
+    );
+});
+
 test("common routes and independent agent and blind judge plans", async () => {
   const r = routes(tasks[0]);
   assert.deepEqual(Object.keys(r), [
@@ -1017,7 +1090,213 @@ test("only historical questions get an asOf route, with the appropriate clock", 
     else assert.deepEqual(asOf, { ...main, observedPeriod: { to: task.asOf } });
   }
 });
-test("a claim must show every event anchor, not just reference a matching note", () => {
+test("saved B, C, D and fixed responses reproduce every reported row", () => {
+  const dir = join(
+    import.meta.dirname,
+    "results",
+    "replay",
+    "2027-01-01T15-17-32.582Z",
+  );
+  const { rows } = load(join(dir, "report.json"));
+  for (const arm of ["B", "C", "D", "fixed"]) {
+    const saved = load(join(dir, arm + ".json"));
+    const { refs } = replayIndex(saved);
+    assert.deepEqual(
+      scoreSamples(arm, saved.embedding, saved.samples, refs),
+      rows.filter((row) => row.arm === arm),
+      arm,
+    );
+  }
+});
+
+test("Claim sources without event keys cannot establish evidence", () => {
+  const task = tasks.find((t) => t.id === "night");
+  const ref = "c_" + sha("question").slice(0, 32);
+  const refs = { [ref]: [links.a3.log[0]] };
+  const text = "西門集合を撤回し、時計塔へ移した。";
+  const call = {
+    args: { action: "search" },
+    text: "## 1. Claim\nRef: `" + ref + "`\n> " + text,
+    tokens: 1,
+  };
+  assert.equal(score(task, [call], refs).final, false);
+  assert.deepEqual(
+    graphDiagnostics(refs, { [ref]: text }, [task]).eval.missing,
+    ["a3"],
+  );
+  refs[ref].push(links.a3.remember);
+  assert(score(task, [call], refs).claim);
+});
+
+test("Memory sections accumulate keys only within the same record and channel", () => {
+  const task = tasks.find((t) => t.id === "night");
+  const refs = {};
+  function section(id, body, continued = false) {
+    const ref = "m_" + sha(id).slice(0, 32);
+    refs[ref] = [id];
+    return (
+      (continued ? "## 2. Memory (continued)" : "## 1. Memory") +
+      "\nRef: `" +
+      ref +
+      "`\n> " +
+      body +
+      "\n"
+    );
+  }
+  const call = (text) => ({ args: { action: "get" }, text, tokens: 1 });
+  const id = links.a3.log[1];
+  const start = section(id, "西門集合を撤回し、");
+  const end = section(id, "時計塔へ移した。", true);
+  const later = score(task, [call(start), call(end)], refs);
+  assert(!later.first && later.final && later.direct && later.log);
+  assert.equal(later.rank, null);
+  const same = score(task, [call(start + end)], refs);
+  assert(same.first && same.direct);
+  assert.equal(same.rank, 2);
+  assert.equal(same.noise, 0);
+  assert.equal(later.noise, 1);
+  const note = section(links.a3.remember, "時計塔へ移した。");
+  assert.equal(score(task, [call(start + note)], refs).final, false);
+  const claim = "c_" + sha("change").slice(0, 32);
+  refs[claim] = [links.a3.remember];
+  const withdrawal = "## 2. Claim\nRef: `" + claim + "`\n> 西門集合を撤回";
+  assert.equal(score(task, [call(note + withdrawal)], refs).final, false);
+});
+
+test("preview fences preserve embedded backticks and reject malformed lines", () => {
+  const task = tasks.find((t) => t.id === "night");
+  const id = links.a3.remember;
+  const ref = "m_" + sha(id).slice(0, 32);
+  const prefix = "- `" + ref + "` `2024-07-01` Speaker: `記録係` ";
+  const evaluate = (text) =>
+    score(
+      task,
+      [{ args: { action: "search" }, text: prefix + text, tokens: 1 }],
+      { [ref]: [id] },
+    );
+  assert(evaluate("``西門から `時計塔` へ変更``").first);
+  assert(evaluate("``` ``西門``から時計塔へ ```").first);
+  assert.throws(
+    () => evaluate("`西門`\n" + prefix + "``時計塔`"),
+    assert.AssertionError,
+  );
+});
+
+test("a visible excerpt of a long response must contain the event keys", (t) => {
+  const task = tasks.find((t) => t.id === "gaugeNow");
+  const id = links.b2.log[1];
+  const record = get(id);
+  const body = record.body;
+  t.after(() => {
+    record.body = body;
+  });
+  record.body = "機器の検査結果です。".repeat(35) + body;
+  const ref = "m_" + sha(id).slice(0, 32);
+  const evaluate = (excerpt) =>
+    score(
+      task,
+      [
+        {
+          args: { action: "search" },
+          text: "## 1. Memory\nRef: `" + ref + "`\n> …" + excerpt + "…",
+          tokens: 1,
+        },
+      ],
+      { [ref]: [id] },
+    );
+  const hit = evaluate(record.body.slice(record.body.indexOf("四月")));
+  assert(hit.first && hit.log && hit.direct && !hit.reference);
+  const miss = evaluate(record.body.slice(record.body.indexOf("8センチ")));
+  assert(!miss.first && !miss.log && miss.reference);
+});
+
+test("newer memory previews expose evidence without adding a ranked candidate", () => {
+  const task = tasks.find((t) => t.id === "night");
+  const id = links.a3.remember;
+  const ref = "m_" + sha(id).slice(0, 32);
+  const call = {
+    args: { action: "search" },
+    text:
+      "- `" +
+      ref +
+      "` `2024-07-01` Speaker: `記録係` `西門を撤回し時計塔へ…`\n",
+    tokens: 1,
+  };
+  const result = score(task, [call], { [ref]: [id] });
+  assert(result.first && result.remember && !result.claim);
+  assert.equal(result.candidates, 0);
+  assert.equal(result.rank, null);
+});
+
+test("split Claim evidence requires the same remember and only counts once visible", () => {
+  const task = tasks.find((t) => t.id === "night");
+  const refs = {};
+  const claim = (n, id, text) => {
+    const ref = "c_" + sha(String(n)).slice(0, 32);
+    refs[ref] = [id];
+    return (
+      "## " +
+      n +
+      ". Claim\nRef: `" +
+      ref +
+      "_123`\nSource: `m_" +
+      sha(id).slice(0, 32) +
+      "`\n> " +
+      text +
+      "\n"
+    );
+  };
+  const call = (text) => ({ args: { action: "search" }, text, tokens: 1 });
+  const id = links.a3.remember;
+  for (const memory of [id, links.a2.remember])
+    refs["m_" + sha(memory).slice(0, 32)] = [memory];
+  const decision = claim(1, id, "時計塔に変更");
+  const old = claim(2, links.a2.remember, "西門に集合");
+  const withdrawn = claim(3, id, "西門集合を撤回");
+  const first = call(decision + old);
+  const later = score(task, [first, call(withdrawn)], refs);
+  assert(!later.first && later.final && later.claim && !later.remember);
+  assert.equal(later.rank, null);
+  assert.equal(later.noise, 2);
+  const together = score(task, [call(decision + old + withdrawn)], refs);
+  assert(together.first && together.claim && !together.remember);
+  assert.equal(together.rank, 3);
+  assert.equal(together.noise, 1);
+  assert.equal(together.claimCandidates, 3);
+  assert.equal(together.repeatedClaims, 1);
+  assert.equal(together.splitClaims, 1);
+  assert.equal(later.splitClaims, 0);
+  const complete = claim(4, id, "西門から時計塔に変更");
+  assert.equal(
+    score(task, [call(decision + withdrawn + complete)], refs).splitClaims,
+    0,
+  );
+});
+
+test("graph diagnostics distinguish missing, split and complete events and count each Claim once", () => {
+  const id = links.a3.remember;
+  const refs = { c_1: [id, links.a4.remember], c_2: [id] };
+  const texts = { c_1: "時計塔に変更", c_2: "西門集合を撤回" };
+  const tasks = corpus.tasks.filter((t) =>
+    ["night", "spring", "key"].includes(t.id),
+  );
+  const graph = graphDiagnostics(refs, texts, tasks);
+  assert.equal(graph.projects.port.claims, 2);
+  assert.equal(
+    graph.projects.port.logs,
+    records.filter((r) => r.log && r.project === "port").length,
+  );
+  assert.deepEqual(graph.eval, {
+    targets: 2,
+    generated: ["a3"],
+    split: ["a3"],
+    missing: ["a2"],
+  });
+  texts.c_2 = "西門を撤回して時計塔に変更";
+  assert.deepEqual(graphDiagnostics(refs, texts, tasks).eval.split, []);
+});
+
+test("a partial Claim alone counts only as a reference", () => {
   const ref = "c_" + sha("test").slice(0, 32);
   const index = { [ref]: [links.b2.remember] };
   const task = tasks.find((t) => t.id === "gaugeNow");
@@ -1104,11 +1383,13 @@ test("absent candidates stay out of noise and A has no retrieval scores", () => 
     ),
     noise: 3,
     candidates: 3,
+    claimCandidates: 2,
   };
   const { summaries } = report([hit, absent, { ...hit, arm: "A" }]);
   const b = summaries.find((s) => s.arm === "B");
   assert.equal(b.noise, 1);
   assert.equal(b.absentCandidates, 3);
+  assert.equal(b.claimShare, 0.5);
   const a = summaries.find((s) => s.arm === "A");
   for (const key of [
     "first",
@@ -1123,6 +1404,10 @@ test("absent candidates stay out of noise and A has no retrieval scores", () => 
     "directRate",
     "staleCandidate",
     "noise",
+    "claimCandidates",
+    "claimShare",
+    "repeatedClaims",
+    "splitClaims",
   ])
     assert.equal(a[key], null, key);
   assert.equal(a.correct, 0);
@@ -1376,5 +1661,121 @@ test(
           !line.includes("synthetic") && !line.includes(records[0].body),
       ),
     );
+  },
+);
+
+test("tuning has ten independent notes per project within the length targets", () => {
+  const { records, projects } = tuning;
+  assert.equal(projects.length, 5);
+  assert.equal(records.length, 50);
+  assert.equal(new Set(records.map((r) => r.body)).size, 50);
+  assert.equal(new Set(records.map((r) => r.id)).size, 50);
+  for (const project of projects) {
+    const notes = tuning.input()[project];
+    assert.equal(notes.length, 10);
+    assert(
+      notes.every((r) => !r.log && !r.claims.length && Number.isFinite(r.at)),
+    );
+  }
+  const { mean, median, p90 } = distribution(
+    records.map((r) => [...r.body].length),
+  );
+  assert(mean >= 310 && mean <= 350, String(mean));
+  assert(median >= 250 && median <= 300, String(median));
+  assert(p90 >= 550 && p90 <= 700, String(p90));
+});
+
+test("tuning only estimates costs by default and rejects a model without consent", () => {
+  const script = join(import.meta.dirname, "tuning", "run.mjs");
+  const run = (...args) =>
+    execFileSync(process.execPath, [script, ...args], {
+      env: { SystemRoot: process.env.SystemRoot },
+      encoding: "utf8",
+      stdio: "pipe",
+    });
+  const estimate = run();
+  assert.match(estimate, /luna gpt-6-luna \$0\.40/u);
+  assert.match(estimate, /haiku claude-haiku-5-5 \$0\.51/u);
+  assert.match(estimate, /合計 \$0\.91/u);
+  assert.throws(() => run("luna"), /--use-quota/u);
+});
+
+test("tuning density counts a shared claim once per note and once overall", (t) => {
+  const path = join(temporary(t), "graph.db");
+  using db = new DatabaseSync(path);
+  db.exec(`
+    CREATE TABLE scope(scope_id, name);
+    CREATE TABLE memory_input(row_id, scope_id, body);
+    CREATE TABLE claim(row_id, scope_id, text, position);
+    CREATE TABLE claim_evidence(claim_row_id, input_row_id);
+    CREATE TABLE entity(row_id, scope_id);
+    CREATE TABLE entity_claim(entity_row_id, claim_row_id);
+    INSERT INTO scope VALUES (1,'one'),(2,'two'),(3,'one-log');
+    INSERT INTO memory_input VALUES (1,1,'提案'),(2,1,'承認'),(3,1,'無'),(4,2,'🍐'),(5,3,'会話');
+    INSERT INTO claim VALUES (1,1,'甲','proposed'),(2,1,'乙丙丁','approved'),(3,2,'🍐梨',NULL);
+    INSERT INTO claim_evidence VALUES (1,1),(1,1),(1,2),(2,2),(3,4);
+    INSERT INTO entity VALUES (1,1),(2,1),(3,2);
+    INSERT INTO entity_claim VALUES (1,1),(1,2),(2,2),(3,3);
+  `);
+  const { total, projects } = density(path);
+  assert.deepEqual(Object.keys(projects).sort(), ["one", "two"]);
+  assert.deepEqual(projects.one, {
+    memories: 3,
+    characters: 5,
+    claims: 2,
+    charactersPerClaim: 2.5,
+    claimsPerMemory: { mean: 1, median: 1, p90: 2 },
+    claimCharacters: { mean: 2, median: 2, p90: 3 },
+    positionShares: { proposed: 0.5, approved: 0.5 },
+    entities: 2,
+    entityClaims: 3,
+    entitiesPerClaim: 1,
+    entityClaimsPerClaim: 1.5,
+  });
+  assert.equal(total.charactersPerClaim, 2);
+  assert.equal(total.claims, 3);
+  assert.equal(total.entities, 3);
+  assert.equal(total.entityClaims, 4);
+  assert.equal(total.positionShares.unset, 1 / 3);
+  assert.deepEqual(total.claimsPerMemory, { mean: 1, median: 1, p90: 2 });
+  assert.equal(projects.two.claimCharacters.mean, 2);
+});
+
+test(
+  "tuning seeds five Scopes without scripted claims and counts failure marks by stage and reason",
+  { skip: !existsSync(seed) },
+  (t) => {
+    const home = temporary(t);
+    execFileSync(seed, [], {
+      cwd: home,
+      env: localEnv(home),
+      timeout: 60000,
+      input: JSON.stringify(tuning.input()),
+    });
+    const path = join(home, ".memnive", "data", "memory.sqlite3");
+    assert.deepEqual(inspect(path, "luna", tuning).usage, []);
+    using db = new DatabaseSync(path);
+    db.exec(`
+      INSERT INTO llm_failure(stage, scope_id, target_key, reason)
+      SELECT 'entity', scope_id, zeroblob(32), 'INVALID_RESPONSE'
+        FROM scope WHERE name IN ('orchard', 'puppets');
+      INSERT INTO llm_failure(stage, scope_id, target_key, reason)
+      SELECT 'entity', scope_id, randomblob(32), 'INPUT_REJECTED'
+        FROM scope WHERE name = 'orchard';
+      INSERT INTO llm_failure(stage, scope_id, target_key, reason)
+      SELECT 'plan', scope_id, zeroblob(32), 'INPUT_TOO_LARGE'
+        FROM scope WHERE name = 'orchard';
+    `);
+    assert.deepEqual(inspect(path, "luna", tuning).failures, [
+      { stage: "entity", reason: "INPUT_REJECTED", count: 1 },
+      { stage: "entity", reason: "INVALID_RESPONSE", count: 2 },
+      { stage: "plan", reason: "INPUT_TOO_LARGE", count: 1 },
+    ]);
+    const { total, projects } = density(path);
+    assert.equal(total.memories, 50);
+    assert.equal(total.claims, 0);
+    assert.equal(total.charactersPerClaim, null);
+    for (const name of tuning.projects)
+      assert.equal(projects[name].memories, 10);
   },
 );

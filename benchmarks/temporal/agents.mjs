@@ -15,7 +15,7 @@ import path, { isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import { parseTurn } from "../mcp-recall/run.mjs";
 import { tokenCounter } from "../mcp-recall/report.mjs";
-import { sha } from "../report.mjs";
+import { models, sha } from "../report.mjs";
 import { agentTasks, askedAt, digest, usesVectors } from "./corpus.mjs";
 import {
   argsFor,
@@ -30,7 +30,14 @@ import {
   save,
   version,
 } from "./runtime.mjs";
-import { report, score, trialKey } from "./report.mjs";
+import { originalRefs, savedGraph } from "./saved.mjs";
+import {
+  displayRefs,
+  graphDiagnostics,
+  report,
+  score,
+  trialKey,
+} from "./report.mjs";
 import { withVectors } from "./vectors.mjs";
 
 const execute = promisify(execFile);
@@ -249,6 +256,13 @@ async function answers({ plans, storage }) {
           settings,
           ...trial,
           ...turn,
+          refs: models[arm]
+            ? undefined
+            : Object.fromEntries(
+                turn.calls
+                  .flatMap((c) => displayRefs(c.text))
+                  .map((ref) => [ref, index[ref]]),
+              ),
           metrics,
         });
       }
@@ -397,24 +411,46 @@ export async function judgeTrials(trials, output, invoke) {
   };
 }
 
-async function judge({ plans, dir, useQuota }) {
-  const trials = plans.flatMap(({ arm, trials }) =>
-    trials.map(({ task, trial, file }) => {
+export async function agentReport(
+  { plans, dir, storage, useQuota } = agentPlan(["judge"]),
+) {
+  const graphs = {};
+  const trials = plans.flatMap(({ arm, trials }) => {
+    let graph;
+    return trials.map(({ task, trial, file }) => {
       const saved = load(file);
       assert.equal(saved.digest, digest);
       assert.equal(saved.arm, arm);
       assert.equal(saved.id, task.id);
       assert.equal(saved.attempt, trial.attempt);
       assert.deepEqual(saved.settings, settings);
-      return { ...saved, task };
-    }),
-  );
+      if (saved.calls === undefined) {
+        assert.equal(saved.metrics.calls, 0);
+        return { ...saved, task };
+      }
+      if (models[arm] && !graph) {
+        graph = savedGraph(arm, storage);
+        graphs[arm] = graphDiagnostics(
+          graph.refs,
+          graph.claimTexts,
+          agentTasks,
+        );
+      }
+      const refs = graph?.refs ?? saved.refs ?? originalRefs(saved.calls);
+      return { ...saved, task, metrics: trialMetrics(task, saved.calls, refs) };
+    });
+  });
   const summary = await judgeTrials(
     trials,
     join(dir, "judge"),
     useQuota ? (folder) => codex(judgePrompt, { folder }) : undefined,
   );
-  const file = join(dir, "report.json");
+  return Object.keys(graphs).length ? { ...summary, graphs } : summary;
+}
+
+async function judge(plan) {
+  const summary = await agentReport(plan);
+  const file = join(plan.dir, "report.json");
   if (existsSync(file))
     assert.deepEqual(load(file), summary, "Agent report changed");
   else save(file, summary);

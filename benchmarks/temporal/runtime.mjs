@@ -32,6 +32,7 @@ import {
 import { provider, withVectors } from "./vectors.mjs";
 
 const execute = promisify(execFile);
+const small = { records: corpus.records, projects, digest, input };
 export const root = resolve(import.meta.dirname, "..", "..");
 const debug = join(root, "target", "temporal-bench", "debug");
 const exe = process.platform === "win32" ? ".exe" : "";
@@ -125,6 +126,11 @@ export async function withMcp(home, project, fn) {
 }
 
 const stages = ["plan", "contents", "entity"];
+const markedFailures = [
+  "INVALID_RESPONSE",
+  "INPUT_TOO_LARGE",
+  "INPUT_REJECTED",
+];
 function readUsage(db) {
   return db
     .prepare(
@@ -139,7 +145,7 @@ function byStage(usage) {
   );
 }
 
-export function inspect(path, arm) {
+export function inspect(path, arm, { records: source, projects } = small) {
   const db = new DatabaseSync(path, { readOnly: true });
   try {
     const all = (sql) =>
@@ -150,11 +156,11 @@ export function inspect(path, arm) {
     const rows = all(
       "SELECT lower(hex(input_id)) id, body, name scope, occurred_at at, saved_at saved FROM memory_input JOIN scope USING(scope_id)",
     );
-    const records = new Map(corpus.records.map((r) => [r.body, r]));
+    const records = new Map(source.map((r) => [r.body, r]));
     const refs = {};
     assert.equal(
       rows.length,
-      corpus.records.filter((r) => r.log || arm !== "B").length,
+      source.filter((r) => r.log || arm !== "B").length,
     );
     for (const row of rows) {
       const r = records.get(row.body);
@@ -174,8 +180,10 @@ export function inspect(path, arm) {
       all(`SELECT lower(hex(c.claim_id)) id, c.text, c.position, c.known_from recorded, m.body, m.saved_at saved,
  s.name scope,m.scope_id=c.scope_id sameScope FROM claim c JOIN claim_evidence ce ON ce.claim_row_id=c.row_id
  JOIN memory_input m ON m.row_id=ce.input_row_id JOIN scope s ON s.scope_id=c.scope_id`);
+    const claimTexts = {};
     for (const c of claims) {
       assert(c.sameScope && projects.includes(c.scope), "Log-derived Claim");
+      claimTexts["c_" + c.id] = c.text;
       (refs["c_" + c.id] ??= []).push(records.get(c.body).id);
     }
     for (const kind of ["topic", "entity"]) {
@@ -186,7 +194,7 @@ export function inspect(path, arm) {
         (refs[kind[0] + "_" + id] ??= []).push(...refs["c_" + claim]);
     }
     if (arm === "fixed") {
-      const expected = corpus.records.flatMap((r) =>
+      const expected = source.flatMap((r) =>
         r.claims.map((c) => ({ ...c, body: r.body, project: r.project })),
       );
       assert.equal(expected.length, claims.length);
@@ -233,7 +241,17 @@ export function inspect(path, arm) {
     const prompts = all(
       "SELECT stage,hex(prompt_fingerprint) fingerprint,hex(generator_id) generator FROM llm_origin UNION SELECT stage,hex(prompt_fingerprint),hex(generator_id) FROM llm_request",
     );
-    return { refs, usage, prompts, claims: claims.length };
+    const failures = all(
+      "SELECT stage, reason, count(*) count FROM llm_failure GROUP BY stage, reason ORDER BY stage, reason",
+    );
+    return {
+      refs,
+      claimTexts,
+      usage,
+      prompts,
+      failures,
+      claims: Object.keys(claimTexts).length,
+    };
   } finally {
     db.close();
   }
@@ -270,6 +288,7 @@ function completedWork(db) {
     .prepare(
       `SELECT
     (SELECT count(*) FROM extraction_done) memories,
+    (SELECT count(*) FROM llm_failure) failures,
     (SELECT count(*) FROM extraction_chunk WHERE status='done') chunks,
     (SELECT count(*) FROM entity_candidate WHERE compared_mark IS NOT NULL) comparisons,
     (SELECT count(*) FROM entity_profile_member) memberships,
@@ -302,7 +321,14 @@ function logProgress(queues, usage) {
   }
 }
 
-export async function configure(cli, endpoint, generate, check, db) {
+export async function configure(
+  cli,
+  endpoint,
+  generate,
+  check,
+  db,
+  projects = small.projects,
+) {
   await cli("config", "set", "queryVectorCache", "false", "--yes");
   await cli("config", "set", "waitHours", "0", "--yes");
   await cli(
@@ -346,7 +372,10 @@ export async function configure(cli, endpoint, generate, check, db) {
   );
   assert.equal((await cli("provider", "test", "embedding")).status, "passed");
   const { items } = await cli("admin", "scope", "ls");
-  assert.equal(items.length, 4);
+  assert.deepEqual(
+    items.map((s) => s.name).sort(),
+    projects.flatMap(scopes).sort(),
+  );
   for (const { scopeId, logOf } of items)
     await cli(
       "admin",
@@ -374,8 +403,13 @@ export async function configure(cli, endpoint, generate, check, db) {
       for (const item of status.items)
         pending[[name, item.kind, item.stage ?? item.subject].join("/")] =
           item.pending.count;
+      const generating = generate && !logOf;
       if (
-        !idle(status.items, generate && !logOf ? ["llm", "vector"] : ["vector"])
+        !idle(
+          status.items,
+          generating ? ["llm", "vector"] : ["vector"],
+          generating ? markedFailures : [],
+        )
       )
         ready = false;
     }
@@ -389,6 +423,16 @@ export async function configure(cli, endpoint, generate, check, db) {
   }
 }
 
+export function graphMeta(dir, arm) {
+  const backup = join(dir, "graph.db");
+  const meta = load(join(dir, "meta.json"));
+  assert.equal(meta.digest, digest);
+  assert.deepEqual(meta.provider, provider);
+  assert.equal(meta.model, models[arm]);
+  assert.equal(sha(readFileSync(backup)), meta.dbHash);
+  return meta;
+}
+
 export async function runHome(
   arm,
   vectors,
@@ -397,6 +441,7 @@ export async function runHome(
 ) {
   assert(arms.includes(arm));
   const generate = Boolean(generation);
+  const dataset = generation?.dataset ?? small;
   const home = generation?.home ?? mkdtempSync(join(root, ".t"));
   const db = join(home, ".memnive", "data", "memory.sqlite3");
   const config = join(home, ".memnive", "config.json");
@@ -421,20 +466,19 @@ export async function runHome(
   const backup = join(dir, "graph.db");
   try {
     if (models[arm] && !generate) {
-      const meta = load(join(dir, "meta.json"));
-      assert.equal(meta.digest, digest);
-      assert.deepEqual(meta.provider, provider);
-      assert.equal(meta.model, models[arm]);
-      assert.equal(sha(readFileSync(backup)), meta.dbHash);
+      const meta = graphMeta(dir, arm);
       execFileSync(seed, ["restore", backup], opts);
       writeFileSync(config, JSON.stringify(meta.config), {
         mode: 0o600,
         flag: "wx",
       });
     } else {
-      execFileSync(seed, [], { ...opts, input: JSON.stringify(input(arm)) });
+      execFileSync(seed, [], {
+        ...opts,
+        input: JSON.stringify(dataset.input(arm)),
+      });
     }
-    const initial = inspect(db, arm);
+    const initial = inspect(db, arm, dataset);
     const pristine = load(config);
     if (generate) {
       assert(
@@ -453,10 +497,11 @@ export async function runHome(
           generate ? arm : null,
           vectors.check,
           stats,
+          dataset.projects,
         );
       }
       const { items } = await cli("admin", "scope", "ls");
-      for (const project of projects)
+      for (const project of dataset.projects)
         for (const name of scopes(project)) {
           const scope = items.find((x) => x.name === name);
           assert.equal(scope.allowGeneration, generate && name === project);
@@ -470,13 +515,14 @@ export async function runHome(
       if (state !== "stopped")
         assert.equal((await cli("worker", "status")).state, "stopped");
     }
-    const final = inspect(db, arm);
+    const final = inspect(db, arm, dataset);
     if (generate) {
       assert(final.claims > 0 && final.usage.length > 0, "Empty generation");
       execFileSync(seed, ["backup", backup], opts);
-      const memories = corpus.records.filter((r) => !r.log);
+      const memories = dataset.records.filter((r) => !r.log);
       const meta = {
         ...version,
+        digest: dataset.digest,
         model: models[arm],
         binary: sha(readFileSync(binary)),
         dbHash: sha(readFileSync(backup)),
@@ -484,7 +530,9 @@ export async function runHome(
         memories: memories.length,
         characters: memories.reduce((n, r) => n + [...r.body].length, 0),
         prompts: final.prompts,
+        failures: final.failures,
         usage: byStage(final.usage),
+        density: dataset.density?.(backup),
       };
       save(join(dir, "meta.json"), meta);
     } else
@@ -496,6 +544,7 @@ export async function runHome(
     return {
       result,
       refs: final.refs,
+      claimTexts: final.claimTexts,
       generationCalls: generate
         ? final.usage.reduce((n, u) => n + u.calls, 0)
         : 0,
@@ -547,7 +596,7 @@ function retainFailure(home, storage, arm) {
 export async function withGeneration(
   arm,
   generate,
-  { storage = cache, output = results, file } = {},
+  { storage = cache, output = results, file, dataset = small } = {},
 ) {
   const destination = join(storage, arm);
   const summary = join(output, arm + "-generation.json");
@@ -569,9 +618,9 @@ export async function withGeneration(
     mkdirSync(dir);
     await withVectors(
       "record",
-      (v) => generate(v, { home, dir, signal: controller.signal }),
+      (v) => generate(v, { home, dir, signal: controller.signal, dataset }),
       file,
-      { dir, arm },
+      { dir, arm, digest: dataset.digest },
     );
     controller.signal.throwIfAborted();
     mkdirSync(output, { recursive: true });

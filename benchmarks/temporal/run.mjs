@@ -17,7 +17,7 @@ import {
   withGeneration,
 } from "./runtime.mjs";
 import { withVectors } from "./vectors.mjs";
-import { score, report } from "./report.mjs";
+import { graphDiagnostics, score, report } from "./report.mjs";
 
 export function routes({ query, paraphrase, past, asOf }) {
   const search = { action: "search", query };
@@ -75,6 +75,24 @@ async function measure(home, arm, count) {
   return { knowledge, samples };
 }
 
+export function scoreSamples(arm, embedding, samples, refs) {
+  return samples.map(({ id, route, calls }) => {
+    const task = corpus.tasks.find((t) => t.id === id);
+    const { scenario, split, overlap, past } = task;
+    return {
+      id,
+      route,
+      arm,
+      scenario,
+      split,
+      overlap,
+      past,
+      embedding,
+      ...score(task, calls, refs, route === "timeline"),
+    };
+  });
+}
+
 export async function run(args, options = {}) {
   const {
     positionals: [mode, ...selected],
@@ -107,28 +125,18 @@ export async function run(args, options = {}) {
   const dir = join(output ?? results, mode, stamp);
   assert.equal(new Set(requested).size, requested.length);
   const rows = [];
+  const graphs = {};
   for (const arm of requested) {
     const graph = models[arm] ? { dir: join(storage, arm), arm } : null;
     const evaluate = (vectors) =>
       runHome(arm, vectors, (home) => measure(home, arm, count), { storage });
-    const { result, refs, generationCalls } = usesVectors(arm)
+    const { result, refs, claimTexts, generationCalls } = usesVectors(arm)
       ? await withVectors(mode, evaluate, file, graph)
       : await evaluate(null);
-    for (const { id, route, calls } of result.samples) {
-      const task = corpus.tasks.find((t) => t.id === id);
-      const { scenario, split, overlap, past } = task;
-      rows.push({
-        id,
-        route,
-        arm,
-        scenario,
-        split,
-        overlap,
-        past,
-        embedding: usesVectors(arm) ? mode : "off",
-        ...score(task, calls, refs, route === "timeline"),
-      });
-    }
+    const embedding = usesVectors(arm) ? mode : "off";
+    rows.push(...scoreSamples(arm, embedding, result.samples, refs));
+    if (arm === "fixed" || graph)
+      graphs[arm] = graphDiagnostics(refs, claimTexts);
     console.log(
       arm,
       result.samples.length,
@@ -145,12 +153,13 @@ export async function run(args, options = {}) {
         arm,
         generationCalls,
         model: models[arm],
-        embedding: usesVectors(arm) ? mode : "off",
+        embedding,
+        refs: graph ? undefined : refs,
         ...result,
       });
     }
   }
-  const summary = report(rows);
+  const summary = { ...report(rows), graphs };
   assert(rows.every((r) => r.foreign === 0));
   if (!probe) {
     save(join(dir, "report.json"), summary);
