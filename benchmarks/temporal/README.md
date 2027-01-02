@@ -41,9 +41,11 @@ Provider には 1,024 次元、最大 1,500 文字、検索の下限 0.73、Enti
 **コマンドごとに承認を得てから**、対応するキーを環境変数 `OPENAI_API_KEY` または `ANTHROPIC_API_KEY` に設定します。手元の bge-m3 も使います。
 
 ```sh
-node benchmarks/temporal/run.mjs generate luna --paid
-node benchmarks/temporal/run.mjs generate haiku --paid
+node benchmarks/temporal/run.mjs generate luna --paid --output target/temporal-rerun --storage target/temporal-rerun/db
+node benchmarks/temporal/run.mjs generate haiku --paid --output target/temporal-rerun --storage target/temporal-rerun/db
 ```
+
+`--output <dir>` は集計や応答の出力先、`--storage <dir>` は生成 DB と構成専用 Vector の保存先です。省略時の `benchmarks/temporal/results/` には集計がすでにあり、生成済み DB が `target/temporal-db/` にある場合も上書きせずに停止します。再実行時は新しい `--output` と `--storage` を Git 管理外の場所に指定してください。`record` と `replay` にも同じ `--output` と `--storage` を付けると、全構成の応答全文と集計を `<output>/<record または replay>/<実行日時>/` に保存します。エージェント評価の回答収集と判定でも、生成した DB を使う場合は同じ `--storage` を指定します。以下のパスはオプションを省略した場合の例です。
 
 知識用 Scope だけで本番の生成処理を一度走らせます。結果は `target/temporal-db/<構成>/graph.db` に保存します。既存の保存先があれば再生成を拒みます。登録件数、文字数、core の版、生成条件、プロンプトの識別情報と plan、contents、entity ごとの呼出数、時間、トークン使用量は `results/*-generation.json` に残します。呼び出しのない段階は空配列です。
 
@@ -62,8 +64,8 @@ node benchmarks/temporal/run.mjs generate haiku --paid
 両 DB の保存後は次のコマンドで全 6 構成、計 516 件を測れます。生成キーは不要です。DB のハッシュを照合して復元し、生成権限と Provider を外した状態で実行します。前後の使用量が変わった場合は失敗します。
 
 ```sh
-node benchmarks/temporal/run.mjs record
-node benchmarks/temporal/run.mjs replay
+node benchmarks/temporal/run.mjs record --output target/temporal-rerun --storage target/temporal-rerun/db
+node benchmarks/temporal/run.mjs replay --output target/temporal-rerun --storage target/temporal-rerun/db
 ```
 
 luna・haiku の `record` と `replay` は、共通の Vector と `target/temporal-db/<構成>/vectors.json` を併用します。`generate` と各構成の `record` は共通ファイルにない入力を構成専用のファイルに保存し、共通ファイルを変更しません。構成専用のファイルでも、データ、Embedding の設定、生成モデル、ハッシュを照合します。専用ファイルがない場合、`record` は新しく作り、`replay` は失敗します。
@@ -85,13 +87,15 @@ CODEX_HOME="$BENCH_CODEX_HOME" codex login
 
 ```sh
 CODEX_HOME="$BENCH_CODEX_HOME" codex login status
-node benchmarks/temporal/agents.mjs answers --use-quota
-node benchmarks/temporal/agents.mjs judge --use-quota
+node benchmarks/temporal/agents.mjs answers --use-quota --output target/temporal-rerun --storage target/temporal-rerun/db
+node benchmarks/temporal/agents.mjs judge --use-quota --output target/temporal-rerun --storage target/temporal-rerun/db
 ```
+
+再実行では `answers` と `judge` に同じ `--output <dir>` を付けます。全 6 構成の回答、判定の入出力、`report.json` が `<dir>/agents/` にまとまります。途中から再開するときや利用枠を使わずに再集計するときも同じ場所を指定します。最初からやり直すときは、保存済みの回答や判定を再利用しないよう、新しい出力先を選んでください。以下は省略時の保存先です。
 
 回答は A、B、C、D、E（luna）、E（haiku）の 6 構成で集めます。[agents.mjs](agents.mjs) の `trialPlan` が `agent` の付いた問数から試行回数を決めます。
 
-- 小規模は 3 問を各構成で 1 回ずつ、計 18 回です。保存先は従来どおり `results/agents/` です。
+- 小規模は 3 問を各構成で 1 回ずつ、計 18 回です。A〜D の回答と判定・集計は `results/agents/`、luna・haiku の回答は `target/temporal-db/<構成>/results/agents/` に保存します。
 - 標準規模は 50 問を各構成で 2 回ずつ、計 600 回です。小規模の結果と区別するため、以下の `results/agents/` は `results/agents/standard/` に読み替えます。ファイル名は `<構成>-<問いの ID>-<試行番号>.json`、個票の `attempt` は 1 または 2 です。集計の分母は試行数で、D との比較結果には `<問いの ID>-<試行番号>` を記録します。
 
 試行ごとに空の作業ディレクトリで Codex CLI の独立した一時セッションを作り、`gpt-6.3-astra`、effort `medium` を使います。A には memnive を接続しません。ほかは session を含めて `memory_read` を最大 6 回まで使うよう指示し、超過した回答は履歴とともに保存し、`overBudget` を記録して不正解に数えます。認証や利用枠などで CLI が異常終了した場合は、当該試行を保存せずに停止します。エージェントの自由な検索語は手元の bge-m3 で処理し、Vector は保存しません。
@@ -117,7 +121,7 @@ node benchmarks/temporal/agents.mjs judge --use-quota
 
 保存内容を AI が選ぶ精度は評価対象外です。TestDb が割り当てる内部 ID と DB の記録時刻は実行ごとに異なります。採点では台本 ID に対応付けます。正解と対応表は DB に投入しません。
 
-[questions.txt](questions.txt) は質問ごとに必要な出来事を列挙します。各出来事の担当者の回答または対応する remember を組み合わせて全件そろえば到達です。語の重なりは自動評価の短い検索語だけで分類します。原文にある、remember だけにある、どちらにもない、の 3 群です。エージェントには質問文を全文渡すため、この分類はエージェントが選ぶ検索語の重なりを保証しません。基準日は全問 2026 年 2 月 1 日です。`said` は当時までの発言、`valid` は今の記録から見た当時の状態を問います。仮想時刻を `knownAt` に渡しません。
+[questions.txt](questions.txt) は質問ごとに必要な出来事を列挙します。各出来事の担当者の回答、対応する remember、下記の条件を満たす Claim のいずれかで、必要な出来事がすべてそろえば到達です。語の重なりは自動評価の短い検索語だけで分類します。原文にある、remember だけにある、どちらにもない、の 3 群です。エージェントには質問文を全文渡すため、この分類はエージェントが選ぶ検索語の重なりを保証しません。基準日は全問 2026 年 2 月 1 日です。`said` は当時までの発言、`valid` は今の記録から見た当時の状態を問います。仮想時刻を `knownAt` に渡しません。
 
 対象プロジェクトの知識用と原文用の 2 Scope だけを読みます。B は知識用を空にします。C は remember、D は両 Scope の Vector、E は知識用のグラフを追加します。固定 E は撤回を別 Claim にし、対象 Entity を共通プロフィールにまとめます。原文だけの訂正はグラフに入りません。
 
@@ -125,8 +129,8 @@ node benchmarks/temporal/agents.mjs judge --use-quota
 
 - `benchmarks/temporal/results/<record または replay>/<実行日時>/` に B、C、D、固定 E の知識と応答全文を保存します。同じ場所の `report.json` には実行した全構成の個票、集計、D からの改善・悪化・不変の問題 ID を保存します。これらと共通の Vector、`results/*-generation.json` は Git に含めます。
 - luna・haiku の知識と応答全文は `target/temporal-db/<構成>/results/<record または replay>/<実行日時>/<構成>.json` に保存します。エージェント評価の luna・haiku の試行も、応答全文を含むので `target/temporal-db/<構成>/results/agents/` に保存します。どちらも生成 DB と構成専用の Vector とともに Git の外に置きます。
-- `first`、`final`、`direct` は根拠のある問を分母にした初回、最終、原文だけでの到達件数です。`log`、`remember`、`claim`、`reference` は各経路で必要な根拠を一つ以上見た問数です。Claim は根拠リンクで対応付け、表示された本文にその出来事の検査語がすべて含まれる場合だけ到達に数えます。A の到達指標は対象外なので `null` です。参照だけでは到達になりません。Claim の内容の正しさは別途回答で判定します。
-- MRR は最初の関連候補の逆順位を平均します。未到達は 0、timeline は集計対象外です。`noise` は根拠のある問いに限り、最初の応答で必要な根拠が見えない候補を数えます。記録のない問いの候補は `absentCandidates` に分けます。応答トークンは o200k_base による推定です。初回と全呼び出しの合計時間は条件別にミリ秒の p50、p95 を示します。
+- `first`、`final`、`direct` は根拠のある問を分母にした初回、最終、原文だけでの到達件数です。`log`、`remember`、`claim`、`reference` は各経路で必要な根拠を一つ以上見た問数です。Claim は根拠リンクで出来事に対応付け、1 件の Claim の表示本文にその出来事の検査語がすべて含まれる場合だけ到達に数えます。1 件の remember の内容が複数の Claim に分かれると、合わせて読めば事実がそろっていても、検査語が分散していれば未到達です。A の到達指標は対象外なので `null` です。参照だけでは到達になりません。Claim の内容の正しさは別途回答で判定します。
+- MRR は根拠のある問ごとに、初回の応答で必要な根拠を一つでも含む最初の候補の順位を求め、その逆数を平均します。該当する候補がなければ 0 です。`first` や `final` で未到達でも、一部の根拠が初回にあれば得点します。timeline は集計対象外です。`noise` は根拠のある問いに限り、最初の応答で必要な根拠が見えない候補を数えます。記録のない問いの候補は `absentCandidates` に分けます。応答トークンは o200k_base による推定です。初回と全呼び出しの合計時間は条件別にミリ秒の p50、p95 を示します。
 - `denied` は読めない Scope への拒否、`foreign` は対象外の取得です。事前の拒否確認は計測から除きます。`staleCandidate` は旧決定の出現、`staleHistory` は経緯としての言及、`staleAdopted` は誤採用です。`said` では、後から分かった事実や後日の決定を当時の回答に混ぜることも誤採用に含めます。
 
 ## 結果
@@ -134,7 +138,7 @@ node benchmarks/temporal/agents.mjs judge --use-quota
 小規模は、評価の工程を確かめるためのものです。問いが少なく、グラフの生成もモデルごとに 1 回なので、構成の優劣は判断できません。どの E でも、グラフは知識用 Scope の remember だけから作り、会話ログはグラフにせず原文のまま検索します。そのうえで目立った点は、次の 3 つです。
 
 - 主経路の初回で必要な根拠がそろった問いは、根拠のある 14 問のうち、B が 7、C が 11、D が 12、E 固定が 14、E luna が 10、E haiku が 11 でした（E haiku は追加の照会で 12）。生成グラフの E は、どちらも D を下回りました。
-- 時点を渡す診断では、E 固定の MRR が 0.917 で、D の 0.672 を上回りました。固定グラフの Position と適用期間は、順位に効いています。
+- 時点を渡す診断では、E 固定の MRR が 0.917 で、D の 0.672 を上回りました。固定 E では Position と適用期間に加え、Claim の本文、根拠リンク、Entity、共通プロフィール、Topic も追加したため、Position や適用期間だけの効果は分かりません。
 - エージェント評価の 3 問では、記憶のある 5 構成がすべて正答し、撤回済みの決定を誤って採用した回答はありませんでした。
 
 ### 自動評価

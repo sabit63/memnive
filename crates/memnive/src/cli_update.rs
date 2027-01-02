@@ -333,6 +333,17 @@ async fn apply_installer(
                 }
             }
             _ if !refresh_enabled => {}
+            // A local rebuild can leave the same slot active (unchanged or
+            // repaired). In text mode cancellation exits with 130.
+            Ok(Some(after))
+                if target.is_none()
+                    && !json_mode
+                    && after.repository == before.repository
+                    && after.current.version == requested_version
+                    && after.current.release_id == current.release_id =>
+            {
+                refresh(paths, &after.current, false, &mut report).await;
+            }
             Ok(_) if outcome.is_none() => {}
             Ok(_) => report.refresh_failed("The active runtime changed."),
             Err(error) => report.refresh_failed(&error.to_string()),

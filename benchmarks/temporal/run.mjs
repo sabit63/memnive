@@ -8,6 +8,7 @@ import { arms, corpus, projects, usesVectors } from "./corpus.mjs";
 import {
   binary,
   cache,
+  parseOptions,
   results,
   runHome,
   save,
@@ -74,24 +75,24 @@ async function measure(home, arm, count) {
   return { knowledge, samples };
 }
 
-export async function run(
-  [mode, ...selected],
-  { storage = cache, output = results, file } = {},
-) {
+export async function run(args, options = {}) {
+  const {
+    positionals: [mode, ...selected],
+    consent,
+    output = options.output,
+    storage = options.storage ?? cache,
+  } = parseOptions(args, "paid");
+  const { file } = options;
   if (mode === "generate") {
-    const [arm, consent] = selected;
-    assert(
-      ["luna", "haiku"].includes(arm) &&
-        consent === "--paid" &&
-        selected.length === 2,
-    );
+    const [arm] = selected;
+    assert(["luna", "haiku"].includes(arm) && consent && selected.length === 1);
     return withGeneration(
       arm,
       (v, generation) => runHome(arm, v, async () => {}, { generation }),
       { storage, output, file },
     );
   }
-  assert(["probe", "record", "replay"].includes(mode));
+  assert(!consent && ["probe", "record", "replay"].includes(mode));
   const probe = mode === "probe";
   const requested = selected.length
     ? selected
@@ -103,7 +104,7 @@ export async function run(
   );
   const count = tokenCounter();
   const stamp = new Date().toISOString().replaceAll(":", "-");
-  const dir = join(output, mode, stamp);
+  const dir = join(output ?? results, mode, stamp);
   assert.equal(new Set(requested).size, requested.length);
   const rows = [];
   for (const arm of requested) {
@@ -136,7 +137,8 @@ export async function run(
       "generation calls",
     );
     if (!probe) {
-      const dest = graph ? join(graph.dir, "results", mode, stamp) : dir;
+      const dest =
+        graph && !output ? join(graph.dir, "results", mode, stamp) : dir;
       save(join(dest, arm + ".json"), {
         ...version,
         binary: sha(readFileSync(binary)),

@@ -2399,6 +2399,48 @@ void test("Persona changes a picture from a chosen file at once and takes it awa
   assert.ok(!screen.queryByRole("alert"));
 });
 
+for (const failed of [false, true]) {
+  void test(`Persona keeps the new selection when a previous icon save ${failed ? "fails" : "succeeds"}`, async () => {
+    const pending = Promise.withResolvers<unknown>();
+    const sent = show(({ operation }) =>
+      operation === "admin.persona.icon.update" ? pending.promise : undefined,
+    );
+    await screen.findByText("Profile of sky");
+    choose(new File(["picture"], "sky.png", { type: "image/png" }));
+    await waitFor(() => assert.equal(sent("icon.update").length, 1));
+    click(/Mira mira/);
+    await screen.findByText("Profile of mira");
+    await act(async () => {
+      pending.resolve(
+        failed
+          ? failure("INVALID_ARGUMENT")
+          : { personaId: "sky", icon: "c2t5" },
+      );
+    });
+    assert.equal(sent("inventory").length, 2);
+    await screen.findByText("Profile of mira");
+    const user = userEvent.setup({ document });
+    const sky = screen.getByRole("button", { name: /Sky Default sky/ });
+    await user.click(sky);
+    await screen.findByText("Profile of sky");
+    assert.ok(document.activeElement === sky);
+  });
+}
+
+void test("Persona closes the icon menu when Shift+Tab leaves the trigger", async () => {
+  show();
+  await screen.findByText("Profile of sky");
+  const user = userEvent.setup({ document });
+  const edit = screen.getByRole("button", { name: "Edit icon" });
+  menu();
+  await user.tab({ shift: true });
+  assert.ok(document.activeElement === edit);
+  assert.equal(edit.getAttribute("aria-expanded"), "true");
+  await user.tab({ shift: true });
+  assert.equal(edit.getAttribute("aria-expanded"), "false");
+  assert.ok(!screen.queryByRole("menu"));
+});
+
 void test("Persona closes the icon menu when focus leaves it", async () => {
   show();
   await screen.findByText("Profile of sky");
@@ -2408,19 +2450,23 @@ void test("Persona closes the icon menu when focus leaves it", async () => {
   assert.ok(!screen.queryByRole("menu"));
 });
 
-void test("Persona sends no picture past the size limit", async () => {
-  const sent = show();
-  await screen.findByText("Profile of sky");
-  choose(
-    new File([new Uint8Array(3 * 1024 * 1024 + 1)], "large.png", {
-      type: "image/png",
-    }),
-  );
-  await screen.findByText(
-    /^Use a still PNG, JPEG or WebP up to 3 MiB and 4096 pixels per side\.$/,
-  );
-  assert.equal(sent("icon.update").length, 0);
-});
+for (const size of [0, 3 * 1024 * 1024 + 1]) {
+  void test(`Persona rejects a ${size}-byte icon without reloading or losing focus`, async () => {
+    const sent = show();
+    await screen.findByText("Profile of sky");
+    const edit = screen.getByRole("button", { name: "Edit icon" });
+    fireEvent.click(menu().getByRole("menuitem", { name: "Choose image" }));
+    choose(
+      new File([new Uint8Array(size)], "invalid.png", { type: "image/png" }),
+    );
+    await screen.findByText(
+      /^Use a still PNG, JPEG or WebP up to 3 MiB and 4096 pixels per side\.$/,
+    );
+    assert.equal(sent("icon.update").length, 0);
+    assert.equal(sent("inventory").length, 1);
+    assert.ok(document.activeElement === edit);
+  });
+}
 
 void test("Persona names what a picture must be when the Worker refuses it", async () => {
   const sent = show(({ operation }) =>

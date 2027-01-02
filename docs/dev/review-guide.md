@@ -171,7 +171,7 @@ git grep -n --untracked 'admin\.persona\.belief\.delete' -- contracts/src crates
 
 ### 文書の確認
 
-- [ ] **ドキュメントは実装を正本とし、丸写しを増やさない**。操作手順は `docs/guide/`、ツールの使い分けと注意点は [MCP と検索](../references/mcp-interface-and-search.md) と `docs/reference/`、人格の内部仕様は [persona-internals.md](persona-internals.md) にまとめます。
+- [ ] **ドキュメントは実装を正本とし、丸写しを増やさない**。操作手順は `docs/guide/`、ツールの使い分けと注意点は [MCP と検索](../references/mcp-interface-and-search.md) と `docs/references/`、人格の内部仕様は [persona-internals.md](persona-internals.md) にまとめます。
 - [ ] [公開契約](../../contracts/src)、[フラグ](../../crates/memnive/src/cli_args.rs)、[エラーコード](../../contracts/src/common.ts)、[記憶用 SKILL](../../crates/memnive/src/integration/skills.rs)・[人格用 SKILL](../../crates/memnive/src/integration/skills) の詳細は実装にリンクし、例や注意点が実装と合うことを確認します。
 
 ### 中継の契約ハッシュ

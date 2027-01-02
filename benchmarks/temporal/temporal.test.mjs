@@ -24,6 +24,7 @@ import {
   arms,
 } from "./corpus.mjs";
 import {
+  agentPlan,
   codex,
   outsideRepo,
   trialPlan,
@@ -33,7 +34,7 @@ import {
   trialArms,
   trialMetrics,
 } from "./agents.mjs";
-import { routes } from "./run.mjs";
+import { routes, run } from "./run.mjs";
 import { report, score } from "./report.mjs";
 import {
   configure,
@@ -42,6 +43,7 @@ import {
   inspect,
   load,
   localEnv,
+  parseOptions,
   root,
   seed,
   runHome,
@@ -373,6 +375,91 @@ test("Codex gets separate answer and judgment timeouts", async (t) => {
   const kept = readdirSync(pass).filter((name) => name.startsWith("invalid-"));
   assert.equal(kept.length, 1);
   assert.equal(readFileSync(join(pass, kept[0]), "utf8"), "not json");
+});
+
+test("temporal commands keep consent separate from the output and graph directories", async (t) => {
+  const storage = temporary(t);
+  const output = join(storage, "fresh results");
+  const paths = [
+    "--output",
+    relative(process.cwd(), output),
+    "--storage",
+    relative(process.cwd(), storage),
+  ];
+  for (const mode of ["record", "replay"]) {
+    assert.deepEqual(parseOptions([mode, "D", "luna", ...paths], "paid"), {
+      positionals: [mode, "D", "luna"],
+      consent: false,
+      output,
+      storage,
+    });
+  }
+  await assert.rejects(run(["generate", "luna", ...paths]));
+  await assert.rejects(run(["record", "--output"]));
+  await assert.rejects(run(["replay", "--output", ""]));
+  const summary = join(output, "luna-generation.json");
+  save(summary, { existing: true });
+  await assert.rejects(
+    run(["generate", "luna", "--paid", ...paths], {
+      // A missing vector file also prevents generation if the guard regresses.
+      file: join(storage, "missing.json"),
+    }),
+    /Generation already saved/u,
+  );
+  assert.deepEqual(load(summary), { existing: true });
+});
+
+test("an isolated agent rerun shares only its own answers, judgments and report", async (t) => {
+  const output = join(temporary(t), "fresh results");
+  const args = ["--output", output];
+  assert.throws(() => agentPlan(["answers", ...args]));
+  const answers = agentPlan(["answers", "--use-quota", ...args]);
+  const judge = agentPlan(["judge", ...args, "--use-quota"]);
+  assert.deepEqual(answers.plans, judge.plans);
+  assert.equal(judge.dir, join(output, "agents"));
+  const trials = answers.plans.flatMap(({ trials }) => trials);
+  assert.deepEqual(
+    [...new Set(trials.map(({ trial }) => trial.arm))],
+    trialArms,
+  );
+  const samples = trials.map(({ trial, task, file }) => {
+    assert.equal(dirname(file), judge.dir);
+    return {
+      ...trial,
+      task,
+      answer: basename(file),
+      metrics: trialMetrics(task, [], {}),
+    };
+  });
+  const summary = await judgeTrials(
+    samples,
+    join(judge.dir, "judge"),
+    (folder) => ({
+      answer: JSON.stringify(
+        load(join(folder, "answers.json")).map(({ id }) => ({
+          id,
+          correct: true,
+          uncertain: false,
+          staleHistory: false,
+          staleAdopted: false,
+          unsupported: false,
+        })),
+      ),
+    }),
+  );
+  const { model, effort, trialPrompt } = summary;
+  for (const [i, { file }] of trials.entries())
+    save(file, {
+      ...version,
+      ...samples[i],
+      settings: { model, effort, trialPrompt },
+    });
+  execFileSync(process.execPath, [
+    join(import.meta.dirname, "agents.mjs"),
+    "judge",
+    ...args,
+  ]);
+  assert.deepEqual(load(join(judge.dir, "report.json")), summary);
 });
 
 test("standard trials stay distinct through storage, blinded review and paired counts", async (t) => {
