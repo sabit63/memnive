@@ -45,7 +45,7 @@ Desktop アプリは、`memnive install` が作ったアプリ一覧のショー
 | **Learning (use AI)** / **Vector** | 学びと、背景の埋め込みを切り替える。確認画面に送り先のモデルなどが出る              |
 | **Work boundary**                  | [技術作業での影響を言い回しに限る](persona.md#技術作業では言い回しだけに影響させる) |
 
-人格の作成は CLI か SKILL で行います（[人格を作る](persona-creation.md)）。**Unavailable** は、開けない人格です。学びと埋め込みをオフにすることだけができます。
+人格の作成は CLI か SKILL で行います（[人格を作る](persona-creation.md)）。**Unavailable** は、開けない人格です。学び、埋め込み、**Work boundary** のうち、オンになっているものをオフにできます。また、その人格を削除できます。
 
 `memnive remote` で接続中の端末では **Use** だけを表示します。既定はサーバーのものを表示するだけで、変えられるのは端末のディレクトリの指定です。
 

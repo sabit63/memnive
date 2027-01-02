@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
-import { promisify } from "node:util";
+import { parseArgs, promisify } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
 import {
   constants,
   copyFileSync,
+  cpSync,
   existsSync,
   renameSync,
   mkdirSync,
@@ -38,6 +39,25 @@ export const binary = join(debug, "memnive" + exe);
 export const seed = join(debug, "examples", "temporal" + exe);
 export const cache = join(root, "target", "temporal-db");
 export const results = join(import.meta.dirname, "results");
+export function parseOptions(args, consent) {
+  const { positionals, values } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      output: { type: "string" },
+      storage: { type: "string" },
+      [consent]: { type: "boolean", default: false },
+    },
+  });
+  assert(values.output !== "" && values.storage !== "", "Expected a directory");
+  return {
+    positionals,
+    consent: values[consent],
+    output: values.output && resolve(values.output),
+    // The seed process restores the graph from a temporary working directory.
+    storage: values.storage && resolve(values.storage),
+  };
+}
 export const load = (path) => JSON.parse(readFileSync(path, "utf8"));
 export function save(path, value) {
   mkdirSync(resolve(path, ".."), { recursive: true });
@@ -491,16 +511,30 @@ export async function runHome(
   }
 }
 
+function movePath(source, target) {
+  try {
+    renameSync(source, target);
+  } catch (error) {
+    if (error?.code !== "EXDEV") throw error;
+    cpSync(source, target, {
+      recursive: true,
+      errorOnExist: true,
+      force: false,
+    });
+    rmSync(source, { recursive: true, force: true });
+  }
+}
+
 function retainFailure(home, storage, arm) {
   const failed = mkdtempSync(join(storage, "failed-" + arm + "-"));
   console.error("Generation failed. Diagnostics:", failed);
   for (const name of ["graph.db", "meta.json", "vectors.json"]) {
     const source = join(home, "graph", name);
-    if (existsSync(source)) renameSync(source, join(failed, name));
+    if (existsSync(source)) movePath(source, join(failed, name));
   }
   for (const name of ["data", "logs"]) {
     const source = join(home, ".memnive", name);
-    if (existsSync(source)) renameSync(source, join(failed, name));
+    if (existsSync(source)) movePath(source, join(failed, name));
   }
   mkdirSync(join(failed, "logs"), { recursive: true });
   const path = join(failed, "data", "memory.sqlite3");
@@ -541,7 +575,7 @@ export async function withGeneration(
     );
     controller.signal.throwIfAborted();
     mkdirSync(output, { recursive: true });
-    renameSync(dir, destination);
+    movePath(dir, destination);
     published = true;
     copyFileSync(
       join(destination, "meta.json"),
@@ -549,7 +583,7 @@ export async function withGeneration(
       constants.COPYFILE_EXCL,
     );
   } catch (error) {
-    if (published) renameSync(destination, dir);
+    if (published) movePath(destination, dir);
     retainFailure(home, storage, arm);
     throw error;
   } finally {

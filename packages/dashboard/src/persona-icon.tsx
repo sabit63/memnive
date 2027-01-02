@@ -62,6 +62,7 @@ export function PersonaIconEditor({
   configRevision,
   disabled,
   onSaving,
+  onError,
   reload,
 }: {
   readonly api: DashboardApi;
@@ -71,6 +72,7 @@ export function PersonaIconEditor({
   readonly configRevision: number;
   readonly disabled: boolean;
   readonly onSaving: (saving: boolean) => void;
+  readonly onError: (message: string) => void;
   readonly reload: (message?: string) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -81,9 +83,10 @@ export function PersonaIconEditor({
   const locked = disabled || !item.available;
   const shown = open && !locked;
   useEffect(() => {
-    if (locked || returnFocus !== personaId) return;
+    if (locked && returnFocus === personaId) return;
+    const restore = returnFocus === personaId;
     returnFocus = undefined;
-    edit.current?.focus();
+    if (restore) edit.current?.focus();
   }, [locked, personaId]);
   useEffect(() => {
     if (!shown) return;
@@ -137,6 +140,10 @@ export function PersonaIconEditor({
   return (
     <span
       className="persona-icon-editor"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+          setOpen(false);
+      }}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || !shown) return;
         event.stopPropagation();
@@ -160,12 +167,6 @@ export function PersonaIconEditor({
           className="persona-icon-menu"
           role="menu"
           aria-label="Icon"
-          // Leaving it with Tab closes it, as a press elsewhere does.
-          onBlur={(event) => {
-            const next = event.relatedTarget as Node | null;
-            if (!event.currentTarget.contains(next) && next !== edit.current)
-              setOpen(false);
-          }}
           onKeyDown={(event) => {
             const items = [
               ...event.currentTarget.querySelectorAll<HTMLButtonElement>(
@@ -223,7 +224,7 @@ export function PersonaIconEditor({
           event.target.value = "";
           if (!file) return;
           if (file.size === 0 || file.size > MAX_ICON_BYTES) {
-            reload(invalidIcon);
+            onError(invalidIcon);
             return;
           }
           void save(() => readBase64(file));

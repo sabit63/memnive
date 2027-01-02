@@ -131,7 +131,8 @@ MCP の [入力契約](../../contracts/src/mcp-memory.ts) と [Cursor::decode](.
 | 読める Scope がある                            | Worker・DB・FTS・Vector の状態、提供元ごとの機能・状態・失敗コード、Worker の理由コード、読める Scope ごとのバックグラウンド処理 |
 | 読める Scope がない                            | Worker に届くことだけ                                                                                                            |
 | DB が使えない                                  | Worker に届くことと `Storage: unavailable` だけ                                                                                  |
-| 手元の Worker に届かない                       | stdio と `memnive tool` は `Worker: unreachable`。HTTP はセッションが切れる（404）                                               |
+| 手元の Worker に初回接続できない               | `memnive tool` は `WORKER_UNAVAILABLE` を返して終了する（終了コード 1）。stdio は起動時に終了する                                |
+| 接続後に手元の Worker が応答しなくなった       | stdio と `memnive tool` は `Worker: unreachable`。HTTP はセッションが切れる（404）                                               |
 | 端末（`memnive remote`）からサーバーに届かない | ほかの読取りと同じエラー                                                                                                         |
 
 バックグラウンド処理の行には、種類と段階または対象、待ち件数、実行中かどうか、止まった理由、次に試す時刻が入ります。ほかの Scope、ホーム全体の件数、DB のパスとサイズ、提供元の ID と呼出し時刻、Vector の対象 ID は含めません。

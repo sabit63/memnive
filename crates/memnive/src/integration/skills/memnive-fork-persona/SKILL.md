@@ -170,7 +170,7 @@ When the user accepts, settle the icon first. For a search, find up to three
 different images of the character on the web and download each into the drafts
 folder, for example with
 `curl -fsSL --max-filesize 3145728 -o <folder>/candidate-1.png <URL>` or
-`Invoke-WebRequest -Uri <URL> -OutFile <folder>\candidate-1.png`. If a sandbox
+`curl.exe -fsSL --max-filesize 3145728 -o <folder>\candidate-1.png <URL>`. If a sandbox
 blocks the download, request approval to run that same command outside it; if
 approval is not available, say so and ask for an image path instead. Check
 each file with `memnive persona icon set NEW_ID <FILE> --dry-run --json` and

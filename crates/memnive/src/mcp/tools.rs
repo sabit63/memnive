@@ -525,7 +525,14 @@ impl McpServer {
                     let path: Vec<String> = input.get("command").map_or_default(|v| {
                         serde_json::from_value(v.clone()).expect("validated command path")
                     });
-                    (self.help)(&path)
+                    // Building clap's command tree on the current-thread request
+                    // stack overflows the 1 MiB Windows main thread in debug builds.
+                    let help = self.help;
+                    tokio::task::spawn_blocking(move || help(&path))
+                        .await
+                        .map_err(|_| {
+                            failure(&request, "INTERNAL", "Help rendering failed.", false)
+                        })?
                         .map(|text| json!({"text":text}))
                         .ok_or_else(|| writes::ref_error(&request, "Unknown command path."))
                 }

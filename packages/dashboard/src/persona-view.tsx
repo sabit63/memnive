@@ -209,7 +209,7 @@ function Personas({
   tab: OpenTab | undefined;
   setTab: (tab: OpenTab | undefined) => void;
   opened: string | undefined;
-  setOpened: (id: string | undefined) => void;
+  setOpened: React.Dispatch<React.SetStateAction<string | undefined>>;
   setNotice: (message: string | undefined) => void;
   drafts: Drafts;
   setDrafts: React.Dispatch<React.SetStateAction<Drafts>>;
@@ -248,6 +248,7 @@ function Personas({
         busy={busy}
         onSaving={onSaving}
         onPreview={() => setNotice(undefined)}
+        onError={setNotice}
         tab={tab?.personaId === selected.personaId ? tab.name : "Seed"}
         setTab={(name) => setTab({ personaId: selected.personaId, name })}
         draft={drafts[selected.personaId] ?? {}}
@@ -264,7 +265,7 @@ function Personas({
         item={selected}
         inUse={data.personaId === selected.personaId}
         reload={(message) => {
-          setOpened(selected.personaId);
+          setOpened((current) => current ?? selected.personaId);
           reload(message);
         }}
         onDeleted={() => {
@@ -369,6 +370,7 @@ function Details({
   inUse,
   draft,
   setDraft,
+  onError,
   ...actions
 }: ActionProps & {
   tab: Tab;
@@ -376,6 +378,7 @@ function Details({
   inUse: boolean;
   draft: Draft;
   setDraft: (change: Draft) => void;
+  onError: (message: string) => void;
 }) {
   const { api, item } = actions;
   const target = { api, personaId: item.personaId };
@@ -405,6 +408,7 @@ function Details({
             configRevision={actions.configRevision}
             disabled={actions.busy || owner !== undefined}
             onSaving={actions.onSaving}
+            onError={onError}
             reload={actions.reload}
           />
           <h2>

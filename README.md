@@ -12,8 +12,8 @@ Codex・Claude Code・Gemini CLI・Antigravity CLI などの AI エージェン�
 - **主要 AI エージェントとの連携**: `memnive install` と `memnive init` で、MCP 接続と会話の自動保存（Hook）に加え、エージェントに応じた利用指示と SKILL を設定できます。
 - **Scope 単位の権限管理**: 読み書きの範囲、自動保存、外部 Provider への送信許可を分けて管理します。
 - **知識の構造化と意味検索（任意）**: 生成モデルと HTTP Embedding Provider を設定すると、会話を Topic・Claim・Entity に整理し、意味の近さで検索できます。
-- **[人格](docs/guide/persona.md)（任意）**: 同じ人格を選んだエージェント間で、会話と覚え書きを共有できます。
-- **[複数端末からの利用](docs/guide/connections.md)（任意）**: `memnive remote` で Worker を共有するか、`memnive serve --http` で MCP を提供できます。
+- **人格**: 同じ人格を選んだエージェント間で、会話と覚え書きを共有できます。
+- **複数端末からの利用（任意）**: `memnive remote` で Worker を共有するか、`memnive serve --http` で MCP を提供できます。
 - **Desktop アプリ & Web Dashboard**: 記憶の検索、知識グラフの閲覧、履歴の取込み、バックアップ、設定を GUI で行えます。
 
 ## 仕組み（全体像）

@@ -392,6 +392,13 @@ test(
     assert.equal(built.data.outcome, "applied");
     assert.equal(built.data.installedVersion, version);
     assert.equal(built.data.refresh.command, "install");
+    const unchanged = await command(path, ["update", "--local", "--yes"], {
+      env,
+      json: false,
+    });
+    assert.match(unchanged, /Memnive .*: unchanged/u);
+    assert.doesNotMatch(unchanged, /^Next:/mu);
+    assert.match(unchanged, /^No Agent integrations\.$/mu);
     const local = built.data.installer.data.receipt;
     assert.deepEqual(Object.keys(local.current), Object.keys(initial.current));
     assert.deepEqual(JSON.parse(await readFile(records)), {
